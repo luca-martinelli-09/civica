@@ -1,7 +1,12 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -10,6 +15,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -23,6 +29,18 @@
 			method: 'POST',
 			body: { name, description: description || null } satisfies Schemas['ProjectInput']
 		});
+
+	// gli archiviati li carica il server (`archiviati`); la ricerca filtra quelli caricati
+	const fields: FilterField[] = [{ key: 'archiviati', label: m.projects_archived(), kind: 'bool' }];
+	const search = $derived((page.url.searchParams.get('cerca') ?? '').toLowerCase());
+	const rows = $derived(
+		data.projects.filter((p) => `${p.name} ${p.description ?? ''}`.toLowerCase().includes(search))
+	);
+	function clearFilters() {
+		const q = cleared(page.url.searchParams, fields, ['cerca']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${q}`, { reset: false });
+	}
 	$effect(() => {
 		if (open) [name, description] = ['', ''];
 	});
@@ -32,32 +50,34 @@
 	<title>{m.nav_projects()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<h1 class="type-page">{m.nav_projects()}</h1>
-	<div class="flex gap-2">
-		<Button
-			variant="ghost"
-			href={data.archived
-				? resolve('/(app)/progetti')
-				: `${resolve('/(app)/progetti')}?archiviati=1`}
-		>
-			{data.archived ? m.projects_show_active() : m.projects_show_archived()}
-		</Button>
-		<Button onclick={() => (open = true)}>
-			<PlusIcon data-icon="inline-start" />
-			{m.projects_new()}
-		</Button>
-	</div>
-</header>
+<PageHeader title={m.nav_projects()}>
+	<Button onclick={() => (open = true)}>
+		<PlusIcon data-icon="inline-start" />
+		{m.projects_new()}
+	</Button>
+</PageHeader>
 
-{#if data.projects.length === 0}
-	<p class="text-muted-foreground">{m.projects_empty()}</p>
+<FilterBar {fields} />
+
+{#if rows.length === 0}
+	<EmptyState
+		title={m.projects_none()}
+		filtered={filtering(page.url.searchParams, fields, ['cerca'])}
+		onclear={clearFilters}
+	>
+		{#snippet action()}
+			<Button size="sm" onclick={() => (open = true)}>
+				<PlusIcon data-icon="inline-start" />
+				{m.projects_new()}
+			</Button>
+		{/snippet}
+	</EmptyState>
 {:else}
 	<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-		{#each data.projects as p (p.id)}
+		{#each rows as p (p.id)}
 			<li>
 				<Card.Root
-					class="h-full transition-colors focus-within:ring-[3px] focus-within:ring-ring hover:bg-muted/50"
+					class="relative h-full transition-colors focus-within:ring-[3px] focus-within:ring-ring hover:bg-muted/50"
 				>
 					<Card.Header>
 						<ProjectAvatar project={p} class="mb-2" />

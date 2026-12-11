@@ -2,6 +2,9 @@
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { page } from '$app/state';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -21,7 +24,6 @@
 	import BulkDialog, { type BulkItem } from '#lib/components/accounting/bulk-dialog.svelte';
 	import { day, elsewhere, methodLabel, paymentState, sources } from '#lib/movements.js';
 	import { downloadCsv, euros } from '#lib/csv.js';
-	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
@@ -72,42 +74,78 @@
 		new Set(data.expenses.filter((e) => e.has_attachment).map((e) => e.id))
 	);
 
-	type Filters = {
-		dal: string;
-		al: string;
-		conto: string;
-		tag: string;
-		centro: string;
-		tipo: string;
-		metodo: string;
-		cerca: string;
+	// come si è pagato: incassi e rimborsi (spese ed entrate stanno sul loro conto)
+	const methods: Record<string, () => string> = {
+		cash: m.ledger_method_cash,
+		bank_transfer: m.ledger_method_bank_transfer,
+		pos: m.ledger_method_pos,
+		card: m.ledger_method_card,
+		check: m.ledger_method_check,
+		voucher: m.ledger_method_voucher,
+		other: m.ledger_method_other
 	};
-	function pick(change: Partial<Filters>) {
-		const f = data.filters;
-		const all: Filters = {
-			dal: f.from,
-			al: f.to,
-			conto: f.account,
-			tag: f.tag,
-			centro: f.center,
-			tipo: f.source,
-			metodo: f.method,
-			cerca: f.q,
-			...change
-		};
-		const q = new URLSearchParams(Object.entries(all).filter(([, v]) => v));
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
-		goto(`${resolve('/(app)/contabilita')}?${q}`);
-	}
-
+	const year = new Date().getFullYear();
+	const filterFields = $derived<FilterField[]>([
+		{
+			key: 'periodo',
+			label: m.ledger_period(),
+			kind: 'date-range',
+			params: ['dal', 'al'],
+			fixed: true,
+			default: [`${year}-01-01`, `${year}-12-31`]
+		},
+		{
+			key: 'conto',
+			label: m.ledger_account(),
+			kind: 'select',
+			options: data.accounts.accounts.map((a) => ({ value: a.id, label: a.name }))
+		},
+		{
+			key: 'tag',
+			label: m.ledger_tag(),
+			kind: 'select',
+			options: data.tags.map((t) => ({ value: t.id, label: t.name }))
+		},
+		...(advanced || data.filters.center
+			? [
+					{
+						key: 'centro',
+						label: m.ledger_cost_center(),
+						kind: 'select' as const,
+						options: data.centers.map((c) => ({ value: c.id, label: c.name }))
+					}
+				]
+			: []),
+		{
+			key: 'tipo',
+			label: m.ledger_source(),
+			kind: 'select',
+			options: Object.entries(sources).map(([value, label]) => ({ value, label: label() }))
+		},
+		{
+			key: 'metodo',
+			label: m.ledger_method(),
+			kind: 'select',
+			options: Object.entries(methods).map(([value, label]) => ({ value, label: label() }))
+		}
+	]);
+	const directionField: FilterField = {
+		key: 'verso',
+		label: m.ledger_direction(),
+		kind: 'select',
+		options: [
+			{ value: 'in', label: m.ledger_in() },
+			{ value: 'out', label: m.ledger_out() },
+			{ value: 'transfer', label: m.ledger_source_transfer() }
+		]
+	};
 	// entrate, uscite o giroconti: filtro sul posto, sui movimenti già caricati
-	let direction = $state('');
-	const directions: [string, () => string][] = [
-		['', m.pay_filter_all],
-		['in', m.ledger_in],
-		['out', m.ledger_out],
-		['transfer', m.ledger_source_transfer]
-	];
+	const direction = $derived(page.url.searchParams.get('verso') ?? '');
+	function clearFilters() {
+		const q = cleared(page.url.searchParams, filterFields, ['cerca', 'verso']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${q}`, { reset: false });
+	}
 	const rows = $derived(
 		data.movements.filter(
 			(mv) =>
@@ -129,16 +167,6 @@
 		)
 	);
 	const key = (mv: Schemas['Movement']) => `${mv.source}:${mv.source_id}`;
-	// come si è pagato: incassi e rimborsi (spese ed entrate stanno sul loro conto)
-	const methods: Record<string, () => string> = {
-		cash: m.ledger_method_cash,
-		bank_transfer: m.ledger_method_bank_transfer,
-		pos: m.ledger_method_pos,
-		card: m.ledger_method_card,
-		check: m.ledger_method_check,
-		voucher: m.ledger_method_voucher,
-		other: m.ledger_method_other
-	};
 
 	// classificazione in blocco
 	let selected = $state<string[]>([]);
@@ -339,14 +367,6 @@
 		]);
 	}
 
-	// filtri secondari, aperti se uno è già scelto
-	let moreFilters = $state(false);
-	const secondary = $derived(
-		[data.filters.tag, data.filters.center, data.filters.source, data.filters.method].filter(
-			Boolean
-		).length
-	);
-
 	// giroconto
 	let transferOpen = $state(false);
 	let transfer = $state({ from: '', to: '', euros: 0, on: '', note: '' });
@@ -456,6 +476,16 @@
 					</span>
 				</DropdownMenu.Item>
 			{/if}
+			<DropdownMenu.Separator />
+			<DropdownMenu.Item onSelect={() => ((tag = { name: '', line: '' }), (tagOpen = true))}
+				>{m.ledger_new_tag()}</DropdownMenu.Item
+			>
+			{#if advanced}
+				<DropdownMenu.Item
+					onSelect={() => ((center = { kind: 'project', name: '' }), (centerOpen = true))}
+					>{m.ledger_new_center()}</DropdownMenu.Item
+				>
+			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 	<Field.Field orientation="horizontal" class="w-fit">
@@ -560,168 +590,39 @@
 			in: money(totals.in),
 			out: money(totals.out)
 		})} · {m.ledger_balance({ amount: money(totals.in - totals.out) })}{/snippet}
-	{#snippet action()}<Button
-			size="sm"
-			variant="ghost"
-			onclick={() => ((tag = { name: '', line: '' }), (tagOpen = true))}
-		>
-			<PlusIcon data-icon="inline-start" />{m.ledger_new_tag()}
-		</Button>
-		{#if advanced}
-			<Button
-				size="sm"
-				variant="ghost"
-				onclick={() => ((center = { kind: 'project', name: '' }), (centerOpen = true))}
-			>
-				<PlusIcon data-icon="inline-start" />{m.ledger_new_center()}
-			</Button>
-		{/if}
-		<ExportLink
-			list="movements"
-			params={{
-				from: data.filters.from,
-				to: data.filters.to,
-				cash_account_id: data.filters.account,
-				tag_id: data.filters.tag,
-				cost_center_id: data.filters.center,
-				source: data.filters.source,
-				q: data.filters.q
-			}}
-		/>{/snippet}
+
 	<div class="flex flex-col gap-4">
-		<div class="flex flex-col gap-3">
-			<div
-				class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto] lg:items-end"
-			>
-				<Field.Field>
-					<Field.FieldLabel for="f-from">{m.ledger_from()}</Field.FieldLabel>
-					<DatePicker
-						id="f-from"
-						value={data.filters.from}
-						onValueChange={(v) => pick({ dal: v })}
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="f-to">{m.ledger_to()}</Field.FieldLabel>
-					<DatePicker id="f-to" value={data.filters.to} onValueChange={(v) => pick({ al: v })} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="f-account">{m.ledger_account()}</Field.FieldLabel>
-					<Choice
-						id="f-account"
-						items={[
-							{ value: '', label: m.ledger_all() },
-							...data.accounts.accounts.map((a) => ({ value: a.id, label: a.name }))
-						]}
-						value={data.filters.account}
-						onchange={(v) => pick({ conto: v })}
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="f-search">{m.ledger_search()}</Field.FieldLabel>
-					<Input
-						id="f-search"
-						type="search"
-						value={data.filters.q}
-						onchange={(e) => pick({ cerca: e.currentTarget.value.trim() })}
-					/>
-				</Field.Field>
-				<Button
-					variant="outline"
-					aria-expanded={moreFilters || secondary > 0}
-					aria-controls="more-filters"
-					onclick={() => (moreFilters = !moreFilters)}
-				>
-					<ListFilterIcon data-icon="inline-start" />
-					{m.ledger_more_filters()}
-					{#if secondary}<Badge variant="secondary">{secondary}</Badge>{/if}
-				</Button>
-			</div>
-			{#if moreFilters || secondary > 0}
-				<div
-					id="more-filters"
-					class="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2 lg:grid-cols-4"
-				>
-					<Field.Field>
-						<Field.FieldLabel for="f-tag">{m.ledger_tag()}</Field.FieldLabel>
-						<Choice
-							id="f-tag"
-							items={[
-								{ value: '', label: m.ledger_all() },
-								...data.tags.map((t) => ({ value: t.id, label: t.name }))
-							]}
-							value={data.filters.tag}
-							onchange={(v) => pick({ tag: v })}
-						/>
-					</Field.Field>
-					<Field.Field hidden={!advanced}>
-						<Field.FieldLabel for="f-center">{m.ledger_cost_center()}</Field.FieldLabel>
-						<Choice
-							id="f-center"
-							items={[
-								{ value: '', label: m.ledger_all() },
-								...data.centers.map((c) => ({ value: c.id, label: c.name }))
-							]}
-							value={data.filters.center}
-							onchange={(v) => pick({ centro: v })}
-						/>
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="f-source">{m.ledger_source()}</Field.FieldLabel>
-						<Choice
-							id="f-source"
-							items={[
-								{ value: '', label: m.ledger_all() },
-								...Object.entries(sources).map(([value, label]) => ({ value, label: label() }))
-							]}
-							value={data.filters.source}
-							onchange={(v) => pick({ tipo: v })}
-						/>
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="f-method">{m.ledger_method()}</Field.FieldLabel>
-						<Choice
-							id="f-method"
-							items={[
-								{ value: '', label: m.ledger_all() },
-								...Object.entries(methods).map(([value, label]) => ({ value, label: label() }))
-							]}
-							value={data.filters.method}
-							onchange={(v) => pick({ metodo: v })}
-						/>
-					</Field.Field>
-				</div>
-			{/if}
-		</div>
+		<FilterBar fields={filterFields} quick={directionField}>
+			{#snippet actions()}
+				<ExportLink
+					list="movements"
+					params={{
+						from: data.filters.from,
+						to: data.filters.to,
+						cash_account_id: data.filters.account,
+						tag_id: data.filters.tag,
+						cost_center_id: data.filters.center,
+						source: data.filters.source,
+						q: data.filters.q
+					}}
+				/>
+			{/snippet}
+		</FilterBar>
 
-		<div role="group" aria-label={m.ledger_direction()} class="flex flex-wrap gap-1">
-			{#each directions as [value, label] (value)}
-				<Button
-					size="sm"
-					variant={direction === value ? 'secondary' : 'ghost'}
-					aria-pressed={direction === value}
-					onclick={() => (direction = value)}>{label()}</Button
-				>
-			{/each}
-		</div>
-
-		{#if rows.length === 0}
-			<p class="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
-				{m.ledger_no_movements()}
-			</p>
-		{:else}
-			<MoneyTable
-				rows={tableRows}
-				label={m.ledger_movements()}
-				subject
-				account
-				receipt
-				bind:selected
-				menu={rowMenu}
-				chip={classification}
-				total={totals.in - totals.out}
-			/>
-		{/if}
+		<MoneyTable
+			rows={tableRows}
+			label={m.ledger_movements()}
+			subject
+			account
+			receipt
+			bind:selected
+			menu={rowMenu}
+			chip={classification}
+			total={totals.in - totals.out}
+			empty={{ title: m.ledger_no_movements_title(), description: m.ledger_no_movements() }}
+			filtered={filtering(page.url.searchParams, filterFields, ['cerca', 'verso'])}
+			onclear={clearFilters}
+		/>
 		<SelectionBar
 			count={chosen.length}
 			label={m.ledger_selected({ count: chosen.length })}

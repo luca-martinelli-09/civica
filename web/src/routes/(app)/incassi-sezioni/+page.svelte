@@ -1,15 +1,11 @@
 <script lang="ts">
-	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import type { FilterField } from '#lib/filters.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import Choice from '#lib/components/app/choice.svelte';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
@@ -28,87 +24,84 @@
 				o.unreceipted_cents ===
 				o.collected_cents
 	);
-	function pick(change: Partial<{ entita: string; dal: string; al: string }>) {
-		const q = new URLSearchParams({ entita: data.entity, dal: data.from, al: data.to, ...change });
-		const url = resolve('/(app)/incassi-sezioni');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
-		goto(`${url}?${q}`);
-	}
+	// l'ente e il periodo ci sono sempre: si cambiano dal chip, non si tolgono
+	const filterFields = $derived<FilterField[]>([
+		...(data.entities.length > 1
+			? [
+					{
+						key: 'entita',
+						label: m.ms_entity(),
+						kind: 'select' as const,
+						fixed: true,
+						default: [data.entity],
+						options: data.entities.map((e) => ({ value: e.id, label: e.name }))
+					}
+				]
+			: []),
+		{
+			key: 'periodo',
+			label: m.ledger_period(),
+			kind: 'date-range',
+			params: ['dal', 'al'],
+			fixed: true,
+			default: [data.from, data.to]
+		}
+	]);
+	type Section = NonNullable<typeof o>['sections'][number];
+	const columns = $derived<Column<Section>[]>([
+		{ label: m.spaces_section(), cell: name, primary: true, total: m.section_revenue_total() },
+		{
+			label: m.section_revenue_expected(),
+			cell: expected,
+			right: true,
+			total: money(o?.expected_cents ?? 0)
+		},
+		{
+			label: m.section_revenue_amount(),
+			cell: collected,
+			right: true,
+			end: true,
+			total: money(o?.collected_cents ?? 0)
+		},
+		{
+			label: m.section_revenue_gap(),
+			cell: gap,
+			right: true,
+			total: money((o?.collected_cents ?? 0) - (o?.expected_cents ?? 0))
+		}
+	]);
 </script>
+
+{#snippet name(r: Section)}{r.name}{/snippet}
+{#snippet expected(r: Section)}{money(r.expected_cents)}{/snippet}
+{#snippet collected(r: Section)}{money(r.collected_cents)}{/snippet}
+{#snippet gap(r: Section)}
+	<span class="text-muted-foreground">{money(r.collected_cents - r.expected_cents)}</span>
+{/snippet}
 
 <svelte:head><title>{m.section_revenue_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.section_revenue_title()} description={m.section_revenue_description()}>
-	<div class="flex flex-wrap items-end gap-2">
-		{#if data.entities.length > 1}
-			<Field.Field class="w-48">
-				<Field.FieldLabel for="sr-entity">{m.ms_entity()}</Field.FieldLabel>
-				<Choice
-					id="sr-entity"
-					items={data.entities.map((e) => ({ value: e.id, label: e.name }))}
-					value={data.entity}
-					onchange={(v) => pick({ entita: v })}
-				/>
-			</Field.Field>
-		{/if}
-		<Field.Field class="w-40">
-			<Field.FieldLabel for="sr-from">{m.spaces_close_from()}</Field.FieldLabel>
-			<DatePicker id="sr-from" value={data.from} onValueChange={(v) => pick({ dal: v })} />
-		</Field.Field>
-		<Field.Field class="w-40">
-			<Field.FieldLabel for="sr-to">{m.spaces_close_to()}</Field.FieldLabel>
-			<DatePicker id="sr-to" value={data.to} onValueChange={(v) => pick({ al: v })} />
-		</Field.Field>
+<PageHeader title={m.section_revenue_title()} description={m.section_revenue_description()} />
+
+<FilterBar fields={filterFields} search={false}>
+	{#snippet actions()}
 		<ExportLink
 			list="section_revenue"
 			params={{ legal_entity_id: data.entity, from: data.from, to: data.to }}
 		/>
-	</div>
-</PageHeader>
+	{/snippet}
+</FilterBar>
 
-{#if !o || o.sections.length === 0}
-	<Empty.Root>
-		<Empty.Header>
-			<Empty.Title>{m.section_revenue_empty()}</Empty.Title>
-		</Empty.Header>
-	</Empty.Root>
-{:else}
-	<Card.Root class="py-0">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.spaces_section()}</Table.Head>
-					<Table.Head class="text-right">{m.section_revenue_expected()}</Table.Head>
-					<Table.Head class="text-right">{m.section_revenue_amount()}</Table.Head>
-					<Table.Head class="text-right">{m.section_revenue_gap()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each o.sections as r (r.section ?? '')}
-					<Table.Row>
-						<Table.Cell>{r.name}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{money(r.expected_cents)}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{money(r.collected_cents)}</Table.Cell>
-						<Table.Cell class="text-right text-muted-foreground tabular-nums">
-							{money(r.collected_cents - r.expected_cents)}
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-				<Table.Row>
-					<Table.Cell class="font-medium">{m.section_revenue_total()}</Table.Cell>
-					<Table.Cell class="text-right font-medium tabular-nums"
-						>{money(o.expected_cents)}</Table.Cell
-					>
-					<Table.Cell class="text-right font-medium tabular-nums"
-						>{money(o.collected_cents)}</Table.Cell
-					>
-					<Table.Cell class="text-right font-medium tabular-nums">
-						{money(o.collected_cents - o.expected_cents)}
-					</Table.Cell>
-				</Table.Row>
-			</Table.Body>
-		</Table.Root>
-	</Card.Root>
+<DataTable
+	rows={o?.sections ?? []}
+	key={(r) => r.section ?? ''}
+	label={m.section_revenue_title()}
+	{columns}
+	showTotals
+	empty={{ title: m.section_revenue_empty_title(), description: m.section_revenue_empty() }}
+/>
+
+{#if o && o.sections.length}
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.section_revenue_check()}</h2></Card.Title>

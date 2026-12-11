@@ -6,7 +6,11 @@
 	import { resolve } from '$app/paths';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
-	import * as Empty from '#lib/components/ui/empty/index.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import { cleared, type FilterField } from '#lib/filters.js';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import MoneyTable, { type MoneyRow } from '#lib/components/accounting/money-table.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
@@ -135,15 +139,37 @@
 		})
 	);
 	const years = $derived([...new Set(rows.map((r) => r.year))].sort().reverse());
-	const statusFilters: [string, () => string][] = [
-		['all', m.pay_filter_all],
-		['open', m.pay_status_due],
-		['overdue', m.pay_status_overdue],
-		['paid', m.pay_status_paid],
-		['cancelled', m.pay_status_cancelled]
-	];
-	let filter = $state('all');
-	let year = $state('');
+	// filtri nell'indirizzo, come in ogni lista
+	const statusField: FilterField = {
+		key: 'addebiti',
+		label: m.pay_filter(),
+		kind: 'select',
+		options: [
+			{ value: 'open', label: m.pay_status_due() },
+			{ value: 'overdue', label: m.pay_status_overdue() },
+			{ value: 'paid', label: m.pay_status_paid() },
+			{ value: 'cancelled', label: m.pay_status_cancelled() }
+		]
+	};
+	const yearFields = $derived<FilterField[]>(
+		years.length > 1
+			? [
+					{
+						key: 'anno',
+						label: m.pay_filter_year(),
+						kind: 'select',
+						options: years.map((y) => ({ value: y, label: y }))
+					}
+				]
+			: []
+	);
+	const filter = $derived(page.url.searchParams.get('addebiti') || 'all');
+	const year = $derived(page.url.searchParams.get('anno') ?? '');
+	function clearFilters() {
+		const q = cleared(page.url.searchParams, yearFields, ['addebiti']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${q}`, { reset: false });
+	}
 	const shown = $derived(
 		rows.filter(
 			(r) =>
@@ -634,73 +660,40 @@
 	{/if}
 
 	{#if charges.length === 0 && payments.length === 0}
-		<Empty.Root class="rounded-2xl border bg-card">
-			<Empty.Header>
-				<Empty.Title>{m.pay_empty_title()}</Empty.Title>
-				<Empty.Description>{m.pay_empty_description()}</Empty.Description>
-			</Empty.Header>
-			<Empty.Content>
+		<EmptyState title={m.pay_empty_title()} description={m.pay_empty_description()}>
+			{#snippet action()}
 				<Button size="sm" onclick={startCharge}>
 					<PlusIcon data-icon="inline-start" />
 					{m.charge_manual_new()}
 				</Button>
-			</Empty.Content>
-		</Empty.Root>
+			{/snippet}
+		</EmptyState>
 	{:else}
 		<div class="flex flex-col gap-3">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h3 class="font-semibold">{m.money_charges()}</h3>
-				<div class="flex flex-wrap items-center gap-2">
-					<div role="group" aria-label={m.pay_filter()} class="tabs-scroll flex flex-wrap gap-1">
-						{#each statusFilters as [value, label] (value)}
-							<Button
-								size="sm"
-								variant={filter === value ? 'secondary' : 'ghost'}
-								aria-pressed={filter === value}
-								onclick={() => (filter = value)}>{label()}</Button
-							>
-						{/each}
-					</div>
-					{#if years.length > 1}
-						<div class="w-40">
-							<Choice
-								id="pay-year"
-								aria-label={m.pay_filter_year()}
-								items={[
-									{ value: '', label: m.pay_filter_all_years() },
-									...years.map((y) => ({ value: y, label: y }))
-								]}
-								bind:value={year}
-							/>
-						</div>
-					{/if}
-				</div>
-			</div>
-			{#if chargeRows.length === 0}
-				<p class="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
-					{charges.length ? m.pay_none_filtered() : m.money_no_charges()}
-				</p>
-			{:else}
-				<MoneyTable
-					rows={chargeRows}
-					label={m.money_charges()}
-					bind:selected={pickedCharges}
-					extras={[
-						{
-							label: m.pay_col_paid(),
-							cell: paid,
-							right: true,
-							from: 'lg',
-							total: money(totals.paid)
-						},
-						{ label: m.pay_col_left(), cell: left, right: true, total: money(totals.left) }
-					]}
-					menu={chargeMenu}
-					details={chargeDetails}
-					hasDetails={(r) => r.item.live.length > 1 || r.item.payments.length > 0}
-					total={totals.amount}
-				/>
-			{/if}
+			<h3 class="font-semibold">{m.money_charges()}</h3>
+			<FilterBar fields={yearFields} quick={statusField} search={false} views={false} />
+			<MoneyTable
+				rows={chargeRows}
+				label={m.money_charges()}
+				bind:selected={pickedCharges}
+				extras={[
+					{
+						label: m.pay_col_paid(),
+						cell: paid,
+						right: true,
+						from: 'lg',
+						total: money(totals.paid)
+					},
+					{ label: m.pay_col_left(), cell: left, right: true, total: money(totals.left) }
+				]}
+				menu={chargeMenu}
+				details={chargeDetails}
+				hasDetails={(r) => r.item.live.length > 1 || r.item.payments.length > 0}
+				total={totals.amount}
+				empty={{ title: m.money_no_charges() }}
+				filtered={charges.length > 0}
+				onclear={clearFilters}
+			/>
 		</div>
 
 		<div class="flex flex-col gap-3">
@@ -708,19 +701,14 @@
 				<h3 class="font-semibold">{m.money_payments()}</h3>
 				<p class="text-xs text-muted-foreground">{m.money_payments_hint()}</p>
 			</div>
-			{#if paymentRows.length === 0}
-				<p class="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
-					{m.money_no_payments()}
-				</p>
-			{:else}
-				<MoneyTable
-					rows={paymentRows}
-					label={m.money_payments()}
-					receipt
-					bind:selected={pickedPayments}
-					menu={paymentMenu}
-				/>
-			{/if}
+			<MoneyTable
+				rows={paymentRows}
+				label={m.money_payments()}
+				receipt
+				bind:selected={pickedPayments}
+				menu={paymentMenu}
+				empty={{ title: m.money_no_payments() }}
+			/>
 		</div>
 	{/if}
 </section>

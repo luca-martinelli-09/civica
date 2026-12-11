@@ -33,6 +33,7 @@
 </script>
 
 <script lang="ts" generics="T">
+	import type { ComponentProps } from 'svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -58,7 +59,10 @@
 		details,
 		hasDetails,
 		total,
-		chip
+		chip,
+		empty,
+		filtered,
+		onclear
 	}: {
 		rows: MoneyRow<T>[];
 		label: string;
@@ -75,6 +79,9 @@
 		total?: number;
 		/** Etichette sotto la descrizione (tag, centro di costo). */
 		chip?: Snippet<[MoneyRow<T>]>;
+		empty?: ComponentProps<typeof DataTable>['empty'];
+		filtered?: boolean;
+		onclear?: () => void;
 	} = $props();
 
 	type R = MoneyRow<T>;
@@ -168,4 +175,7 @@
 	{hasDetails}
 	muted={(r) => !!r.muted}
 	showTotals={total !== undefined}
+	{empty}
+	{filtered}
+	{onclear}
 />

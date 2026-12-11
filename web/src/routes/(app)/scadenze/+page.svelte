@@ -1,17 +1,20 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -22,6 +25,37 @@
 	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const late = $derived(data.due.filter((d) => d.days_late > 0));
 	const total = $derived(late.reduce((s, d) => s + d.left_cents, 0));
+
+	const params = $derived(page.url.searchParams);
+	const filterFields: FilterField[] = [
+		{ key: 'scadenza', label: m.due_date(), kind: 'date-range', params: ['dal', 'al'] }
+	];
+	const statusField: FilterField = {
+		key: 'stato',
+		label: m.pay_col_status(),
+		kind: 'select',
+		options: [
+			{ value: 'late', label: m.due_filter_late() },
+			{ value: 'upcoming', label: m.due_filter_upcoming() }
+		]
+	};
+	const shown = $derived.by(() => {
+		const [state, from, to] = [params.get('stato'), params.get('dal'), params.get('al')];
+		const text = (params.get('cerca') ?? '').toLowerCase();
+		return data.due.filter(
+			(d) =>
+				(state !== 'late' || d.days_late > 0) &&
+				(state !== 'upcoming' || d.days_late <= 0) &&
+				(!from || d.due_date >= from) &&
+				(!to || d.due_date <= to) &&
+				(!text || `${d.person_name} ${d.description}`.toLowerCase().includes(text))
+		);
+	});
+	function clearFilters() {
+		const next = cleared(params, filterFields, ['cerca', 'stato']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${next}`, { reset: false });
+	}
 
 	type Policy = {
 		reminders?: { days_before: number }[];
@@ -88,6 +122,26 @@
 		});
 </script>
 
+{#snippet personCell(d: (typeof data.due)[number])}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
+	<a
+		class="font-medium hover:underline"
+		href={`${resolve('/(app)/persone/[id]', { id: d.person_id })}?sezione=pagamenti`}
+	>
+		{d.person_name}
+	</a>
+{/snippet}
+{#snippet itemCell(d: (typeof data.due)[number])}{d.description}{/snippet}
+{#snippet dateCell(d: (typeof data.due)[number])}
+	{date(d.due_date)}
+	{#if d.days_late > 0}
+		<Badge variant={d.escalated ? 'default' : 'outline'}>
+			{m.due_late({ days: d.days_late })}
+		</Badge>
+	{/if}
+{/snippet}
+{#snippet leftCell(d: (typeof data.due)[number])}{money(d.left_cents)}{/snippet}
+
 <svelte:head><title>{m.due_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader
@@ -98,49 +152,23 @@
 		: m.due_none()}
 />
 
-{#if data.due.length === 0}
-	<Empty.Root>
-		<Empty.Header><Empty.Title>{m.due_empty()}</Empty.Title></Empty.Header>
-	</Empty.Root>
-{:else}
-	<Card.Root class="py-0">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.members_name()}</Table.Head>
-					<Table.Head>{m.due_item()}</Table.Head>
-					<Table.Head>{m.due_date()}</Table.Head>
-					<Table.Head class="text-right">{m.due_left()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.due as d (d.id)}
-					<Table.Row>
-						<Table.Cell>
-							<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
-							<a
-								class="font-medium hover:underline"
-								href={`${resolve('/(app)/persone/[id]', { id: d.person_id })}?sezione=pagamenti`}
-							>
-								{d.person_name}
-							</a>
-						</Table.Cell>
-						<Table.Cell>{d.description}</Table.Cell>
-						<Table.Cell>
-							{date(d.due_date)}
-							{#if d.days_late > 0}
-								<Badge variant={d.escalated ? 'default' : 'outline'}>
-									{m.due_late({ days: d.days_late })}
-								</Badge>
-							{/if}
-						</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{money(d.left_cents)}</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	</Card.Root>
-{/if}
+<FilterBar fields={filterFields} quick={statusField} searchLabel={m.due_search()} />
+
+<DataTable
+	rows={shown}
+	key={(d) => d.id}
+	label={m.due_title()}
+	name={(d) => d.person_name}
+	columns={[
+		{ label: m.members_name(), cell: personCell, primary: true },
+		{ label: m.due_item(), cell: itemCell },
+		{ label: m.due_date(), cell: dateCell },
+		{ label: m.due_left(), cell: leftCell, right: true, end: true }
+	] satisfies Column<(typeof data.due)[number]>[]}
+	empty={{ title: m.due_empty_title(), description: m.due_empty() }}
+	filtered={filtering(params, filterFields, ['cerca', 'stato'])}
+	onclear={clearFilters}
+/>
 
 <Card.Root>
 	<Card.Header>

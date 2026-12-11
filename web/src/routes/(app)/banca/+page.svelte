@@ -1,6 +1,11 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import UploadIcon from '@lucide/svelte/icons/upload';
@@ -10,11 +15,8 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -29,6 +31,46 @@
 		data.entities.length > 1
 			? `${a.name} · ${data.entities.find((e) => e.id === a.legal_entity_id)?.name ?? ''}`
 			: a.name;
+	const params = $derived(page.url.searchParams);
+	const filterFields = $derived<FilterField[]>(
+		data.banks.length > 1 && data.account
+			? [
+					{
+						key: 'conto',
+						label: m.bank_account(),
+						kind: 'select',
+						fixed: true,
+						default: [data.account.id],
+						options: data.banks.map((a) => ({ value: a.id, label: bankLabel(a) }))
+					}
+				]
+			: []
+	);
+	const statusField: FilterField = {
+		key: 'stato',
+		label: m.pay_col_status(),
+		kind: 'select',
+		options: [
+			{ value: 'open', label: m.bank_filter_open() },
+			{ value: 'done', label: m.bank_filter_done() }
+		]
+	};
+	const shown = $derived.by(() => {
+		const state = params.get('stato');
+		const text = (params.get('cerca') ?? '').toLowerCase();
+		return data.transactions.filter(
+			(t) =>
+				(state !== 'open' || !t.assigned) &&
+				(state !== 'done' || t.assigned) &&
+				(!text || `${t.description} ${t.counterparty ?? ''}`.toLowerCase().includes(text))
+		);
+	});
+	function clearFilters() {
+		const next = cleared(params, filterFields, ['cerca', 'stato']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${next}`, { reset: false });
+	}
+
 	let report = $state<Schemas['BankImport'] | null>(null);
 	let error = $state<string | null>(null);
 
@@ -78,23 +120,10 @@
 <svelte:head><title>{m.bank_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.bank_title()} description={m.bank_description()}>
-	<div class="flex flex-wrap items-end gap-3">
-		{#if data.banks.length > 1 && data.account}
-			<Field.Field class="w-64">
-				<Field.FieldLabel for="bank-account">{m.bank_account()}</Field.FieldLabel>
-				<Choice
-					id="bank-account"
-					items={data.banks.map((a) => ({ value: a.id, label: bankLabel(a) }))}
-					value={data.account.id}
-					onchange={(v) => show(v)}
-				/>
-			</Field.Field>
-		{/if}
-		<Button disabled={!data.account} onclick={startImport}>
-			<UploadIcon data-icon="inline-start" />
-			{m.bank_upload()}
-		</Button>
-	</div>
+	<Button disabled={!data.account} onclick={startImport}>
+		<UploadIcon data-icon="inline-start" />
+		{m.bank_upload()}
+	</Button>
 </PageHeader>
 
 {#if report}
@@ -111,83 +140,76 @@
 {/if}
 {#if error}<ErrorAlert message={error} />{/if}
 
+{#snippet dateCell(t: Schemas['BankTransaction'])}
+	<span class="whitespace-nowrap">{date(t.booked_on)}</span>
+{/snippet}
+{#snippet movementCell(t: Schemas['BankTransaction'])}
+	<span class="block max-w-md">{t.description}</span>
+	{#if t.counterparty}
+		<span class="block max-w-md text-xs text-muted-foreground">{t.counterparty}</span>
+	{/if}
+{/snippet}
+{#snippet amountCell(t: Schemas['BankTransaction'])}{money(t.amount_cents)}{/snippet}
+{#snippet matchCell(t: Schemas['BankTransaction'])}
+	{#if t.assigned}
+		<span class="text-xs">✓ {t.matched_label || m.bank_matched()}</span>
+	{:else}
+		<div class="flex flex-col items-start gap-1">
+			{#each t.suggestions as s (s.installment_id)}
+				<Button size="sm" variant="outline" onclick={() => match(t, [s])}>
+					{m.bank_match_with({
+						name: s.person_name,
+						item: `${s.description} · ${date(s.due_date)}`
+					})}
+				</Button>
+			{/each}
+			{#if t.combined.length}
+				<Button size="sm" variant="outline" onclick={() => match(t, t.combined)}>
+					{m.bank_match_combined({
+						count: t.combined.length,
+						names: [...new Set(t.combined.map((s) => s.person_name))].join(', ')
+					})}
+				</Button>
+			{/if}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- il percorso viene da resolve(), più il conto -->
+			<Button
+				size="sm"
+				variant="ghost"
+				href={`${resolve('/(app)/banca/[id]', { id: t.id })}?conto=${data.account?.id}`}
+			>
+				{m.bank_assign()}
+			</Button>
+		</div>
+	{/if}
+{/snippet}
+{#snippet toAccounts()}
+	<Button size="sm" variant="outline" href={resolve('/(app)/contabilita')}>{m.nav_ledger()}</Button>
+{/snippet}
+
 {#if !data.account}
-	<Empty.Root>
-		<Empty.Header>
-			<Empty.Title>{m.bank_no_account()}</Empty.Title>
-			<Empty.Description>{m.bank_no_account_hint()}</Empty.Description>
-		</Empty.Header>
-		<Empty.Content>
-			<Button variant="outline" href={resolve('/(app)/contabilita')}>{m.nav_ledger()}</Button>
-		</Empty.Content>
-	</Empty.Root>
-{:else if data.transactions.length === 0}
-	<Empty.Root>
-		<Empty.Header>
-			<Empty.Title>{m.bank_empty()}</Empty.Title>
-			<Empty.Description>{m.bank_empty_hint()}</Empty.Description>
-		</Empty.Header>
-	</Empty.Root>
+	<EmptyState
+		title={m.bank_no_account()}
+		description={m.bank_no_account_hint()}
+		action={toAccounts}
+	/>
 {:else}
+	<FilterBar fields={filterFields} quick={statusField} searchLabel={m.bank_search()}></FilterBar>
 	<p class="text-sm text-muted-foreground">{m.bank_open({ count: open.length })}</p>
-	<Card.Root class="py-0">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.bank_date()}</Table.Head>
-					<Table.Head>{m.bank_movement()}</Table.Head>
-					<Table.Head class="text-right">{m.prices_amount()}</Table.Head>
-					<Table.Head>{m.bank_match()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.transactions as t (t.id)}
-					<Table.Row>
-						<Table.Cell class="whitespace-nowrap">{date(t.booked_on)}</Table.Cell>
-						<Table.Cell class="max-w-md whitespace-normal">
-							<span class="block truncate">{t.description}</span>
-							{#if t.counterparty}
-								<span class="block truncate text-xs text-muted-foreground">{t.counterparty}</span>
-							{/if}
-						</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{money(t.amount_cents)}</Table.Cell>
-						<Table.Cell class="whitespace-normal">
-							{#if t.assigned}
-								<span class="text-xs">✓ {t.matched_label || m.bank_matched()}</span>
-							{:else}
-								<div class="flex flex-col items-start gap-1">
-									{#each t.suggestions as s (s.installment_id)}
-										<Button size="sm" variant="outline" onclick={() => match(t, [s])}>
-											{m.bank_match_with({
-												name: s.person_name,
-												item: `${s.description} · ${date(s.due_date)}`
-											})}
-										</Button>
-									{/each}
-									{#if t.combined.length}
-										<Button size="sm" variant="outline" onclick={() => match(t, t.combined)}>
-											{m.bank_match_combined({
-												count: t.combined.length,
-												names: [...new Set(t.combined.map((s) => s.person_name))].join(', ')
-											})}
-										</Button>
-									{/if}
-									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- il percorso viene da resolve(), più il conto -->
-									<Button
-										size="sm"
-										variant="ghost"
-										href={`${resolve('/(app)/banca/[id]', { id: t.id })}?conto=${data.account?.id}`}
-									>
-										{m.bank_assign()}
-									</Button>
-								</div>
-							{/if}
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	</Card.Root>
+	<DataTable
+		rows={shown}
+		key={(t) => t.id}
+		label={m.bank_title()}
+		name={(t) => t.description}
+		columns={[
+			{ label: m.bank_date(), cell: dateCell },
+			{ label: m.bank_movement(), cell: movementCell, primary: true },
+			{ label: m.prices_amount(), cell: amountCell, right: true, end: true },
+			{ label: m.bank_match(), cell: matchCell }
+		] satisfies Column<Schemas['BankTransaction']>[]}
+		empty={{ title: m.bank_empty_title(), description: m.bank_empty_hint() }}
+		filtered={filtering(params, filterFields, ['cerca', 'stato'])}
+		onclear={clearFilters}
+	/>
 {/if}
 
 <FormDialog

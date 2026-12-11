@@ -56,13 +56,17 @@
 		let n = 2;
 		while (prices.some((x) => x.code === `${p.code}-${n}`)) n++;
 		try {
-			await put([...prices, { ...p, code: `${p.code}-${n}`, label: m.prices_copy_label({ name: p.label }) }]);
+			await put([
+				...prices,
+				{ ...p, code: `${p.code}-${n}`, label: m.prices_copy_label({ name: p.label }) }
+			]);
 			await invalidateAll();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
-	const editHref = (code: string) => resolve('/(app)/offerte/[id]/prezzi/[code]', { id: offer, code });
+	const editHref = (code: string) =>
+		resolve('/(app)/offerte/[id]/prezzi/[code]', { id: offer, code });
 	const mandatoryTotal = $derived(
 		prices.filter((p) => p.mandatory).reduce((s, p) => s + p.amount_cents, 0)
 	);
@@ -72,7 +76,12 @@
 		{ label: m.pay_col_amount(), cell: amountCell, right: true, end: true },
 		{ label: m.prices_col_revenue(), cell: revenueCell },
 		{ label: m.prices_col_plan(), cell: planCell, from: 'lg', has: (p) => !!p.installment_plan },
-		{ label: m.prices_col_category(), cell: categoryCell, from: 'xl', has: (p) => !!p.participant_category },
+		{
+			label: m.prices_col_category(),
+			cell: categoryCell,
+			from: 'xl',
+			has: (p) => !!p.participant_category
+		},
 		{ label: m.prices_col_rules(), cell: rulesCell }
 	];
 </script>

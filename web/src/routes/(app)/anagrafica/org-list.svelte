@@ -1,94 +1,65 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import SearchIcon from '@lucide/svelte/icons/search';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Schemas } from '#lib/api.js';
 
 	/** Le organizzazioni, con il loro elenco (`/anagrafica?tipo=organizzazioni`). */
 	let {
-		search: initial,
-		organizations
-	}: { search: string; organizations: Schemas['Organization'][] } = $props();
-	// svelte-ignore state_referenced_locally
-	let q = $state(initial);
+		organizations,
+		filtered,
+		onclear
+	}: { organizations: Schemas['Organization'][]; filtered: boolean; onclear: () => void } =
+		$props();
+	type Org = Schemas['Organization'];
 
-	function search(event: SubmitEvent) {
-		event.preventDefault();
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- stessa pagina, cambia solo la ricerca
-		goto(`?${new URLSearchParams({ tipo: 'organizzazioni', q })}`, { reset: false, replace: true });
-	}
+	const href = (o: Org) => resolve('/(app)/organizzazioni/[id]', { id: o.id ?? '' });
+	const columns: Column<Org>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.orgs_kind(), cell: kindCell, has: (o) => !!o.kind },
+		{
+			label: m.people_tax_code(),
+			cell: taxCell,
+			from: 'lg',
+			has: (o) => !!(o.tax_code || o.vat_number)
+		},
+		{ label: m.people_contacts(), cell: contactsCell, has: (o) => !!(o.email || o.phone) }
+	];
 </script>
 
-<div class="flex flex-wrap items-center justify-between gap-2">
-	<form class="relative w-full max-w-sm" onsubmit={search}>
-		<SearchIcon
-			class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-		/>
-		<Input
-			type="search"
-			class="h-9 bg-card pl-9"
-			placeholder={m.orgs_search()}
-			aria-label={m.orgs_search()}
-			bind:value={q}
-		/>
-	</form>
+{#snippet nameCell(o: Org)}
+	<span class="flex items-center gap-2">
+		<PersonAvatar person={o} size={24} />
+		<a class="font-semibold underline-offset-4 hover:underline" href={href(o)}>{o.name}</a>
+	</span>
+{/snippet}
+{#snippet kindCell(o: Org)}{o.kind ?? ''}{/snippet}
+{#snippet taxCell(o: Org)}<span class="font-mono text-xs">{o.tax_code || o.vat_number || ''}</span
+	>{/snippet}
+{#snippet contactsCell(o: Org)}
+	<span class="text-muted-foreground">{[o.email, o.phone].filter(Boolean).join(' · ')}</span>
+{/snippet}
+{#snippet menu(o: Org)}
+	<RowMenu name={o.name} actions={[{ label: m.row_open(), href: href(o) }]} />
+{/snippet}
+{#snippet create()}
 	<Button size="sm" href={resolve('/(app)/organizzazioni/nuova')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.orgs_new()}
 	</Button>
-</div>
+{/snippet}
 
-{#if organizations.length === 0}
-	<Empty.Root class="rounded-xl border bg-card">
-		<Empty.Header><Empty.Title>{m.orgs_empty()}</Empty.Title></Empty.Header>
-		<Empty.Content>
-			<Button size="sm" href={resolve('/(app)/organizzazioni/nuova')}>
-				<PlusIcon data-icon="inline-start" />
-				{m.orgs_new()}
-			</Button>
-		</Empty.Content>
-	</Empty.Root>
-{:else}
-	<Card.Root class="py-0">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.org_name()}</Table.Head>
-					<Table.Head>{m.orgs_kind()}</Table.Head>
-					<Table.Head class="hidden md:table-cell">{m.people_tax_code()}</Table.Head>
-					<Table.Head>{m.people_contacts()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each organizations as o (o.id)}
-					<Table.Row>
-						<Table.Cell>
-							<span class="flex items-center gap-2">
-								<PersonAvatar person={o} size={24} />
-								<a
-									class="font-semibold underline-offset-4 hover:underline"
-									href={resolve('/(app)/organizzazioni/[id]', { id: o.id ?? '' })}>{o.name}</a
-								>
-							</span>
-						</Table.Cell>
-						<Table.Cell>{o.kind ?? ''}</Table.Cell>
-						<Table.Cell class="hidden font-mono text-xs md:table-cell">
-							{o.tax_code || o.vat_number || ''}
-						</Table.Cell>
-						<Table.Cell class="text-muted-foreground">
-							{[o.email, o.phone].filter(Boolean).join(' · ')}
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	</Card.Root>
-{/if}
+<DataTable
+	rows={organizations}
+	key={(o) => o.id ?? ''}
+	label={m.nav_organizations()}
+	{columns}
+	{menu}
+	empty={{ title: m.orgs_none(), action: create }}
+	{filtered}
+	{onclear}
+/>

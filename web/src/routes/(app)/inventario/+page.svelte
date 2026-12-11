@@ -1,17 +1,18 @@
 <script lang="ts">
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import type { Schemas } from '#lib/api.js';
+	import { page } from '$app/state';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import Choice from '#lib/components/app/choice.svelte';
-	import * as Table from '#lib/components/ui/table/index.js';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { alertLabel } from '#lib/components/inventory/loan-labels.js';
@@ -24,7 +25,6 @@
 	let { data }: PageProps = $props();
 
 	let categoryOpen = $state(false);
-	let q = $derived(data.query.q ?? '');
 	const locations = $derived(
 		[...new Set(data.assets.map((a) => a.location).filter(Boolean))].sort() as string[]
 	);
@@ -34,15 +34,105 @@
 	const statusLabel = (code: string) =>
 		data.options.statuses.find((s) => s.code === code)?.label ?? code;
 
-	function filter(patch: Record<string, string>) {
-		const params = new URLSearchParams(
-			Object.entries({ ...data.query, ...patch }).filter(([, v]) => v)
-		);
-		const url = resolve('/(app)/inventario');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
-		goto(`${url}?${params}`);
+	// i filtri stanno nell'indirizzo e il caricamento li passa all'API
+	const filterFields = $derived<FilterField[]>([
+		{
+			key: 'location',
+			label: m.inventory_location(),
+			kind: 'select',
+			options: locations.map((l) => ({ value: l, label: l }))
+		},
+		{
+			key: 'category',
+			label: m.inventory_category(),
+			kind: 'select',
+			options: data.categories
+				.filter((c) => c.mode === 'item')
+				.map((c) => ({ value: c.code, label: c.name }))
+		},
+		{
+			key: 'status',
+			label: m.inventory_status(),
+			kind: 'select',
+			options: data.options.statuses.map((s) => ({ value: s.code, label: s.label }))
+		}
+	]);
+	const dueField: FilterField = {
+		key: 'due',
+		label: m.inventory_due_filter(),
+		kind: 'select',
+		options: [{ value: 'true', label: m.inventory_due_filter() }]
+	};
+	function clearFilters() {
+		const next = cleared(page.url.searchParams, filterFields, ['q', 'due']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${next}`, { reset: false });
 	}
+
+	const columns = $derived<Column<Schemas['AssetRow']>[]>([
+		{ label: m.inventory_code(), cell: code },
+		{ label: m.inventory_name(), cell: name, primary: true },
+		{ label: m.inventory_location(), cell: location, has: (a) => !!a.location },
+		{ label: m.inventory_status(), cell: status, end: true },
+		{ label: m.inventory_holder(), cell: holder, has: (a) => !!a.holder_name }
+	]);
 </script>
+
+{#snippet code(a: Schemas['AssetRow'])}
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+	<a
+		class="font-mono underline-offset-2 hover:underline"
+		href={resolve('/(app)/inventario/[id]', { id: a.id })}>{a.code}</a
+	>
+{/snippet}
+
+{#snippet name(a: Schemas['AssetRow'])}
+	<span class="flex flex-col">
+		<span>{a.name}</span>
+		<span class="text-xs text-muted-foreground">{a.category_name}</span>
+	</span>
+{/snippet}
+
+{#snippet location(a: Schemas['AssetRow'])}{a.location ?? '—'}{/snippet}
+
+{#snippet status(a: Schemas['AssetRow'])}
+	<span class="flex flex-wrap gap-1">
+		<Badge variant="secondary">{statusLabel(a.status)}</Badge>
+		{#if a.next_due && a.next_due <= soon}
+			<Badge variant={a.next_due < today ? 'destructive' : 'outline'}>
+				{m.inventory_due_badge({ date: new Date(a.next_due).toLocaleDateString(getLocale()) })}
+			</Badge>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet holder(a: Schemas['AssetRow'])}
+	{#if a.holder_person_id}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
+		<a
+			class="underline-offset-2 hover:underline"
+			href={`${resolve('/(app)/persone/[id]', { id: a.holder_person_id })}?sezione=inventario`}
+			>{a.holder_name}</a
+		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{:else}
+		{a.holder_name ?? '—'}
+	{/if}
+{/snippet}
+
+{#snippet rowMenu(a: Schemas['AssetRow'])}
+	<RowMenu
+		name={a.name}
+		actions={[{ label: m.row_open(), href: resolve('/(app)/inventario/[id]', { id: a.id }) }]}
+	/>
+{/snippet}
+
+{#snippet add()}
+	<Button href={resolve('/(app)/inventario/nuovo')}>
+		<PlusIcon data-icon="inline-start" />
+		{m.inventory_new()}
+	</Button>
+{/snippet}
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- le schede vengono da resolve(), più la sezione -->
 
@@ -111,126 +201,22 @@
 		</Card.Root>
 	{/if}
 
-	<Card.Root>
-		<Card.Header>
-			<form
-				class="grid gap-3 sm:grid-cols-4"
-				onsubmit={(e) => {
-					e.preventDefault();
-					filter({ q });
-				}}
-			>
-				<Field.Field>
-					<Field.FieldLabel for="inv-q">{m.inventory_search()}</Field.FieldLabel>
-					<Input id="inv-q" type="search" bind:value={q} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="inv-location">{m.inventory_location()}</Field.FieldLabel>
-					<Choice
-						id="inv-location"
-						items={[
-							{ value: '', label: m.inventory_all() },
-							...locations.map((l) => ({ value: l, label: l }))
-						]}
-						value={data.query.location ?? ''}
-						onchange={(v) => filter({ location: v })}
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="inv-category">{m.inventory_category()}</Field.FieldLabel>
-					<Choice
-						id="inv-category"
-						items={[
-							{ value: '', label: m.inventory_all() },
-							...data.categories
-								.filter((c) => c.mode === 'item')
-								.map((c) => ({ value: c.code, label: c.name }))
-						]}
-						value={data.query.category ?? ''}
-						onchange={(v) => filter({ category: v })}
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="inv-status">{m.inventory_status()}</Field.FieldLabel>
-					<Choice
-						id="inv-status"
-						items={[
-							{ value: '', label: m.inventory_all() },
-							...data.options.statuses.map((s) => ({ value: s.code, label: s.label }))
-						]}
-						value={data.query.status ?? ''}
-						onchange={(v) => filter({ status: v })}
-					/>
-				</Field.Field>
-				<label class="flex min-h-9 items-center gap-2 self-end text-sm">
-					<Checkbox
-						checked={data.query.due === 'true'}
-						onCheckedChange={(on) => filter({ due: on ? 'true' : '' })}
-					/>
-					{m.inventory_due_filter()}
-				</label>
-			</form>
-		</Card.Header>
-		<Card.Content>
-			{#if data.assets.length === 0}
-				<p class="text-sm text-muted-foreground">{m.inventory_none()}</p>
-			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>{m.inventory_code()}</Table.Head>
-							<Table.Head>{m.inventory_name()}</Table.Head>
-							<Table.Head>{m.inventory_location()}</Table.Head>
-							<Table.Head>{m.inventory_status()}</Table.Head>
-							<Table.Head>{m.inventory_holder()}</Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each data.assets as a (a.id)}
-							<Table.Row>
-								<Table.Cell class="font-mono">
-									<a
-										class="underline-offset-2 hover:underline"
-										href={resolve('/(app)/inventario/[id]', { id: a.id })}>{a.code}</a
-									>
-								</Table.Cell>
-								<Table.Cell>
-									<span class="flex flex-col">
-										<span>{a.name}</span>
-										<span class="text-xs text-muted-foreground">{a.category_name}</span>
-									</span>
-								</Table.Cell>
-								<Table.Cell>{a.location ?? '—'}</Table.Cell>
-								<Table.Cell>
-									<span class="flex flex-wrap gap-1">
-										<Badge variant="secondary">{statusLabel(a.status)}</Badge>
-										{#if a.next_due && a.next_due <= soon}
-											<Badge variant={a.next_due < today ? 'destructive' : 'outline'}>
-												{m.inventory_due_badge({
-													date: new Date(a.next_due).toLocaleDateString(getLocale())
-												})}
-											</Badge>
-										{/if}
-									</span>
-								</Table.Cell>
-								<Table.Cell>
-									{#if a.holder_person_id}
-										<a
-											class="underline-offset-2 hover:underline"
-											href={`${resolve('/(app)/persone/[id]', { id: a.holder_person_id })}?sezione=inventario`}
-											>{a.holder_name}</a
-										>
-									{:else}
-										{a.holder_name ?? '—'}
-									{/if}
-								</Table.Cell>
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
-			{/if}
-		</Card.Content>
-	</Card.Root>
+	<FilterBar fields={filterFields} quick={dueField} searchLabel={m.inventory_search()} search="q" />
+	<DataTable
+		rows={data.assets}
+		key={(a) => a.id}
+		label={m.inventory_title()}
+		{columns}
+		menu={rowMenu}
+		name={(a) => a.name}
+		empty={{
+			title: m.inventory_empty_title(),
+			description: m.inventory_none(),
+			action: data.categories.some((c) => c.mode === 'item') ? add : undefined
+		}}
+		filtered={filtering(page.url.searchParams, filterFields, ['q', 'due'])}
+		onclear={clearFilters}
+	/>
 
 	<StockCard
 		stocks={data.stocks}

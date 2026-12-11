@@ -1,12 +1,15 @@
 <script lang="ts">
-	import CardList from '#lib/components/app/card-list.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
@@ -15,14 +18,10 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { Switch } from '#lib/components/ui/switch/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ApplicationsCard from './applications-card.svelte';
@@ -72,7 +71,6 @@
 	// azioni in blocco sui soci spuntati
 	let picked = $state<string[]>([]);
 	const pickedMembers = $derived(data.members.filter((s) => picked.includes(s.id)));
-	const allPicked = $derived(data.members.length > 0 && picked.length === data.members.length);
 	let notice = $state<string | null>(null);
 	let renewOpen = $state(false);
 	let paidOn = $state('');
@@ -87,27 +85,83 @@
 		picked = [];
 	}
 
-	function toggleEnded(on: boolean) {
-		const url = resolve('/(app)/soci');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
-		goto(on ? `${url}?cessati=1` : url, { reset: false });
+	// i filtri sono nell'indirizzo: i soci già caricati si filtrano qui, i cessati li carica il server
+	const param = (k: string) => page.url.searchParams.get(k) ?? '';
+	const fields = $derived<FilterField[]>([
+		{
+			key: 'stato',
+			label: m.members_status(),
+			kind: 'select',
+			options: [
+				...new Map(
+					data.members.flatMap((s) =>
+						s.status_code ? [[s.status_code, s.status_label ?? s.status_code] as const] : []
+					)
+				).entries()
+			].map(([value, label]) => ({ value, label }))
+		},
+		{
+			key: 'categoria',
+			label: m.members_category(),
+			kind: 'select',
+			options: [
+				...new Map(
+					data.members.map(
+						(s) => [s.category, categoryName(data.types, s.category, s.membership_type_id)] as const
+					)
+				).entries()
+			].map(([value, label]) => ({ value, label }))
+		},
+		...(data.entities.length > 1
+			? [
+					{
+						key: 'entita',
+						label: m.members_entity(),
+						kind: 'select' as const,
+						options: data.entities.map((e) => ({ value: e.id, label: e.name }))
+					}
+				]
+			: []),
+		{ key: 'cessati', label: m.members_show_ended(), kind: 'bool' }
+	]);
+	const NO_STATUS = '_nessuno';
+	const rows = $derived(
+		data.members.filter(
+			(s) =>
+				(!param('cerca') ||
+					`${s.name} ${s.member_number}`.toLowerCase().includes(param('cerca').toLowerCase())) &&
+				(!param('stato') ||
+					(param('stato') === NO_STATUS ? !s.status_code : s.status_code === param('stato'))) &&
+				(!param('categoria') || s.category === param('categoria')) &&
+				(!param('entita') || s.legal_entity_id === param('entita'))
+		)
+	);
+	// ciò che non si vede più non resta selezionato: le azioni in blocco agiscono solo su ciò che c'è
+	$effect(() => {
+		if (picked.some((id) => !rows.some((s) => s.id === id)))
+			picked = picked.filter((id) => rows.some((s) => s.id === id));
+	});
+	function clearFilters() {
+		const q = cleared(page.url.searchParams, fields, ['cerca']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${q}`, { reset: false });
 	}
+
+	const columns = $derived<Column<Member>[]>([
+		{ label: m.members_number(), cell: numberCell, noMobile: true },
+		{ label: m.members_name(), cell: memberName, primary: true },
+		{ label: m.members_category(), cell: categoryCell },
+		{ label: m.members_status(), cell: state, end: true },
+		{ label: m.members_covered(), cell: coveredCell, has: (s) => !!s.covered_until },
+		...(data.entities.length > 1
+			? [{ label: m.members_entity(), cell: entityCell, from: 'lg' as const }]
+			: [])
+	]);
 </script>
 
 <svelte:head><title>{m.members_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader
-	title={m.members_title()}
-	count={data.members.length}
-	description={m.members_description()}
->
-	{#each data.entities as e (e.id)}
-		<ExportLink
-			list="members_book"
-			params={{ legal_entity_id: e.id }}
-			label={`${m.members_book()}${data.entities.length > 1 ? ` · ${e.name}` : ''}`}
-		/>
-	{/each}
+<PageHeader title={m.members_title()} count={rows.length} description={m.members_description()}>
 	<Button size="sm" onclick={admit} disabled={data.types.length === 0}>
 		<PlusIcon data-icon="inline-start" />
 		{m.members_admit()}
@@ -125,12 +179,17 @@
 	/>
 </div>
 
-<Field.Field orientation="horizontal" class="w-fit">
-	<Switch id="members-ended" checked={data.ended} onCheckedChange={toggleEnded} />
-	<Field.FieldLabel for="members-ended" class="font-normal"
-		>{m.members_show_ended()}</Field.FieldLabel
-	>
-</Field.Field>
+<FilterBar {fields}>
+	{#snippet actions()}
+		{#each data.entities as e (e.id)}
+			<ExportLink
+				list="members_book"
+				params={{ legal_entity_id: e.id }}
+				label={`${m.members_book()}${data.entities.length > 1 ? ` · ${e.name}` : ''}`}
+			/>
+		{/each}
+	{/snippet}
+</FilterBar>
 
 {#if notice}
 	<Alert.Root>
@@ -139,74 +198,40 @@
 	</Alert.Root>
 {/if}
 
-{#if data.members.length === 0}
-	<Empty.Root>
-		<Empty.Header>
-			<Empty.Title>{m.members_empty()}</Empty.Title>
-			{#if data.types.length === 0}<Empty.Description>{m.members_no_types()}</Empty.Description
-				>{/if}
-		</Empty.Header>
-	</Empty.Root>
-{:else}
-	<Card.Root class="hidden py-0 md:block">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head class="w-10">
-						<Checkbox
-							aria-label={m.bulk_select_all()}
-							checked={allPicked}
-							onCheckedChange={(v) => (picked = v ? data.members.map((s) => s.id) : [])}
-						/>
-					</Table.Head>
-					<Table.Head class="w-14">{m.members_number()}</Table.Head>
-					<Table.Head>{m.members_name()}</Table.Head>
-					<Table.Head>{m.members_category()}</Table.Head>
-					<Table.Head>{m.members_status()}</Table.Head>
-					<Table.Head>{m.members_covered()}</Table.Head>
-					{#if data.entities.length > 1}<Table.Head>{m.members_entity()}</Table.Head>{/if}
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.members as s (s.id)}
-					<Table.Row>
-						<Table.Cell>
-							{@render pick(s)}
-						</Table.Cell>
-						<Table.Cell class="tabular-nums">{s.member_number}</Table.Cell>
-						<Table.Cell>
-							{@render memberName(s)}
-						</Table.Cell>
-						<Table.Cell>{categoryName(data.types, s.category, s.membership_type_id)}</Table.Cell>
-						<Table.Cell>
-							{@render state(s)}
-						</Table.Cell>
-						<Table.Cell>{date(s.covered_until)}</Table.Cell>
-						{#if data.entities.length > 1}<Table.Cell>{entityName(s.legal_entity_id)}</Table.Cell
-							>{/if}
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	</Card.Root>
-	<CardList items={data.members} key={(s) => s.id} label={m.nav_members()}>
-		{#snippet item(s)}
-			{@render pick(s)}
-			<div class="flex min-w-0 flex-1 flex-col gap-1">
-				<span class="flex items-start gap-2">
-					<span class="min-w-0 flex-1">{@render memberName(s)}</span>
-					<span class="text-muted-foreground tabular-nums">{s.member_number}</span>
-				</span>
-				<span class="text-muted-foreground">
-					{categoryName(data.types, s.category, s.membership_type_id)}
-					{#if s.covered_until}· {m.members_covered()} {date(s.covered_until)}{/if}
-					{#if data.entities.length > 1}· {entityName(s.legal_entity_id)}{/if}
-				</span>
-				<span class="flex flex-wrap items-center gap-2">{@render state(s)}</span>
-			</div>
-		{/snippet}
-	</CardList>
-{/if}
+<DataTable
+	{rows}
+	key={(s) => s.id}
+	label={m.nav_members()}
+	{columns}
+	bind:selected={picked}
+	name={(s) => s.name}
+	{menu}
+	empty={{
+		title: m.members_none(),
+		description: data.types.length === 0 ? m.members_no_types() : undefined,
+		action: data.types.length > 0 ? create : undefined
+	}}
+	filtered={filtering(page.url.searchParams, fields, ['cerca'])}
+	onclear={clearFilters}
+/>
+
+{#snippet numberCell(s: Member)}{s.member_number}{/snippet}
+{#snippet categoryCell(s: Member)}{categoryName(
+		data.types,
+		s.category,
+		s.membership_type_id
+	)}{/snippet}
+{#snippet coveredCell(s: Member)}{date(s.covered_until)}{/snippet}
+{#snippet entityCell(s: Member)}{entityName(s.legal_entity_id)}{/snippet}
+{#snippet menu(s: Member)}
+	<RowMenu name={s.name} actions={[{ label: m.row_open(), href: memberHref(s.id) }]} />
+{/snippet}
+{#snippet create()}
+	<Button size="sm" onclick={admit}>
+		<PlusIcon data-icon="inline-start" />
+		{m.members_admit()}
+	</Button>
+{/snippet}
 
 {#snippet memberName(s: Member)}
 	<a class="font-semibold underline-offset-4 hover:underline" href={memberHref(s.id)}>
@@ -235,14 +260,6 @@
 	{:else}
 		<span class="text-muted-foreground">{m.members_no_status()}</span>
 	{/if}
-{/snippet}
-
-{#snippet pick(s: Member)}
-	<Checkbox
-		aria-label={m.bulk_select({ name: s.name })}
-		checked={picked.includes(s.id)}
-		onCheckedChange={(v) => (picked = v ? [...picked, s.id] : picked.filter((x) => x !== s.id))}
-	/>
 {/snippet}
 
 <SelectionBar

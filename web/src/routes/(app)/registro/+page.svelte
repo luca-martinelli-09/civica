@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -178,7 +179,12 @@
 		/>
 	{:else}
 		{#if days.length === 0}
-			<p class="text-muted-foreground">{m.register_empty()}</p>
+			<EmptyState
+				title={m.register_empty_title()}
+				description={m.register_empty()}
+				filtered={data.mine}
+				onclear={() => open({ mine: false })}
+			/>
 		{/if}
 		{#each days as [key, list] (key)}
 			<section class="flex flex-col gap-2">

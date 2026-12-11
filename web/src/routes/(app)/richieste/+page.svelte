@@ -1,14 +1,16 @@
 <script lang="ts">
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import FileDownIcon from '@lucide/svelte/icons/file-down';
+	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -49,91 +51,120 @@
 			method: 'POST',
 			body: { approve: false, reason } satisfies Schemas['DocumentRequestDecision']
 		});
+
+	// ricerca e stato nell'indirizzo; si filtrano le richieste già caricate
+	const statusField: FilterField = {
+		key: 'stato',
+		label: m.req_status(),
+		kind: 'select',
+		options: Object.entries(statuses).map(([value, label]) => ({ value, label: label() }))
+	};
+	const q = $derived(page.url.searchParams);
+	const listed = $derived(
+		data.requests.filter((r) => {
+			const [status, search] = [q.get('stato'), q.get('cerca')?.trim().toLowerCase()];
+			return (
+				(!status || r.status === status) &&
+				(!search || r.person_name.toLowerCase().includes(search))
+			);
+		})
+	);
+	function clearFilters() {
+		const next = cleared(q, [], ['cerca', 'stato']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${next}`, { reset: false });
+	}
+
+	const columns = $derived<Column<Schemas['DocumentRequest']>[]>([
+		{ label: m.gov_person(), cell: person, primary: true },
+		{ label: m.req_kind(), cell: kind },
+		{ label: m.req_date(), cell: created },
+		{ label: m.req_status(), cell: status, end: true }
+	]);
 </script>
+
+<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
+{#snippet person(r: Schemas['DocumentRequest'])}
+	<a
+		class="font-medium underline-offset-2 hover:underline"
+		href={`${resolve('/(app)/persone/[id]', { id: r.person_id })}?sezione=documenti`}
+		>{r.person_name}</a
+	>
+{/snippet}
+
+{#snippet kind(r: Schemas['DocumentRequest'])}
+	<span class="flex flex-col">
+		<span
+			>{r.kind === 'tax_summary'
+				? m.req_kind_tax({ year: r.year ?? '' })
+				: m.req_kind_attendance()}{r.offer_name ? ` · ${r.offer_name}` : ''}</span
+		>
+		{#if r.purpose || r.rejection_reason}
+			<span class="text-xs text-muted-foreground"
+				>{[r.purpose, r.rejection_reason].filter(Boolean).join(' · ')}</span
+			>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet created(r: Schemas['DocumentRequest'])}
+	<span class="text-muted-foreground">{when(r.created_at)}</span>
+{/snippet}
+
+{#snippet status(r: Schemas['DocumentRequest'])}
+	<Badge
+		variant={r.status === 'requested'
+			? 'default'
+			: r.status === 'rejected'
+				? 'destructive'
+				: 'secondary'}
+	>
+		{statuses[r.status]?.() ?? r.status}
+	</Badge>
+{/snippet}
+
+{#snippet rowMenu(r: Schemas['DocumentRequest'])}
+	{#if r.status === 'requested'}
+		<RowMenu
+			name={r.person_name}
+			actions={[
+				{ label: m.req_approve(), onselect: () => approve(r.id) },
+				{
+					label: m.req_reject(),
+					onselect: () => ((rejecting = r.id), (reason = ''), (open = true))
+				}
+			]}
+		/>
+	{:else if r.issued_document_id}
+		<RowMenu
+			name={r.person_name}
+			actions={[
+				{ label: m.req_download(), href: `/api/issued-documents/${r.issued_document_id}/pdf` }
+			]}
+		/>
+	{/if}
+{/snippet}
 
 <svelte:head><title>{m.req_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.req_title()} count={data.requests.length} description={m.req_description()} />
+<PageHeader title={m.req_title()} count={listed.length} description={m.req_description()} />
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
-{#if data.requests.length === 0}
-	<p class="text-sm text-muted-foreground">{m.req_none()}</p>
-{:else}
-	<Table.Root>
-		<Table.Header>
-			<Table.Row>
-				<Table.Head>{m.gov_person()}</Table.Head>
-				<Table.Head>{m.req_kind()}</Table.Head>
-				<Table.Head>{m.req_date()}</Table.Head>
-				<Table.Head>{m.req_status()}</Table.Head>
-				<Table.Head></Table.Head>
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#each data.requests as r (r.id)}
-				<Table.Row>
-					<Table.Cell>
-						<a
-							class="font-medium underline-offset-2 hover:underline"
-							href={`${resolve('/(app)/persone/[id]', { id: r.person_id })}?sezione=documenti`}
-							>{r.person_name}</a
-						>
-					</Table.Cell>
-					<Table.Cell class="whitespace-normal">
-						<span class="flex flex-col">
-							<span
-								>{r.kind === 'tax_summary'
-									? m.req_kind_tax({ year: r.year ?? '' })
-									: m.req_kind_attendance()}{r.offer_name ? ` · ${r.offer_name}` : ''}</span
-							>
-							{#if r.purpose || r.rejection_reason}
-								<span class="text-xs text-muted-foreground"
-									>{[r.purpose, r.rejection_reason].filter(Boolean).join(' · ')}</span
-								>
-							{/if}
-						</span>
-					</Table.Cell>
-					<Table.Cell class="text-muted-foreground">{when(r.created_at)}</Table.Cell>
-					<Table.Cell>
-						<Badge
-							variant={r.status === 'requested'
-								? 'default'
-								: r.status === 'rejected'
-									? 'destructive'
-									: 'secondary'}
-						>
-							{statuses[r.status]?.() ?? r.status}
-						</Badge>
-					</Table.Cell>
-					<Table.Cell class="text-right">
-						{#if r.status === 'requested'}
-							<Button size="sm" onclick={() => approve(r.id)}>{m.req_approve()}</Button>
-							<Button
-								size="sm"
-								variant="ghost"
-								onclick={() => ((rejecting = r.id), (reason = ''), (open = true))}
-							>
-								{m.req_reject()}
-							</Button>
-						{:else if r.issued_document_id}
-							<Button
-								size="sm"
-								variant="outline"
-								href={`/api/issued-documents/${r.issued_document_id}/pdf`}
-								download
-							>
-								<FileDownIcon data-icon="inline-start" />
-								{m.req_download()}
-							</Button>
-						{/if}
-					</Table.Cell>
-				</Table.Row>
-			{/each}
-		</Table.Body>
-	</Table.Root>
-{/if}
+<div class="flex flex-col gap-4">
+	<FilterBar quick={statusField} searchLabel={m.req_search()} />
+	<DataTable
+		rows={listed}
+		key={(r) => r.id}
+		label={m.req_title()}
+		{columns}
+		menu={rowMenu}
+		name={(r) => r.person_name}
+		empty={{ title: m.req_empty_title(), description: m.req_none() }}
+		filtered={filtering(q, [], ['cerca', 'stato'])}
+		onclear={clearFilters}
+	/>
+</div>
 
 <FormDialog bind:open title={m.req_reject()} onsubmit={reject}>
 	<Field.Field>

@@ -3,10 +3,14 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -14,7 +18,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import * as Table from '#lib/components/ui/table/index.js';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -88,11 +92,104 @@
 			} satisfies Schemas['PayoutInput']
 		});
 	};
+	type Engagement = Schemas['Engagement'];
+	const columns: Column<Engagement>[] = [
+		{ label: m.gov_person(), cell: personCell, primary: true },
+		{ label: m.staff_role(), cell: roleCell },
+		{ label: m.staff_period(), cell: periodCell, from: 'lg' },
+		{ label: m.staff_rate(), cell: rateCell, end: true },
+		{ label: m.staff_letter(), cell: letterCell }
+	];
+	const fields = $derived<FilterField[]>([
+		{
+			key: 'ruolo',
+			label: m.staff_role(),
+			kind: 'select',
+			options: data.roles.map((r) => ({ value: r.code, label: r.label }))
+		},
+		{
+			key: 'lettera',
+			label: m.staff_letter(),
+			kind: 'select',
+			options: [
+				{ value: 'letta', label: m.staff_letter_read() },
+				{ value: 'inviata', label: m.staff_letter_sent() },
+				{ value: 'da-emettere', label: m.staff_letter_todo() }
+			]
+		}
+	]);
+	const letterState = (e: Engagement) =>
+		e.letter_acknowledged_at ? 'letta' : e.letter_document_id ? 'inviata' : 'da-emettere';
+	const param = (k: string) => page.url.searchParams.get(k) ?? '';
+	const engagements = $derived(
+		data.engagements.filter(
+			(e) =>
+				(!param('cerca') ||
+					`${e.person_name} ${e.role_label}`
+						.toLowerCase()
+						.includes(param('cerca').toLowerCase())) &&
+				(!param('ruolo') || e.role === param('ruolo')) &&
+				(!param('lettera') || letterState(e) === param('lettera'))
+		)
+	);
+	function clearFilters() {
+		const q = cleared(page.url.searchParams, fields, ['cerca']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${q}`, { reset: false });
+	}
 	const reasons: Record<string, () => string> = {
 		no_iban: m.staff_no_iban,
 		not_verified: m.staff_not_verified
 	};
 </script>
+
+{#snippet personCell(e: Engagement)}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- la sezione è una query sul percorso risolto -->
+	<a
+		class="font-semibold underline-offset-4 hover:underline"
+		href={`${resolve('/(app)/persone/[id]', { id: e.person_id })}?sezione=collaborazioni`}
+		>{e.person_name}</a
+	>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{/snippet}
+{#snippet roleCell(e: Engagement)}
+	<span class="flex flex-col">
+		<span>{e.role_label}</span>
+		<span class="text-xs text-muted-foreground"
+			>{classLabel(e.classification)} · {e.section_name}</span
+		>
+	</span>
+{/snippet}
+{#snippet periodCell(e: Engagement)}
+	{day(e.valid_from)}{e.valid_to ? ` – ${day(e.valid_to)}` : ''}
+{/snippet}
+{#snippet rateCell(e: Engagement)}{rateLabel(e.rate as Rate)}{/snippet}
+{#snippet letterCell(e: Engagement)}
+	{#if e.letter_acknowledged_at}
+		<Badge variant="secondary">{m.staff_letter_read()}</Badge>
+	{:else if e.letter_document_id}
+		<Badge variant="outline">{m.staff_letter_sent()}</Badge>
+	{:else}
+		<Badge variant="outline">{m.staff_letter_todo()}</Badge>
+	{/if}
+{/snippet}
+{#snippet menu(e: Engagement)}
+	<RowMenu
+		name={e.person_name}
+		actions={[
+			{ label: m.staff_compensate(), onselect: () => startPay(e) },
+			...(e.letter_document_id || e.letter_acknowledged_at
+				? []
+				: [{ label: m.staff_letter_issue(), onselect: () => letter(e) }])
+		]}
+	/>
+{/snippet}
+{#snippet create()}
+	<Button size="sm" href={resolve('/(app)/staff/nuovo')}>
+		<PlusIcon data-icon="inline-start" />
+		{m.staff_new()}
+	</Button>
+{/snippet}
 
 <svelte:head><title>{m.staff_title()} · {m.app_name()}</title></svelte:head>
 
@@ -113,65 +210,22 @@
 	<Card.Root>
 		<Card.Header><Card.Title><h2>{m.staff_engagements()}</h2></Card.Title></Card.Header>
 		<Card.Content>
-			{#if data.engagements.length === 0}
-				<p class="text-sm text-muted-foreground">{m.staff_none()}</p>
-			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>{m.gov_person()}</Table.Head>
-							<Table.Head>{m.staff_role()}</Table.Head>
-							<Table.Head>{m.staff_period()}</Table.Head>
-							<Table.Head>{m.staff_rate()}</Table.Head>
-							<Table.Head>{m.staff_letter()}</Table.Head>
-							<Table.Head></Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each data.engagements as e (e.id)}
-							<Table.Row>
-								<Table.Cell>
-									<!-- eslint-disable svelte/no-navigation-without-resolve -- la sezione è una query sul percorso risolto -->
-									<a
-										class="underline-offset-2 hover:underline"
-										href={`${resolve('/(app)/persone/[id]', { id: e.person_id })}?sezione=collaborazioni`}
-										>{e.person_name}</a
-									>
-									<!-- eslint-enable svelte/no-navigation-without-resolve -->
-								</Table.Cell>
-								<Table.Cell>
-									<span class="flex flex-col">
-										<span>{e.role_label}</span>
-										<span class="text-xs text-muted-foreground"
-											>{classLabel(e.classification)} · {e.section_name}</span
-										>
-									</span>
-								</Table.Cell>
-								<Table.Cell
-									>{day(e.valid_from)}{e.valid_to ? ` – ${day(e.valid_to)}` : ''}</Table.Cell
-								>
-								<Table.Cell>{rateLabel(e.rate as Rate)}</Table.Cell>
-								<Table.Cell>
-									{#if e.letter_acknowledged_at}
-										<Badge variant="secondary">{m.staff_letter_read()}</Badge>
-									{:else if e.letter_document_id}
-										<Badge variant="outline">{m.staff_letter_sent()}</Badge>
-									{:else}
-										<Button size="sm" variant="ghost" onclick={() => letter(e)}
-											>{m.staff_letter_issue()}</Button
-										>
-									{/if}
-								</Table.Cell>
-								<Table.Cell class="text-right">
-									<Button size="sm" variant="outline" onclick={() => startPay(e)}
-										>{m.staff_compensate()}</Button
-									>
-								</Table.Cell>
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
-			{/if}
+			<div class="flex flex-col gap-3">
+				<FilterBar {fields} />
+				<DataTable
+					rows={engagements}
+					key={(e) => e.id}
+					label={m.staff_engagements()}
+					{columns}
+					{menu}
+					empty={{
+						title: m.staff_none_title(),
+						action: create
+					}}
+					filtered={filtering(page.url.searchParams, fields, ['cerca'])}
+					onclear={clearFilters}
+				/>
+			</div>
 		</Card.Content>
 	</Card.Root>
 

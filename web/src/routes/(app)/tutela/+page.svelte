@@ -3,6 +3,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -11,7 +13,6 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -70,6 +71,12 @@
 			} satisfies Schemas['ConductCodeInput']
 		});
 
+	const columns = $derived<Column<Schemas['PendingConduct']>[]>([
+		{ label: m.safeguarding_person(), cell: who, primary: true },
+		{ label: m.safeguarding_why(), cell: why },
+		{ label: m.safeguarding_last_accepted(), cell: last }
+	]);
+
 	async function onPaper(person: string, code: string) {
 		error = null;
 		try {
@@ -89,6 +96,21 @@
 <PageHeader title={m.safeguarding_title()} description={m.safeguarding_description()} />
 
 {#if error}<ErrorAlert message={error} />{/if}
+
+{#snippet who(p: Schemas['PendingConduct'])}<span class="font-medium">{p.person_name}</span
+	>{/snippet}
+
+{#snippet why(p: Schemas['PendingConduct'])}
+	<span class="flex flex-wrap gap-1">
+		{#each p.reasons as r (r)}
+			<Badge variant="outline">{reasons[r]?.() ?? r}</Badge>
+		{/each}
+	</span>
+{/snippet}
+
+{#snippet last(p: Schemas['PendingConduct'])}
+	<span class="text-muted-foreground">{p.last_accepted_at ? day(p.last_accepted_at) : '—'}</span>
+{/snippet}
 
 {#each data.entities as e (e.legal_entity_id)}
 	<section class="flex flex-col gap-4">
@@ -149,56 +171,30 @@
 		</div>
 
 		{#if e.code}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title>
-						<h3>{m.safeguarding_pending({ count: e.pending.length })}</h3>
-					</Card.Title>
-					<Card.Description>{m.safeguarding_pending_hint()}</Card.Description>
-				</Card.Header>
-				<Card.Content>
-					{#if e.pending.length === 0}
-						<p class="text-sm text-muted-foreground">{m.safeguarding_all_accepted()}</p>
-					{:else}
-						<Table.Root>
-							<Table.Header>
-								<Table.Row>
-									<Table.Head>{m.safeguarding_person()}</Table.Head>
-									<Table.Head>{m.safeguarding_why()}</Table.Head>
-									<Table.Head>{m.safeguarding_last_accepted()}</Table.Head>
-									<Table.Head><span class="sr-only">{m.safeguarding_on_paper()}</span></Table.Head>
-								</Table.Row>
-							</Table.Header>
-							<Table.Body>
-								{#each e.pending as p (p.person_id)}
-									<Table.Row>
-										<Table.Cell class="font-medium">{p.person_name}</Table.Cell>
-										<Table.Cell>
-											<div class="flex flex-wrap gap-1">
-												{#each p.reasons as r (r)}
-													<Badge variant="outline">{reasons[r]?.() ?? r}</Badge>
-												{/each}
-											</div>
-										</Table.Cell>
-										<Table.Cell class="text-muted-foreground">
-											{p.last_accepted_at ? day(p.last_accepted_at) : '—'}
-										</Table.Cell>
-										<Table.Cell class="text-right">
-											<Button
-												size="sm"
-												variant="ghost"
-												onclick={() => onPaper(p.person_id, e.code!.id)}
-											>
-												{m.safeguarding_on_paper()}
-											</Button>
-										</Table.Cell>
-									</Table.Row>
-								{/each}
-							</Table.Body>
-						</Table.Root>
-					{/if}
-				</Card.Content>
-			</Card.Root>
+			{@const code = e.code}
+			<div class="flex flex-col gap-3">
+				<div class="flex flex-col gap-1">
+					<h3 class="type-section">{m.safeguarding_pending({ count: e.pending.length })}</h3>
+					<p class="text-sm text-muted-foreground">{m.safeguarding_pending_hint()}</p>
+				</div>
+				<DataTable
+					rows={e.pending}
+					key={(p) => p.person_id}
+					label={m.safeguarding_pending({ count: e.pending.length })}
+					{columns}
+					name={(p) => p.person_name}
+					empty={{ title: m.safeguarding_all_accepted_title() }}
+				>
+					{#snippet menu(p: Schemas['PendingConduct'])}
+						<RowMenu
+							name={p.person_name}
+							actions={[
+								{ label: m.safeguarding_on_paper(), onselect: () => onPaper(p.person_id, code.id) }
+							]}
+						/>
+					{/snippet}
+				</DataTable>
+			</div>
 		{/if}
 	</section>
 {/each}

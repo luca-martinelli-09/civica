@@ -1,7 +1,10 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { goto, invalidateAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { invalidateAll } from '$app/navigation';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import type { FilterField } from '#lib/filters.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -9,8 +12,6 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import Choice from '#lib/components/app/choice.svelte';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -28,11 +29,29 @@
 	let busy = $state(false);
 	const difference = $derived(counted == null ? 0 : Math.round(counted * 100) - expected);
 
-	function pick(id: string) {
-		const url = resolve('/(app)/cassa');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
-		goto(`${url}?entita=${id}`, { reset: false });
-	}
+	// con più enti la cassa è di uno solo alla volta
+	const filterFields = $derived<FilterField[]>(
+		data.entities.length > 1
+			? [
+					{
+						key: 'entita',
+						label: m.ms_entity(),
+						kind: 'select',
+						fixed: true,
+						default: [data.entity],
+						options: data.entities.map((e) => ({ value: e.id, label: e.name }))
+					}
+				]
+			: []
+	);
+	type Closing = (typeof data.closings)[number];
+	const columns: Column<Closing>[] = [
+		{ label: m.cash_closed_at(), cell: closedAt, primary: true },
+		{ label: m.cash_operator(), cell: operator },
+		{ label: m.cash_expected_col(), cell: expectedCell, right: true },
+		{ label: m.cash_counted(), cell: countedCell, right: true, end: true },
+		{ label: m.payments_note(), cell: noteCell, has: (c) => !!c.note }
+	];
 
 	async function close(event: SubmitEvent) {
 		event.preventDefault();
@@ -58,22 +77,22 @@
 	}
 </script>
 
+{#snippet closedAt(c: Closing)}{when(c.closed_at)}{/snippet}
+{#snippet operator(c: Closing)}{c.operator}{/snippet}
+{#snippet expectedCell(c: Closing)}{money(c.expected_cents)}{/snippet}
+{#snippet countedCell(c: Closing)}
+	{money(c.counted_cents)}
+	{#if c.difference_cents !== 0}
+		<Badge variant="outline">{money(c.difference_cents)}</Badge>
+	{/if}
+{/snippet}
+{#snippet noteCell(c: Closing)}{c.note ?? ''}{/snippet}
+
 <svelte:head><title>{m.cash_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.cash_title()} description={m.cash_description()}>
-	{#if data.entities.length > 1}
-		<Field.Field class="w-64">
-			<Field.FieldLabel for="cash-entity">{m.ms_entity()}</Field.FieldLabel>
-			<Choice
-				id="cash-entity"
-				class="w-fit"
-				items={data.entities.map((e) => ({ value: e.id, label: e.name }))}
-				value={data.entity}
-				onchange={(v) => pick(v)}
-			/>
-		</Field.Field>
-	{/if}
-</PageHeader>
+<PageHeader title={m.cash_title()} description={m.cash_description()} />
+
+{#if filterFields.length}<FilterBar fields={filterFields} search={false} views={false} />{/if}
 
 <div class="grid gap-4 lg:grid-cols-2">
 	<Card.Root>
@@ -140,34 +159,13 @@
 	</Card.Root>
 </div>
 
-{#if data.closings.length}
-	<Card.Root class="py-0">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.cash_closed_at()}</Table.Head>
-					<Table.Head>{m.cash_operator()}</Table.Head>
-					<Table.Head class="text-right">{m.cash_expected_col()}</Table.Head>
-					<Table.Head class="text-right">{m.cash_counted()}</Table.Head>
-					<Table.Head>{m.payments_note()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.closings as c (c.id)}
-					<Table.Row>
-						<Table.Cell>{when(c.closed_at)}</Table.Cell>
-						<Table.Cell>{c.operator}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{money(c.expected_cents)}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">
-							{money(c.counted_cents)}
-							{#if c.difference_cents !== 0}
-								<Badge variant="outline">{money(c.difference_cents)}</Badge>
-							{/if}
-						</Table.Cell>
-						<Table.Cell class="whitespace-normal">{c.note ?? ''}</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	</Card.Root>
-{/if}
+<PageSection title={m.cash_closings_title()}>
+	<DataTable
+		rows={data.closings}
+		key={(c) => c.id}
+		label={m.cash_closings_title()}
+		name={(c) => when(c.closed_at)}
+		{columns}
+		empty={{ title: m.cash_closings_empty() }}
+	/>
+</PageSection>

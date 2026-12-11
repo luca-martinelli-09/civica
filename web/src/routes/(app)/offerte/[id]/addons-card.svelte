@@ -49,7 +49,11 @@
 	<RowMenu
 		name={a.name}
 		actions={[{ label: m.ledger_open(), href: resolve('/(app)/offerte/[id]', { id: a.offer_id }) }]}
-		remove={{ run: () => remove(a.offer_id), label: m.addons_remove(), hint: m.addons_remove_hint() }}
+		remove={{
+			run: () => remove(a.offer_id),
+			label: m.addons_remove(),
+			hint: m.addons_remove_hint()
+		}}
 	/>
 {/snippet}
 

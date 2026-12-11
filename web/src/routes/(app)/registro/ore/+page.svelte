@@ -1,11 +1,12 @@
 <script lang="ts">
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import BackLink from '#lib/components/app/back-link.svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
+	import type { Schemas } from '#lib/api.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -24,7 +25,21 @@
 	}
 	const hours = (minutes: number) =>
 		`${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+
+	const columns = $derived<Column<Schemas['StaffHours']>[]>([
+		{ label: m.schedules_staff(), cell: name, primary: true },
+		{ label: m.hours_held(), cell: held, right: true },
+		{ label: m.hours_hours(), cell: held_hours, right: true },
+		{ label: m.hours_not_held(), cell: notHeld, right: true },
+		{ label: m.hours_to_record(), cell: toRecord, right: true }
+	]);
 </script>
+
+{#snippet name(h: Schemas['StaffHours'])}<span class="font-medium">{h.staff_name}</span>{/snippet}
+{#snippet held(h: Schemas['StaffHours'])}{h.held}{/snippet}
+{#snippet held_hours(h: Schemas['StaffHours'])}{hours(h.held_minutes)}{/snippet}
+{#snippet notHeld(h: Schemas['StaffHours'])}{h.not_held}{/snippet}
+{#snippet toRecord(h: Schemas['StaffHours'])}{h.to_record}{/snippet}
 
 <svelte:head><title>{m.hours_title()} · {m.app_name()}</title></svelte:head>
 
@@ -44,30 +59,11 @@
 			<ChevronRightIcon />
 		</Button>
 	</div>
-	{#if data.hours.length === 0}
-		<p class="text-muted-foreground">{m.hours_empty()}</p>
-	{:else}
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.schedules_staff()}</Table.Head>
-					<Table.Head class="text-right">{m.hours_held()}</Table.Head>
-					<Table.Head class="text-right">{m.hours_hours()}</Table.Head>
-					<Table.Head class="text-right">{m.hours_not_held()}</Table.Head>
-					<Table.Head class="text-right">{m.hours_to_record()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each data.hours as h (h.staff_person_id)}
-					<Table.Row>
-						<Table.Cell class="font-medium">{h.staff_name}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{h.held}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{hours(h.held_minutes)}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{h.not_held}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{h.to_record}</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	{/if}
+	<DataTable
+		rows={data.hours}
+		key={(h) => h.staff_person_id}
+		label={m.hours_title()}
+		{columns}
+		empty={{ title: m.hours_empty_title(), description: m.hours_empty() }}
+	/>
 </div>

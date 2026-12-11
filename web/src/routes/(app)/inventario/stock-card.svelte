@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import LoanDialog from '#lib/components/inventory/loan-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Articoli a quantità (divise per taglia, magliette del kit): totale e disponibile. */
@@ -54,6 +54,12 @@
 				};
 		open = true;
 	}
+	const columns = $derived<Column<Schemas['StockRow']>[]>([
+		{ label: m.inventory_category(), cell: category, primary: true },
+		{ label: m.inventory_variant(), cell: variant, has: (s) => !!s.variant },
+		{ label: m.inventory_location(), cell: location, has: (s) => !!s.location },
+		{ label: m.inventory_available(), cell: available, right: true, end: true }
+	]);
 	const save = () =>
 		api('/asset-stocks', {
 			method: 'PUT',
@@ -67,60 +73,56 @@
 		});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.inventory_stock()}</h2></Card.Title>
-		<Card.Description>{m.inventory_stock_hint()}</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="outline" disabled={!stockCategories.length} onclick={() => edit()}>
-				{m.inventory_stock_add()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content>
-		{#if stocks.length === 0}
-			<p class="text-sm text-muted-foreground">{m.inventory_stock_none()}</p>
-		{:else}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.inventory_category()}</Table.Head>
-						<Table.Head>{m.inventory_variant()}</Table.Head>
-						<Table.Head>{m.inventory_location()}</Table.Head>
-						<Table.Head class="text-right">{m.inventory_available()}</Table.Head>
-						<Table.Head></Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each stocks as s (s.id)}
-						<Table.Row class="cursor-pointer" onclick={() => edit(s)}>
-							<Table.Cell>{s.category_name}</Table.Cell>
-							<Table.Cell>{s.variant || '—'}</Table.Cell>
-							<Table.Cell>{s.location || '—'}</Table.Cell>
-							<Table.Cell class="text-right tabular-nums">
-								{s.quantity_available} / {s.quantity_total}
-							</Table.Cell>
-							<Table.Cell class="text-right">
-								<Button
-									size="sm"
-									variant="ghost"
-									disabled={s.quantity_available < 1}
-									onclick={(e) => {
-										e.stopPropagation();
-										lending = s;
-										lendOpen = true;
-									}}
-								>
-									{m.loan_give()}
-								</Button>
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		{/if}
-	</Card.Content>
-</Card.Root>
+{#snippet category(s: Schemas['StockRow'])}{s.category_name}{/snippet}
+{#snippet variant(s: Schemas['StockRow'])}{s.variant || '—'}{/snippet}
+{#snippet location(s: Schemas['StockRow'])}{s.location || '—'}{/snippet}
+{#snippet available(s: Schemas['StockRow'])}{s.quantity_available} / {s.quantity_total}{/snippet}
+
+{#snippet rowMenu(s: Schemas['StockRow'])}
+	<RowMenu
+		name={s.category_name}
+		actions={[
+			{ label: m.edit(), onselect: () => edit(s) },
+			{
+				label: m.loan_give(),
+				disabled: s.quantity_available < 1,
+				onselect: () => {
+					lending = s;
+					lendOpen = true;
+				}
+			}
+		]}
+	/>
+{/snippet}
+
+{#snippet add()}
+	<Button size="sm" variant="outline" disabled={!stockCategories.length} onclick={() => edit()}>
+		{m.inventory_stock_add()}
+	</Button>
+{/snippet}
+
+<section class="flex flex-col gap-3">
+	<header class="flex flex-wrap items-start justify-between gap-3">
+		<div class="flex flex-col gap-1">
+			<h2 class="type-section">{m.inventory_stock()}</h2>
+			<p class="text-sm text-muted-foreground">{m.inventory_stock_hint()}</p>
+		</div>
+		{@render add()}
+	</header>
+	<DataTable
+		rows={stocks}
+		key={(s) => s.id}
+		label={m.inventory_stock()}
+		{columns}
+		menu={rowMenu}
+		name={(s) => s.category_name}
+		empty={{
+			title: m.inventory_stock_empty_title(),
+			description: m.inventory_stock_none(),
+			action: stockCategories.length ? add : undefined
+		}}
+	/>
+</section>
 
 <FormDialog bind:open title={m.inventory_stock()} onsubmit={save}>
 	<Field.FieldGroup>

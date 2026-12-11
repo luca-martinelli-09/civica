@@ -13,6 +13,12 @@ const pick = (url: URL, keys: string[]) =>
 		})
 	);
 
+/** La pagina dell'elenco sta in `pagina` (come nelle altre liste): all'API va come `page`. */
+const paged = (url: URL) => {
+	const n = Number(url.searchParams.get('pagina'));
+	return n > 1 ? `&page=${n}` : '';
+};
+
 export const load: PageLoad = async ({ fetch, url }) => {
 	const tipo = url.searchParams.get('tipo');
 	const kind = tipo && tipo in KINDS ? KINDS[tipo as keyof typeof KINDS] : null;
@@ -20,9 +26,10 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (kind === 'person')
 		return {
 			kind,
-			people: await api<Schemas['Page_PersonRow']>(`/persons?${pick(url, ['q', 'sort', 'page'])}`, {
-				fetch
-			})
+			people: await api<Schemas['Page_PersonRow']>(
+				`/persons?${pick(url, ['q', 'sort'])}${paged(url)}`,
+				{ fetch }
+			)
 		};
 	if (kind === 'organization')
 		return {
@@ -34,7 +41,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		};
 	return {
 		kind,
-		parties: await api<Schemas['Page_PartyRow']>(`/parties?${pick(url, ['q', 'page'])}`, {
+		parties: await api<Schemas['Page_PartyRow']>(`/parties?${pick(url, ['q'])}${paged(url)}`, {
 			fetch
 		})
 	};
