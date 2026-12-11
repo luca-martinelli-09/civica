@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext, type Component, type Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import SearchXIcon from '@lucide/svelte/icons/search-x';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -35,6 +36,8 @@
 	} = $props();
 
 	const Icon = $derived(filtered ? SearchXIcon : (icon ?? InboxIcon));
+	// oltre l'ultima pagina l'elenco non è vuoto: lo dice `Pagination`, col collegamento
+	const pastEnd = $derived(Number(page.url.searchParams.get('pagina')) > 1);
 </script>
 
 {#if compact}
@@ -48,7 +51,7 @@
 			{/if}
 		{/if}
 	</div>
-{:else}
+{:else if !pastEnd}
 	<Empty.Root class="min-h-48 rounded-xl border border-dashed bg-card md:min-h-56">
 		<Empty.Header>
 			<Empty.Media variant="icon"><Icon /></Empty.Media>

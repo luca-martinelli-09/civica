@@ -31,7 +31,8 @@
 	}
 </script>
 
-{#if total > 0}
+<!-- anche senza righe se la pagina è oltre la fine: lo stato vuoto lì tace -->
+{#if total > 0 || at > 1}
 	<nav class="flex items-center justify-between gap-3 text-sm" aria-label={m.table_pages()}>
 		{#if at > pages}
 			<!-- un indirizzo vecchio o filtri cambiati: niente «2451–131 di 131» -->
