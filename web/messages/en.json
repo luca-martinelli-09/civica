@@ -3375,6 +3375,7 @@
 	"ms_fee_free": "No amount",
 	"ms_fee_unpaid": "Unpaid",
 	"ms_fee_imported": "Imported",
+	"ms_fee_in_course": "Included in the course",
 	"ms_see_payments": "In payments",
 	"ms_fee_edit": "Correct the period",
 	"ms_fee_edit_hint": "Only the dates can be corrected. To change amount or method, void the payment in payments and record the fee again.",

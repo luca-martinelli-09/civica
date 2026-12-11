@@ -3375,6 +3375,7 @@
 	"ms_fee_free": "Ohne Betrag",
 	"ms_fee_unpaid": "Offen",
 	"ms_fee_imported": "Importiert",
+	"ms_fee_in_course": "Im Kurs enthalten",
 	"ms_see_payments": "Bei Zahlungen",
 	"ms_fee_edit": "Zeitraum korrigieren",
 	"ms_fee_edit_hint": "Nur die Daten lassen sich korrigieren. Um Betrag oder Zahlungsart zu ändern, storniere die Zahlung und erfasse den Beitrag neu.",

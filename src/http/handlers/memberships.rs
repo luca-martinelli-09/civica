@@ -236,6 +236,10 @@ pub struct PaidPeriod {
     pub paid_on: Option<NaiveDate>,
     /// `cash`, `bank_transfer`, `pos`, `check`, `other`, … dell'ultimo incasso.
     pub method: Option<String>,
+    /// L'iscrizione al corso che comprende la quota, quando il periodo non ha un suo addebito.
+    pub enrollment_id: Option<Uuid>,
+    /// Nome dell'offerta di quell'iscrizione, nella lingua dell'ente.
+    pub enrollment_offer_name: Option<String>,
 }
 
 // SQL: l'incasso più recente dell'addebito con una lateral, il pagato con le ripartizioni valide
@@ -245,9 +249,12 @@ const PAID_PERIODS: &str = "select mp.id, mp.starts_on, mp.ends_on, mp.source, m
                   join payment_allocation pa on pa.tenant_id = i.tenant_id and pa.installment_id = i.id
                   join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
                   where i.charge_id = c.id and p.status not in ('failed', 'cancelled')), 0)::bigint as paid_cents,
-        last.id as payment_id, last.received_on as paid_on, last.method
+        last.id as payment_id, last.received_on as paid_on, last.method, mp.enrollment_id,
+        coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as enrollment_offer_name
      from membership_period mp
      left join charge c on c.tenant_id = mp.tenant_id and c.id = mp.charge_id
+     left join enrollment e on e.tenant_id = mp.tenant_id and e.id = mp.enrollment_id
+     left join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
      left join lateral (
         select p.id, p.received_on, p.method from installment i
         join payment_allocation pa on pa.tenant_id = i.tenant_id and pa.installment_id = i.id
@@ -283,7 +290,11 @@ pub async fn show(
         .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let periods = crate::sql::query(PAID_PERIODS).bind(id).all().await?;
+    let periods = crate::sql::query(PAID_PERIODS)
+        .bind(id)
+        .bind(&current.tenant.default_locale)
+        .all()
+        .await?;
     let history = MembershipStatusChange::query()
         .filter(MembershipStatusChange::membership_id.eq(id))
         .order_by(MembershipStatusChange::changed_at.desc())
