@@ -196,7 +196,10 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader
-		back={{ href: resolve('/(app)/impostazioni/modelli'), label: m.tpl_title() }}
+		crumbs={[
+			{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+			{ label: m.tpl_title(), href: resolve('/(app)/impostazioni/modelli') }
+		]}
 		title={template.name}
 		description={`${kindLabel[template.kind]?.() ?? template.kind}${email ? '' : ` · ${m.tpl_issued_count({ count: template.issued })}`}`}
 	>

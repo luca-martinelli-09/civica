@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { defaultRights } from '#lib/components/person/guardian-rights.svelte';
 	import { api, type Schemas } from '#lib/api.js';
+	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import PersonForm from '#lib/components/person/person-form.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -28,16 +29,20 @@
 	<title>{m.person_new()} · {m.app_name()}</title>
 </svelte:head>
 
-<h1 class="type-page">{m.person_new()}</h1>
-{#if wardOf || guardianOf}
-	<p class="text-muted-foreground">
-		{wardOf ? m.person_new_as_guardian() : m.person_new_as_ward()}
-	</p>
-{/if}
-<PersonForm
-	submitLabel={m.save()}
-	cancelHref={wardOf || guardianOf
-		? resolve('/(app)/persone/[id]', { id: (wardOf ?? guardianOf) as string })
-		: `${resolve('/(app)/anagrafica')}?tipo=persone`}
-	onsubmit={create}
-/>
+<FormLayout
+	title={m.person_new()}
+	description={wardOf || guardianOf
+		? wardOf
+			? m.person_new_as_guardian()
+			: m.person_new_as_ward()
+		: undefined}
+	crumbs={[{ label: m.nav_parties(), href: resolve('/(app)/anagrafica') }]}
+>
+	<PersonForm
+		submitLabel={m.save()}
+		cancelHref={wardOf || guardianOf
+			? resolve('/(app)/persone/[id]', { id: (wardOf ?? guardianOf) as string })
+			: `${resolve('/(app)/anagrafica')}?tipo=persone`}
+		onsubmit={create}
+	/>
+</FormLayout>

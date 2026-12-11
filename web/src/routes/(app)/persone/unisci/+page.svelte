@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
@@ -89,10 +90,11 @@
 	<title>{m.merge_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="type-page">{m.merge_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.merge_description()}</p>
-</header>
+<PageHeader
+	crumbs={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=persone` }]}
+	title={m.merge_title()}
+	description={m.merge_description()}
+/>
 
 {#if error}<ErrorAlert message={error} />{/if}
 

@@ -3,12 +3,11 @@
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import type { PageProps } from './$types';
@@ -77,55 +76,55 @@
 			? api(`/widgets/${widget.id}`, { method: 'PUT', body })
 			: api('/widgets', { method: 'POST', body });
 	const back = resolve('/(app)/impostazioni/widget');
+	const crumbs = [
+		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+		{ label: m.widget_title(), href: back }
+	];
 	const title = widget ? m.widget_edit({ name: widget.name }) : m.widget_new();
 </script>
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<PageHeader back={{ href: back, label: m.widget_title() }} {title} />
+<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="wg-name">{m.org_name()}</Field.FieldLabel>
+			<Input
+				id="wg-name"
+				required
+				bind:value={form.name}
+				oninput={() => {
+					if (!widget) form.code = slug(form.name);
+				}}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="wg-code">{m.widget_code()}</Field.FieldLabel>
+			<Input
+				id="wg-code"
+				required
+				pattern="[a-z0-9][a-z0-9_\-]*"
+				disabled={!!widget}
+				class="font-mono"
+				bind:value={form.code}
+			/>
+			<Field.FieldDescription>{m.widget_code_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="wg-kind">{m.widget_kind()}</Field.FieldLabel>
+			<Choice id="wg-kind" items={kinds} bind:value={form.kind} />
+		</Field.Field>
+		{#if form.kind !== 'activities'}
+			<Field.Field>
+				<Field.FieldLabel for="wg-target">{m.widget_target()}</Field.FieldLabel>
+				<Choice id="wg-target" items={targets} bind:value={target} />
+			</Field.Field>
+		{/if}
+	</FormSection>
 
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="wg-name">{m.org_name()}</Field.FieldLabel>
-				<Input
-					id="wg-name"
-					required
-					bind:value={form.name}
-					oninput={() => {
-						if (!widget) form.code = slug(form.name);
-					}}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="wg-code">{m.widget_code()}</Field.FieldLabel>
-				<Input
-					id="wg-code"
-					required
-					pattern="[a-z0-9][a-z0-9_\-]*"
-					disabled={!!widget}
-					class="font-mono"
-					bind:value={form.code}
-				/>
-				<Field.FieldDescription>{m.widget_code_hint()}</Field.FieldDescription>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="wg-kind">{m.widget_kind()}</Field.FieldLabel>
-				<Choice id="wg-kind" items={kinds} bind:value={form.kind} />
-			</Field.Field>
-			{#if form.kind !== 'activities'}
-				<Field.Field>
-					<Field.FieldLabel for="wg-target">{m.widget_target()}</Field.FieldLabel>
-					<Choice id="wg-target" items={targets} bind:value={target} />
-				</Field.Field>
-			{/if}
-		</div>
-	</PageSection>
-
-	<PageSection title={m.widget_section_style()} class="border-b-0">
-		<!-- lo stile accanto all'anteprima dal vivo -->
-		<div class="grid max-w-6xl items-start gap-6 lg:grid-cols-[22rem_1fr]">
+	<FormSection title={m.widget_section_style()} columns={1}>
+		<!-- lo stile sopra l'anteprima dal vivo -->
+		<div class="grid items-start gap-6 md:grid-cols-[18rem_1fr]">
 			<Field.FieldGroup>
 				<div class="grid grid-cols-2 gap-4">
 					<Field.Field>
@@ -167,19 +166,16 @@
 						/>
 					</Field.Field>
 				</div>
-				<Field.Field orientation="horizontal">
-					<Switch id="wg-title" bind:checked={form.style.title} />
-					<Field.FieldLabel for="wg-title">{m.widget_show_title()}</Field.FieldLabel>
-				</Field.Field>
+				<SwitchField id="wg-title" label={m.widget_show_title()} bind:checked={form.style.title} />
 			</Field.FieldGroup>
 			<Field.Field>
 				<Field.FieldLabel>{m.widget_preview()}</Field.FieldLabel>
 				<iframe
 					title={m.widget_preview()}
 					src={preview}
-					class="h-[32rem] w-full rounded-md border bg-background"
+					class="h-96 w-full rounded-md border bg-background"
 				></iframe>
 			</Field.Field>
 		</div>
-	</PageSection>
+	</FormSection>
 </FormPage>

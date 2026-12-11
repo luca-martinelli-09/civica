@@ -6,7 +6,9 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import Combobox, { type ComboItem } from '#lib/components/app/combobox.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
+	import type { Crumb } from '#lib/components/app/crumbs.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -18,8 +20,16 @@
 	let {
 		practice = null,
 		types,
-		entities
+		entities,
+		title,
+		description,
+		crumbs,
+		current
 	}: {
+		title: string;
+		description?: string;
+		crumbs: Crumb[];
+		current?: string;
 		practice?: Schemas['Practice'] | null;
 		types: Schemas['PracticeType'][];
 		entities: { id: string; name: string }[];
@@ -67,80 +77,93 @@
 	}
 </script>
 
-<FormPage cancelHref={resolve('/(app)/pratiche')} onsubmit={save}>
-	{#if type?.public_grant}
-		<p class="text-sm text-muted-foreground">{m.practice_grant_hint()}</p>
-	{/if}
-	<Field.FieldGroup>
-		<Field.Field>
+<FormPage
+	{title}
+	{description}
+	{crumbs}
+	{current}
+	cancelHref={resolve('/(app)/pratiche')}
+	onsubmit={save}
+>
+	<FormSection
+		title={m.offers_section_general()}
+		description={type?.public_grant ? m.practice_grant_hint() : undefined}
+	>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="pr-title">{m.practice_subject()}</Field.FieldLabel>
 			<Input id="pr-title" required bind:value={form.title} />
 		</Field.Field>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="pr-type">{m.practice_type()}</Field.FieldLabel>
-				<Choice
-					id="pr-type"
-					items={types.map((t) => ({ value: t.id, label: t.name }))}
-					bind:value={form.type}
-					onchange={() => (form.state = type?.states[0] ?? '')}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pr-state">{m.practice_state()}</Field.FieldLabel>
-				<Choice
-					id="pr-state"
-					items={(type?.states ?? []).map((s) => ({ value: s, label: stateLabel(s) }))}
-					bind:value={form.state}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pr-org">{m.practice_counterpart()}</Field.FieldLabel>
-				<Combobox id="pr-org" search={searchParties} bind:value={form.party} />
-			</Field.Field>
-			{#if entities.length > 1}
-				<Field.Field>
-					<Field.FieldLabel for="pr-entity">{m.ms_entity()}</Field.FieldLabel>
-					<Choice
-						id="pr-entity"
-						items={entities.map((e) => ({ value: e.id, label: e.name }))}
-						bind:value={form.entity}
-					/>
-				</Field.Field>
-			{/if}
-			<Field.Field>
-				<Field.FieldLabel for="pr-amount">{m.practice_amount()}</Field.FieldLabel>
-				<Input id="pr-amount" type="number" min="0" step="0.01" bind:value={form.amount} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pr-due">{m.practice_due_on()}</Field.FieldLabel>
-				<DatePicker id="pr-due" bind:value={form.due} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pr-received-on">{m.practice_received_on()}</Field.FieldLabel>
-				<DatePicker id="pr-received-on" bind:value={form.receivedOn} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pr-received">{m.practice_received_amount()}</Field.FieldLabel>
-				<Input
-					id="pr-received"
-					type="number"
-					min="0"
-					step="0.01"
-					required={!!form.receivedOn}
-					bind:value={form.received}
-				/>
-			</Field.Field>
-		</div>
-		{#if type?.public_grant}
-			<label class="flex min-h-11 items-center gap-3 text-sm">
-				<Checkbox bind:checked={form.published} />
-				{m.practice_publish()}
-			</label>
-		{/if}
 		<Field.Field>
-			<Field.FieldLabel for="pr-note">{m.practice_note()}</Field.FieldLabel>
+			<Field.FieldLabel for="pr-type">{m.practice_type()}</Field.FieldLabel>
+			<Choice
+				id="pr-type"
+				items={types.map((t) => ({ value: t.id, label: t.name }))}
+				bind:value={form.type}
+				onchange={() => (form.state = type?.states[0] ?? '')}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="pr-state">{m.practice_state()}</Field.FieldLabel>
+			<Choice
+				id="pr-state"
+				items={(type?.states ?? []).map((s) => ({ value: s, label: stateLabel(s) }))}
+				bind:value={form.state}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="pr-org">{m.practice_counterpart()}</Field.FieldLabel>
+			<Combobox id="pr-org" search={searchParties} bind:value={form.party} />
+		</Field.Field>
+		{#if entities.length > 1}
+			<Field.Field>
+				<Field.FieldLabel for="pr-entity">{m.ms_entity()}</Field.FieldLabel>
+				<Choice
+					id="pr-entity"
+					items={entities.map((e) => ({ value: e.id, label: e.name }))}
+					bind:value={form.entity}
+				/>
+			</Field.Field>
+		{/if}
+		{#if type?.public_grant}
+			<SwitchField
+				id="pr-published"
+				label={m.practice_publish()}
+				bind:checked={form.published}
+				class="md:col-span-2"
+			/>
+		{/if}
+	</FormSection>
+
+	<FormSection title={m.practice_section_amounts()}>
+		<Field.Field>
+			<Field.FieldLabel for="pr-amount">{m.practice_amount()}</Field.FieldLabel>
+			<Input id="pr-amount" type="number" min="0" step="0.01" bind:value={form.amount} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="pr-due">{m.practice_due_on()}</Field.FieldLabel>
+			<DatePicker id="pr-due" bind:value={form.due} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="pr-received-on">{m.practice_received_on()}</Field.FieldLabel>
+			<DatePicker id="pr-received-on" bind:value={form.receivedOn} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="pr-received">{m.practice_received_amount()}</Field.FieldLabel>
+			<Input
+				id="pr-received"
+				type="number"
+				min="0"
+				step="0.01"
+				required={!!form.receivedOn}
+				bind:value={form.received}
+			/>
+		</Field.Field>
+	</FormSection>
+
+	<FormSection title={m.practice_note()} columns={1}>
+		<Field.Field>
+			<Field.FieldLabel for="pr-note" class="sr-only">{m.practice_note()}</Field.FieldLabel>
 			<Textarea id="pr-note" rows={3} bind:value={form.note} />
 		</Field.Field>
-	</Field.FieldGroup>
+	</FormSection>
 </FormPage>

@@ -7,12 +7,12 @@
 	import { toast } from '#lib/toast.svelte.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import FormActions from '#lib/components/app/form-actions.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { countries, flag } from '#lib/countries.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -133,7 +133,7 @@
 <!-- i clic dei pulsanti interni, anche da tastiera, segnano le modifiche -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <form
-	class="flex max-w-3xl flex-col gap-4"
+	class="flex flex-col gap-6"
 	onsubmit={submit}
 	oninput={() => (dirty = true)}
 	onchange={() => (dirty = true)}
@@ -141,137 +141,122 @@
 >
 	{#if error}<ErrorAlert message={error} />{/if}
 
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.person_section_identity()}</h2></Card.Title></Card.Header>
-		<Card.Content>
-			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-				<Field.Field>
-					<Field.FieldLabel for="first_name">{m.person_first_name()}</Field.FieldLabel>
-					<Input id="first_name" required autocomplete="off" bind:value={form.first_name} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="last_name">{m.person_last_name()}</Field.FieldLabel>
-					<Input id="last_name" required autocomplete="off" bind:value={form.last_name} />
-				</Field.Field>
-				<Field.Field class="sm:col-span-2">
-					<Field.FieldLabel for="tax_code">{m.people_tax_code()}</Field.FieldLabel>
-					<div class="flex gap-2">
-						<Input
-							id="tax_code"
-							class="font-mono uppercase"
-							maxlength={16}
-							autocomplete="off"
-							bind:value={form.tax_code}
-						/>
-						<Button variant="outline" onclick={computeTaxCode}>
-							<CalculatorIcon data-icon="inline-start" />
-							{m.person_tax_code_compute()}
-						</Button>
-					</div>
-					{#if taxError}
-						<Field.FieldError>{taxError}</Field.FieldError>
-					{:else}
-						<Field.FieldDescription>{m.person_tax_code_hint()}</Field.FieldDescription>
-					{/if}
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="birth_date">{m.person_birth_date()}</Field.FieldLabel>
-					<DatePicker birth id="birth_date" bind:value={form.birth_date} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="sex">{m.person_sex()}</Field.FieldLabel>
-					<Choice
-						id="sex"
-						items={[
-							{ value: '', label: '—' },
-							{ value: 'F', label: m.person_sex_f() },
-							{ value: 'M', label: m.person_sex_m() }
-						]}
-						bind:value={form.sex}
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="birth_place">{m.person_birth_place()}</Field.FieldLabel>
+	<FormSection title={m.person_section_identity()} columns={1}>
+		<Field.FieldGroup class="grid gap-4 md:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="first_name">{m.person_first_name()}</Field.FieldLabel>
+				<Input id="first_name" required autocomplete="off" bind:value={form.first_name} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="last_name">{m.person_last_name()}</Field.FieldLabel>
+				<Input id="last_name" required autocomplete="off" bind:value={form.last_name} />
+			</Field.Field>
+			<Field.Field class="md:col-span-2">
+				<Field.FieldLabel for="tax_code">{m.people_tax_code()}</Field.FieldLabel>
+				<div class="flex gap-2">
 					<Input
-						id="birth_place"
-						list="birth-places"
+						id="tax_code"
+						class="font-mono uppercase"
+						maxlength={16}
 						autocomplete="off"
-						bind:value={form.birth_place}
-						oninput={suggestPlaces}
+						bind:value={form.tax_code}
 					/>
-					<datalist id="birth-places">
-						{#each places as place (place)}<option value={place}></option>{/each}
-					</datalist>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="birth_country">{m.person_birth_country()}</Field.FieldLabel>
-					<SearchChoice id="birth_country" items={countryList} bind:value={form.birth_country} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="citizenship">{m.person_citizenship()}</Field.FieldLabel>
-					<SearchChoice id="citizenship" items={countryList} bind:value={form.citizenship} />
-				</Field.Field>
-			</Field.FieldGroup>
-		</Card.Content>
-	</Card.Root>
+					<Button variant="outline" onclick={computeTaxCode}>
+						<CalculatorIcon data-icon="inline-start" />
+						{m.person_tax_code_compute()}
+					</Button>
+				</div>
+				{#if taxError}
+					<Field.FieldError>{taxError}</Field.FieldError>
+				{:else}
+					<Field.FieldDescription>{m.person_tax_code_hint()}</Field.FieldDescription>
+				{/if}
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="birth_date">{m.person_birth_date()}</Field.FieldLabel>
+				<DatePicker birth id="birth_date" bind:value={form.birth_date} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="sex">{m.person_sex()}</Field.FieldLabel>
+				<Choice
+					id="sex"
+					items={[
+						{ value: '', label: '—' },
+						{ value: 'F', label: m.person_sex_f() },
+						{ value: 'M', label: m.person_sex_m() }
+					]}
+					bind:value={form.sex}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="birth_place">{m.person_birth_place()}</Field.FieldLabel>
+				<Input
+					id="birth_place"
+					list="birth-places"
+					autocomplete="off"
+					bind:value={form.birth_place}
+					oninput={suggestPlaces}
+				/>
+				<datalist id="birth-places">
+					{#each places as place (place)}<option value={place}></option>{/each}
+				</datalist>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="birth_country">{m.person_birth_country()}</Field.FieldLabel>
+				<SearchChoice id="birth_country" items={countryList} bind:value={form.birth_country} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="citizenship">{m.person_citizenship()}</Field.FieldLabel>
+				<SearchChoice id="citizenship" items={countryList} bind:value={form.citizenship} />
+			</Field.Field>
+		</Field.FieldGroup>
+	</FormSection>
 
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.person_section_contacts()}</h2></Card.Title></Card.Header>
-		<Card.Content>
-			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
-				<Field.Field>
-					<Field.FieldLabel for="email">{m.login_email()}</Field.FieldLabel>
-					<Input id="email" type="email" autocomplete="off" bind:value={form.email} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="phone">{m.person_phone()}</Field.FieldLabel>
-					<Input id="phone" type="tel" autocomplete="off" bind:value={form.phone} />
-					<Field.FieldDescription>{m.person_phone_hint()}</Field.FieldDescription>
-				</Field.Field>
-			</Field.FieldGroup>
-		</Card.Content>
-	</Card.Root>
+	<FormSection title={m.person_section_contacts()} columns={1}>
+		<Field.FieldGroup class="grid gap-4 md:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="email">{m.login_email()}</Field.FieldLabel>
+				<Input id="email" type="email" autocomplete="off" bind:value={form.email} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="phone">{m.person_phone()}</Field.FieldLabel>
+				<Input id="phone" type="tel" autocomplete="off" bind:value={form.phone} />
+				<Field.FieldDescription>{m.person_phone_hint()}</Field.FieldDescription>
+			</Field.Field>
+		</Field.FieldGroup>
+	</FormSection>
 
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.person_section_address()}</h2></Card.Title></Card.Header>
-		<Card.Content>
-			<Field.FieldGroup class="grid gap-4 sm:grid-cols-6">
-				<Field.Field class="sm:col-span-6">
-					<Field.FieldLabel for="street">{m.person_street()}</Field.FieldLabel>
-					<Input id="street" bind:value={form.street} />
-				</Field.Field>
-				<Field.Field class="sm:col-span-2">
-					<Field.FieldLabel for="postal_code">{m.person_postal_code()}</Field.FieldLabel>
-					<Input id="postal_code" bind:value={form.postal_code} />
-				</Field.Field>
-				<Field.Field class="sm:col-span-3">
-					<Field.FieldLabel for="city">{m.people_city()}</Field.FieldLabel>
-					<Input id="city" bind:value={form.city} />
-				</Field.Field>
-				<Field.Field class="sm:col-span-1">
-					<Field.FieldLabel for="province">{m.person_province()}</Field.FieldLabel>
-					<Input id="province" class="uppercase" maxlength={2} bind:value={form.province} />
-				</Field.Field>
-				<Field.Field class="sm:col-span-6">
-					<Field.FieldLabel for="country">{m.person_country()}</Field.FieldLabel>
-					<SearchChoice
-						id="country"
-						items={countryList}
-						clearable={false}
-						bind:value={form.country}
-					/>
-				</Field.Field>
-			</Field.FieldGroup>
-		</Card.Content>
-	</Card.Root>
+	<FormSection title={m.person_section_address()} columns={1}>
+		<Field.FieldGroup class="grid gap-4 md:grid-cols-6">
+			<Field.Field class="md:col-span-6">
+				<Field.FieldLabel for="street">{m.person_street()}</Field.FieldLabel>
+				<Input id="street" bind:value={form.street} />
+			</Field.Field>
+			<Field.Field class="md:col-span-2">
+				<Field.FieldLabel for="postal_code">{m.person_postal_code()}</Field.FieldLabel>
+				<Input id="postal_code" bind:value={form.postal_code} />
+			</Field.Field>
+			<Field.Field class="md:col-span-3">
+				<Field.FieldLabel for="city">{m.people_city()}</Field.FieldLabel>
+				<Input id="city" bind:value={form.city} />
+			</Field.Field>
+			<Field.Field class="md:col-span-1">
+				<Field.FieldLabel for="province">{m.person_province()}</Field.FieldLabel>
+				<Input id="province" class="uppercase" maxlength={2} bind:value={form.province} />
+			</Field.Field>
+			<Field.Field class="md:col-span-6">
+				<Field.FieldLabel for="country">{m.person_country()}</Field.FieldLabel>
+				<SearchChoice
+					id="country"
+					items={countryList}
+					clearable={false}
+					bind:value={form.country}
+				/>
+			</Field.Field>
+		</Field.FieldGroup>
+	</FormSection>
 
-	<div class="flex gap-2">
-		<Button type="submit" disabled={pending}>
-			{#if pending}<Spinner data-icon="inline-start" />{/if}
-			{submitLabel}
-		</Button>
-		<Button variant="ghost" href={cancelHref}>{m.cancel()}</Button>
-	</div>
+	<FormActions {pending} {submitLabel} {cancelHref} />
 </form>
 
 <UnsavedGuard bind:dirty />

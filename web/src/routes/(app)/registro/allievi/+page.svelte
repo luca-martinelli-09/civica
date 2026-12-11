@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import BackLink from '#lib/components/app/back-link.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -58,11 +58,11 @@
 
 <svelte:head><title>{m.teaching_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-2">
-	<BackLink href={resolve('/(app)/registro')} label={m.register_title()} />
-	<h1 class="type-page">{m.teaching_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.teaching_description()}</p>
-</header>
+<PageHeader
+	crumbs={[{ label: m.register_title(), href: resolve('/(app)/registro') }]}
+	title={m.teaching_title()}
+	description={m.teaching_description()}
+/>
 
 {#if !t.pupils.length && !t.courses.length}
 	<Empty.Root>

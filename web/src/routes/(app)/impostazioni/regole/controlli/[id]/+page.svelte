@@ -4,12 +4,11 @@
 	import { ApiError, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel } from '#lib/severity.js';
@@ -42,6 +41,10 @@
 
 	const title = $derived(data.check?.name ?? m.checks_new());
 	const back = resolve('/(app)/impostazioni/regole');
+	const crumbs = [
+		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+		{ label: m.nav_rules(), href: back }
+	];
 	async function save() {
 		let condition: unknown, params: unknown;
 		try {
@@ -76,57 +79,53 @@
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<PageHeader back={{ href: back, label: m.nav_rules() }} {title} />
+<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="check-name">{m.checks_name()}</Field.FieldLabel>
+			<Input
+				id="check-name"
+				required
+				bind:value={form.name}
+				oninput={() => !codeTouched && (form.code = slug(form.name))}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="check-code">{m.checks_code()}</Field.FieldLabel>
+			<Input
+				id="check-code"
+				class="font-mono"
+				required
+				bind:value={form.code}
+				oninput={() => (codeTouched = true)}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="check-severity">{m.checks_severity()}</Field.FieldLabel>
+			<Choice
+				id="check-severity"
+				items={['info', 'warn', 'approval', 'block'].map((s) => ({
+					value: s,
+					label: severityLabel(s)
+				}))}
+				bind:value={form.severity}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="check-message">{m.checks_message()}</Field.FieldLabel>
+			<Input id="check-message" bind:value={form.message} />
+			<Field.FieldDescription>{m.checks_message_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<SwitchField
+			id="check-active"
+			class="md:col-span-2"
+			label={m.checks_active()}
+			bind:checked={form.active}
+		/>
+	</FormSection>
 
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="check-name">{m.checks_name()}</Field.FieldLabel>
-				<Input
-					id="check-name"
-					required
-					bind:value={form.name}
-					oninput={() => !codeTouched && (form.code = slug(form.name))}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="check-code">{m.checks_code()}</Field.FieldLabel>
-				<Input
-					id="check-code"
-					class="font-mono"
-					required
-					bind:value={form.code}
-					oninput={() => (codeTouched = true)}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="check-severity">{m.checks_severity()}</Field.FieldLabel>
-				<Choice
-					id="check-severity"
-					items={['info', 'warn', 'approval', 'block'].map((s) => ({
-						value: s,
-						label: severityLabel(s)
-					}))}
-					bind:value={form.severity}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="check-message">{m.checks_message()}</Field.FieldLabel>
-				<Input id="check-message" bind:value={form.message} />
-				<Field.FieldDescription>{m.checks_message_hint()}</Field.FieldDescription>
-			</Field.Field>
-		</div>
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="check-active" bind:checked={form.active} />
-				<Field.FieldLabel for="check-active">{m.checks_active()}</Field.FieldLabel>
-			</Field.Field>
-		</Field.FieldGroup>
-	</PageSection>
-
-	<PageSection title={m.checks_condition()}>
-		<Field.Field class="max-w-3xl">
+	<FormSection title={m.checks_condition()} columns={1}>
+		<Field.Field>
 			<Field.FieldLabel for="check-condition">{m.checks_condition()}</Field.FieldLabel>
 			<Textarea
 				id="check-condition"
@@ -139,7 +138,7 @@
 				{m.checks_condition_hint()} <code class="text-xs">{example}</code>
 			</Field.FieldDescription>
 		</Field.Field>
-		<Field.Field class="max-w-3xl">
+		<Field.Field>
 			<Field.FieldLabel for="check-params">{m.checks_params()}</Field.FieldLabel>
 			<Textarea
 				id="check-params"
@@ -149,10 +148,10 @@
 				bind:value={form.params}
 			/>
 		</Field.Field>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.checks_enforce_on()} class="border-b-0">
-		<Field.FieldGroup class="grid max-w-3xl gap-3 sm:grid-cols-2">
+	<FormSection title={m.checks_enforce_on()} columns={1}>
+		<Field.FieldGroup class="grid gap-3 sm:grid-cols-2">
 			{#each Object.entries(operations) as [op, label] (op)}
 				<Field.Field orientation="horizontal">
 					<Checkbox
@@ -164,5 +163,5 @@
 				</Field.Field>
 			{/each}
 		</Field.FieldGroup>
-	</PageSection>
+	</FormSection>
 </FormPage>

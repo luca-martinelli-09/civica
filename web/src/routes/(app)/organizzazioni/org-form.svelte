@@ -4,12 +4,24 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import type { Crumb } from '#lib/components/app/crumbs.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Nuova organizzazione o modifica di una, su una pagina sua. */
-	let { organization = null }: { organization?: Schemas['Organization'] | null } = $props();
+	let {
+		organization = null,
+		title,
+		crumbs,
+		current
+	}: {
+		organization?: Schemas['Organization'] | null;
+		title: string;
+		crumbs: Crumb[];
+		current?: string;
+	} = $props();
 
 	type Org = Schemas['Organization'];
 	// svelte-ignore state_referenced_locally
@@ -80,38 +92,38 @@
 </script>
 
 <FormPage
+	{title}
+	{crumbs}
+	{current}
 	cancelHref={organization?.id
 		? resolve('/(app)/organizzazioni/[id]', { id: organization.id })
 		: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni`}
 	onsubmit={save}
 >
-	<Field.FieldGroup>
-		<Field.Field>
+	<FormSection title={m.offers_section_general()}>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="org-name">{m.org_name()}</Field.FieldLabel>
 			<Input id="org-name" required bind:value={form.name} />
 		</Field.Field>
-		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-			{#each fields as [key, label] (key)}
-				<Field.Field>
-					<Field.FieldLabel for="org-{key}">{label()}</Field.FieldLabel>
-					<Input
-						id="org-{key}"
-						value={form[key] ?? ''}
-						oninput={(e) => (form[key] = e.currentTarget.value)}
-					/>
-				</Field.Field>
-			{/each}
-		</div>
-		{#each groups as g (g.id)}
-			<Field.FieldSet>
-				<Field.FieldLegend>{g.name}</Field.FieldLegend>
-				<CustomFieldInputs
-					fields={g.fields.filter((f) => f.active)}
-					{lists}
-					bind:form={custom}
-					prefix="org-cf"
+		{#each fields as [key, label] (key)}
+			<Field.Field>
+				<Field.FieldLabel for="org-{key}">{label()}</Field.FieldLabel>
+				<Input
+					id="org-{key}"
+					value={form[key] ?? ''}
+					oninput={(e) => (form[key] = e.currentTarget.value)}
 				/>
-			</Field.FieldSet>
+			</Field.Field>
 		{/each}
-	</Field.FieldGroup>
+	</FormSection>
+	{#each groups as g (g.id)}
+		<FormSection title={g.name} columns={1}>
+			<CustomFieldInputs
+				fields={g.fields.filter((f) => f.active)}
+				{lists}
+				bind:form={custom}
+				prefix="org-cf"
+			/>
+		</FormSection>
+	{/each}
 </FormPage>

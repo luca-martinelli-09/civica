@@ -5,7 +5,7 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+	import Crumbs from '#lib/components/app/crumbs.svelte';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlowerIcon from '@lucide/svelte/icons/flower';
@@ -185,15 +185,10 @@
 	class="sticky top-0 z-10 -mb-2 flex flex-wrap items-end justify-between gap-3 border-b bg-background/95 pb-3 backdrop-blur"
 >
 	<div class="flex min-w-0 flex-col gap-1.5">
-		<Button
-			variant="link"
-			size="sm"
-			class="h-auto w-fit p-0 text-muted-foreground hover:text-foreground"
-			href={`${resolve('/(app)/anagrafica')}${listSearch}`}
-		>
-			<ChevronLeftIcon data-icon="inline-start" />
-			{m.nav_parties()}
-		</Button>
+		<Crumbs
+			items={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}${listSearch}` }]}
+			current={`${p.first_name} ${p.last_name}`}
+		/>
 		<div class="flex min-w-0 items-center gap-4">
 			{#if p.deleted_at || p.merged_into_person_id}
 				<PersonAvatar person={p} size={64} class="shrink-0" />
@@ -363,7 +358,7 @@
 				class={['shrink-0', tab !== t.id && 'text-muted-foreground']}
 				href={tabHref(t.id)}
 				aria-current={tab === t.id ? 'page' : undefined}
-				data-sveltekit-noscroll
+				data-sveltekit-reset={false}
 				data-sveltekit-replacestate
 			>
 				{t.label}

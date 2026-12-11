@@ -8,7 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 
@@ -143,9 +143,6 @@
 			</Field.Field>
 		</div>
 		<Field.FieldDescription>{m.reltype_requirements_hint()}</Field.FieldDescription>
-		<Field.Field orientation="horizontal">
-			<Field.FieldLabel for="rt-active">{m.org_active()}</Field.FieldLabel>
-			<Switch id="rt-active" bind:checked={form.active} />
-		</Field.Field>
+		<SwitchField id="rt-active" label={m.org_active()} bind:checked={form.active} />
 	</Field.FieldGroup>
 </FormDialog>

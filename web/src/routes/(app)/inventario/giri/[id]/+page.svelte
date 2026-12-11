@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Crumbs from '#lib/components/app/crumbs.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -87,10 +88,13 @@
 
 <header class="flex flex-wrap items-end justify-between gap-3">
 	<div class="flex flex-col gap-1">
-		<a
-			class="text-sm text-muted-foreground underline-offset-2 hover:underline"
-			href={resolve('/(app)/inventario/giri')}>{m.stocktake_title()}</a
-		>
+		<Crumbs
+			items={[
+				{ label: m.inventory_title(), href: resolve('/(app)/inventario') },
+				{ label: m.stocktake_title(), href: resolve('/(app)/inventario/giri') }
+			]}
+			current={s.location}
+		/>
 		<h1 class="flex items-center gap-3 type-page">
 			{s.location}
 			<Badge variant={open ? 'secondary' : 'outline'}>

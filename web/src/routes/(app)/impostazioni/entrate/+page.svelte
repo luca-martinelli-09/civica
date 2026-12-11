@@ -11,7 +11,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { treatmentLabel } from '#lib/revenue.js';
 	import { slug } from '#lib/slug.js';
@@ -125,9 +125,6 @@
 				bind:value={form.revenue_nature_code}
 			/>
 		</Field.Field>
-		<Field.Field orientation="horizontal">
-			<Field.FieldLabel for="revenue-active">{m.checks_active()}</Field.FieldLabel>
-			<Switch id="revenue-active" bind:checked={form.active} />
-		</Field.Field>
+		<SwitchField id="revenue-active" label={m.checks_active()} bind:checked={form.active} />
 	</Field.FieldGroup>
 </FormDialog>

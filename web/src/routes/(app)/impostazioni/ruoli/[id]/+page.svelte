@@ -1,17 +1,16 @@
 <script lang="ts">
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import FormActions from '#lib/components/app/form-actions.svelte';
+	import FormLayout from '#lib/components/app/form-layout.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { permissionAreas, permissionLabel, reachHint, reachLabel } from '#lib/permissions.js';
@@ -66,6 +65,10 @@
 		}
 	}
 
+	const crumbs = [
+		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+		{ label: m.nav_roles(), href: resolve('/(app)/impostazioni/ruoli') }
+	];
 	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 </script>
 
@@ -73,83 +76,57 @@
 	<title>{role?.name ?? m.roles_new()} · {m.app_name()}</title>
 </svelte:head>
 
-<form class="flex flex-col gap-6" onsubmit={save}>
-	<PageHeader
-		back={{ href: resolve('/(app)/impostazioni/ruoli'), label: m.nav_roles() }}
-		title={role?.name ?? m.roles_new()}
-		description={system ? m.role_system_hint() : undefined}
-	>
-		{#if !system}
-			{#if saved}<span class="text-sm text-muted-foreground">{m.role_saved()}</span>{/if}
-			<Button type="submit" disabled={saving}>
-				{#if saving}<Spinner data-icon="inline-start" />{/if}
-				{m.save()}
-			</Button>
-		{/if}
-	</PageHeader>
-
-	{#if error}<ErrorAlert message={error} />{/if}
-
+<FormLayout
+	title={role?.name ?? m.roles_new()}
+	description={system ? m.role_system_hint() : undefined}
+	{crumbs}
+>
 	{#if !system}
-		<div class="grid gap-6 lg:grid-cols-2">
-			<Card.Root>
-				<Card.Header><Card.Title><h2>{m.role_identity()}</h2></Card.Title></Card.Header>
-				<Card.Content>
-					<Field.FieldGroup>
-						<Field.Field>
-							<Field.FieldLabel for="role-name">{m.org_name()}</Field.FieldLabel>
-							<Input
-								id="role-name"
-								required
-								bind:value={form.name}
-								oninput={() => !keyTouched && (form.key = slug(form.name))}
-							/>
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="role-key">{m.org_code()}</Field.FieldLabel>
-							<Input
-								id="role-key"
-								class="font-mono"
-								required
-								bind:value={form.key}
-								oninput={() => (keyTouched = true)}
-							/>
-						</Field.Field>
-					</Field.FieldGroup>
-				</Card.Content>
-			</Card.Root>
+		<form class="flex flex-col gap-6" onsubmit={save}>
+			{#if error}<ErrorAlert message={error} />{/if}
 
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2>{m.role_reach()}</h2></Card.Title>
-					<Card.Description>{m.role_reach_common_hint()}</Card.Description>
-				</Card.Header>
-				<Card.Content>
-					<RadioGroup.Root bind:value={form.reach} aria-label={m.role_reach()} class="gap-2">
-						{#each Object.keys(reachLabel) as value (value)}
-							<label
-								class="flex items-start gap-3 rounded-md border p-3 has-data-[state=checked]:border-primary"
-							>
-								<RadioGroup.Item {value} class="mt-0.5" />
-								<span class="flex flex-col gap-0.5">
-									<span class="font-medium">{reachLabel[value]()}</span>
-									<span class="text-sm text-muted-foreground">{reachHint[value]()}</span>
-								</span>
-							</label>
-						{/each}
-					</RadioGroup.Root>
-				</Card.Content>
-			</Card.Root>
-		</div>
+			<FormSection title={m.role_identity()}>
+				<Field.Field>
+					<Field.FieldLabel for="role-name">{m.org_name()}</Field.FieldLabel>
+					<Input
+						id="role-name"
+						required
+						bind:value={form.name}
+						oninput={() => !keyTouched && (form.key = slug(form.name))}
+					/>
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="role-key">{m.org_code()}</Field.FieldLabel>
+					<Input
+						id="role-key"
+						class="font-mono"
+						required
+						bind:value={form.key}
+						oninput={() => (keyTouched = true)}
+					/>
+				</Field.Field>
+			</FormSection>
 
-		<Card.Root>
-			<Card.Header>
-				<Card.Title><h2>{m.roles_permissions()}</h2></Card.Title>
-				{#if form.reach !== 'all'}
-					<Card.Description>{m.role_limited_permissions_hint()}</Card.Description>
-				{/if}
-			</Card.Header>
-			<Card.Content class="grid gap-6 sm:grid-cols-2">
+			<FormSection title={m.role_reach()} description={m.role_reach_common_hint()} columns={1}>
+				<RadioGroup.Root bind:value={form.reach} aria-label={m.role_reach()} class="gap-2">
+					{#each Object.keys(reachLabel) as value (value)}
+						<label
+							class="flex items-start gap-3 rounded-md border p-3 has-data-[state=checked]:border-primary"
+						>
+							<RadioGroup.Item {value} class="mt-0.5" />
+							<span class="flex flex-col gap-0.5">
+								<span class="font-medium">{reachLabel[value]()}</span>
+								<span class="text-sm text-muted-foreground">{reachHint[value]()}</span>
+							</span>
+						</label>
+					{/each}
+				</RadioGroup.Root>
+			</FormSection>
+
+			<FormSection
+				title={m.roles_permissions()}
+				description={form.reach !== 'all' ? m.role_limited_permissions_hint() : undefined}
+			>
 				{#each areas as area (area.label)}
 					<Field.FieldSet>
 						<Field.FieldLegend variant="label">{area.label}</Field.FieldLegend>
@@ -173,39 +150,39 @@
 						</Field.FieldGroup>
 					</Field.FieldSet>
 				{/each}
-			</Card.Content>
-		</Card.Root>
+			</FormSection>
+
+			<FormActions pending={saving} cancelHref={resolve('/(app)/impostazioni/ruoli')}>
+				{#snippet extra()}
+					{#if saved}<span class="text-sm text-muted-foreground">{m.role_saved()}</span>{/if}
+				{/snippet}
+			</FormActions>
+		</form>
 	{/if}
 
 	{#if data.detail}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title><h2>{m.role_holders_title()}</h2></Card.Title>
-				<Card.Description>{m.role_holders_hint()}</Card.Description>
-			</Card.Header>
-			<Card.Content>
-				{#if data.detail.holders.length === 0}
-					<p class="text-sm text-muted-foreground">{m.role_holders_none()}</p>
-				{:else}
-					<ul class="flex flex-col divide-y rounded-md border">
-						{#each data.detail.holders as h (h.id)}
-							<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-								<a
-									class="font-medium underline-offset-2 hover:underline"
-									href={resolve('/(app)/persone/[id]', { id: h.person_id })}>{h.person_name}</a
-								>
-								{#if h.scope_name}<Badge variant="secondary">{h.scope_name}</Badge>{/if}
-								<span class="text-xs text-muted-foreground">
-									{h.valid_to
-										? m.access_period({ from: date(h.valid_from), to: date(h.valid_to) })
-										: m.access_since({ from: date(h.valid_from) })}
-									{#if h.note}· {h.note}{/if}
-								</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</Card.Content>
-		</Card.Root>
+		<FormSection title={m.role_holders_title()} description={m.role_holders_hint()} columns={1}>
+			{#if data.detail.holders.length === 0}
+				<p class="text-sm text-muted-foreground">{m.role_holders_none()}</p>
+			{:else}
+				<ul class="flex flex-col divide-y rounded-md border">
+					{#each data.detail.holders as h (h.id)}
+						<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+							<a
+								class="font-medium underline-offset-2 hover:underline"
+								href={resolve('/(app)/persone/[id]', { id: h.person_id })}>{h.person_name}</a
+							>
+							{#if h.scope_name}<Badge variant="secondary">{h.scope_name}</Badge>{/if}
+							<span class="text-xs text-muted-foreground">
+								{h.valid_to
+									? m.access_period({ from: date(h.valid_from), to: date(h.valid_to) })
+									: m.access_since({ from: date(h.valid_from) })}
+								{#if h.note}· {h.note}{/if}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</FormSection>
 	{/if}
-</form>
+</FormLayout>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Crumbs from '#lib/components/app/crumbs.svelte';
+	import { resolve } from '$app/paths';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -12,6 +14,10 @@
 
 <header class="flex flex-wrap items-end justify-between gap-3 print:hidden">
 	<div class="flex flex-col gap-1">
+		<Crumbs
+			items={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=persone` }]}
+			current={m.people_labels()}
+		/>
 		<h1 class="type-page">{m.people_labels()}</h1>
 		<p class="text-muted-foreground">
 			{data.q

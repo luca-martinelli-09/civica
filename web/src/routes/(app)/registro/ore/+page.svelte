@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
-	import BackLink from '#lib/components/app/back-link.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { goto } from '$app/navigation';
@@ -43,11 +43,11 @@
 
 <svelte:head><title>{m.hours_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-2">
-	<BackLink href={resolve('/(app)/registro')} label={m.register_title()} />
-	<h1 class="type-page">{m.hours_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.hours_description()}</p>
-</header>
+<PageHeader
+	crumbs={[{ label: m.register_title(), href: resolve('/(app)/registro') }]}
+	title={m.hours_title()}
+	description={m.hours_description()}
+/>
 
 <div class="flex flex-col gap-4">
 	<div class="flex items-center gap-2">

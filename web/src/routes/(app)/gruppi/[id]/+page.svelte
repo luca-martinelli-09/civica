@@ -119,7 +119,7 @@
 <svelte:head><title>{data.group.name} · {m.groups_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader
-	back={{ href: resolve('/(app)/gruppi'), label: m.groups_title() }}
+	crumbs={[{ label: m.groups_title(), href: resolve('/(app)/gruppi') }]}
 	title={data.group.name}
 	count={data.members.length}
 >

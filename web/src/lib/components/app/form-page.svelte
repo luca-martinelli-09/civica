@@ -5,14 +5,15 @@
 	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
 	import { toast } from '#lib/toast.svelte.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import FormActions from '#lib/components/app/form-actions.svelte';
+	import FormLayout from '#lib/components/app/form-layout.svelte';
+	import type { Crumb } from '#lib/components/app/crumbs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
-	 * Modulo su una pagina sua (al posto delle finestre grandi): errori tradotti, attesa, e salvato
-	 * torna a `doneHref`, se c'è (altrimenti ci pensa `onsubmit`).
+	 * Modulo su una pagina sua, uguale ovunque: centrato e largo al massimo 920px, percorso e
+	 * titolo in testa, sezioni in card (`FormSection`) e la barra Annulla/Salva fissa in fondo.
+	 * Errori tradotti, attesa, e salvato torna a `doneHref`, se c'è (altrimenti ci pensa `onsubmit`).
 	 */
 	let {
 		submitLabel = m.save(),
@@ -20,7 +21,12 @@
 		cancelHref,
 		doneHref,
 		onsubmit,
-		sections = false,
+		title,
+		description,
+		crumbs,
+		current,
+		header,
+		extra,
 		children
 	}: {
 		submitLabel?: string;
@@ -29,8 +35,15 @@
 		cancelHref: string;
 		doneHref?: string;
 		onsubmit: () => Promise<unknown>;
-		/** Modulo lungo diviso in `PageSection`, senza riquadro, con i pulsanti fissi in fondo. */
-		sections?: boolean;
+		/** Testata: titolo e percorso (gli antenati; la pagina corrente è `current` o il titolo). */
+		title?: string;
+		description?: string;
+		crumbs?: Crumb[];
+		current?: string;
+		/** Azioni a destra del titolo. */
+		header?: Snippet;
+		/** Azioni secondarie nella barra in fondo, a sinistra (es. Elimina). */
+		extra?: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -61,43 +74,26 @@
 	}
 </script>
 
-<!-- i clic dei pulsanti interni, anche da tastiera, segnano le modifiche -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<form
-	onsubmit={submit}
-	oninput={() => (dirty = true)}
-	onchange={() => (dirty = true)}
-	onclick={(e) => changesForm(e) && (dirty = true)}
->
-	{#if sections}
-		<div class="flex flex-col gap-6">
-			{#if error}<ErrorAlert message={error} />{/if}
-			{@render children()}
-		</div>
-		<div
-			class="sticky bottom-0 z-10 -mx-4 mt-6 -mb-4 flex justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:-mb-6 sm:px-6"
-		>
-			{@render actions()}
-		</div>
-	{:else}
-		<Card.Root>
-			<Card.Content class="flex flex-col gap-4">
-				{#if error}<ErrorAlert message={error} />{/if}
-				{@render children()}
-			</Card.Content>
-			<Card.Footer class="justify-end gap-2 border-t">
-				{@render actions()}
-			</Card.Footer>
-		</Card.Root>
-	{/if}
-</form>
-
-{#snippet actions()}
-	<Button variant="ghost" href={cancelHref}>{m.cancel()}</Button>
-	<Button type="submit" disabled={pending}>
-		{#if pending}<Spinner data-icon="inline-start" />{/if}
-		{pending ? m.saving() : submitLabel}
-	</Button>
+{#snippet form()}
+	<!-- i clic dei pulsanti interni, anche da tastiera, segnano le modifiche -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+	<form
+		class="flex flex-col gap-6"
+		onsubmit={submit}
+		oninput={() => (dirty = true)}
+		onchange={() => (dirty = true)}
+		onclick={(e) => changesForm(e) && (dirty = true)}
+	>
+		{#if error}<ErrorAlert message={error} />{/if}
+		{@render children()}
+		<FormActions {pending} {submitLabel} {cancelHref} {extra} />
+	</form>
 {/snippet}
+
+{#if title}
+	<FormLayout {title} {description} {crumbs} {current} {header}>{@render form()}</FormLayout>
+{:else}
+	<div class="mx-auto flex w-full max-w-230 flex-col gap-6">{@render form()}</div>
+{/if}
 
 <UnsavedGuard bind:dirty />

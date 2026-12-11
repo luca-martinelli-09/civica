@@ -5,13 +5,12 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -90,6 +89,10 @@
 	// una formula si salva solo dopo averla provata così com'è
 	let previewed = $state<string | null>(null);
 	const back = resolve('/(app)/impostazioni/entrate');
+	const crumbs = [
+		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+		{ label: m.revenue_title(), href: back }
+	];
 	function save() {
 		if (form.kind === 'formula' && previewed !== form.formula) {
 			throw new UserError(m.prule_formula_preview_first());
@@ -125,28 +128,18 @@
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<PageHeader back={{ href: back, label: m.revenue_title() }} {title} />
-
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<Field.Field class="max-w-3xl">
+<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="rule-name">{m.org_name()}</Field.FieldLabel>
 			<Input id="rule-name" required bind:value={form.name} />
 		</Field.Field>
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="rule-combinable" bind:checked={form.combinable} />
-				<Field.FieldLabel for="rule-combinable">{m.prule_combinable()}</Field.FieldLabel>
-			</Field.Field>
-			<Field.Field orientation="horizontal">
-				<Switch id="rule-active" bind:checked={form.active} />
-				<Field.FieldLabel for="rule-active">{m.checks_active()}</Field.FieldLabel>
-			</Field.Field>
-		</Field.FieldGroup>
-	</PageSection>
+		<SwitchField id="rule-combinable" label={m.prule_combinable()} bind:checked={form.combinable} />
+		<SwitchField id="rule-active" label={m.checks_active()} bind:checked={form.active} />
+	</FormSection>
 
-	<PageSection title={m.prule_effect()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-3">
+	<FormSection title={m.prule_effect()} columns={1}>
+		<div class="grid gap-4 sm:grid-cols-3">
 			<Field.Field>
 				<Field.FieldLabel for="rule-kind">{m.prule_effect()}</Field.FieldLabel>
 				<Choice
@@ -184,7 +177,7 @@
 			</Field.Field>
 		</div>
 		{#if form.kind === 'formula'}
-			<Field.Field class="max-w-3xl">
+			<Field.Field>
 				<Field.FieldLabel for="rule-formula">{m.prule_formula()}</Field.FieldLabel>
 				<Textarea
 					id="rule-formula"
@@ -199,16 +192,16 @@
 			</Field.Field>
 		{/if}
 		{#if form.kind === 'tiers'}
-			<Field.Field class="max-w-3xl">
+			<Field.Field>
 				<Field.FieldLabel for="rule-steps">{m.prule_steps()}</Field.FieldLabel>
 				<Input id="rule-steps" required bind:value={form.steps} />
 				<Field.FieldDescription>{m.prule_steps_hint()}</Field.FieldDescription>
 			</Field.Field>
 		{/if}
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.cards_validity()}>
-		<Field.Field class="max-w-3xl">
+	<FormSection title={m.cards_validity()}>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="rule-condition">{m.checks_condition()}</Field.FieldLabel>
 			<Textarea
 				id="rule-condition"
@@ -218,7 +211,7 @@
 			/>
 			<Field.FieldDescription>{m.prule_condition_hint()}</Field.FieldDescription>
 		</Field.Field>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+		<div class="grid gap-4 sm:grid-cols-2 md:col-span-2">
 			<Field.Field>
 				<Field.FieldLabel for="rule-from">{m.groups_from()}</Field.FieldLabel>
 				<DatePicker id="rule-from" bind:value={form.from} />
@@ -228,9 +221,9 @@
 				<DatePicker id="rule-to" bind:value={form.to} />
 			</Field.Field>
 		</div>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.prule_preview()} class="border-b-0">
+	<FormSection title={m.prule_preview()} columns={1}>
 		{#snippet action()}
 			<Button type="button" variant="outline" size="sm" onclick={tryRule}>
 				{m.prule_preview()}
@@ -238,7 +231,7 @@
 		{/snippet}
 		{#if previewError}<ErrorAlert message={previewError} />{/if}
 		{#if preview}
-			<div class="flex max-w-3xl flex-col gap-2">
+			<div class="flex flex-col gap-2">
 				<p class="text-sm text-muted-foreground">
 					{m.prule_preview_summary({ hits: hits.length, total: preview.length })}
 				</p>
@@ -254,5 +247,5 @@
 				</ul>
 			</div>
 		{/if}
-	</PageSection>
+	</FormSection>
 </FormPage>

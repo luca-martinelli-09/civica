@@ -3,8 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { modules } from '#lib/modules.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -33,14 +32,12 @@
 		{#if error}<ErrorAlert message={error} />{/if}
 		<div class="grid gap-3 sm:grid-cols-2">
 			{#each modules as mod (mod.key)}
-				<Field.Field orientation="horizontal">
-					<Switch
-						id="module-{mod.key}"
-						checked={!hidden.includes(mod.key)}
-						onCheckedChange={(on) => change(mod.key, on)}
-					/>
-					<Field.FieldLabel for="module-{mod.key}">{mod.label()}</Field.FieldLabel>
-				</Field.Field>
+				<SwitchField
+					id="module-{mod.key}"
+					label={mod.label()}
+					checked={!hidden.includes(mod.key)}
+					onchange={(on) => change(mod.key, on)}
+				/>
 			{/each}
 		</div>
 	</div>

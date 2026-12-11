@@ -43,7 +43,7 @@
 			variant={current === t.id ? 'secondary' : 'ghost'}
 			href={href(t.id)}
 			aria-current={current === t.id ? 'page' : undefined}
-			data-sveltekit-noscroll
+			data-sveltekit-reset={false}
 			data-sveltekit-replacestate
 		>
 			{t.label}

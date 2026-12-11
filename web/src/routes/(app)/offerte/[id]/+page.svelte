@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { page } from '$app/state';
-	import BackLink from '#lib/components/app/back-link.svelte';
+	import Crumbs from '#lib/components/app/crumbs.svelte';
 	import Chip from '#lib/components/app/chip.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -36,7 +36,10 @@
 
 <svelte:head><title>{offer.name} · {m.offers_title()} · {m.app_name()}</title></svelte:head>
 
-<BackLink href={resolve('/(app)/offerte')} label={m.offers_title()} />
+<Crumbs
+	items={[{ label: m.offers_title(), href: resolve('/(app)/offerte') }]}
+	current={offer.name}
+/>
 <header class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 		<h1 class="type-page">{offer.name}</h1>
@@ -70,7 +73,7 @@
 			variant={tab === t.id ? 'secondary' : 'ghost'}
 			href={`?sezione=${t.id}`}
 			aria-current={tab === t.id ? 'page' : undefined}
-			data-sveltekit-noscroll
+			data-sveltekit-reset={false}
 			data-sveltekit-replacestate
 		>
 			{t.label}

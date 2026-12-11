@@ -6,8 +6,7 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -113,45 +112,52 @@
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<PageHeader back={{ href: back, label: m.price_list_title() }} {title} />
+<FormPage
+	{title}
+	crumbs={[
+		{ label: m.bookings_title(), href: resolve('/(app)/prenotazioni') },
+		...(list
+			? [{ label: m.price_list_title(), href: back }, { label: list.name }]
+			: [{ label: m.price_list_title(), href: back }])
+	]}
+	current={list ? m.edit() : undefined}
+	cancelHref={back}
+	doneHref={back}
+	onsubmit={save}
+>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="pl-name">{m.org_name()}</Field.FieldLabel>
+			<Input
+				id="pl-name"
+				required
+				bind:value={name}
+				oninput={() => {
+					if (!list) code = slug(name);
+				}}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="pl-code">{m.widget_code()}</Field.FieldLabel>
+			<Input
+				id="pl-code"
+				required
+				pattern="[a-z0-9][a-z0-9_\-]*"
+				disabled={!!list}
+				class="font-mono"
+				bind:value={code}
+			/>
+		</Field.Field>
+	</FormSection>
 
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="pl-name">{m.org_name()}</Field.FieldLabel>
-				<Input
-					id="pl-name"
-					required
-					bind:value={name}
-					oninput={() => {
-						if (!list) code = slug(name);
-					}}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pl-code">{m.widget_code()}</Field.FieldLabel>
-				<Input
-					id="pl-code"
-					required
-					pattern="[a-z0-9][a-z0-9_\-]*"
-					disabled={!!list}
-					class="font-mono"
-					bind:value={code}
-				/>
-			</Field.Field>
-		</div>
-	</PageSection>
-
-	<PageSection title={m.price_list_items()} class="border-b-0">
-		{#snippet description()}{m.price_list_items_hint()}{/snippet}
+	<FormSection title={m.price_list_items()} description={m.price_list_items_hint()} columns={1}>
 		{#snippet action()}
 			<Button variant="outline" size="sm" onclick={() => rows.push(blankRow())}>
 				<PlusIcon data-icon="inline-start" />
 				{m.price_list_add_item()}
 			</Button>
 		{/snippet}
-		<div class="flex max-w-5xl flex-col gap-2">
+		<div class="flex flex-col gap-2">
 			<div
 				class="hidden gap-2 text-xs text-muted-foreground sm:grid sm:grid-cols-[2fr_1fr_1fr_1.5fr_1.5fr_2.25rem]"
 				aria-hidden="true"
@@ -207,5 +213,5 @@
 				</div>
 			{/each}
 		</div>
-	</PageSection>
+	</FormSection>
 </FormPage>

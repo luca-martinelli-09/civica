@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.js';
@@ -29,10 +30,11 @@
 	<title>{m.trash_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="type-page">{m.trash_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.trash_description()}</p>
-</header>
+<PageHeader
+	crumbs={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=persone` }]}
+	title={m.trash_title()}
+	description={m.trash_description()}
+/>
 
 {#if error}<ErrorAlert message={error} />{/if}
 
@@ -71,11 +73,3 @@
 		</Card.Content>
 	</Card.Root>
 {/if}
-
-<Button
-	variant="link"
-	class="self-start px-0"
-	href={`${resolve('/(app)/anagrafica')}?tipo=persone`}
->
-	{m.trash_back()}
-</Button>

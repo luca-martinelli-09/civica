@@ -6,13 +6,12 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import type { PageProps } from './$types';
@@ -61,6 +60,10 @@
 
 	const title = $derived(data.type?.name ?? m.ms_type_new());
 	const back = $derived(`${resolve('/(app)/impostazioni/tesseramento')}?entita=${data.entity}`);
+	const crumbs = $derived([
+		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+		{ label: m.ms_title(), href: back }
+	]);
 	const save = () =>
 		api(`/membership-types${data.type ? `/${data.type.id}` : ''}`, {
 			method: data.type ? 'PUT' : 'POST',
@@ -81,99 +84,92 @@
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<PageHeader back={{ href: back, label: m.ms_title() }} {title} />
+<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="mt-name">{m.org_name()}</Field.FieldLabel>
+			<Input
+				id="mt-name"
+				required
+				bind:value={form.name}
+				oninput={() => !codeTouched && (form.code = slug(form.name))}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="mt-code">{m.org_code()}</Field.FieldLabel>
+			<Input
+				id="mt-code"
+				class="font-mono"
+				required
+				bind:value={form.code}
+				oninput={() => (codeTouched = true)}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="mt-fee">{m.ms_fee()}</Field.FieldLabel>
+			<Input id="mt-fee" type="number" min="0" step="0.01" bind:value={form.fee} />
+			<Field.FieldDescription>{m.ms_fee_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="mt-admission">{m.ms_admission()}</Field.FieldLabel>
+			<Choice
+				id="mt-admission"
+				items={Object.entries(admissions).map(([code, label]) => ({
+					value: code,
+					label: label()
+				}))}
+				bind:value={form.admission_mode}
+			/>
+		</Field.Field>
+		<SwitchField
+			id="mt-active"
+			class="md:col-span-2"
+			label={m.checks_active()}
+			bind:checked={form.active}
+		/>
+	</FormSection>
 
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+	<FormSection title={m.ms_period_kind()}>
+		<Field.Field>
+			<Field.FieldLabel for="mt-kind">{m.ms_period_kind()}</Field.FieldLabel>
+			<Choice
+				id="mt-kind"
+				items={[
+					{ value: 'fixed', label: m.ms_period_fixed() },
+					{ value: 'rolling', label: m.ms_period_rolling() }
+				]}
+				bind:value={form.period_kind}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="mt-duration">{m.ms_duration()}</Field.FieldLabel>
+			<Input id="mt-duration" type="number" min="1" max="120" bind:value={form.duration_months} />
+		</Field.Field>
+		{#if form.period_kind === 'fixed'}
 			<Field.Field>
-				<Field.FieldLabel for="mt-name">{m.org_name()}</Field.FieldLabel>
+				<Field.FieldLabel for="mt-start">{m.ms_fixed_start()}</Field.FieldLabel>
 				<Input
-					id="mt-name"
-					required
-					bind:value={form.name}
-					oninput={() => !codeTouched && (form.code = slug(form.name))}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="mt-code">{m.org_code()}</Field.FieldLabel>
-				<Input
-					id="mt-code"
+					id="mt-start"
 					class="font-mono"
+					pattern="\d\d-\d\d"
 					required
-					bind:value={form.code}
-					oninput={() => (codeTouched = true)}
+					bind:value={form.fixed_start}
 				/>
 			</Field.Field>
 			<Field.Field>
-				<Field.FieldLabel for="mt-fee">{m.ms_fee()}</Field.FieldLabel>
-				<Input id="mt-fee" type="number" min="0" step="0.01" bind:value={form.fee} />
-				<Field.FieldDescription>{m.ms_fee_hint()}</Field.FieldDescription>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="mt-admission">{m.ms_admission()}</Field.FieldLabel>
-				<Choice
-					id="mt-admission"
-					items={Object.entries(admissions).map(([code, label]) => ({
-						value: code,
-						label: label()
-					}))}
-					bind:value={form.admission_mode}
+				<Field.FieldLabel for="mt-rollover">{m.ms_rollover()}</Field.FieldLabel>
+				<Input
+					id="mt-rollover"
+					class="font-mono"
+					pattern="\d\d-\d\d"
+					bind:value={form.rollover_day}
 				/>
+				<Field.FieldDescription>{m.ms_rollover_hint()}</Field.FieldDescription>
 			</Field.Field>
-		</div>
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="mt-active" bind:checked={form.active} />
-				<Field.FieldLabel for="mt-active">{m.checks_active()}</Field.FieldLabel>
-			</Field.Field>
-		</Field.FieldGroup>
-	</PageSection>
+		{/if}
+	</FormSection>
 
-	<PageSection title={m.ms_period_kind()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="mt-kind">{m.ms_period_kind()}</Field.FieldLabel>
-				<Choice
-					id="mt-kind"
-					items={[
-						{ value: 'fixed', label: m.ms_period_fixed() },
-						{ value: 'rolling', label: m.ms_period_rolling() }
-					]}
-					bind:value={form.period_kind}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="mt-duration">{m.ms_duration()}</Field.FieldLabel>
-				<Input id="mt-duration" type="number" min="1" max="120" bind:value={form.duration_months} />
-			</Field.Field>
-			{#if form.period_kind === 'fixed'}
-				<Field.Field>
-					<Field.FieldLabel for="mt-start">{m.ms_fixed_start()}</Field.FieldLabel>
-					<Input
-						id="mt-start"
-						class="font-mono"
-						pattern="\d\d-\d\d"
-						required
-						bind:value={form.fixed_start}
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="mt-rollover">{m.ms_rollover()}</Field.FieldLabel>
-					<Input
-						id="mt-rollover"
-						class="font-mono"
-						pattern="\d\d-\d\d"
-						bind:value={form.rollover_day}
-					/>
-					<Field.FieldDescription>{m.ms_rollover_hint()}</Field.FieldDescription>
-				</Field.Field>
-			{/if}
-		</div>
-	</PageSection>
-
-	<PageSection title={m.ms_categories()} class="border-b-0">
-		{#snippet description()}{m.ms_categories_hint()}{/snippet}
+	<FormSection title={m.ms_categories()} description={m.ms_categories_hint()} columns={1}>
 		{#snippet action()}
 			<Button
 				variant="outline"
@@ -186,7 +182,7 @@
 			</Button>
 		{/snippet}
 		{#if form.categories.length}
-			<div class="flex max-w-3xl flex-col gap-2">
+			<div class="flex flex-col gap-2">
 				{#each form.categories as c, i (i)}
 					<div class="flex items-center gap-2">
 						<Input
@@ -216,7 +212,7 @@
 			</div>
 		{/if}
 		{#if categoryItems.length > 0}
-			<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+			<div class="grid gap-4 sm:grid-cols-2">
 				<Field.Field>
 					<Field.FieldLabel for="mt-minor">{m.ms_minor_categories()}</Field.FieldLabel>
 					<Select.Root type="multiple" bind:value={form.minor_categories}>
@@ -245,5 +241,5 @@
 				</Field.Field>
 			</div>
 		{/if}
-	</PageSection>
+	</FormSection>
 </FormPage>

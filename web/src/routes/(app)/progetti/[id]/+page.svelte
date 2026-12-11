@@ -1,6 +1,6 @@
 <script lang="ts">
+	import Crumbs from '#lib/components/app/crumbs.svelte';
 	import { resolve } from '$app/paths';
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
@@ -20,10 +20,10 @@
 </svelte:head>
 
 <header class="flex flex-col gap-1">
-	<Button variant="link" class="self-start px-0" href={resolve('/(app)/progetti')}>
-		<ArrowLeftIcon data-icon="inline-start" />
-		{m.nav_projects()}
-	</Button>
+	<Crumbs
+		items={[{ label: m.nav_projects(), href: resolve('/(app)/progetti') }]}
+		current={p.name}
+	/>
 	<div class="flex flex-wrap items-center gap-3">
 		<ProjectAvatar project={p} size={44} />
 		<h1 class="type-page">{p.name}</h1>

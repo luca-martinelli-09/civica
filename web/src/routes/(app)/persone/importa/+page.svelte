@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import { ApiError, type Schemas } from '#lib/api.js';
@@ -58,10 +59,11 @@
 	<title>{m.import_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="type-page">{m.import_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.import_description()}</p>
-</header>
+<PageHeader
+	crumbs={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=persone` }]}
+	title={m.import_title()}
+	description={m.import_description()}
+/>
 
 <div class="flex flex-col gap-4">
 	<Card.Root>

@@ -4,7 +4,7 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -47,68 +47,69 @@
 
 <svelte:head><title>{m.staff_new()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader
-	back={{ href: resolve('/(app)/staff'), label: m.staff_title() }}
+<FormPage
 	title={m.staff_new()}
-/>
-
-<FormPage cancelHref={resolve('/(app)/staff')} doneHref={resolve('/(app)/staff')} onsubmit={create}>
-	<Field.FieldGroup>
-		<PersonPicker id="st-person" label={m.gov_person()} bind:person />
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="st-role">{m.staff_role()}</Field.FieldLabel>
-				<Choice
-					id="st-role"
-					items={data.roles.map((r) => ({ value: r.code, label: r.label }))}
-					bind:value={form.role}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="st-class">{m.staff_classification()}</Field.FieldLabel>
-				<Choice
-					id="st-class"
-					items={classes.map(([value, label]) => ({ value, label: label() }))}
-					bind:value={form.class}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="st-section">{m.spaces_section()}</Field.FieldLabel>
-				<Choice
-					id="st-section"
-					items={data.structure.units.map((u) => ({ value: u.id, label: u.name }))}
-					bind:value={form.section}
-				/>
-			</Field.Field>
-			<div class="grid grid-cols-2 gap-2">
-				<Field.Field>
-					<Field.FieldLabel for="st-from">{m.gov_from()}</Field.FieldLabel>
-					<DatePicker id="st-from" required bind:value={form.from} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="st-to">{m.staff_until()}</Field.FieldLabel>
-					<DatePicker id="st-to" bind:value={form.to} />
-				</Field.Field>
-			</div>
-			<Field.Field>
-				<Field.FieldLabel for="st-kind">{m.staff_rate()}</Field.FieldLabel>
-				<Choice
-					id="st-kind"
-					items={[
-						{ value: 'hourly', label: m.staff_per_hour() },
-						{ value: 'per_lesson', label: m.staff_per_lesson() },
-						{ value: 'flat', label: m.staff_flat() },
-						{ value: '', label: m.staff_unpaid_role() }
-					]}
-					bind:value={form.kind}
-				/>
-			</Field.Field>
-			{#if form.kind}
-				<Field.Field>
-					<Field.FieldLabel for="st-amount">{m.events_amount()} (€)</Field.FieldLabel>
-					<Input id="st-amount" type="number" min="0" step="0.01" bind:value={form.euros} />
-				</Field.Field>
-			{/if}
+	crumbs={[{ label: m.staff_title(), href: resolve('/(app)/staff') }]}
+	cancelHref={resolve('/(app)/staff')}
+	doneHref={resolve('/(app)/staff')}
+	onsubmit={create}
+>
+	<FormSection title={m.staff_section_engagement()}>
+		<div class="md:col-span-2">
+			<PersonPicker id="st-person" label={m.gov_person()} bind:person />
 		</div>
-	</Field.FieldGroup>
+		<Field.Field>
+			<Field.FieldLabel for="st-role">{m.staff_role()}</Field.FieldLabel>
+			<Choice
+				id="st-role"
+				items={data.roles.map((r) => ({ value: r.code, label: r.label }))}
+				bind:value={form.role}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="st-class">{m.staff_classification()}</Field.FieldLabel>
+			<Choice
+				id="st-class"
+				items={classes.map(([value, label]) => ({ value, label: label() }))}
+				bind:value={form.class}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="st-section">{m.spaces_section()}</Field.FieldLabel>
+			<Choice
+				id="st-section"
+				items={data.structure.units.map((u) => ({ value: u.id, label: u.name }))}
+				bind:value={form.section}
+			/>
+		</Field.Field>
+		<div class="grid grid-cols-2 gap-2">
+			<Field.Field>
+				<Field.FieldLabel for="st-from">{m.gov_from()}</Field.FieldLabel>
+				<DatePicker id="st-from" required bind:value={form.from} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="st-to">{m.staff_until()}</Field.FieldLabel>
+				<DatePicker id="st-to" bind:value={form.to} />
+			</Field.Field>
+		</div>
+		<Field.Field>
+			<Field.FieldLabel for="st-kind">{m.staff_rate()}</Field.FieldLabel>
+			<Choice
+				id="st-kind"
+				items={[
+					{ value: 'hourly', label: m.staff_per_hour() },
+					{ value: 'per_lesson', label: m.staff_per_lesson() },
+					{ value: 'flat', label: m.staff_flat() },
+					{ value: '', label: m.staff_unpaid_role() }
+				]}
+				bind:value={form.kind}
+			/>
+		</Field.Field>
+		{#if form.kind}
+			<Field.Field>
+				<Field.FieldLabel for="st-amount">{m.events_amount()} (€)</Field.FieldLabel>
+				<Input id="st-amount" type="number" min="0" step="0.01" bind:value={form.euros} />
+			</Field.Field>
+		{/if}
+	</FormSection>
 </FormPage>

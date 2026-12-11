@@ -3800,5 +3800,14 @@
 	"req_search": "Search by person",
 	"register_empty_title": "No lessons",
 	"hours_empty_title": "No hours recorded",
-	"safeguarding_all_accepted_title": "Everyone has accepted"
+	"safeguarding_all_accepted_title": "Everyone has accepted",
+	"crumbs_label": "Breadcrumb",
+	"offers_section_general": "General details",
+	"offers_section_period": "Period and places",
+	"offers_section_enrollment": "Enrolments",
+	"inventory_section_disposal": "Disposal",
+	"practice_section_amounts": "Amounts and dates",
+	"bookings_section_desk": "Desk booking",
+	"staff_section_engagement": "Engagement",
+	"ledger_section_expense": "Expense"
 }

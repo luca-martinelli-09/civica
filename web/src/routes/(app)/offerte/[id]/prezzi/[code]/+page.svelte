@@ -6,12 +6,11 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import type { PageProps } from './$types';
@@ -87,102 +86,92 @@
 
 <svelte:head><title>{title} · {data.offer.name} · {m.app_name()}</title></svelte:head>
 
-<PageHeader back={{ href: back, label: data.offer.name }} {title} />
-
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="price-label">{m.org_name()}</Field.FieldLabel>
-				<Input id="price-label" required bind:value={form.label} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="price-amount">{m.prices_amount()}</Field.FieldLabel>
-				<Input
-					id="price-amount"
-					type="number"
-					min="0"
-					step="0.01"
-					required
-					bind:value={form.euros}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="price-revenue">{m.revenue_nature()}</Field.FieldLabel>
-				<Choice id="price-revenue" items={revenueItems} bind:value={form.revenue} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="price-plan">{m.plans_title()}</Field.FieldLabel>
-				<Choice
-					id="price-plan"
-					items={[
-						{ value: '', label: m.prices_single() },
-						...data.plans.map((pl) => ({ value: pl.code, label: pl.name }))
-					]}
-					bind:value={form.plan}
-				/>
-			</Field.Field>
-		</div>
-		<Field.Field class="max-w-3xl">
+<FormPage
+	{title}
+	crumbs={[
+		{ label: m.offers_title(), href: resolve('/(app)/offerte') },
+		{ label: data.offer.name, href: back }
+	]}
+	cancelHref={back}
+	doneHref={back}
+	onsubmit={save}
+>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="price-label">{m.org_name()}</Field.FieldLabel>
+			<Input id="price-label" required bind:value={form.label} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="price-amount">{m.prices_amount()}</Field.FieldLabel>
+			<Input id="price-amount" type="number" min="0" step="0.01" required bind:value={form.euros} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="price-revenue">{m.revenue_nature()}</Field.FieldLabel>
+			<Choice id="price-revenue" items={revenueItems} bind:value={form.revenue} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="price-plan">{m.plans_title()}</Field.FieldLabel>
+			<Choice
+				id="price-plan"
+				items={[
+					{ value: '', label: m.prices_single() },
+					...data.plans.map((pl) => ({ value: pl.code, label: pl.name }))
+				]}
+				bind:value={form.plan}
+			/>
+		</Field.Field>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="price-category">{m.prices_category()}</Field.FieldLabel>
 			<Input id="price-category" bind:value={form.category} />
 			<Field.FieldDescription>{m.prices_category_hint()}</Field.FieldDescription>
 		</Field.Field>
 		{#if data.membershipTypes.length}
-			<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="price-membership">{m.prices_membership()}</Field.FieldLabel>
+				<Choice
+					id="price-membership"
+					items={[
+						{ value: '', label: m.prices_membership_none() },
+						...data.membershipTypes.map((t) => ({ value: t.code, label: t.name }))
+					]}
+					bind:value={form.membership}
+				/>
+				<Field.FieldDescription>{m.prices_membership_hint()}</Field.FieldDescription>
+			</Field.Field>
+			{#if chosenType}
 				<Field.Field>
-					<Field.FieldLabel for="price-membership">{m.prices_membership()}</Field.FieldLabel>
+					<Field.FieldLabel for="price-member-category">
+						{m.prices_membership_category()}
+					</Field.FieldLabel>
 					<Choice
-						id="price-membership"
+						id="price-member-category"
 						items={[
-							{ value: '', label: m.prices_membership_none() },
-							...data.membershipTypes.map((t) => ({ value: t.code, label: t.name }))
+							{ value: '', label: chosenType.categories[0]?.name ?? '' },
+							...chosenType.categories.slice(1).map((c) => ({ value: c.code, label: c.name }))
 						]}
-						bind:value={form.membership}
+						bind:value={form.memberCategory}
 					/>
-					<Field.FieldDescription>{m.prices_membership_hint()}</Field.FieldDescription>
 				</Field.Field>
-				{#if chosenType}
-					<Field.Field>
-						<Field.FieldLabel for="price-member-category">
-							{m.prices_membership_category()}
-						</Field.FieldLabel>
-						<Choice
-							id="price-member-category"
-							items={[
-								{ value: '', label: chosenType.categories[0]?.name ?? '' },
-								...chosenType.categories.slice(1).map((c) => ({ value: c.code, label: c.name }))
-							]}
-							bind:value={form.memberCategory}
-						/>
-					</Field.Field>
-				{/if}
-			</div>
+			{/if}
 		{/if}
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.prices_section_terms()}>
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="price-mandatory" bind:checked={form.mandatory} />
-				<Field.FieldLabel for="price-mandatory">{m.prices_mandatory()}</Field.FieldLabel>
-			</Field.Field>
-			<Field.Field orientation="horizontal">
-				<Switch id="price-refundable" bind:checked={form.refundable} />
-				<Field.FieldLabel for="price-refundable">{m.prices_refundable()}</Field.FieldLabel>
-			</Field.Field>
-			<Field.Field orientation="horizontal">
-				<Switch id="price-deductible" bind:checked={form.deductible} />
-				<Field.FieldContent>
-					<Field.FieldLabel for="price-deductible">{m.prices_deductible()}</Field.FieldLabel>
-					<Field.FieldDescription>{m.prices_deductible_hint()}</Field.FieldDescription>
-				</Field.FieldContent>
-			</Field.Field>
-		</Field.FieldGroup>
-	</PageSection>
+	<FormSection title={m.prices_section_terms()} columns={1}>
+		<SwitchField id="price-mandatory" label={m.prices_mandatory()} bind:checked={form.mandatory} />
+		<SwitchField
+			id="price-refundable"
+			label={m.prices_refundable()}
+			bind:checked={form.refundable}
+		/>
+		<SwitchField
+			id="price-deductible"
+			label={m.prices_deductible()}
+			description={m.prices_deductible_hint()}
+			bind:checked={form.deductible}
+		/>
+	</FormSection>
 
-	<PageSection title={m.prices_split()} class="border-b-0">
-		{#snippet description()}{m.prices_split_hint()}{/snippet}
+	<FormSection title={m.prices_split()} description={m.prices_split_hint()} columns={1}>
 		{#snippet action()}
 			<Button
 				variant="outline"
@@ -224,5 +213,5 @@
 				</Button>
 			</div>
 		{/each}
-	</PageSection>
+	</FormSection>
 </FormPage>

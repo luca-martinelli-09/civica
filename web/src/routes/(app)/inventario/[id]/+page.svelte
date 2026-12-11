@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import BackLink from '#lib/components/app/back-link.svelte';
+	import Crumbs from '#lib/components/app/crumbs.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { invalidateAll } from '$app/navigation';
@@ -200,7 +200,10 @@
 
 <header class="flex flex-wrap items-end justify-between gap-3">
 	<div class="flex flex-col gap-1">
-		<BackLink href={resolve('/(app)/inventario')} label={m.inventory_title()} />
+		<Crumbs
+			items={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
+			current={a.name}
+		/>
 		<h1 class="flex flex-wrap items-center gap-3 type-page">
 			{a.name}
 			<Badge variant="secondary">{label(data.options.statuses, a.status)}</Badge>

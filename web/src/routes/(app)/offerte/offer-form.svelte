@@ -7,7 +7,9 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
+	import type { Crumb } from '#lib/components/app/crumbs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import { offerStatus } from './status.js';
@@ -17,8 +19,14 @@
 		offer = null,
 		types,
 		units,
-		seasons
+		seasons,
+		title,
+		crumbs,
+		current
 	}: {
+		title: string;
+		crumbs: Crumb[];
+		current?: string;
 		offer?: Schemas['Offer'] | null;
 		types: Schemas['OfferType'][];
 		units: Schemas['Unit'][];
@@ -93,51 +101,50 @@
 </script>
 
 <FormPage
+	{title}
+	{crumbs}
+	{current}
 	cancelHref={offer ? resolve('/(app)/offerte/[id]', { id: offer.id }) : resolve('/(app)/offerte')}
 	onsubmit={save}
 >
-	<Field.FieldGroup>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="offer-name">{m.org_name()}</Field.FieldLabel>
-				<Input
-					id="offer-name"
-					required
-					bind:value={form.name}
-					oninput={() => !codeTouched && (form.code = slug(form.name))}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="offer-code">{m.org_code()}</Field.FieldLabel>
-				<Input
-					id="offer-code"
-					class="font-mono"
-					required
-					bind:value={form.code}
-					oninput={() => (codeTouched = true)}
-				/>
-			</Field.Field>
-		</div>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="offer-type">{m.offers_type()}</Field.FieldLabel>
-				<Choice
-					id="offer-type"
-					required
-					items={types.map((t) => ({ value: t.id, label: t.name }))}
-					bind:value={form.offer_type_id}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="offer-unit">{m.offers_unit()}</Field.FieldLabel>
-				<Choice
-					id="offer-unit"
-					required
-					items={units.map((u) => ({ value: u.id, label: u.name }))}
-					bind:value={form.section_id}
-				/>
-			</Field.Field>
-		</div>
+	<FormSection title={m.offers_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="offer-name">{m.org_name()}</Field.FieldLabel>
+			<Input
+				id="offer-name"
+				required
+				bind:value={form.name}
+				oninput={() => !codeTouched && (form.code = slug(form.name))}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="offer-code">{m.org_code()}</Field.FieldLabel>
+			<Input
+				id="offer-code"
+				class="font-mono"
+				required
+				bind:value={form.code}
+				oninput={() => (codeTouched = true)}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="offer-type">{m.offers_type()}</Field.FieldLabel>
+			<Choice
+				id="offer-type"
+				required
+				items={types.map((t) => ({ value: t.id, label: t.name }))}
+				bind:value={form.offer_type_id}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="offer-unit">{m.offers_unit()}</Field.FieldLabel>
+			<Choice
+				id="offer-unit"
+				required
+				items={units.map((u) => ({ value: u.id, label: u.name }))}
+				bind:value={form.section_id}
+			/>
+		</Field.Field>
 		{#if seasons.length}
 			<Field.Field>
 				<Field.FieldLabel for="offer-season">{m.offers_season()}</Field.FieldLabel>
@@ -152,7 +159,21 @@
 				<Field.FieldDescription>{m.offers_season_hint()}</Field.FieldDescription>
 			</Field.Field>
 		{/if}
-		<div class="grid gap-4 sm:grid-cols-3">
+		<Field.Field>
+			<Field.FieldLabel for="offer-status">{m.offers_status()}</Field.FieldLabel>
+			<Choice
+				id="offer-status"
+				items={Object.entries(offerStatus).map(([code, label]) => ({
+					value: code,
+					label: label()
+				}))}
+				bind:value={form.status}
+			/>
+		</Field.Field>
+	</FormSection>
+
+	<FormSection title={m.offers_section_period()} columns={1}>
+		<div class="grid gap-4 md:grid-cols-3">
 			<Field.Field>
 				<Field.FieldLabel for="offer-capacity">{m.offers_capacity()}</Field.FieldLabel>
 				<Input id="offer-capacity" type="number" min="1" bind:value={form.capacity} />
@@ -167,18 +188,10 @@
 				<DatePicker id="offer-ends" bind:value={form.ends_on} />
 			</Field.Field>
 		</div>
-		<Field.Field>
-			<Field.FieldLabel for="offer-status">{m.offers_status()}</Field.FieldLabel>
-			<Choice
-				id="offer-status"
-				items={Object.entries(offerStatus).map(([code, label]) => ({
-					value: code,
-					label: label()
-				}))}
-				bind:value={form.status}
-			/>
-		</Field.Field>
-		<Field.Field>
+	</FormSection>
+
+	<FormSection title={m.offers_section_enrollment()}>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="offer-signatures">{m.signature_rule()}</Field.FieldLabel>
 			<Choice
 				id="offer-signatures"
@@ -191,12 +204,14 @@
 				bind:value={form.guardian_signature_rule}
 			/>
 		</Field.Field>
-		<Field.Field orientation="horizontal">
-			<Field.FieldLabel for="offer-waitlist">{m.offers_waitlist()}</Field.FieldLabel>
-			<Switch id="offer-waitlist" bind:checked={form.waitlist_enabled} />
-		</Field.Field>
+		<SwitchField
+			id="offer-waitlist"
+			label={m.offers_waitlist()}
+			bind:checked={form.waitlist_enabled}
+			class="md:col-span-2"
+		/>
 		{#if form.waitlist_enabled}
-			<Field.Field>
+			<Field.Field class="md:col-span-2">
 				<Field.FieldLabel for="offer-waitlist-hours">{m.offers_waitlist_hours()}</Field.FieldLabel>
 				<Input
 					id="offer-waitlist-hours"
@@ -207,9 +222,11 @@
 				<Field.FieldDescription>{m.offers_waitlist_hours_hint()}</Field.FieldDescription>
 			</Field.Field>
 		{/if}
-		<Field.Field orientation="horizontal">
-			<Field.FieldLabel for="offer-approval">{m.offers_approval()}</Field.FieldLabel>
-			<Switch id="offer-approval" bind:checked={form.requires_approval} />
-		</Field.Field>
-	</Field.FieldGroup>
+		<SwitchField
+			id="offer-approval"
+			label={m.offers_approval()}
+			bind:checked={form.requires_approval}
+			class="md:col-span-2"
+		/>
+	</FormSection>
 </FormPage>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -16,24 +16,24 @@
 
 <svelte:head><title>{m.bank_assign()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader
-	back={{ href: back, label: m.bank_title() }}
+<FormLayout
 	title={`${money(t.amount_cents)} · ${t.description}`}
 	description={`${new Date(t.booked_on).toLocaleDateString(getLocale())} · ${data.account.name}${t.counterparty ? ` · ${t.counterparty}` : ''}`}
-/>
-
-{#if t.assigned}
-	<p class="text-sm text-muted-foreground">{t.matched_label}</p>
-{:else}
-	{#key t.id}
-		<AssignForm
-			transaction={t}
-			doneHref={back}
-			account={data.account}
-			accounts={data.accounts}
-			units={data.units}
-			tags={data.tags}
-			categories={data.categories}
-		/>
-	{/key}
-{/if}
+	crumbs={[{ label: m.bank_title(), href: back }]}
+>
+	{#if t.assigned}
+		<p class="text-sm text-muted-foreground">{t.matched_label}</p>
+	{:else}
+		{#key t.id}
+			<AssignForm
+				transaction={t}
+				doneHref={back}
+				account={data.account}
+				accounts={data.accounts}
+				units={data.units}
+				tags={data.tags}
+				categories={data.categories}
+			/>
+		{/key}
+	{/if}
+</FormLayout>

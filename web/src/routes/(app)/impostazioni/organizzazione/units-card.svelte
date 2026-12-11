@@ -10,7 +10,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
 	import { slug } from '#lib/slug.js';
@@ -151,10 +151,7 @@
 				bind:value={form.unit_type_id}
 			/>
 		</Field.Field>
-		<Field.Field orientation="horizontal">
-			<Field.FieldLabel for="unit-active">{m.org_active()}</Field.FieldLabel>
-			<Switch id="unit-active" bind:checked={form.active} />
-		</Field.Field>
+		<SwitchField id="unit-active" label={m.org_active()} bind:checked={form.active} />
 	</Field.FieldGroup>
 </FormDialog>
 

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import FormLayout from '#lib/components/app/form-layout.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import DeskBooking from '../desk-booking.svelte';
 	import type { PageProps } from './$types';
@@ -16,10 +16,8 @@
 
 <svelte:head><title>{m.bookings_new()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader back={{ href: list, label: m.bookings_title() }} title={m.bookings_new()} />
-
-<Card.Root>
-	<Card.Content class="flex flex-col gap-4">
+<FormLayout title={m.bookings_new()} crumbs={[{ label: m.bookings_title(), href: list }]}>
+	<FormSection title={m.bookings_section_desk()} columns={1}>
 		<DeskBooking
 			spaces={data.spaces}
 			bind:day
@@ -27,5 +25,5 @@
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- l'elenco viene da resolve()
 				goto(`${list}?${new URLSearchParams({ dal: day, al: day })}`)}
 		/>
-	</Card.Content>
-</Card.Root>
+	</FormSection>
+</FormLayout>

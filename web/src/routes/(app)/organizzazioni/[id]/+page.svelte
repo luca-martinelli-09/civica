@@ -54,7 +54,7 @@
 </svelte:head>
 
 <PageHeader
-	back={{ href: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni`, label: m.nav_parties() }}
+	crumbs={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni` }]}
 	title={o.name}
 	description={o.kind ?? undefined}
 >
@@ -78,7 +78,7 @@
 			variant={tab === t.id ? 'secondary' : 'ghost'}
 			href={`?sezione=${t.id}`}
 			aria-current={tab === t.id ? 'page' : undefined}
-			data-sveltekit-noscroll
+			data-sveltekit-reset={false}
 			data-sveltekit-replacestate
 		>
 			{t.label}

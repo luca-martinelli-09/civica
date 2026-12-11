@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import GroupForm from '../../group-form.svelte';
 	import type { PageProps } from './$types';
@@ -10,8 +9,14 @@
 
 <svelte:head><title>{m.groups_edit()} · {data.group.name} · {m.app_name()}</title></svelte:head>
 
-<PageHeader
-	back={{ href: resolve('/(app)/gruppi/[id]', { id: data.group.id }), label: data.group.name }}
+<GroupForm
 	title={m.groups_edit()}
+	crumbs={[
+		{ label: m.groups_title(), href: resolve('/(app)/gruppi') },
+		{ label: data.group.name, href: resolve('/(app)/gruppi/[id]', { id: data.group.id }) }
+	]}
+	current={m.edit()}
+	group={data.group}
+	units={data.units}
+	lists={data.lists}
 />
-<GroupForm group={data.group} units={data.units} lists={data.lists} />

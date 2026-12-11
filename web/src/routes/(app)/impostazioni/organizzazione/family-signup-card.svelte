@@ -4,8 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Le famiglie si registrano da sole dal portale, o le invita la segreteria. */
@@ -30,10 +29,12 @@
 	{#snippet description()}{m.family_signup_hint()}{/snippet}
 	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}
-		<Field.Field orientation="horizontal">
-			<Switch id="family-signup" checked={enabled} onCheckedChange={change} />
-			<Field.FieldLabel for="family-signup">{m.family_signup_switch()}</Field.FieldLabel>
-		</Field.Field>
+		<SwitchField
+			id="family-signup"
+			label={m.family_signup_switch()}
+			checked={enabled}
+			onchange={change}
+		/>
 		{#if enabled}
 			<p class="text-sm text-muted-foreground">
 				{m.family_signup_page()}

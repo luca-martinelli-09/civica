@@ -3800,5 +3800,14 @@
 	"req_search": "Nach Person suchen",
 	"register_empty_title": "Keine Unterrichtsstunden",
 	"hours_empty_title": "Keine erfassten Stunden",
-	"safeguarding_all_accepted_title": "Alle haben zugestimmt"
+	"safeguarding_all_accepted_title": "Alle haben zugestimmt",
+	"crumbs_label": "Pfad",
+	"offers_section_general": "Allgemeine Angaben",
+	"offers_section_period": "Zeitraum und Plätze",
+	"offers_section_enrollment": "Anmeldungen",
+	"inventory_section_disposal": "Ausmusterung",
+	"practice_section_amounts": "Beträge und Termine",
+	"bookings_section_desk": "Buchung am Schalter",
+	"staff_section_engagement": "Einsatz",
+	"ledger_section_expense": "Ausgabe"
 }

@@ -25,10 +25,12 @@
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- i percorsi vengono da resolve(), più la query -->
 <PageHeader
-	back={{
-		href: `${resolve('/(app)/prenotazioni')}?${new URLSearchParams({ dal: day, al: day })}`,
-		label: m.bookings_title()
-	}}
+	crumbs={[
+		{
+			label: m.bookings_title(),
+			href: `${resolve('/(app)/prenotazioni')}?${new URLSearchParams({ dal: day, al: day })}`
+		}
+	]}
 	title={`${b.person_name} · ${b.space_name}`}
 	description={`${when.charAt(0).toUpperCase()}${when.slice(1)}${b.code ? ` · ${b.code}` : ''}`}
 >

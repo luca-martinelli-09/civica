@@ -11,8 +11,7 @@
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import type { Contact } from '#lib/components/contacts/contact-picker.svelte';
 	import ContactLogDialog from '#lib/components/contacts/contact-log-dialog.svelte';
@@ -183,35 +182,37 @@
 	<title>{d?.title ?? m.tasks_new()} · {m.app_name()}</title>
 </svelte:head>
 
-<PageHeader
-	back={{ href: back, label: backLabel }}
+<FormPage
 	title={d?.title ?? m.tasks_new()}
 	description={projectName ?? m.tasks_no_project()}
+	crumbs={[{ label: backLabel, href: back }]}
+	cancelHref={back}
+	onsubmit={save}
 >
-	{#if d}
-		<Button
-			variant="ghost"
-			class="text-destructive"
-			disabled={archived}
-			onclick={() => (ask = { title: m.tasks_delete(), detail: title, run: remove })}
-		>
-			<Trash2Icon data-icon="inline-start" />
-			{m.tasks_delete()}
-		</Button>
-	{/if}
-</PageHeader>
-
-<FormPage sections cancelHref={back} onsubmit={save}>
+	{#snippet extra()}
+		{#if d}
+			<Button
+				type="button"
+				variant="ghost"
+				class="text-destructive"
+				disabled={archived}
+				onclick={() => (ask = { title: m.tasks_delete(), detail: title, run: remove })}
+			>
+				<Trash2Icon data-icon="inline-start" />
+				{m.tasks_delete()}
+			</Button>
+		{/if}
+	{/snippet}
 	{#if error}<ErrorAlert message={error} />{/if}
 	{#if archived}<p class="text-sm text-muted-foreground">{m.error_project_archived()}</p>{/if}
-	<PageSection title={m.tasks_section_details()} class={d ? '' : 'border-b-0'}>
-		<Field.Field class="max-w-3xl">
+	<FormSection title={m.tasks_section_details()}>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="task-title">{m.tasks_title()}</Field.FieldLabel>
 			<MentionInput id="task-title" required bind:value={title} bind:contacts />
 			<Field.FieldDescription>{m.tasks_title_hint()}</Field.FieldDescription>
 		</Field.Field>
 		{#if projects.length > 0}
-			<Field.Field class="max-w-3xl">
+			<Field.Field class="md:col-span-2">
 				<Field.FieldLabel for="task-project">{m.tasks_project()}</Field.FieldLabel>
 				<Choice
 					id="task-project"
@@ -224,11 +225,11 @@
 				/>
 			</Field.Field>
 		{/if}
-		<Field.Field class="max-w-3xl">
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="task-description">{m.tasks_description()}</Field.FieldLabel>
 			<Textarea id="task-description" rows={4} bind:value={description} />
 		</Field.Field>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+		<div class="grid gap-4 md:col-span-2 md:grid-cols-2">
 			{#if statuses.length > 0}
 				<Field.Field>
 					<Field.FieldLabel for="task-status">{m.tasks_status()}</Field.FieldLabel>
@@ -244,7 +245,7 @@
 				<DatePicker id="task-due" bind:value={dueOn} />
 			</Field.Field>
 		</div>
-		<Field.Field class="max-w-3xl">
+		<Field.Field class="md:col-span-2">
 			<PersonPicker
 				id="task-assignees"
 				label={m.tasks_assignees()}
@@ -271,7 +272,7 @@
 			{/if}
 		</Field.Field>
 		{#if detail && detail.contacts.some((c) => reach(c).length > 0)}
-			<ul class="flex max-w-3xl flex-col gap-1 text-sm">
+			<ul class="flex flex-col gap-1 text-sm md:col-span-2">
 				{#each detail.contacts.filter((c) => reach(c).length > 0) as c (c.id)}
 					<li>
 						<span class="font-medium">{c.name}</span>
@@ -280,10 +281,10 @@
 				{/each}
 			</ul>
 		{/if}
-	</PageSection>
+	</FormSection>
 
 	{#if detail}
-		<PageSection title={m.tasks_files()}>
+		<FormSection title={m.tasks_files()} columns={1}>
 			{#snippet action()}
 				{#if !archived}
 					<Button variant="outline" size="sm" onclick={() => fileInput?.click()}>
@@ -302,9 +303,9 @@
 					menu={fileMenu}
 				/>
 			{/if}
-		</PageSection>
+		</FormSection>
 
-		<PageSection title={m.tasks_logs()} class="border-b-0">
+		<FormSection title={m.tasks_logs()} columns={1}>
 			{#snippet action()}
 				{#if !archived && contacts.length > 0}
 					<Button
@@ -320,7 +321,7 @@
 				{/if}
 			{/snippet}
 			{#if logs.length > 0}
-				<ul class="flex max-w-3xl flex-col gap-2 text-sm">
+				<ul class="flex flex-col gap-2 text-sm">
 					{#each logs as l (l.id)}
 						<li class="rounded-md border p-2">
 							<span class="font-medium">{l.subject}</span>
@@ -334,7 +335,7 @@
 					{/each}
 				</ul>
 			{/if}
-		</PageSection>
+		</FormSection>
 	{/if}
 </FormPage>
 

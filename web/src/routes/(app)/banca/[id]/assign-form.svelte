@@ -2,6 +2,7 @@
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -125,7 +126,7 @@
 </script>
 
 <FormPage cancelHref={doneHref} {doneHref} onsubmit={save}>
-	<Field.FieldGroup>
+	<FormSection title={m.bank_assign()} columns={1}>
 		<Field.Field>
 			<Field.FieldLabel for="assign-kind">{m.bank_assign_as()}</Field.FieldLabel>
 			<Choice
@@ -189,7 +190,7 @@
 		{/if}
 
 		{#if kind === 'charge'}
-			<div class="grid gap-4 sm:grid-cols-2">
+			<div class="grid gap-4 md:grid-cols-2">
 				<Field.Field>
 					<Field.FieldLabel for="assign-unit">{m.bank_assign_unit()}</Field.FieldLabel>
 					<Choice
@@ -254,5 +255,5 @@
 				/>
 			</Field.Field>
 		{/if}
-	</Field.FieldGroup>
+	</FormSection>
 </FormPage>

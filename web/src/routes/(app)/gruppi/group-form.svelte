@@ -6,7 +6,9 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
+	import type { Crumb } from '#lib/components/app/crumbs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 
@@ -14,8 +16,14 @@
 	let {
 		group = null,
 		units,
-		lists
+		lists,
+		title,
+		crumbs,
+		current
 	}: {
+		title: string;
+		crumbs: Crumb[];
+		current?: string;
 		group?: Schemas['StandingGroup'] | null;
 		units: Schemas['Unit'][];
 		lists: Schemas['OptionList'][];
@@ -45,31 +53,32 @@
 </script>
 
 <FormPage
+	{title}
+	{crumbs}
+	{current}
 	cancelHref={group ? resolve('/(app)/gruppi/[id]', { id: group.id }) : resolve('/(app)/gruppi')}
 	onsubmit={save}
 >
-	<Field.FieldGroup>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="group-name">{m.org_name()}</Field.FieldLabel>
-				<Input
-					id="group-name"
-					required
-					bind:value={form.name}
-					oninput={() => !codeTouched && (form.code = slug(form.name))}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="group-code">{m.org_code()}</Field.FieldLabel>
-				<Input
-					id="group-code"
-					class="font-mono"
-					required
-					bind:value={form.code}
-					oninput={() => (codeTouched = true)}
-				/>
-			</Field.Field>
-		</div>
+	<FormSection title={m.offers_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="group-name">{m.org_name()}</Field.FieldLabel>
+			<Input
+				id="group-name"
+				required
+				bind:value={form.name}
+				oninput={() => !codeTouched && (form.code = slug(form.name))}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="group-code">{m.org_code()}</Field.FieldLabel>
+			<Input
+				id="group-code"
+				class="font-mono"
+				required
+				bind:value={form.code}
+				oninput={() => (codeTouched = true)}
+			/>
+		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="group-unit">{m.offers_unit()}</Field.FieldLabel>
 			<Choice
@@ -90,9 +99,11 @@
 				bind:value={form.position_list_id}
 			/>
 		</Field.Field>
-		<Field.Field orientation="horizontal">
-			<Field.FieldLabel for="group-active">{m.checks_active()}</Field.FieldLabel>
-			<Switch id="group-active" bind:checked={form.active} />
-		</Field.Field>
-	</Field.FieldGroup>
+		<SwitchField
+			id="group-active"
+			label={m.checks_active()}
+			bind:checked={form.active}
+			class="md:col-span-2"
+		/>
+	</FormSection>
 </FormPage>

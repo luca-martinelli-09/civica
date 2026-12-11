@@ -7,8 +7,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -68,6 +67,10 @@
 
 	const title = $derived(data.plan?.name ?? m.plans_new());
 	const back = resolve('/(app)/impostazioni/entrate');
+	const crumbs = [
+		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+		{ label: m.revenue_title(), href: back }
+	];
 	const save = () =>
 		api('/installment-plans', {
 			method: 'PUT',
@@ -86,18 +89,15 @@
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<PageHeader back={{ href: back, label: m.revenue_title() }} {title} />
-
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<Field.Field class="max-w-3xl">
+<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="plan-name">{m.org_name()}</Field.FieldLabel>
 			<Input id="plan-name" required bind:value={name} />
 		</Field.Field>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.plans_lines()} class="border-b-0">
-		{#snippet description()}{m.plans_description()}{/snippet}
+	<FormSection title={m.plans_lines()} description={m.plans_description()} columns={1}>
 		{#snippet action()}
 			<Button
 				variant="outline"
@@ -109,7 +109,7 @@
 			</Button>
 		{/snippet}
 		{#each lines as l, i (i)}
-			<Field.FieldSet class="max-w-5xl rounded-md border p-3">
+			<Field.FieldSet class="rounded-md border p-3">
 				<Field.FieldLegend variant="label">{m.plans_line({ n: i + 1 })}</Field.FieldLegend>
 				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 					<Field.Field>
@@ -174,5 +174,5 @@
 				{/if}
 			</Field.FieldSet>
 		{/each}
-	</PageSection>
+	</FormSection>
 </FormPage>

@@ -6,12 +6,11 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -54,6 +53,10 @@
 	});
 
 	const back = resolve('/(app)/impostazioni/organizzazione');
+	const crumbs = [
+		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+		{ label: m.nav_organization(), href: back }
+	];
 	const title = $derived(data.entity ? data.entity.name : m.org_entity_new());
 	function save() {
 		const body: Schemas['LegalEntityInput'] = {
@@ -76,138 +79,128 @@
 	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
-<PageHeader back={{ href: back, label: m.nav_organization() }} {title} />
-
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="le-name">{m.org_name()}</Field.FieldLabel>
-				<Input
-					id="le-name"
-					required
-					bind:value={form.name}
-					oninput={() => !codeTouched && (form.code = slug(form.name))}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="le-code">{m.org_code()}</Field.FieldLabel>
-				<Input
-					id="le-code"
-					class="font-mono"
-					required
-					bind:value={form.code}
-					oninput={() => (codeTouched = true)}
-				/>
-				<Field.FieldDescription>{m.org_code_hint()}</Field.FieldDescription>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="le-form">{m.org_legal_form()}</Field.FieldLabel>
-				<Choice
-					id="le-form"
-					items={data.legalForms.map((f) => ({ value: f.code, label: f.name }))}
-					bind:value={form.legal_form}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="le-address">{m.org_address()}</Field.FieldLabel>
-				<Input id="le-address" bind:value={form.address} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="le-tax">{m.people_tax_code()}</Field.FieldLabel>
-				<Input
-					id="le-tax"
-					class="font-mono"
-					inputmode="numeric"
-					required
-					bind:value={form.tax_code}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="le-vat">{m.org_vat_number()}</Field.FieldLabel>
-				<Input id="le-vat" class="font-mono" inputmode="numeric" bind:value={form.vat_number} />
-			</Field.Field>
-		</div>
+<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="le-name">{m.org_name()}</Field.FieldLabel>
+			<Input
+				id="le-name"
+				required
+				bind:value={form.name}
+				oninput={() => !codeTouched && (form.code = slug(form.name))}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="le-code">{m.org_code()}</Field.FieldLabel>
+			<Input
+				id="le-code"
+				class="font-mono"
+				required
+				bind:value={form.code}
+				oninput={() => (codeTouched = true)}
+			/>
+			<Field.FieldDescription>{m.org_code_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="le-form">{m.org_legal_form()}</Field.FieldLabel>
+			<Choice
+				id="le-form"
+				items={data.legalForms.map((f) => ({ value: f.code, label: f.name }))}
+				bind:value={form.legal_form}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="le-address">{m.org_address()}</Field.FieldLabel>
+			<Input id="le-address" bind:value={form.address} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="le-tax">{m.people_tax_code()}</Field.FieldLabel>
+			<Input
+				id="le-tax"
+				class="font-mono"
+				inputmode="numeric"
+				required
+				bind:value={form.tax_code}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="le-vat">{m.org_vat_number()}</Field.FieldLabel>
+			<Input id="le-vat" class="font-mono" inputmode="numeric" bind:value={form.vat_number} />
+		</Field.Field>
 		{#if form.legal_form === 'ecclesiastical'}
-			<Field.FieldGroup class="max-w-3xl">
-				<Field.Field orientation="horizontal">
-					<Switch id="le-ets" bind:checked={form.ets_branch} />
-					<Field.FieldContent>
-						<Field.FieldLabel for="le-ets">{m.org_ets_branch()}</Field.FieldLabel>
-						<Field.FieldDescription>{m.org_ets_branch_hint()}</Field.FieldDescription>
-					</Field.FieldContent>
-				</Field.Field>
-			</Field.FieldGroup>
+			<SwitchField
+				id="le-ets"
+				class="md:col-span-2"
+				label={m.org_ets_branch()}
+				description={m.org_ets_branch_hint()}
+				bind:checked={form.ets_branch}
+			/>
 		{/if}
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="le-entity-members" bind:checked={form.admits_entity_members} />
-				<Field.FieldContent>
-					<Field.FieldLabel for="le-entity-members">{m.entity_admits_members()}</Field.FieldLabel>
-					<Field.FieldDescription>{m.entity_admits_members_hint()}</Field.FieldDescription>
-				</Field.FieldContent>
-			</Field.Field>
-		</Field.FieldGroup>
-	</PageSection>
+		<SwitchField
+			id="le-entity-members"
+			class="md:col-span-2"
+			label={m.entity_admits_members()}
+			description={m.entity_admits_members_hint()}
+			bind:checked={form.admits_entity_members}
+		/>
+	</FormSection>
 
-	<PageSection title={m.org_section_fiscal()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="le-fy">{m.org_fiscal_year()}</Field.FieldLabel>
-				<Choice
-					id="le-fy"
-					items={months.map((month, i) => ({ value: String(i + 1), label: month }))}
-					value={String(form.fiscal_year_start_month)}
-					onchange={(v) => (form.fiscal_year_start_month = Number(v))}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="le-credit">{m.org_credit_validity()}</Field.FieldLabel>
-				<Input
-					id="le-credit"
-					type="number"
-					min="1"
-					placeholder={m.org_credit_forever()}
-					bind:value={form.credit_validity_months}
-				/>
-				<Field.FieldDescription>{m.org_credit_validity_hint()}</Field.FieldDescription>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="le-stamp">{m.org_stamp_duty()}</Field.FieldLabel>
-				<Choice
-					id="le-stamp"
-					items={[
-						{ value: 'exempt', label: m.org_stamp_exempt() },
-						{ value: 'virtual', label: m.org_stamp_virtual() },
-						{ value: 'physical', label: m.org_stamp_physical() }
-					]}
-					bind:value={form.stamp_duty}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="le-stamp-text">{m.org_stamp_text()}</Field.FieldLabel>
-				<Input
-					id="le-stamp-text"
-					required={form.stamp_duty === 'virtual'}
-					placeholder={form.stamp_duty === 'exempt'
-						? m.org_stamp_exempt_example()
-						: form.stamp_duty === 'virtual'
-							? m.org_stamp_virtual_example()
-							: ''}
-					bind:value={form.stamp_duty_text}
-				/>
-				<Field.FieldDescription>{m.org_stamp_hint()}</Field.FieldDescription>
-			</Field.Field>
-		</div>
-	</PageSection>
+	<FormSection title={m.org_section_fiscal()}>
+		<Field.Field>
+			<Field.FieldLabel for="le-fy">{m.org_fiscal_year()}</Field.FieldLabel>
+			<Choice
+				id="le-fy"
+				items={months.map((month, i) => ({ value: String(i + 1), label: month }))}
+				value={String(form.fiscal_year_start_month)}
+				onchange={(v) => (form.fiscal_year_start_month = Number(v))}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="le-credit">{m.org_credit_validity()}</Field.FieldLabel>
+			<Input
+				id="le-credit"
+				type="number"
+				min="1"
+				placeholder={m.org_credit_forever()}
+				bind:value={form.credit_validity_months}
+			/>
+			<Field.FieldDescription>{m.org_credit_validity_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="le-stamp">{m.org_stamp_duty()}</Field.FieldLabel>
+			<Choice
+				id="le-stamp"
+				items={[
+					{ value: 'exempt', label: m.org_stamp_exempt() },
+					{ value: 'virtual', label: m.org_stamp_virtual() },
+					{ value: 'physical', label: m.org_stamp_physical() }
+				]}
+				bind:value={form.stamp_duty}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="le-stamp-text">{m.org_stamp_text()}</Field.FieldLabel>
+			<Input
+				id="le-stamp-text"
+				required={form.stamp_duty === 'virtual'}
+				placeholder={form.stamp_duty === 'exempt'
+					? m.org_stamp_exempt_example()
+					: form.stamp_duty === 'virtual'
+						? m.org_stamp_virtual_example()
+						: ''}
+				bind:value={form.stamp_duty_text}
+			/>
+			<Field.FieldDescription>{m.org_stamp_hint()}</Field.FieldDescription>
+		</Field.Field>
+	</FormSection>
 
-	<PageSection title={m.org_section_payments()}>
-		<Field.Field class="max-w-3xl">
+	<FormSection title={m.org_section_payments()}>
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="le-sepa-iban">{m.org_sepa_iban()}</Field.FieldLabel>
 			<Input id="le-sepa-iban" class="font-mono" bind:value={form.sepa_iban} />
 			<Field.FieldDescription>{m.org_iban_hint()}</Field.FieldDescription>
 		</Field.Field>
-		<Field.Field class="max-w-3xl">
+		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="le-how">{m.org_payment_instructions()}</Field.FieldLabel>
 			<Textarea
 				id="le-how"
@@ -218,9 +211,9 @@
 			/>
 			<Field.FieldDescription>{m.org_payment_instructions_hint()}</Field.FieldDescription>
 		</Field.Field>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.org_registrations()} class="border-b-0">
+	<FormSection title={m.org_registrations()} columns={1}>
 		{#snippet action()}
 			<Button
 				variant="outline"
@@ -233,7 +226,7 @@
 			</Button>
 		{/snippet}
 		{#if form.registrations.length}
-			<div class="flex max-w-3xl flex-col gap-2">
+			<div class="flex flex-col gap-2">
 				{#each form.registrations as reg, i (i)}
 					<div class="flex items-end gap-2">
 						<Choice
@@ -261,5 +254,5 @@
 				{/each}
 			</div>
 		{/if}
-	</PageSection>
+	</FormSection>
 </FormPage>

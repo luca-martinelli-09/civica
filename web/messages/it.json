@@ -3800,5 +3800,14 @@
 	"req_search": "Cerca per persona",
 	"register_empty_title": "Nessuna lezione",
 	"hours_empty_title": "Nessuna ora registrata",
-	"safeguarding_all_accepted_title": "Hanno accettato tutti"
+	"safeguarding_all_accepted_title": "Hanno accettato tutti",
+	"crumbs_label": "Percorso",
+	"offers_section_general": "Dati generali",
+	"offers_section_period": "Periodo e posti",
+	"offers_section_enrollment": "Iscrizioni",
+	"inventory_section_disposal": "Dismissione",
+	"practice_section_amounts": "Importi e date",
+	"bookings_section_desk": "Prenotazione allo sportello",
+	"staff_section_engagement": "Incarico",
+	"ledger_section_expense": "Spesa"
 }

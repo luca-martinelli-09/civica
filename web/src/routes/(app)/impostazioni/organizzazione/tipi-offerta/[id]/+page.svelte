@@ -4,11 +4,10 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import StatesEditor from '../../states-editor.svelte';
@@ -94,6 +93,10 @@
 	}
 
 	const back = `${resolve('/(app)/impostazioni/organizzazione')}?sezione=attivita`;
+	const crumbs = [
+		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
+		{ label: m.nav_organization(), href: back }
+	];
 	const title = $derived(data.type ? data.type.name : m.offer_types_new());
 	const save = () =>
 		api(`/offer-types${t ? `/${t.id}` : ''}`, {
@@ -117,93 +120,87 @@
 	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
-<PageHeader back={{ href: back, label: m.nav_organization() }} {title} />
+<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+	<FormSection title={m.booking_section_general()}>
+		<Field.Field>
+			<Field.FieldLabel for="ot-name">{m.org_name()}</Field.FieldLabel>
+			<Input
+				id="ot-name"
+				required
+				bind:value={form.name}
+				oninput={() => !codeTouched && (form.code = slug(form.name))}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="ot-code">{m.org_code()}</Field.FieldLabel>
+			<Input
+				id="ot-code"
+				class="font-mono"
+				required
+				bind:value={form.code}
+				oninput={() => (codeTouched = true)}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="ot-delivery">{m.offer_types_delivery()}</Field.FieldLabel>
+			<Choice
+				id="ot-delivery"
+				items={Object.entries(deliveries).map(([code, label]) => ({
+					value: code,
+					label: label()
+				}))}
+				bind:value={form.delivery}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="ot-signatures">{m.signature_rule()}</Field.FieldLabel>
+			<Choice
+				id="ot-signatures"
+				items={[
+					{ value: '', label: m.signature_rule_none() },
+					{ value: 'one', label: m.signature_rule_one() },
+					{ value: 'one_with_declaration', label: m.signature_rule_one_with_declaration() },
+					{ value: 'both', label: m.signature_rule_both() }
+				]}
+				bind:value={form.guardian_signature_rule}
+			/>
+		</Field.Field>
+		<SwitchField
+			id="ot-active"
+			class="md:col-span-2"
+			label={m.checks_active()}
+			bind:checked={form.active}
+		/>
+	</FormSection>
 
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="ot-name">{m.org_name()}</Field.FieldLabel>
-				<Input
-					id="ot-name"
-					required
-					bind:value={form.name}
-					oninput={() => !codeTouched && (form.code = slug(form.name))}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="ot-code">{m.org_code()}</Field.FieldLabel>
-				<Input
-					id="ot-code"
-					class="font-mono"
-					required
-					bind:value={form.code}
-					oninput={() => (codeTouched = true)}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="ot-delivery">{m.offer_types_delivery()}</Field.FieldLabel>
-				<Choice
-					id="ot-delivery"
-					items={Object.entries(deliveries).map(([code, label]) => ({
-						value: code,
-						label: label()
-					}))}
-					bind:value={form.delivery}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="ot-signatures">{m.signature_rule()}</Field.FieldLabel>
-				<Choice
-					id="ot-signatures"
-					items={[
-						{ value: '', label: m.signature_rule_none() },
-						{ value: 'one', label: m.signature_rule_one() },
-						{ value: 'one_with_declaration', label: m.signature_rule_one_with_declaration() },
-						{ value: 'both', label: m.signature_rule_both() }
-					]}
-					bind:value={form.guardian_signature_rule}
-				/>
-			</Field.Field>
-		</div>
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="ot-active" bind:checked={form.active} />
-				<Field.FieldLabel for="ot-active">{m.checks_active()}</Field.FieldLabel>
-			</Field.Field>
-		</Field.FieldGroup>
-	</PageSection>
-
-	<PageSection title={m.offer_type_section_money()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="ot-deduction">{m.deduction_rule()}</Field.FieldLabel>
-				<Choice
-					id="ot-deduction"
-					items={[
-						{ value: '', label: m.deduction_none() },
-						...data.taxRules.map((r) => ({ value: r.code, label: `${r.name} · ${r.legal_ref}` }))
-					]}
-					bind:value={form.deduction_rule_code}
-				/>
-				<Field.FieldDescription>{m.deduction_hint()}</Field.FieldDescription>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="ot-suspension">{m.offer_type_suspension()}</Field.FieldLabel>
-				<Choice
-					id="ot-suspension"
-					items={[
-						{ value: '', label: m.offer_type_suspension_default() },
-						{ value: 'shift', label: m.suspension_effect_shift() },
-						{ value: 'reduce', label: m.suspension_effect_reduce() },
-						{ value: 'due', label: m.suspension_effect_due() }
-					]}
-					bind:value={form.suspension_effect}
-				/>
-				<Field.FieldDescription>{m.offer_type_suspension_hint()}</Field.FieldDescription>
-			</Field.Field>
-		</div>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-3">
+	<FormSection title={m.offer_type_section_money()}>
+		<Field.Field>
+			<Field.FieldLabel for="ot-deduction">{m.deduction_rule()}</Field.FieldLabel>
+			<Choice
+				id="ot-deduction"
+				items={[
+					{ value: '', label: m.deduction_none() },
+					...data.taxRules.map((r) => ({ value: r.code, label: `${r.name} · ${r.legal_ref}` }))
+				]}
+				bind:value={form.deduction_rule_code}
+			/>
+			<Field.FieldDescription>{m.deduction_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="ot-suspension">{m.offer_type_suspension()}</Field.FieldLabel>
+			<Choice
+				id="ot-suspension"
+				items={[
+					{ value: '', label: m.offer_type_suspension_default() },
+					{ value: 'shift', label: m.suspension_effect_shift() },
+					{ value: 'reduce', label: m.suspension_effect_reduce() },
+					{ value: 'due', label: m.suspension_effect_due() }
+				]}
+				bind:value={form.suspension_effect}
+			/>
+			<Field.FieldDescription>{m.offer_type_suspension_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<div class="grid gap-4 sm:grid-cols-3 md:col-span-2">
 			<Field.Field>
 				<Field.FieldLabel for="ot-refund">{m.offer_type_refund()}</Field.FieldLabel>
 				<Choice
@@ -235,17 +232,16 @@
 				</Field.Field>
 			{/if}
 		</div>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.offer_type_section_recovery()}>
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="ot-absence" bind:checked={policy.absence_recovery} />
-				<Field.FieldLabel for="ot-absence">{m.offer_type_absence_recovery()}</Field.FieldLabel>
-			</Field.Field>
-		</Field.FieldGroup>
+	<FormSection title={m.offer_type_section_recovery()} columns={1}>
+		<SwitchField
+			id="ot-absence"
+			label={m.offer_type_absence_recovery()}
+			bind:checked={policy.absence_recovery}
+		/>
 		{#if policy.absence_recovery}
-			<div class="grid max-w-3xl gap-4 sm:grid-cols-3">
+			<div class="grid gap-4 sm:grid-cols-3">
 				<Field.Field>
 					<Field.FieldLabel for="ot-notice">{m.offer_type_notice_hours()}</Field.FieldLabel>
 					<Input id="ot-notice" type="number" min="0" bind:value={policy.notice_hours} />
@@ -259,17 +255,16 @@
 					<Input id="ot-period" type="number" min="1" max="12" bind:value={policy.period_months} />
 				</Field.Field>
 			</div>
-			<Field.FieldGroup class="max-w-3xl">
-				<Field.Field orientation="horizontal">
-					<Switch id="ot-expires" bind:checked={policy.expires_at_period_end} />
-					<Field.FieldLabel for="ot-expires">{m.offer_type_recovery_expires()}</Field.FieldLabel>
-				</Field.Field>
-			</Field.FieldGroup>
+			<SwitchField
+				id="ot-expires"
+				label={m.offer_type_recovery_expires()}
+				bind:checked={policy.expires_at_period_end}
+			/>
 		{/if}
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.offer_type_section_states()} class="border-b-0">
-		<div class="flex max-w-3xl flex-col gap-6">
+	<FormSection title={m.offer_type_section_states()} columns={1}>
+		<div class="flex flex-col gap-6">
 			<StatesEditor
 				id="ot-occ"
 				legend={m.states_occurrence()}
@@ -287,5 +282,5 @@
 				bind:states={attendance}
 			/>
 		</div>
-	</PageSection>
+	</FormSection>
 </FormPage>

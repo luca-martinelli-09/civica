@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import OfferForm from '../offer-form.svelte';
 	import type { PageProps } from './$types';
@@ -10,8 +9,10 @@
 
 <svelte:head><title>{m.offers_new()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader
-	back={{ href: resolve('/(app)/offerte'), label: m.offers_title() }}
+<OfferForm
 	title={m.offers_new()}
+	crumbs={[{ label: m.offers_title(), href: resolve('/(app)/offerte') }]}
+	types={data.types}
+	units={data.units}
+	seasons={data.seasons}
 />
-<OfferForm types={data.types} units={data.units} seasons={data.seasons} />

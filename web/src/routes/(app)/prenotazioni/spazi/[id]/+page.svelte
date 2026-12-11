@@ -10,8 +10,8 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import FormBuilder from '#lib/components/participation/form-builder.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -19,7 +19,6 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { payMethods, spaceKinds, spaceStatusItems } from '#lib/booking.js';
 	import { emptyForm, withKeys } from '#lib/participation.js';
@@ -244,14 +243,18 @@
 	<title>{m.booking_settings_title({ name: data.space.name })} · {m.app_name()}</title>
 </svelte:head>
 
-<PageHeader
-	back={{ href: back, label: m.nav_bookable() }}
+<FormPage
 	title={m.booking_settings_title({ name: data.space.name })}
-/>
-
-<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
-	<PageSection title={m.booking_section_general()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+	crumbs={[
+		{ label: m.bookings_title(), href: resolve('/(app)/prenotazioni') },
+		{ label: m.nav_bookable(), href: back }
+	]}
+	cancelHref={back}
+	doneHref={back}
+	onsubmit={save}
+>
+	<FormSection title={m.booking_section_general()} columns={1}>
+		<div class="grid gap-4 md:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="bk-state">{m.space_status()}</Field.FieldLabel>
 				<Choice id="bk-state" items={spaceStatusItems(info.kind)} bind:value={info.status} />
@@ -266,11 +269,11 @@
 				/>
 			</Field.Field>
 		</div>
-		<Field.Field class="max-w-3xl">
+		<Field.Field>
 			<Field.FieldLabel for="bk-description">{m.space_description()}</Field.FieldLabel>
 			<Textarea id="bk-description" rows={3} bind:value={info.description} />
 		</Field.Field>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+		<div class="grid gap-4 md:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="bk-location">{m.space_location()}</Field.FieldLabel>
 				<Input id="bk-location" bind:value={info.location} />
@@ -281,11 +284,14 @@
 				<Field.FieldDescription>{m.space_tags_hint()}</Field.FieldDescription>
 			</Field.Field>
 		</div>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.booking_section_access()}>
-		{#snippet description()}{m.booking_settings_access_hint()}{/snippet}
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+	<FormSection
+		title={m.booking_section_access()}
+		description={m.booking_settings_access_hint()}
+		columns={1}
+	>
+		<div class="grid gap-4 md:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="bk-access">{m.events_access()}</Field.FieldLabel>
 				<Choice
@@ -310,11 +316,14 @@
 				/>
 			</Field.Field>
 		</div>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.booking_section_party()}>
-		{#snippet description()}{m.booking_settings_shared_hint()}{/snippet}
-		<div class="grid max-w-xl grid-cols-3 gap-4">
+	<FormSection
+		title={m.booking_section_party()}
+		description={m.booking_settings_shared_hint()}
+		columns={1}
+	>
+		<div class="grid grid-cols-3 gap-4">
 			<Field.Field>
 				<Field.FieldLabel for="bk-min">{m.booking_settings_party_min()}</Field.FieldLabel>
 				<Input id="bk-min" type="number" min="1" bind:value={party.min} />
@@ -328,11 +337,14 @@
 				<Input id="bk-shared" type="number" min="1" bind:value={shared} />
 			</Field.Field>
 		</div>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.booking_settings_hours()}>
-		{#snippet description()}{m.booking_section_hours_hint()}{/snippet}
-		<div class="flex max-w-xl flex-col divide-y">
+	<FormSection
+		title={m.booking_settings_hours()}
+		description={m.booking_section_hours_hint()}
+		columns={1}
+	>
+		<div class="flex flex-col divide-y">
 			{#each days as d, i (i)}
 				<div class="grid grid-cols-[8.5rem_1fr] items-start gap-x-4 py-1.5">
 					<label class="flex h-9 items-center gap-2.5 text-sm font-medium">
@@ -389,16 +401,12 @@
 				</div>
 			{/each}
 		</div>
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="bk-holidays" bind:checked={holidays} />
-				<Field.FieldLabel for="bk-holidays">{m.booking_settings_holidays()}</Field.FieldLabel>
-			</Field.Field>
+		<Field.FieldGroup>
+			<SwitchField id="bk-holidays" label={m.booking_settings_holidays()} bind:checked={holidays} />
 		</Field.FieldGroup>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.period_title()}>
-		{#snippet description()}{m.period_hint()}{/snippet}
+	<FormSection title={m.period_title()} description={m.period_hint()} columns={1}>
 		{#snippet action()}
 			<Button variant="outline" size="sm" onclick={() => editPeriod(null, 'open')}>
 				<PlusIcon data-icon="inline-start" />
@@ -419,11 +427,14 @@
 				menu={periodMenu}
 			/>
 		{/if}
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.booking_section_rules()}>
-		{#snippet description()}{m.booking_settings_rules_hint()}{/snippet}
-		<div class="grid max-w-5xl grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+	<FormSection
+		title={m.booking_section_rules()}
+		description={m.booking_settings_rules_hint()}
+		columns={1}
+	>
+		<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
 			<Field.Field>
 				<Field.FieldLabel for="bk-slot">{m.booking_settings_slot()}</Field.FieldLabel>
 				<Input id="bk-slot" type="number" min="15" bind:value={rules.slot_minutes} />
@@ -486,26 +497,27 @@
 				/>
 			</Field.Field>
 		</div>
-		<Field.FieldGroup class="max-w-3xl">
-			<Field.Field orientation="horizontal">
-				<Switch id="bk-running" bind:checked={rules.running} />
-				<Field.FieldLabel for="bk-running">{m.booking_settings_running()}</Field.FieldLabel>
-			</Field.Field>
-			<Field.Field orientation="horizontal">
-				<Switch id="bk-waitlist" bind:checked={rules.waitlist} />
-				<Field.FieldLabel for="bk-waitlist">{m.booking_settings_waitlist()}</Field.FieldLabel>
-			</Field.Field>
-			<Field.Field orientation="horizontal">
-				<Switch id="bk-per-person-codes" bind:checked={perPerson} />
-				<Field.FieldLabel for="bk-per-person-codes">
-					{m.booking_settings_per_person_codes()}
-				</Field.FieldLabel>
-			</Field.Field>
+		<Field.FieldGroup>
+			<SwitchField
+				id="bk-running"
+				label={m.booking_settings_running()}
+				bind:checked={rules.running}
+			/>
+			<SwitchField
+				id="bk-waitlist"
+				label={m.booking_settings_waitlist()}
+				bind:checked={rules.waitlist}
+			/>
+			<SwitchField
+				id="bk-per-person-codes"
+				label={m.booking_settings_per_person_codes()}
+				bind:checked={perPerson}
+			/>
 		</Field.FieldGroup>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.booking_section_payment()}>
-		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
+	<FormSection title={m.booking_section_payment()} columns={1}>
+		<div class="grid gap-4 md:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="bk-run-pricing">{m.booking_settings_run_pricing()}</Field.FieldLabel>
 				<Choice
@@ -532,7 +544,7 @@
 			</Field.Field>
 		</div>
 		{#if rules.run_pricing === 'formula'}
-			<Field.Field class="max-w-3xl">
+			<Field.Field>
 				<Field.FieldLabel for="bk-run-formula">{m.booking_settings_formula()}</Field.FieldLabel>
 				<Input
 					id="bk-run-formula"
@@ -544,7 +556,7 @@
 				<Field.FieldDescription>{m.booking_settings_run_formula_hint()}</Field.FieldDescription>
 			</Field.Field>
 		{/if}
-		<Field.FieldSet class="max-w-3xl">
+		<Field.FieldSet>
 			<Field.FieldLegend variant="label">{m.booking_settings_methods()}</Field.FieldLegend>
 			<div class="flex flex-wrap gap-x-6">
 				{#each ['online', 'on_site'] as x (x)}
@@ -562,10 +574,13 @@
 			</div>
 			<Field.FieldDescription>{m.booking_settings_methods_hint()}</Field.FieldDescription>
 		</Field.FieldSet>
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.booking_settings_rates()}>
-		{#snippet description()}{m.booking_settings_rates_hint()}{/snippet}
+	<FormSection
+		title={m.booking_settings_rates()}
+		description={m.booking_settings_rates_hint()}
+		columns={1}
+	>
 		{#snippet action()}
 			<Button variant="outline" size="sm" onclick={() => rates.push(newRate())}>
 				<PlusIcon data-icon="inline-start" />
@@ -574,7 +589,7 @@
 		{/snippet}
 		{#each rates as r, i (i)}
 			<div
-				class="grid max-w-5xl grid-cols-2 items-center gap-2 rounded-md border p-3 sm:grid-cols-[1fr_9rem_7rem_7rem_7rem_auto_auto]"
+				class="grid grid-cols-2 items-center gap-2 rounded-md border p-3 sm:grid-cols-[1fr_9rem_7rem_7rem_7rem_auto_auto]"
 			>
 				<Input aria-label={m.org_name()} placeholder={m.org_name()} required bind:value={r.label} />
 				<Choice
@@ -637,14 +652,13 @@
 				/>
 			</div>
 		{/each}
-	</PageSection>
+	</FormSection>
 
-	<PageSection title={m.pform_title()} class="border-b-0">
-		{#snippet description()}{m.pform_hint()}{/snippet}
-		<div class="max-w-3xl">
+	<FormSection title={m.pform_title()} description={m.pform_hint()} columns={1}>
+		<div>
 			<FormBuilder id="bk-form" bind:form={participation} />
 		</div>
-	</PageSection>
+	</FormSection>
 </FormPage>
 
 <PeriodDialog

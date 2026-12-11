@@ -48,7 +48,7 @@
 <svelte:head><title>{sources[mv.source]?.() ?? mv.source} · {m.app_name()}</title></svelte:head>
 
 <PageHeader
-	back={{ href: back, label: m.ledger_title() }}
+	crumbs={[{ label: m.ledger_title(), href: back }]}
 	title={mv.counterpart ?? mv.description}
 	description={sources[mv.source]?.()}
 >

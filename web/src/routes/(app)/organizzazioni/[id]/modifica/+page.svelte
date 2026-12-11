@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import OrgForm from '../../org-form.svelte';
 	import type { PageProps } from './$types';
@@ -11,8 +10,12 @@
 
 <svelte:head><title>{m.org_edit({ name: o.name })} · {m.app_name()}</title></svelte:head>
 
-<PageHeader
-	back={{ href: resolve('/(app)/organizzazioni/[id]', { id: o.id ?? '' }), label: o.name }}
+<OrgForm
 	title={m.org_edit({ name: o.name })}
+	crumbs={[
+		{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni` },
+		{ label: o.name, href: resolve('/(app)/organizzazioni/[id]', { id: o.id ?? '' }) }
+	]}
+	current={m.edit()}
+	organization={o}
 />
-<OrgForm organization={o} />

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BackLink from '#lib/components/app/back-link.svelte';
+	import Crumbs from '#lib/components/app/crumbs.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.js';
@@ -123,7 +123,10 @@
 <svelte:head><title>{o.offer_name} · {m.register_title()} · {m.app_name()}</title></svelte:head>
 
 <header class="flex flex-col gap-2">
-	<BackLink href={resolve('/(app)/registro')} label={m.register_title()} />
+	<Crumbs
+		items={[{ label: m.register_title(), href: resolve('/(app)/registro') }]}
+		current={[o.offer_name, o.pupil_name].filter(Boolean).join(' · ')}
+	/>
 	<h1 class="type-page">
 		{[o.offer_name, o.pupil_name].filter(Boolean).join(' · ')}
 	</h1>
