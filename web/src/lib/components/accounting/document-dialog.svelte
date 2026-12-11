@@ -26,9 +26,9 @@
 		open?: boolean;
 		entities: { id: string; name: string }[];
 		/** Il preventivo aperto in modifica. */
-		editing?: Schemas['Estimate'] | null;
+		editing?: Schemas['BillingDocumentRow'] | null;
 		/** La fattura in bozza da modificare. */
-		draft?: Schemas['InvoiceDraft'] | null;
+		draft?: Schemas['BillingDocumentRow'] | null;
 		kind?: 'invoice' | 'estimate';
 	} = $props();
 
@@ -57,7 +57,7 @@
 		if (!open) return;
 		const e = editing ?? draft;
 		kind = editing ? 'estimate' : draft ? 'invoice' : initialKind;
-		party = e ? { value: e.party_id, label: e.party_name ?? '' } : null;
+		party = e?.party_id ? { value: e.party_id, label: e.party_name ?? '' } : null;
 		entity = e?.legal_entity_id ?? entities[0]?.id ?? '';
 		validUntil = editing?.valid_until ?? '';
 		notes = editing?.notes ?? '';

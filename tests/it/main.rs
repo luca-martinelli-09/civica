@@ -22,6 +22,7 @@ mod contatti;
 mod controlli;
 mod cronologia;
 mod documenti;
+mod documenti_fiscali;
 mod domini;
 mod due_passaggi;
 mod email_modelli;

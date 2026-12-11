@@ -241,54 +241,42 @@ pub(crate) fn one_of(value: Option<&str>, allowed: &[&str]) -> laravel::Result<(
     }
 }
 
-pub(crate) async fn movements_of(
-    locale: &str,
-    q: &MovementQuery,
-) -> laravel::Result<Vec<Movement>> {
+/// I filtri di `MovementQuery` sulle righe di `MOVEMENTS`, coi parametri da `$2` a `$18`.
+const MOVEMENT_FILTERS: &str =
+    "where m.day >= coalesce($2, '-infinity'::date) and m.day <= coalesce($3, 'infinity'::date)
+   and ($4::uuid is null or m.legal_entity_id = $4)
+   and ($5::uuid is null or ca.id = $5)
+   and ($6::uuid is null or $6 = any(tg.tag_ids))
+   and ($7::uuid is null or cc.id = $7)
+   and ($8::text is null or m.source = $8)
+   and ($9::text is null or concat_ws(' ', m.counterpart, m.description) ilike '%' || $9 || '%')
+   and ($10::text is null or m.method = $10)
+   and ($11::uuid is null or m.source_id = $11)
+   and ($12::text is null or case $12 when 'transfer' then m.transfer
+                                      when 'in' then not m.transfer and m.amount_cents > 0
+                                      else not m.transfer and m.amount_cents < 0 end)
+   and ($13::uuid is null or m.party_id = $13)
+   and ($14::text is null or $14 = any(pn.category_codes))
+   and ($15::bigint is null or abs(m.amount_cents) >= $15)
+   and ($16::bigint is null or abs(m.amount_cents) <= $16)
+   and ($17::bool is null or $17 = exists (
+         select 1 from bank_transaction b
+         where (m.source = 'payment' and b.payment_id = m.source_id)
+            or (m.source = 'expense' and b.expense_id = m.source_id)
+            or (m.source = 'cash_entry' and b.cash_entry_id = m.source_id)
+            or (m.source = 'cash_transfer' and b.cash_transfer_id = m.source_id)))
+   and ($18::bool is null or $18 = (m.source = 'payment' and exists (
+         select 1 from fiscal_document d
+         where d.payment_id = m.source_id and d.kind <> 'credit_note')))";
+
+/// La query `outer` sui movimenti filtrati, che le arrivano come CTE `f` (colonne di `Movement`),
+/// coi valori dei filtri già legati; `outer` continua da `$19`.
+fn filtered(locale: &str, q: &MovementQuery, outer: &str) -> laravel::Result<crate::sql::Query> {
     one_of(q.direction.as_deref(), &["in", "out", "transfer"])?;
-    let order = order_by(
-        q.sort.as_deref(),
-        "date",
-        &[
-            ("date", "m.day"),
-            ("subject", "lower(m.counterpart)"),
-            ("description", "lower(m.description)"),
-            ("account", "lower(ca.name)"),
-            // come il filtro: l'importo in valore assoluto, entrate e uscite insieme
-            ("amount", "abs(m.amount_cents)"),
-        ],
-        "m.day, m.source, m.source_id, m.amount_cents",
-    )?;
-    // SQL: CTE di tutte le origini dei movimenti, coi filtri sugli array dei tag; l'ordine viene
-    // dall'elenco ammesso di `order_by`, mai dalla richiesta
-    crate::sql::query_built(&format!(
-        "{MOVEMENTS}
-         where m.day >= coalesce($2, '-infinity'::date) and m.day <= coalesce($3, 'infinity'::date)
-           and ($4::uuid is null or m.legal_entity_id = $4)
-           and ($5::uuid is null or ca.id = $5)
-           and ($6::uuid is null or $6 = any(tg.tag_ids))
-           and ($7::uuid is null or cc.id = $7)
-           and ($8::text is null or m.source = $8)
-           and ($9::text is null or concat_ws(' ', m.counterpart, m.description) ilike '%' || $9 || '%')
-           and ($10::text is null or m.method = $10)
-           and ($11::uuid is null or m.source_id = $11)
-           and ($12::text is null or case $12 when 'transfer' then m.transfer
-                                              when 'in' then not m.transfer and m.amount_cents > 0
-                                              else not m.transfer and m.amount_cents < 0 end)
-           and ($13::uuid is null or m.party_id = $13)
-           and ($14::text is null or $14 = any(pn.category_codes))
-           and ($15::bigint is null or abs(m.amount_cents) >= $15)
-           and ($16::bigint is null or abs(m.amount_cents) <= $16)
-           and ($17::bool is null or $17 = exists (
-                 select 1 from bank_transaction b
-                 where (m.source = 'payment' and b.payment_id = m.source_id)
-                    or (m.source = 'expense' and b.expense_id = m.source_id)
-                    or (m.source = 'cash_entry' and b.cash_entry_id = m.source_id)
-                    or (m.source = 'cash_transfer' and b.cash_transfer_id = m.source_id)))
-           and ($18::bool is null or $18 = (m.source = 'payment' and exists (
-                 select 1 from fiscal_document d
-                 where d.payment_id = m.source_id and d.kind <> 'credit_note')))
-         order by {order}"
+    // SQL: CTE di tutte le origini dei movimenti, coi filtri sugli array dei tag; `outer` è un
+    // testo fisso del codice
+    Ok(crate::sql::query_built(&format!(
+        "with f as ({MOVEMENTS} {MOVEMENT_FILTERS}) {outer}"
     ))
     .bind(locale)
     .bind(q.from.map(to_naive))
@@ -307,9 +295,34 @@ pub(crate) async fn movements_of(
     .bind(q.amount_min)
     .bind(q.amount_max)
     .bind(q.matched)
-    .bind(q.has_document)
-    .all()
-    .await
+    .bind(q.has_document))
+}
+
+/// L'ordine dei movimenti filtrati (`f`) da `?sort=`.
+fn movement_order(q: &MovementQuery) -> laravel::Result<String> {
+    order_by(
+        q.sort.as_deref(),
+        "date",
+        &[
+            ("date", "f.day"),
+            ("subject", "lower(f.counterpart)"),
+            ("description", "lower(f.description)"),
+            ("account", "lower(f.cash_account_name)"),
+            // come il filtro: l'importo in valore assoluto, entrate e uscite insieme
+            ("amount", "abs(f.amount_cents)"),
+        ],
+        "f.day, f.source, f.source_id, f.amount_cents",
+    )
+}
+
+pub(crate) async fn movements_of(
+    locale: &str,
+    q: &MovementQuery,
+) -> laravel::Result<Vec<Movement>> {
+    let order = movement_order(q)?;
+    filtered(locale, q, &format!("select f.* from f order by {order}"))?
+        .all()
+        .await
 }
 
 /// Un soggetto dei movimenti filtrati, per il filtro «Soggetto».
@@ -335,45 +348,42 @@ pub struct MovementPage {
     pub subjects: Vec<MovementSubject>,
 }
 
-/// La prima nota a pagine: totali e soggetti su tutti i filtrati, le righe solo della pagina.
-// shortcut: legge tutti i filtrati e taglia in memoria (la CTE delle origini va calcolata
-// comunque per totali e conteggio); se un ente supera le decine di migliaia di righe l'anno,
-// spostare conteggio, somme e `limit/offset` nella query
+/// La prima nota a pagine: conteggio, totali e soggetti su tutti i filtrati, le righe solo della pagina.
 pub(crate) async fn movements_page(
     locale: &str,
     q: &MovementQuery,
     page: &crate::pagination::PageQuery,
 ) -> laravel::Result<MovementPage> {
-    let rows = movements_of(locale, q).await?;
-    let (in_cents, out_cents) = rows
-        .iter()
-        .filter(|m| !m.transfer)
-        .fold((0, 0), |(i, o), m| {
-            if m.amount_cents > 0 {
-                (i + m.amount_cents, o)
-            } else {
-                (i, o - m.amount_cents)
-            }
-        });
-    let mut subjects: Vec<MovementSubject> = rows
-        .iter()
-        .filter_map(|m| Some((m.party_id?, m.counterpart.clone()?)))
-        .collect::<std::collections::HashMap<_, _>>()
-        .into_iter()
-        .map(|(id, name)| MovementSubject { id, name })
-        .collect();
-    subjects.sort_by(|a, b| {
-        a.name
-            .to_lowercase()
-            .cmp(&b.name.to_lowercase())
-            .then(a.id.cmp(&b.id))
-    });
-    let total = rows.len() as i64;
-    let items = rows
-        .into_iter()
-        .skip(usize::try_from(page.offset()).unwrap_or(usize::MAX))
-        .take(usize::try_from(page.limit()).unwrap_or(0))
-        .collect();
+    let order = movement_order(q)?;
+    // SQL: somme filtrate e soggetti distinti (per nome, poi id) in array paralleli
+    let (total, in_cents, out_cents, ids, names): (i64, i64, i64, Vec<Uuid>, Vec<String>) =
+        filtered(
+            locale,
+            q,
+            "select count(*),
+                    coalesce(sum(f.amount_cents) filter (where not f.transfer and f.amount_cents > 0), 0)::bigint,
+                    coalesce(-sum(f.amount_cents) filter (where not f.transfer and f.amount_cents < 0), 0)::bigint,
+                    (select coalesce(array_agg(s.party_id order by lower(s.counterpart), s.party_id), '{}')
+                     from (select distinct on (party_id) party_id, counterpart from f
+                           where party_id is not null and counterpart is not null
+                           order by party_id, counterpart) s),
+                    (select coalesce(array_agg(s.counterpart order by lower(s.counterpart), s.party_id), '{}')
+                     from (select distinct on (party_id) party_id, counterpart from f
+                           where party_id is not null and counterpart is not null
+                           order by party_id, counterpart) s)
+             from f",
+        )?
+        .one()
+        .await?;
+    let items = filtered(
+        locale,
+        q,
+        &format!("select f.* from f order by {order} limit $19 offset $20"),
+    )?
+    .bind(page.limit())
+    .bind(page.offset())
+    .all()
+    .await?;
     Ok(MovementPage {
         items,
         total,
@@ -381,7 +391,11 @@ pub(crate) async fn movements_page(
         per_page: page.per_page(),
         in_cents,
         out_cents,
-        subjects,
+        subjects: ids
+            .into_iter()
+            .zip(names)
+            .map(|(id, name)| MovementSubject { id, name })
+            .collect(),
     })
 }
 

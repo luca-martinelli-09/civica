@@ -18,6 +18,7 @@ pub mod bank_accounts;
 pub mod bank_transaction_assignments;
 pub mod bank_transaction_matches;
 pub mod bank_transactions;
+pub mod billing_documents;
 pub mod bodies;
 pub mod bookable_spaces;
 pub mod bookings;
