@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CardList from '#lib/components/app/card-list.svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { invalidateAll } from '$app/navigation';
@@ -304,26 +305,24 @@
 				</Table.Footer>
 			</Table.Root>
 		</div>
-		<ul class="flex flex-col gap-2 md:hidden">
-			{#each shown as r (r.kind + r.id)}
-				<li class="flex items-start gap-2 rounded-xl border bg-card p-3 text-sm">
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="font-medium"
-							>{r.kind === 'invoice' ? m.docs_history_invoice() : m.docs_history_estimate()}
-							{r.number}</span
+		<CardList items={shown} key={(r) => r.kind + r.id}>
+			{#snippet item(r)}
+				<div class="flex min-w-0 flex-1 flex-col gap-1">
+					<span class="font-medium"
+						>{r.kind === 'invoice' ? m.docs_history_invoice() : m.docs_history_estimate()}
+						{r.number}</span
+					>
+					<span class="text-muted-foreground">{r.party} · {date(r.issued_on)}</span>
+					<span class="flex items-center gap-2">
+						<Badge variant={r.status === 'rejected' ? 'destructive' : 'outline'}
+							>{statusLabel[r.status]?.() ?? r.status}</Badge
 						>
-						<span class="text-muted-foreground">{r.party} · {date(r.issued_on)}</span>
-						<span class="flex items-center gap-2">
-							<Badge variant={r.status === 'rejected' ? 'destructive' : 'outline'}
-								>{statusLabel[r.status]?.() ?? r.status}</Badge
-							>
-							<span class="ml-auto font-semibold tabular-nums">{money(r.total_cents)}</span>
-						</span>
-					</div>
-					{@render menu(r)}
-				</li>
-			{/each}
-		</ul>
+						<span class="ml-auto font-semibold tabular-nums">{money(r.total_cents)}</span>
+					</span>
+				</div>
+				{@render menu(r)}
+			{/snippet}
+		</CardList>
 	{/if}
 </section>
 

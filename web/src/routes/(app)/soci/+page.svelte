@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CardList from '#lib/components/app/card-list.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import { goto } from '$app/navigation';
@@ -28,6 +29,8 @@
 	import CouncilCard from './council-card.svelte';
 	import { admitteeBody, categoryName, noAdmittee } from '#lib/membership.js';
 	import type { PageProps } from './$types';
+
+	type Member = Schemas['Member'];
 
 	let { data }: PageProps = $props();
 
@@ -145,7 +148,7 @@
 		</Empty.Header>
 	</Empty.Root>
 {:else}
-	<Card.Root class="py-0">
+	<Card.Root class="hidden py-0 md:block">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
@@ -168,41 +171,15 @@
 				{#each data.members as s (s.id)}
 					<Table.Row>
 						<Table.Cell>
-							<Checkbox
-								aria-label={m.bulk_select({ name: s.name })}
-								checked={picked.includes(s.id)}
-								onCheckedChange={(v) =>
-									(picked = v ? [...picked, s.id] : picked.filter((x) => x !== s.id))}
-							/>
+							{@render pick(s)}
 						</Table.Cell>
 						<Table.Cell class="tabular-nums">{s.member_number}</Table.Cell>
 						<Table.Cell>
-							<a class="font-semibold underline-offset-4 hover:underline" href={memberHref(s.id)}>
-								{s.organization_id ? s.name : `${s.last_name} ${s.first_name}`}
-							</a>
-							{#if s.representative_name}
-								<span class="block text-xs text-muted-foreground">
-									{m.ms_representative({ name: s.representative_name })}
-								</span>
-							{/if}
-							{#if s.ended_on}
-								<span class="block text-xs text-muted-foreground">
-									{m.members_ended({ date: date(s.ended_on) })}
-								</span>
-							{/if}
+							{@render memberName(s)}
 						</Table.Cell>
 						<Table.Cell>{categoryName(data.types, s.category, s.membership_type_id)}</Table.Cell>
 						<Table.Cell>
-							{#if s.status_code}
-								<Badge variant={s.counts_as_member ? 'secondary' : 'outline'}>
-									{s.status_label ?? s.status_code}
-								</Badge>
-								{#if s.status_is_manual}
-									<span class="text-xs text-muted-foreground">{m.members_manual()}</span>
-								{/if}
-							{:else}
-								<span class="text-muted-foreground">{m.members_no_status()}</span>
-							{/if}
+							{@render state(s)}
 						</Table.Cell>
 						<Table.Cell>{date(s.covered_until)}</Table.Cell>
 						{#if data.entities.length > 1}<Table.Cell>{entityName(s.legal_entity_id)}</Table.Cell
@@ -212,7 +189,61 @@
 			</Table.Body>
 		</Table.Root>
 	</Card.Root>
+	<CardList items={data.members} key={(s) => s.id} label={m.nav_members()}>
+		{#snippet item(s)}
+			{@render pick(s)}
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<span class="flex items-start gap-2">
+					<span class="min-w-0 flex-1">{@render memberName(s)}</span>
+					<span class="text-muted-foreground tabular-nums">{s.member_number}</span>
+				</span>
+				<span class="text-muted-foreground">
+					{categoryName(data.types, s.category, s.membership_type_id)}
+					{#if s.covered_until}· {m.members_covered()} {date(s.covered_until)}{/if}
+					{#if data.entities.length > 1}· {entityName(s.legal_entity_id)}{/if}
+				</span>
+				<span class="flex flex-wrap items-center gap-2">{@render state(s)}</span>
+			</div>
+		{/snippet}
+	</CardList>
 {/if}
+
+{#snippet memberName(s: Member)}
+	<a class="font-semibold underline-offset-4 hover:underline" href={memberHref(s.id)}>
+		{s.organization_id ? s.name : `${s.last_name} ${s.first_name}`}
+	</a>
+	{#if s.representative_name}
+		<span class="block text-xs text-muted-foreground">
+			{m.ms_representative({ name: s.representative_name })}
+		</span>
+	{/if}
+	{#if s.ended_on}
+		<span class="block text-xs text-muted-foreground">
+			{m.members_ended({ date: date(s.ended_on) })}
+		</span>
+	{/if}
+{/snippet}
+
+{#snippet state(s: Member)}
+	{#if s.status_code}
+		<Badge variant={s.counts_as_member ? 'secondary' : 'outline'}>
+			{s.status_label ?? s.status_code}
+		</Badge>
+		{#if s.status_is_manual}
+			<span class="text-xs text-muted-foreground">{m.members_manual()}</span>
+		{/if}
+	{:else}
+		<span class="text-muted-foreground">{m.members_no_status()}</span>
+	{/if}
+{/snippet}
+
+{#snippet pick(s: Member)}
+	<Checkbox
+		aria-label={m.bulk_select({ name: s.name })}
+		checked={picked.includes(s.id)}
+		onCheckedChange={(v) => (picked = v ? [...picked, s.id] : picked.filter((x) => x !== s.id))}
+	/>
+{/snippet}
 
 <SelectionBar
 	count={picked.length}

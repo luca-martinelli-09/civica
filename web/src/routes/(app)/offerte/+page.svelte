@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CardList from '#lib/components/app/card-list.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -63,7 +64,7 @@
 		{/if}
 	</Empty.Root>
 {:else}
-	<Card.Root class="py-0">
+	<Card.Root class="hidden py-0 md:block">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
@@ -107,4 +108,32 @@
 			</Table.Body>
 		</Table.Root>
 	</Card.Root>
+	<CardList items={offers} key={(o) => o.id} label={m.nav_offers()}>
+		{#snippet item(o)}
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<span class="flex items-start gap-2">
+					<a
+						class="min-w-0 flex-1 font-semibold underline-offset-4 hover:underline"
+						href={resolve('/(app)/offerte/[id]', { id: o.id })}>{o.name}</a
+					>
+					<Badge variant={o.status === 'published' ? 'secondary' : 'outline'}>
+						{offerStatus[o.status]?.() ?? o.status}
+					</Badge>
+				</span>
+				<span class="text-muted-foreground">
+					{[o.type_name, o.starts_on ? date(o.starts_on) : null].filter(Boolean).join(' · ')}
+				</span>
+				<span>
+					{o.capacity
+						? m.offers_taken_of({ taken: o.taken, capacity: o.capacity })
+						: m.offers_taken({ taken: o.taken })}
+					{#if o.waitlisted > 0}
+						<span class="text-muted-foreground">
+							· {m.offers_waitlisted({ count: o.waitlisted })}</span
+						>
+					{/if}
+				</span>
+			</div>
+		{/snippet}
+	</CardList>
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CardList from '#lib/components/app/card-list.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -107,47 +108,76 @@
 <svelte:head><title>{m.tpl_title()} · {m.app_name()}</title></svelte:head>
 
 {#snippet list(rows: Schemas['TemplateSummary'][], withKind: boolean)}
-	<Table.Root>
-		<Table.Header>
-			<Table.Row>
-				<Table.Head>{m.tpl_name()}</Table.Head>
-				{#if withKind}<Table.Head>{m.docs_type()}</Table.Head>{/if}
-				<Table.Head>{m.tpl_parent()}</Table.Head>
-				<Table.Head>{m.tpl_paper()}</Table.Head>
-				<Table.Head>{m.tpl_versions()}</Table.Head>
-				<Table.Head><span class="sr-only">{m.tpl_edit()}</span></Table.Head>
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#each rows as t (t.code)}
+	<div class="hidden md:block">
+		<Table.Root>
+			<Table.Header>
 				<Table.Row>
-					<Table.Cell class="max-w-md whitespace-normal">
-						<span class="font-medium">{t.name}</span>
-						{#if t.description}
-							<p class="text-xs text-muted-foreground">{t.description}</p>
-						{/if}
-					</Table.Cell>
-					{#if withKind}<Table.Cell>{kindLabel[t.kind]?.() ?? t.kind}</Table.Cell>{/if}
-					<Table.Cell class="text-muted-foreground">
-						{t.parent_code ? nameOf(t.parent_code) : m.tpl_parent_none()}
-					</Table.Cell>
-					<Table.Cell>{paperOf(t)}</Table.Cell>
-					<Table.Cell>
-						<Badge variant="secondary">{m.tpl_version({ version: t.version })}</Badge>
-					</Table.Cell>
-					<Table.Cell class="text-right">
-						<Button
-							variant="outline"
-							size="sm"
-							href={resolve('/(app)/impostazioni/modelli/[code]', { code: t.code })}
-						>
-							{m.tpl_edit()}
-						</Button>
-					</Table.Cell>
+					<Table.Head>{m.tpl_name()}</Table.Head>
+					{#if withKind}<Table.Head>{m.docs_type()}</Table.Head>{/if}
+					<Table.Head>{m.tpl_parent()}</Table.Head>
+					<Table.Head>{m.tpl_paper()}</Table.Head>
+					<Table.Head>{m.tpl_versions()}</Table.Head>
+					<Table.Head><span class="sr-only">{m.tpl_edit()}</span></Table.Head>
 				</Table.Row>
-			{/each}
-		</Table.Body>
-	</Table.Root>
+			</Table.Header>
+			<Table.Body>
+				{#each rows as t (t.code)}
+					<Table.Row>
+						<Table.Cell class="max-w-md whitespace-normal">
+							<span class="font-medium">{t.name}</span>
+							{#if t.description}
+								<p class="text-xs text-muted-foreground">{t.description}</p>
+							{/if}
+						</Table.Cell>
+						{#if withKind}<Table.Cell>{kindLabel[t.kind]?.() ?? t.kind}</Table.Cell>{/if}
+						<Table.Cell class="text-muted-foreground">
+							{t.parent_code ? nameOf(t.parent_code) : m.tpl_parent_none()}
+						</Table.Cell>
+						<Table.Cell>{paperOf(t)}</Table.Cell>
+						<Table.Cell>
+							<Badge variant="secondary">{m.tpl_version({ version: t.version })}</Badge>
+						</Table.Cell>
+						<Table.Cell class="text-right">
+							<Button
+								variant="outline"
+								size="sm"
+								href={resolve('/(app)/impostazioni/modelli/[code]', { code: t.code })}
+							>
+								{m.tpl_edit()}
+							</Button>
+						</Table.Cell>
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
+	</div>
+	<CardList items={rows} key={(t) => t.code}>
+		{#snippet item(t)}
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<span class="flex items-start gap-2">
+					<span class="min-w-0 flex-1 font-medium">{t.name}</span>
+					<Badge variant="secondary">{m.tpl_version({ version: t.version })}</Badge>
+				</span>
+				{#if t.description}<span class="text-xs text-muted-foreground">{t.description}</span>{/if}
+				<span class="text-muted-foreground">
+					{[
+						withKind ? (kindLabel[t.kind]?.() ?? t.kind) : null,
+						paperOf(t),
+						t.parent_code ? nameOf(t.parent_code) : null
+					]
+						.filter(Boolean)
+						.join(' · ')}
+				</span>
+			</div>
+			<Button
+				variant="outline"
+				size="sm"
+				href={resolve('/(app)/impostazioni/modelli/[code]', { code: t.code })}
+			>
+				{m.tpl_edit()}
+			</Button>
+		{/snippet}
+	</CardList>
 {/snippet}
 
 <div class="flex flex-col gap-6">

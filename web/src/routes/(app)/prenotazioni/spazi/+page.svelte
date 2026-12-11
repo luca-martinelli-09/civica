@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CardList from '#lib/components/app/card-list.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -134,57 +135,98 @@
 		{#if listed.length === 0}
 			<p class="text-sm text-muted-foreground">{m.bookable_none()}</p>
 		{:else}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.org_name()}</Table.Head>
-						<Table.Head>{m.space_kind()}</Table.Head>
-						<Table.Head>{m.space_status()}</Table.Head>
-						<Table.Head>{m.space_tags()}</Table.Head>
-						<Table.Head><span class="sr-only">{m.widget_actions()}</span></Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each listed as s (s.id)}
+			<div class="hidden md:block">
+				<Table.Root>
+					<Table.Header>
 						<Table.Row>
-							<Table.Cell>
-								<span class="flex flex-col">
-									<span class="font-medium">{s.name}</span>
-									<span class="text-xs text-muted-foreground">{unitName(s.section_id)}</span>
-								</span>
-							</Table.Cell>
-							<Table.Cell>{spaceKinds[s.kind]?.() ?? s.kind}</Table.Cell>
-							<Table.Cell>
-								<Badge variant={s.booking_status === 'published' ? 'secondary' : 'outline'}>
-									{spaceStatusLabel(s.booking_status, s.kind)}
-								</Badge>
-							</Table.Cell>
-							<Table.Cell>
-								<span class="flex flex-wrap gap-1">
-									{#each s.tags as t (t)}<Badge variant="outline">{t}</Badge>{/each}
-								</span>
-							</Table.Cell>
-							<Table.Cell class="text-right whitespace-nowrap">
-								{#if ['published', 'hidden'].includes(s.booking_status)}
-									<Button variant="ghost" size="sm" onclick={() => copyLink(s)}>
-										{copied === s.id ? m.bookable_link_copied() : m.bookable_link()}
-									</Button>
-								{/if}
-								<Button variant="ghost" size="sm" onclick={() => (entries = s)}>
-									{m.checkin_title()}
-								</Button>
-								<Button
-									variant="outline"
-									size="sm"
-									href={resolve('/(app)/prenotazioni/spazi/[id]', { id: s.id })}
-								>
-									{m.bookable_settings()}
-								</Button>
-							</Table.Cell>
+							<Table.Head>{m.org_name()}</Table.Head>
+							<Table.Head>{m.space_kind()}</Table.Head>
+							<Table.Head>{m.space_status()}</Table.Head>
+							<Table.Head>{m.space_tags()}</Table.Head>
+							<Table.Head><span class="sr-only">{m.widget_actions()}</span></Table.Head>
 						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
+					</Table.Header>
+					<Table.Body>
+						{#each listed as s (s.id)}
+							<Table.Row>
+								<Table.Cell>
+									<span class="flex flex-col">
+										<span class="font-medium">{s.name}</span>
+										<span class="text-xs text-muted-foreground">{unitName(s.section_id)}</span>
+									</span>
+								</Table.Cell>
+								<Table.Cell>{spaceKinds[s.kind]?.() ?? s.kind}</Table.Cell>
+								<Table.Cell>
+									<Badge variant={s.booking_status === 'published' ? 'secondary' : 'outline'}>
+										{spaceStatusLabel(s.booking_status, s.kind)}
+									</Badge>
+								</Table.Cell>
+								<Table.Cell>
+									<span class="flex flex-wrap gap-1">
+										{#each s.tags as t (t)}<Badge variant="outline">{t}</Badge>{/each}
+									</span>
+								</Table.Cell>
+								<Table.Cell class="text-right whitespace-nowrap">
+									{#if ['published', 'hidden'].includes(s.booking_status)}
+										<Button variant="ghost" size="sm" onclick={() => copyLink(s)}>
+											{copied === s.id ? m.bookable_link_copied() : m.bookable_link()}
+										</Button>
+									{/if}
+									<Button variant="ghost" size="sm" onclick={() => (entries = s)}>
+										{m.checkin_title()}
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										href={resolve('/(app)/prenotazioni/spazi/[id]', { id: s.id })}
+									>
+										{m.bookable_settings()}
+									</Button>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			</div>
+			<CardList items={listed} key={(s) => s.id} label={m.nav_bookable()}>
+				{#snippet item(s)}
+					<div class="flex min-w-0 flex-1 flex-col gap-1">
+						<span class="flex items-start gap-2">
+							<span class="min-w-0 flex-1 font-medium">{s.name}</span>
+							<Badge variant={s.booking_status === 'published' ? 'secondary' : 'outline'}>
+								{spaceStatusLabel(s.booking_status, s.kind)}
+							</Badge>
+						</span>
+						<span class="text-muted-foreground">
+							{[spaceKinds[s.kind]?.() ?? s.kind, unitName(s.section_id)]
+								.filter(Boolean)
+								.join(' · ')}
+						</span>
+						{#if s.tags.length}
+							<span class="flex flex-wrap gap-1">
+								{#each s.tags as t (t)}<Badge variant="outline">{t}</Badge>{/each}
+							</span>
+						{/if}
+						<span class="flex flex-wrap gap-2 pt-1">
+							<Button
+								variant="outline"
+								size="sm"
+								href={resolve('/(app)/prenotazioni/spazi/[id]', { id: s.id })}
+							>
+								{m.bookable_settings()}
+							</Button>
+							<Button variant="ghost" size="sm" onclick={() => (entries = s)}>
+								{m.checkin_title()}
+							</Button>
+							{#if ['published', 'hidden'].includes(s.booking_status)}
+								<Button variant="ghost" size="sm" onclick={() => copyLink(s)}>
+									{copied === s.id ? m.bookable_link_copied() : m.bookable_link()}
+								</Button>
+							{/if}
+						</span>
+					</div>
+				{/snippet}
+			</CardList>
 		{/if}
 	</Card.Content>
 </Card.Root>

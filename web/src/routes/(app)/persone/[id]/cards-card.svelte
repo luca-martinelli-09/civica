@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CardList from '#lib/components/app/card-list.svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { invalidateAll } from '$app/navigation';
 	import { api, type Schemas } from '#lib/api.js';
@@ -61,7 +62,7 @@
 			</Empty.Header>
 		</Empty.Root>
 	{:else}
-		<div class="overflow-x-auto rounded-lg border">
+		<div class="hidden overflow-x-auto rounded-lg border md:block">
 			<Table.Root>
 				<Table.Header>
 					<Table.Row>
@@ -87,32 +88,34 @@
 							</Table.Cell>
 							<Table.Cell>{c.insurance ?? '—'}</Table.Cell>
 							<Table.Cell class="py-1">
-								<DropdownMenu.Root>
-									<DropdownMenu.Trigger>
-										{#snippet child({ props })}
-											<Button
-												{...props}
-												variant="ghost"
-												size="icon-sm"
-												aria-label={`${m.person_more()}: ${c.body_name}`}
-											>
-												<EllipsisIcon />
-											</Button>
-										{/snippet}
-									</DropdownMenu.Trigger>
-									<DropdownMenu.Content align="end">
-										<DropdownMenu.Item onSelect={() => edit(c)}>{m.edit()}</DropdownMenu.Item>
-										<DropdownMenu.Item variant="destructive" onSelect={() => remove(c)}>
-											{m.ms_delete()}
-										</DropdownMenu.Item>
-									</DropdownMenu.Content>
-								</DropdownMenu.Root>
+								{@render actions(c)}
 							</Table.Cell>
 						</Table.Row>
 					{/each}
 				</Table.Body>
 			</Table.Root>
 		</div>
+		<CardList items={cards} key={(c) => c.id} label={m.cards_title()}>
+			{#snippet item(c)}
+				<div
+					class={[
+						'flex min-w-0 flex-1 flex-col gap-1',
+						c.valid_to < today && 'text-muted-foreground'
+					]}
+				>
+					<span class="font-medium">{c.body_name}</span>
+					<span class="tabular-nums">
+						{date(c.valid_from)} – {date(c.valid_to)}
+						{#if c.valid_to < today}<Badge variant="outline" class="ml-1">{m.ms_expired()}</Badge
+							>{/if}
+					</span>
+					<span class="text-muted-foreground">
+						{[c.card_number, c.card_type, c.insurance].filter(Boolean).join(' · ')}
+					</span>
+				</div>
+				{@render actions(c)}
+			{/snippet}
+		</CardList>
 	{/if}
 </PageSection>
 
@@ -147,3 +150,26 @@
 </FormDialog>
 
 <ConfirmDialog bind:confirmation />
+
+{#snippet actions(c: (typeof cards)[number])}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button
+					{...props}
+					variant="ghost"
+					size="icon-sm"
+					aria-label={`${m.person_more()}: ${c.body_name}`}
+				>
+					<EllipsisIcon />
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end">
+			<DropdownMenu.Item onSelect={() => edit(c)}>{m.edit()}</DropdownMenu.Item>
+			<DropdownMenu.Item variant="destructive" onSelect={() => remove(c)}>
+				{m.ms_delete()}
+			</DropdownMenu.Item>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+{/snippet}

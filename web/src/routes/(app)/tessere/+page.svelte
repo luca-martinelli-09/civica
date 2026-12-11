@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CardList from '#lib/components/app/card-list.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -116,7 +117,7 @@
 		<Empty.Header><Empty.Title>{m.cards_empty()}</Empty.Title></Empty.Header>
 	</Empty.Root>
 {:else}
-	<Card.Root class="py-0">
+	<Card.Root class="hidden py-0 md:block">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
@@ -161,6 +162,30 @@
 			</Table.Body>
 		</Table.Root>
 	</Card.Root>
+	<CardList items={data.cards} key={(c) => c.id} label={m.nav_cards()}>
+		{#snippet item(c)}
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
+				<a
+					class="font-semibold underline-offset-4 hover:underline"
+					href={`${resolve('/(app)/persone/[id]', { id: c.person_id })}?sezione=tesseramento`}
+					>{c.last_name} {c.first_name}</a
+				>
+				<span class="text-muted-foreground">
+					{[c.card_type, `${date(c.valid_from)} – ${date(c.valid_to)}`].filter(Boolean).join(' · ')}
+				</span>
+			</div>
+			<Button
+				variant="outline"
+				size="sm"
+				class="font-mono"
+				aria-label={m.cards_set_number({ name: `${c.first_name} ${c.last_name}` })}
+				onclick={() => ((numbering = c), (number = c.card_number ?? ''), (numberOpen = true))}
+			>
+				{c.card_number ?? '—'}
+			</Button>
+		{/snippet}
+	</CardList>
 {/if}
 
 <CardDialog
