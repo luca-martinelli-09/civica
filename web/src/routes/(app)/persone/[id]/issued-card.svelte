@@ -154,7 +154,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.issued_title()}>
+<PageSection bare title={m.issued_title()}>
 	{#snippet action()}<Button size="sm" variant="outline" onclick={add}>
 			<PlusIcon data-icon="inline-start" />
 			{m.issued_new()}

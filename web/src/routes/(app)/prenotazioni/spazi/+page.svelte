@@ -7,7 +7,12 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
+	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
+	import LayersIcon from '@lucide/svelte/icons/layers';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import ShapesIcon from '@lucide/svelte/icons/shapes';
+	import TagIcon from '@lucide/svelte/icons/tag';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -28,17 +33,28 @@
 	 */
 	let { data }: PageProps = $props();
 
-	// i filtri stanno nell'indirizzo: «Attuali» (sale prenotabili ed eventi in corso) è il rapido
+	// i filtri stanno nell'indirizzo: «Attuali» (sale prenotabili ed eventi in corso) c'è sempre
+	const tags = $derived([...new Set(data.spaces.flatMap((s) => s.tags))].sort());
 	const filterFields = $derived<FilterField[]>([
+		{
+			key: 'attuali',
+			label: m.bookable_filter_current(),
+			icon: CalendarCheckIcon,
+			kind: 'bool',
+			fixed: true,
+			default: ['1']
+		},
 		{
 			key: 'tipo',
 			label: m.space_kind(),
+			icon: ShapesIcon,
 			kind: 'select',
 			options: Object.entries(spaceKinds).map(([value, label]) => ({ value, label: label() }))
 		},
 		{
 			key: 'stato',
 			label: m.space_status(),
+			icon: CircleDotIcon,
 			kind: 'select',
 			options: Object.entries(spaceStatus).map(([value, label]) => ({
 				value,
@@ -47,18 +63,31 @@
 						? `${label()} / ${m.space_status_not_bookable().toLowerCase()}`
 						: label()
 			}))
+		},
+		...(data.structure.units.length > 1
+			? [
+					{
+						key: 'sezione',
+						label: m.spaces_section(),
+						icon: LayersIcon,
+						kind: 'select' as const,
+						options: data.structure.units.map((u) => ({ value: u.id, label: u.name }))
+					}
+				]
+			: []),
+		{
+			key: 'tag',
+			label: m.space_tags(),
+			icon: TagIcon,
+			kind: 'select',
+			options: tags.map((t) => ({ value: t, label: t }))
 		}
 	]);
-	const currentField: FilterField = {
-		key: 'attuali',
-		label: m.space_status(),
-		kind: 'select',
-		default: ['1'],
-		options: [{ value: '1', label: m.bookable_filter_current() }]
-	};
 	const q = $derived(page.url.searchParams);
 	function clearFilters() {
-		const next = cleared(q, filterFields, ['cerca', 'attuali']);
+		const next = cleared(q, filterFields, ['cerca']);
+		// anche gli spazi non attuali: «Attuali» resta, ma spento
+		next.set('attuali', '0');
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${next}`, { reset: false });
 	}
@@ -67,8 +96,11 @@
 		data.spaces
 			.filter((s) => {
 				const [kind, status, search] = [q.get('tipo'), q.get('stato'), q.get('cerca')?.trim()];
+				const [unit, tag] = [q.get('sezione'), q.get('tag')];
 				return (
 					(!kind || s.kind === kind) &&
+					(!unit || s.section_id === unit) &&
+					(!tag || s.tags.includes(tag)) &&
 					(!status || s.booking_status === status) &&
 					((q.get('attuali') ?? '1') !== '1' || spaceInUse(s)) &&
 					(!search || `${s.name} ${s.tags.join(' ')}`.toLowerCase().includes(search.toLowerCase()))
@@ -101,9 +133,20 @@
 		creating = true;
 	}
 	const columns = $derived<Column<Schemas['Space']>[]>([
-		{ label: m.org_name(), cell: name, primary: true },
-		{ label: m.space_kind(), cell: kindCell },
-		{ label: m.space_status(), cell: statusCell, end: true },
+		{ label: m.org_name(), cell: name, primary: true, sort: 'nome', value: (s) => s.name },
+		{
+			label: m.space_kind(),
+			cell: kindCell,
+			sort: 'tipo',
+			value: (s) => spaceKinds[s.kind]?.() ?? s.kind
+		},
+		{
+			label: m.space_status(),
+			cell: statusCell,
+			end: true,
+			sort: 'stato',
+			value: (s) => spaceStatus[s.booking_status]?.() ?? s.booking_status
+		},
 		{ label: m.space_tags(), cell: tagsCell, has: (s) => s.tags.length > 0 }
 	]);
 	async function create() {
@@ -184,7 +227,7 @@
 </PageHeader>
 
 <div class="flex flex-col gap-4">
-	<FilterBar fields={filterFields} quick={currentField} searchLabel={m.bookable_search()} />
+	<FilterBar fields={filterFields} searchLabel={m.bookable_search()} />
 	<DataTable
 		rows={listed}
 		key={(s) => s.id}
@@ -192,7 +235,8 @@
 		{columns}
 		menu={rowMenu}
 		empty={{ title: m.bookable_empty_title(), description: m.bookable_none(), action: add }}
-		filtered={filtering(q, filterFields, ['cerca', 'attuali'])}
+		filtered={filtering(q, filterFields, ['cerca']) ||
+			(q.get('attuali') !== '0' && data.spaces.length > 0)}
 		onclear={clearFilters}
 	/>
 </div>

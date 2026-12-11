@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -114,22 +115,17 @@
 <PageHeader title={m.config_title()} description={m.config_description()} />
 
 <div class="flex flex-col gap-4">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.profiles_title()}</h2></Card.Title>
-			<Card.Description>{m.profiles_description()}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<DataTable
-				rows={data.profiles}
-				key={(p) => p.code}
-				name={(p) => p.name}
-				label={m.profiles_title()}
-				{columns}
-				{menu}
-			/>
-		</Card.Content>
-	</Card.Root>
+	<PageSection bare title={m.profiles_title()}>
+		{#snippet description()}{m.profiles_description()}{/snippet}
+		<DataTable
+			rows={data.profiles}
+			key={(p) => p.code}
+			name={(p) => p.name}
+			label={m.profiles_title()}
+			{columns}
+			{menu}
+		/>
+	</PageSection>
 
 	<Card.Root>
 		<Card.Header>

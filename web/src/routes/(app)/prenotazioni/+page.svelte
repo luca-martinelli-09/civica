@@ -4,7 +4,14 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
+	import DoorOpenIcon from '@lucide/svelte/icons/door-open';
+	import EuroIcon from '@lucide/svelte/icons/euro';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import ScanLineIcon from '@lucide/svelte/icons/scan-line';
+	import ShapesIcon from '@lucide/svelte/icons/shapes';
+	import TagIcon from '@lucide/svelte/icons/tag';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -35,6 +42,7 @@
 		{
 			key: 'periodo',
 			label: m.ledger_period(),
+			icon: CalendarIcon,
 			kind: 'date-range',
 			params: ['dal', 'al'],
 			fixed: true,
@@ -43,40 +51,53 @@
 		{
 			key: 'spazio',
 			label: m.booking_space(),
+			icon: DoorOpenIcon,
 			kind: 'select',
 			options: data.spaces.map((s) => ({ value: s.id, label: s.name }))
 		},
 		{
 			key: 'tipo',
 			label: m.space_kind(),
+			icon: ShapesIcon,
 			kind: 'select',
 			options: kinds.map((k) => ({ value: k, label: spaceKinds[k]?.() ?? k }))
 		},
 		{
 			key: 'tag',
 			label: m.space_tags(),
+			icon: TagIcon,
 			kind: 'select',
 			options: tags.map((t) => ({ value: t, label: t }))
-		}
+		},
+		// le annullate restano fuori finché non si chiedono: il filtro si cambia, non si toglie
+		{
+			key: 'stato',
+			label: m.bookings_filter_status(),
+			icon: CircleDotIcon,
+			kind: 'select',
+			fixed: true,
+			default: ['active'],
+			options: [
+				{ value: 'active', label: m.bookings_filter_active() },
+				{ value: 'closed', label: m.bookings_filter_closed() },
+				{ value: 'tutti', label: m.bookings_filter_all() }
+			]
+		},
+		{ key: 'pagata', label: m.lc_booking_paid(), icon: EuroIcon, kind: 'bool' },
+		{ key: 'entrata', label: m.lc_booking_checked_in(), icon: ScanLineIcon, kind: 'bool' }
 	]);
-	const statusField: FilterField = {
-		key: 'stato',
-		label: m.bookings_filter_status(),
-		kind: 'select',
-		default: ['active'],
-		options: [
-			{ value: 'active', label: m.bookings_filter_active() },
-			{ value: 'closed', label: m.bookings_filter_closed() }
-		]
-	};
 	const q = $derived(page.url.searchParams);
 	const where = $derived(q.get('spazio') ?? '');
 	const listed = $derived(
 		data.bookings.filter((b) => {
-			const [kind, tag] = [q.get('tipo'), q.get('tag')];
+			const [kind, tag, paid, inside] = ['tipo', 'tag', 'pagata', 'entrata'].map((k) => q.get(k));
 			const show = (q.get('stato') ?? 'active').replace('tutti', '');
+			const text = (q.get('cerca') ?? '').toLowerCase();
 			return (
 				(!where || b.space_id === where) &&
+				(!paid || b.paid === (paid === '1')) &&
+				(!inside || !!b.checked_in_at === (inside === '1')) &&
+				(!text || `${b.person_name} ${b.space_name}`.toLowerCase().includes(text)) &&
 				(!kind || b.space_kind === kind) &&
 				(!tag || [...b.tags, ...b.space_tags].includes(tag)) &&
 				(!show || (show === 'closed') === CLOSED.includes(b.status))
@@ -84,16 +105,28 @@
 		})
 	);
 	function clearFilters() {
-		const next = cleared(q, filterFields, ['stato']);
+		const next = cleared(q, filterFields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${next}`, { reset: false });
 	}
 
 	const columns = $derived<Column<Schemas['Booking']>[]>([
-		{ label: m.person_bookings_when(), cell: when, primary: true },
-		{ label: m.booking_space(), cell: space },
-		{ label: m.gov_person(), cell: who },
-		{ label: m.space_status(), cell: status, end: true }
+		{
+			label: m.person_bookings_when(),
+			cell: when,
+			primary: true,
+			sort: 'quando',
+			value: (b) => b.starts_at
+		},
+		{ label: m.booking_space(), cell: space, sort: 'spazio', value: (b) => b.space_name },
+		{ label: m.gov_person(), cell: who, sort: 'persona', value: (b) => b.person_name },
+		{
+			label: m.space_status(),
+			cell: status,
+			end: true,
+			sort: 'stato',
+			value: (b) => bookingStatus[b.status]?.() ?? b.status
+		}
 	]);
 </script>
 
@@ -184,7 +217,7 @@
 </PageHeader>
 
 <div class="flex flex-col gap-4">
-	<FilterBar fields={filterFields} quick={statusField} search={false}>
+	<FilterBar fields={filterFields} searchLabel={m.lc_booking_search()}>
 		{#snippet actions()}
 			{#if data.spaces.length}
 				<ExportLink
@@ -208,7 +241,8 @@
 			description: m.bookings_none_period(),
 			action: add
 		}}
-		filtered={filtering(q, filterFields, ['stato'])}
+		filtered={filtering(q, filterFields, ['cerca'])}
 		onclear={clearFilters}
+		defaultSort="quando"
 	/>
 </div>

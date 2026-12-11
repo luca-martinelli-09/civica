@@ -62,7 +62,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.passkeys_title()}>
+<PageSection bare title={m.passkeys_title()}>
 	{#snippet description()}{m.passkeys_description()}{/snippet}
 	{#if error}<ErrorAlert message={error} />{/if}
 

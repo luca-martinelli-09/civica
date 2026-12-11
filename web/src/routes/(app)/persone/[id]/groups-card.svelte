@@ -31,7 +31,7 @@
 	{#if g.valid_to}{m.groups_to({ date: date(g.valid_to) })}{/if}
 {/snippet}
 
-<PageSection title={m.person_groups_title()}>
+<PageSection bare title={m.person_groups_title()}>
 	<DataTable
 		rows={groups}
 		key={(g) => g.id}

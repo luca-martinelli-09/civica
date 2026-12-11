@@ -140,7 +140,7 @@
 	empty={{ title: m.wh_none() }}
 />
 
-<PageSection title={m.wh_log()}>
+<PageSection bare title={m.wh_log()}>
 	{#snippet description()}{m.wh_log_hint()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>

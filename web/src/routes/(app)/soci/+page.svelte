@@ -6,6 +6,13 @@
 	import { page } from '$app/state';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
+	import Building2Icon from '@lucide/svelte/icons/building-2';
+	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
+	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
+	import LayersIcon from '@lucide/svelte/icons/layers';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import WalletIcon from '@lucide/svelte/icons/wallet';
 	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
@@ -86,10 +93,23 @@
 
 	// i filtri sono nell'indirizzo: i soci già caricati si filtrano qui, i cessati li carica il server
 	const param = (k: string) => page.url.searchParams.get(k) ?? '';
+	const today = new Date().toLocaleDateString('sv');
 	const fields = $derived<FilterField[]>([
+		{
+			key: 'rapporto',
+			label: m.members_relation(),
+			icon: LinkIcon,
+			kind: 'select',
+			options: [
+				{ value: 'attivi', label: m.members_relation_active() },
+				{ value: 'cessati', label: m.members_relation_ended() },
+				{ value: 'tutti', label: m.members_relation_all() }
+			]
+		},
 		{
 			key: 'stato',
 			label: m.members_status(),
+			icon: BadgeCheckIcon,
 			kind: 'select',
 			options: [
 				...new Map(
@@ -102,6 +122,7 @@
 		{
 			key: 'categoria',
 			label: m.members_category(),
+			icon: LayersIcon,
 			kind: 'select',
 			options: [
 				...new Map(
@@ -111,28 +132,51 @@
 				).entries()
 			].map(([value, label]) => ({ value, label }))
 		},
+		{ key: 'quota', label: m.members_fee_paid(), icon: WalletIcon, kind: 'bool' },
+		{
+			key: 'ammissione',
+			label: m.members_admitted_on(),
+			icon: CalendarPlusIcon,
+			kind: 'date-range',
+			params: ['ammessi_dal', 'ammessi_al']
+		},
+		{
+			key: 'scadenza',
+			label: m.members_covered(),
+			icon: CalendarClockIcon,
+			kind: 'date-range',
+			params: ['coperti_dal', 'coperti_al']
+		},
 		...(data.entities.length > 1
 			? [
 					{
 						key: 'entita',
 						label: m.members_entity(),
+						icon: Building2Icon,
 						kind: 'select' as const,
 						options: data.entities.map((e) => ({ value: e.id, label: e.name }))
 					}
 				]
-			: []),
-		{ key: 'cessati', label: m.members_show_ended(), kind: 'bool' }
+			: [])
 	]);
 	const NO_STATUS = '_nessuno';
+	/** Il giorno nell'intervallo `[da, a]` dei due parametri (una parte vuota non limita). */
+	const within = (day: string | null | undefined, from: string, to: string) =>
+		(!param(from) || (!!day && day >= param(from))) && (!param(to) || (!!day && day <= param(to)));
 	const rows = $derived(
 		data.members.filter(
 			(s) =>
+				(param('rapporto') !== 'cessati' || !!s.ended_on) &&
 				(!param('cerca') ||
 					`${s.name} ${s.member_number}`.toLowerCase().includes(param('cerca').toLowerCase())) &&
 				(!param('stato') ||
 					(param('stato') === NO_STATUS ? !s.status_code : s.status_code === param('stato'))) &&
 				(!param('categoria') || s.category === param('categoria')) &&
-				(!param('entita') || s.legal_entity_id === param('entita'))
+				(!param('entita') || s.legal_entity_id === param('entita')) &&
+				(!param('quota') ||
+					(param('quota') === '1') === (!!s.covered_until && s.covered_until >= today)) &&
+				within(s.admitted_on, 'ammessi_dal', 'ammessi_al') &&
+				within(s.covered_until, 'coperti_dal', 'coperti_al')
 		)
 	);
 	// ciò che non si vede più non resta selezionato: le azioni in blocco agiscono solo su ciò che c'è
@@ -147,11 +191,48 @@
 	}
 
 	const columns = $derived<Column<Member>[]>([
-		{ label: m.members_number(), cell: numberCell, noMobile: true },
-		{ label: m.members_name(), cell: memberName, primary: true },
-		{ label: m.members_category(), cell: categoryCell },
-		{ label: m.members_status(), cell: state, end: true },
-		{ label: m.members_covered(), cell: coveredCell, has: (s) => !!s.covered_until },
+		{
+			label: m.members_number(),
+			cell: numberCell,
+			noMobile: true,
+			sort: 'numero',
+			value: (s) => s.member_number
+		},
+		{
+			label: m.members_name(),
+			cell: memberName,
+			primary: true,
+			sort: 'nome',
+			value: (s) => (s.organization_id ? s.name : `${s.last_name} ${s.first_name}`)
+		},
+		{
+			label: m.members_category(),
+			cell: categoryCell,
+			sort: 'categoria',
+			value: (s) => categoryName(data.types, s.category, s.membership_type_id)
+		},
+		{
+			label: m.members_status(),
+			cell: state,
+			end: true,
+			sort: 'stato',
+			value: (s) => s.status_label ?? s.status_code
+		},
+		{
+			label: m.members_admitted_on(),
+			cell: admittedCell,
+			from: 'xl',
+			has: (s) => !!s.admitted_on,
+			sort: 'ammissione',
+			value: (s) => s.admitted_on
+		},
+		{
+			label: m.members_covered(),
+			cell: coveredCell,
+			has: (s) => !!s.covered_until,
+			sort: 'scadenza',
+			value: (s) => s.covered_until
+		},
 		...(data.entities.length > 1
 			? [{ label: m.members_entity(), cell: entityCell, from: 'lg' as const }]
 			: [])
@@ -214,6 +295,7 @@
 	}}
 	filtered={filtering(page.url.searchParams, fields, ['cerca'])}
 	onclear={clearFilters}
+	defaultSort="numero"
 />
 
 {#snippet numberCell(s: Member)}{s.member_number}{/snippet}
@@ -223,6 +305,7 @@
 		s.membership_type_id
 	)}{/snippet}
 {#snippet coveredCell(s: Member)}{date(s.covered_until)}{/snippet}
+{#snippet admittedCell(s: Member)}{date(s.admitted_on)}{/snippet}
 {#snippet entityCell(s: Member)}{entityName(s.legal_entity_id)}{/snippet}
 {#snippet menu(s: Member)}
 	<RowMenu name={s.name} actions={[{ label: m.row_open(), href: memberHref(s.id) }]} />

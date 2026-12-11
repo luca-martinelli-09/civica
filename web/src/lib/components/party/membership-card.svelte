@@ -379,7 +379,7 @@
 {#if detail}
 	<!-- quote due terzi, storico un terzo, della stessa altezza -->
 	<div class="grid items-stretch gap-4 lg:grid-cols-3">
-		<PageSection title={m.ms_fees()} class="lg:col-span-2">
+		<PageSection bare title={m.ms_fees()} class="lg:col-span-2">
 			{#snippet description()}{m.ms_fees_hint()}{/snippet}
 			<DataTable
 				rows={detail.periods}

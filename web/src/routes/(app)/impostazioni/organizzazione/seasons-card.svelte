@@ -73,7 +73,7 @@
 	<RowMenu name={s.code} actions={[{ label: m.edit(), onselect: () => edit(s) }]} />
 {/snippet}
 
-<PageSection title={m.org_seasons()}>
+<PageSection bare title={m.org_seasons()}>
 	{#snippet description()}{m.org_seasons_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => edit()}>

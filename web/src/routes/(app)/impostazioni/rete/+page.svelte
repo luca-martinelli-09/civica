@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
@@ -111,12 +112,9 @@
 <div class="flex flex-col gap-4">
 	{#if error}<ErrorAlert message={error} />{/if}
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{data.network?.name ?? m.net_own()}</h2></Card.Title>
-			<Card.Description>{m.net_own_hint()}</Card.Description>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-4">
+	<PageSection bare title={data.network?.name ?? m.net_own()}>
+		{#snippet description()}{m.net_own_hint()}{/snippet}
+		<div class="flex flex-col gap-4">
 			{#if !data.network}
 				<form
 					class="flex flex-wrap items-end gap-2"
@@ -163,8 +161,8 @@
 					<Button type="submit" variant="outline">{m.net_invite()}</Button>
 				</form>
 			{/if}
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</PageSection>
 
 	<Card.Root>
 		<Card.Header>

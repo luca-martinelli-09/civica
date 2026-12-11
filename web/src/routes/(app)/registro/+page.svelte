@@ -11,7 +11,11 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import type { FilterField } from '#lib/filters.js';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import BookOpenIcon from '@lucide/svelte/icons/book-open';
+	import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check';
+	import GraduationCapIcon from '@lucide/svelte/icons/graduation-cap';
+	import UserCheckIcon from '@lucide/svelte/icons/user-check';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { flush, pending } from '#lib/register-queue.js';
@@ -54,11 +58,13 @@
 	function open(change: { view?: View; day?: string; mine?: boolean }) {
 		const view = change.view ?? data.view;
 		const mine = change.mine ?? data.mine;
-		const q = new URLSearchParams({
-			vista: view,
-			giorno: change.day ?? iso(data.anchor),
-			...(mine ? { mie: '1' } : {})
-		});
+		// gli altri filtri (corso, insegnante, da registrare) restano
+		const q = new URLSearchParams(page.url.search); // eslint-disable-line svelte/prefer-svelte-reactivity
+		q.delete('settimana');
+		q.set('vista', view);
+		q.set('giorno', change.day ?? iso(data.anchor));
+		if (mine) q.set('mie', '1');
+		else q.delete('mie');
 		if (change.view) {
 			try {
 				localStorage.setItem(SAVED, change.view);
@@ -96,7 +102,7 @@
 	});
 	const days = $derived.by(() => {
 		const groups: Record<string, typeof data.occurrences> = {};
-		for (const o of data.occurrences) (groups[iso(new Date(o.starts_at))] ??= []).push(o);
+		for (const o of shown) (groups[iso(new Date(o.starts_at))] ??= []).push(o);
 		return Object.entries(groups);
 	});
 	const dayTitle = (key: string) =>
@@ -105,7 +111,42 @@
 			day: 'numeric',
 			month: 'long'
 		});
-	const mineField: FilterField = { key: 'mie', label: m.register_mine(), kind: 'bool' };
+	const uniq = (pairs: [string | null | undefined, string | null | undefined][]) =>
+		[...new Map(pairs.filter(([v]) => v).map(([v, l]) => [v!, l ?? v!])).entries()]
+			.map(([value, label]) => ({ value, label }))
+			.sort((a, b) => a.label.localeCompare(b.label));
+	const fields = $derived<FilterField[]>([
+		{ key: 'mie', label: m.register_mine(), icon: UserCheckIcon, kind: 'bool' },
+		{
+			key: 'corso',
+			label: m.lc_register_offer(),
+			icon: BookOpenIcon,
+			kind: 'select',
+			options: uniq(data.occurrences.map((o) => [o.offer_id, o.offer_name]))
+		},
+		{
+			key: 'insegnante',
+			label: m.lc_register_staff(),
+			icon: GraduationCapIcon,
+			kind: 'select',
+			options: uniq(data.occurrences.map((o) => [o.staff_person_id, o.staff_name]))
+		},
+		{ key: 'registrata', label: m.lc_register_recorded(), icon: ClipboardCheckIcon, kind: 'bool' }
+	]);
+	const shown = $derived.by(() => {
+		const p = (k: string) => page.url.searchParams.get(k) ?? '';
+		return data.occurrences.filter(
+			(o) =>
+				(!p('corso') || o.offer_id === p('corso')) &&
+				(!p('insegnante') || o.staff_person_id === p('insegnante')) &&
+				(!p('registrata') || !!o.state === (p('registrata') === '1'))
+		);
+	});
+	function clearFilters() {
+		const next = cleared(page.url.searchParams, fields);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${next}`, { reset: false });
+	}
 	const grid = $derived(data.view === 'mese' || data.view === 'settimana');
 </script>
 
@@ -156,7 +197,7 @@
 			>{m.register_today()}</Button
 		>
 	</div>
-	<FilterBar fields={[mineField]} search={false} />
+	<FilterBar {fields} search={false} />
 
 	{#if waiting > 0}
 		<Alert.Root>
@@ -170,7 +211,7 @@
 			from={data.from}
 			to={data.to}
 			month={data.anchor.getMonth()}
-			occurrences={data.occurrences}
+			occurrences={shown}
 			onday={(day) => open({ view: 'giorno', day })}
 		/>
 	{:else}
@@ -178,8 +219,8 @@
 			<EmptyState
 				title={m.register_empty_title()}
 				description={m.register_empty()}
-				filtered={data.mine}
-				onclear={() => open({ mine: false })}
+				filtered={filtering(page.url.searchParams, fields)}
+				onclear={clearFilters}
 			/>
 		{/if}
 		{#each days as [key, list] (key)}

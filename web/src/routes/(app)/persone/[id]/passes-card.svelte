@@ -26,7 +26,7 @@
 		: m.person_pass_left({ left: p.remaining ?? 0, total: p.units_total })}
 {/snippet}
 
-<PageSection title={m.person_passes_title()}>
+<PageSection bare title={m.person_passes_title()}>
 	<DataTable
 		rows={passes}
 		key={(p) => p.id}

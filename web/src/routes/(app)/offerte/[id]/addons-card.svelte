@@ -57,7 +57,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.addons_title()}>
+<PageSection bare title={m.addons_title()}>
 	{#snippet description()}{m.addons_description()}{/snippet}
 	{#snippet action()}
 		<Button

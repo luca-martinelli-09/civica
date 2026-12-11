@@ -111,7 +111,7 @@
 	</ul>
 {/snippet}
 
-<PageSection title={m.consents_title()}>
+<PageSection bare title={m.consents_title()}>
 	<DataTable
 		rows={consents}
 		key={(c) => c.notice_id}

@@ -85,7 +85,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.inbound_title()}>
+<PageSection bare title={m.inbound_title()}>
 	{#snippet description()}{m.inbound_description()}{/snippet}
 	{#snippet action()}
 		<Button variant="outline" size="sm" disabled={!lists.length} onclick={add}>

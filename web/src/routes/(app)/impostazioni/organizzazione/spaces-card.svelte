@@ -114,7 +114,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.spaces_title()}>
+<PageSection bare title={m.spaces_title()}>
 	{#snippet description()}{m.spaces_description()}{/snippet}
 	{#snippet action()}
 		<Button

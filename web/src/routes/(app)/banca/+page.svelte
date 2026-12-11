@@ -7,7 +7,12 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import ArrowDownUpIcon from '@lucide/svelte/icons/arrow-down-up';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+	import EuroIcon from '@lucide/svelte/icons/euro';
+	import LandmarkIcon from '@lucide/svelte/icons/landmark';
+	import LinkIcon from '@lucide/svelte/icons/link';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -33,41 +38,64 @@
 			? `${a.name} · ${data.entities.find((e) => e.id === a.legal_entity_id)?.name ?? ''}`
 			: a.name;
 	const params = $derived(page.url.searchParams);
-	const filterFields = $derived<FilterField[]>(
-		data.banks.length > 1 && data.account
+	const filterFields = $derived<FilterField[]>([
+		...(data.banks.length > 1 && data.account
 			? [
 					{
 						key: 'conto',
 						label: m.bank_account(),
-						kind: 'select',
+						icon: LandmarkIcon,
+						kind: 'select' as const,
 						fixed: true,
 						default: [data.account.id],
 						options: data.banks.map((a) => ({ value: a.id, label: bankLabel(a) }))
 					}
 				]
-			: []
-	);
-	const statusField: FilterField = {
-		key: 'stato',
-		label: m.pay_col_status(),
-		kind: 'select',
-		options: [
-			{ value: 'open', label: m.bank_filter_open() },
-			{ value: 'done', label: m.bank_filter_done() }
-		]
-	};
+			: []),
+		{
+			key: 'periodo',
+			label: m.lc_period(),
+			icon: CalendarIcon,
+			kind: 'date-range',
+			params: ['dal', 'al']
+		},
+		{ key: 'importo', label: m.lc_amount(), icon: EuroIcon, kind: 'amount-range' },
+		{
+			key: 'verso',
+			label: m.ledger_direction(),
+			icon: ArrowDownUpIcon,
+			kind: 'select',
+			options: [
+				{ value: 'in', label: m.ledger_in() },
+				{ value: 'out', label: m.ledger_out() }
+			]
+		},
+		{ key: 'abbinata', label: m.lc_bank_assigned(), icon: LinkIcon, kind: 'bool' }
+	]);
 	const shown = $derived.by(() => {
-		const state = params.get('stato');
-		const text = (params.get('cerca') ?? '').toLowerCase();
+		const p = (k: string) => params.get(k) ?? '';
+		const [from, to, min, max, dir, done] = [
+			'dal',
+			'al',
+			'importo_da',
+			'importo_a',
+			'verso',
+			'abbinata'
+		].map(p);
+		const text = p('cerca').toLowerCase();
 		return data.transactions.filter(
 			(t) =>
-				(state !== 'open' || !t.assigned) &&
-				(state !== 'done' || t.assigned) &&
+				(!from || t.booked_on >= from) &&
+				(!to || t.booked_on <= to) &&
+				(!min || Math.abs(t.amount_cents) >= Number(min) * 100) &&
+				(!max || Math.abs(t.amount_cents) <= Number(max) * 100) &&
+				(!dir || (dir === 'in') === t.amount_cents > 0) &&
+				(!done || t.assigned === (done === '1')) &&
 				(!text || `${t.description} ${t.counterparty ?? ''}`.toLowerCase().includes(text))
 		);
 	});
 	function clearFilters() {
-		const next = cleared(params, filterFields, ['cerca', 'stato']);
+		const next = cleared(params, filterFields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${next}`, { reset: false });
 	}
@@ -209,7 +237,7 @@
 		action={toAccounts}
 	/>
 {:else}
-	<FilterBar fields={filterFields} quick={statusField} searchLabel={m.bank_search()}></FilterBar>
+	<FilterBar fields={filterFields} searchLabel={m.bank_search()}></FilterBar>
 	<p class="text-sm text-muted-foreground">{m.bank_open({ count: open.length })}</p>
 	<DataTable
 		rows={shown}
@@ -218,14 +246,33 @@
 		name={(t) => t.description}
 		menu={rowMenu}
 		columns={[
-			{ label: m.bank_date(), cell: dateCell },
-			{ label: m.bank_movement(), cell: movementCell, primary: true },
-			{ label: m.prices_amount(), cell: amountCell, right: true, end: true },
-			{ label: m.bank_match(), cell: matchCell }
+			{ label: m.bank_date(), cell: dateCell, sort: 'data', value: (t) => t.booked_on },
+			{
+				label: m.bank_movement(),
+				cell: movementCell,
+				primary: true,
+				sort: 'movimento',
+				value: (t) => t.description
+			},
+			{
+				label: m.prices_amount(),
+				cell: amountCell,
+				right: true,
+				end: true,
+				sort: 'importo',
+				value: (t) => t.amount_cents
+			},
+			{
+				label: m.bank_match(),
+				cell: matchCell,
+				sort: 'abbinamento',
+				value: (t) => t.matched_label ?? ''
+			}
 		] satisfies Column<Schemas['BankTransaction']>[]}
 		empty={{ title: m.bank_empty_title(), description: m.bank_empty_hint() }}
-		filtered={filtering(params, filterFields, ['cerca', 'stato'])}
+		filtered={filtering(params, filterFields, ['cerca'])}
 		onclear={clearFilters}
+		defaultSort="-data"
 	/>
 {/if}
 

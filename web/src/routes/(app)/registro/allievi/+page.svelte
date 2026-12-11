@@ -113,7 +113,7 @@
 
 <div class="grid items-start gap-4 xl:grid-cols-2">
 	{#if t.pupils.length}
-		<PageSection title={m.teaching_pupils()}>
+		<PageSection bare title={m.teaching_pupils()}>
 			<DataTable
 				rows={t.pupils}
 				key={(p) => p.enrollment_id}
@@ -125,7 +125,7 @@
 		</PageSection>
 	{/if}
 	{#if t.courses.length}
-		<PageSection title={m.teaching_courses()}>
+		<PageSection bare title={m.teaching_courses()}>
 			<DataTable
 				rows={t.courses}
 				key={(c) => c.offer_id}

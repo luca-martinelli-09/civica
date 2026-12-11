@@ -2,6 +2,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import type { FilterField } from '#lib/filters.js';
+	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import { m } from '#lib/paraglide/messages.js';
 	import RulesCard from './rules-card.svelte';
 	import TypesCard from './types-card.svelte';
@@ -12,6 +13,7 @@
 	const entityField: FilterField = $derived({
 		key: 'entita',
 		label: m.ms_entity(),
+		icon: Building2Icon,
 		kind: 'select',
 		fixed: true,
 		options: data.entities.map((e) => ({ value: e.id, label: e.name })),

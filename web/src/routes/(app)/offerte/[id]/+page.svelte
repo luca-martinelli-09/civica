@@ -86,6 +86,7 @@
 				enrollments={data.enrollments}
 				addons={data.addons}
 				offers={data.offers}
+				teachers={data.teachers}
 				onassign={(e) => (assigning = { id: e.id, name: `${e.first_name} ${e.last_name}` })}
 			/>
 		</div>

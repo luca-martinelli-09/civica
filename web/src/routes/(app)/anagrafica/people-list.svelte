@@ -23,11 +23,17 @@
 	const withSearch = (path: string) => `${path}${page.url.search}`;
 
 	const columns: Column<Person>[] = [
-		{ label: m.people_name(), cell: nameCell, primary: true },
-		{ label: m.people_birth_date(), cell: birthCell, from: 'lg', has: (p) => !!p.birth_date },
+		{ label: m.people_name(), cell: nameCell, primary: true, sort: 'nome' },
+		{
+			label: m.people_birth_date(),
+			cell: birthCell,
+			from: 'lg',
+			has: (p) => !!p.birth_date,
+			sort: 'nascita'
+		},
 		{ label: m.people_tax_code(), cell: taxCell, from: 'lg', has: (p) => !!p.tax_code },
 		{ label: m.people_contacts(), cell: contactsCell, has: (p) => !!(p.email || p.phone) },
-		{ label: m.people_city(), cell: cityCell, from: 'xl', has: (p) => !!p.city }
+		{ label: m.people_city(), cell: cityCell, from: 'xl', has: (p) => !!p.city, sort: 'comune' }
 	];
 	const personHref = (id: string) => withSearch(resolve('/(app)/persone/[id]', { id }));
 
@@ -95,4 +101,5 @@
 	}}
 	{filtered}
 	{onclear}
+	defaultSort="nome"
 />

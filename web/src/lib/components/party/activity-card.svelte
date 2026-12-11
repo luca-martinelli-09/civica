@@ -1,6 +1,8 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { untrack } from 'svelte';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import LayersIcon from '@lucide/svelte/icons/layers';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
@@ -29,21 +31,28 @@
 		['activities', m.activity_cat_activities]
 	];
 	// filtri nell'indirizzo, come in ogni lista; `sezione` è della scheda e non si tocca
-	const quick: FilterField = {
-		key: 'categoria',
-		label: m.activity_filter(),
-		kind: 'select',
-		options: categories.map(([value, label]) => ({ value, label: label() }))
-	};
 	const fields: FilterField[] = [
-		{ key: 'periodo', label: m.ledger_period(), kind: 'date-range', params: ['dal', 'al'] }
+		{
+			key: 'categoria',
+			label: m.activity_filter(),
+			icon: LayersIcon,
+			kind: 'select',
+			options: categories.map(([value, label]) => ({ value, label: label() }))
+		},
+		{
+			key: 'periodo',
+			label: m.ledger_period(),
+			icon: CalendarIcon,
+			kind: 'date-range',
+			params: ['dal', 'al']
+		}
 	];
 	const category = $derived(page.url.searchParams.get('categoria') ?? '');
 	const from = $derived(page.url.searchParams.get('dal') ?? '');
 	const to = $derived(page.url.searchParams.get('al') ?? '');
 	const filtered = $derived(!!(category || from || to));
 	function clearFilters() {
-		const q = cleared(page.url.searchParams, fields, ['categoria']);
+		const q = cleared(page.url.searchParams, fields);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${q}`, { reset: false });
 	}
@@ -134,7 +143,7 @@
 <PageSection title={m.activity_title()}>
 	{#snippet description()}{m.activity_description()}{/snippet}
 	<div class="flex flex-col gap-4">
-		<FilterBar {fields} {quick} search={false} />
+		<FilterBar {fields} search={false} />
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if items.length === 0 && !loading && !error}
 			<EmptyState title={m.activity_empty()} {filtered} onclear={clearFilters} />

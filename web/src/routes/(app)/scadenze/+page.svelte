@@ -6,6 +6,10 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import EuroIcon from '@lucide/svelte/icons/euro';
+	import SirenIcon from '@lucide/svelte/icons/siren';
 	import { api } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -27,7 +31,27 @@
 
 	const params = $derived(page.url.searchParams);
 	const filterFields: FilterField[] = [
-		{ key: 'scadenza', label: m.due_date(), kind: 'date-range', params: ['dal', 'al'] }
+		{
+			key: 'entro',
+			label: m.lc_due_within(),
+			icon: CalendarClockIcon,
+			kind: 'select',
+			fixed: true,
+			default: ['30'],
+			options: [30, 60, 90, 180, 365].map((d) => ({
+				value: String(d),
+				label: m.lc_due_days({ days: d })
+			}))
+		},
+		{
+			key: 'scadenza',
+			label: m.due_date(),
+			icon: CalendarIcon,
+			kind: 'date-range',
+			params: ['dal', 'al']
+		},
+		{ key: 'importo', label: m.due_left(), icon: EuroIcon, kind: 'amount-range' },
+		{ key: 'segnalata', label: m.lc_due_escalated(), icon: SirenIcon, kind: 'bool' }
 	];
 	const statusField: FilterField = {
 		key: 'stato',
@@ -39,14 +63,25 @@
 		]
 	};
 	const shown = $derived.by(() => {
-		const [state, from, to] = [params.get('stato'), params.get('dal'), params.get('al')];
-		const text = (params.get('cerca') ?? '').toLowerCase();
+		const p = (k: string) => params.get(k) ?? '';
+		const [state, from, to, min, max, esc] = [
+			'stato',
+			'dal',
+			'al',
+			'importo_da',
+			'importo_a',
+			'segnalata'
+		].map(p);
+		const text = p('cerca').toLowerCase();
 		return data.due.filter(
 			(d) =>
 				(state !== 'late' || d.days_late > 0) &&
 				(state !== 'upcoming' || d.days_late <= 0) &&
 				(!from || d.due_date >= from) &&
 				(!to || d.due_date <= to) &&
+				(!min || d.left_cents >= Number(min) * 100) &&
+				(!max || d.left_cents <= Number(max) * 100) &&
+				(!esc || d.escalated === (esc === '1')) &&
 				(!text || `${d.person_name} ${d.description}`.toLowerCase().includes(text))
 		);
 	});
@@ -159,14 +194,28 @@
 	label={m.due_title()}
 	name={(d) => d.person_name}
 	columns={[
-		{ label: m.members_name(), cell: personCell, primary: true },
-		{ label: m.due_item(), cell: itemCell },
-		{ label: m.due_date(), cell: dateCell },
-		{ label: m.due_left(), cell: leftCell, right: true, end: true }
+		{
+			label: m.members_name(),
+			cell: personCell,
+			primary: true,
+			sort: 'persona',
+			value: (d) => d.person_name
+		},
+		{ label: m.due_item(), cell: itemCell, sort: 'voce', value: (d) => d.description },
+		{ label: m.due_date(), cell: dateCell, sort: 'scadenza', value: (d) => d.due_date },
+		{
+			label: m.due_left(),
+			cell: leftCell,
+			right: true,
+			end: true,
+			sort: 'importo',
+			value: (d) => d.left_cents
+		}
 	] satisfies Column<(typeof data.due)[number]>[]}
 	empty={{ title: m.due_empty_title(), description: m.due_empty() }}
 	filtered={filtering(params, filterFields, ['cerca', 'stato'])}
 	onclear={clearFilters}
+	defaultSort="scadenza"
 />
 
 <PageSection title={m.due_policy()}>

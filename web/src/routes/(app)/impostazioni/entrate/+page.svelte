@@ -79,7 +79,7 @@
 </PageHeader>
 
 <div class="grid gap-4 lg:grid-cols-2">
-	<PageSection title={m.revenue_categories()}>
+	<PageSection bare title={m.revenue_categories()}>
 		<DataTable
 			rows={data.categories}
 			key={(c) => c.code}
@@ -95,7 +95,7 @@
 	<PlansCard plans={data.plans} />
 	<RulesCard rules={data.rules} catalog={data.catalog} />
 
-	<PageSection title={m.revenue_natures()} class="lg:col-span-2">
+	<PageSection bare title={m.revenue_natures()} class="lg:col-span-2">
 		{#snippet description()}{m.revenue_natures_description()}{/snippet}
 		<DataTable
 			rows={data.natures}

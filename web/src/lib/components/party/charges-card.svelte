@@ -3,6 +3,8 @@
 	import BanknoteIcon from '@lucide/svelte/icons/banknote';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
 	import { resolve } from '$app/paths';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
@@ -141,9 +143,11 @@
 	);
 	const years = $derived([...new Set(rows.map((r) => r.year))].sort().reverse());
 	// filtri nell'indirizzo, come in ogni lista
+	// lo stato è un campo del Filtro come l'anno (niente segmenti)
 	const statusField: FilterField = {
 		key: 'addebiti',
 		label: m.pay_filter(),
+		icon: CircleDotIcon,
 		kind: 'select',
 		options: [
 			{ value: 'open', label: m.pay_status_due() },
@@ -152,22 +156,24 @@
 			{ value: 'cancelled', label: m.pay_status_cancelled() }
 		]
 	};
-	const yearFields = $derived<FilterField[]>(
-		years.length > 1
+	const yearFields = $derived<FilterField[]>([
+		statusField,
+		...(years.length > 1
 			? [
 					{
 						key: 'anno',
 						label: m.pay_filter_year(),
-						kind: 'select',
+						icon: CalendarIcon,
+						kind: 'select' as const,
 						options: years.map((y) => ({ value: y, label: y }))
 					}
 				]
-			: []
-	);
+			: [])
+	]);
 	const filter = $derived(page.url.searchParams.get('addebiti') || 'all');
 	const year = $derived(page.url.searchParams.get('anno') ?? '');
 	function clearFilters() {
-		const q = cleared(page.url.searchParams, yearFields, ['addebiti']);
+		const q = cleared(page.url.searchParams, yearFields);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${q}`, { reset: false });
 	}
@@ -631,7 +637,7 @@
 		</Alert.Root>
 	{/if}
 
-	<PageSection title={m.money_charges()}>
+	<PageSection bare title={m.money_charges()}>
 		{#snippet action()}
 			{#if open.length > 0}
 				<Button size="sm" onclick={() => start()}>
@@ -661,7 +667,7 @@
 		{#if charges.length === 0 && payments.length === 0}
 			<EmptyState title={m.pay_empty_title()} />
 		{:else}
-			<FilterBar fields={yearFields} quick={statusField} search={false} />
+			<FilterBar fields={yearFields} search={false} />
 			<MoneyTable
 				rows={chargeRows}
 				label={m.money_charges()}
@@ -688,7 +694,7 @@
 	</PageSection>
 
 	{#if charges.length > 0 || payments.length > 0}
-		<PageSection title={m.money_payments()}>
+		<PageSection bare title={m.money_payments()}>
 			{#snippet description()}{m.money_payments_hint()}{/snippet}
 			<MoneyTable
 				rows={paymentRows}

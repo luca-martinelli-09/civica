@@ -50,7 +50,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.prule_title()} class="lg:col-span-2">
+<PageSection bare title={m.prule_title()} class="lg:col-span-2">
 	{#snippet description()}{m.prule_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" href={edit('nuovo')}>

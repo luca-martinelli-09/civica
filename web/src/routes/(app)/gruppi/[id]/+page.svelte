@@ -1,6 +1,7 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -10,12 +11,14 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import FileClockIcon from '@lucide/svelte/icons/file-clock';
+	import TagIcon from '@lucide/svelte/icons/tag';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import { date } from '#lib/format.js';
-	import type { FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import type { PageProps } from './$types';
@@ -65,14 +68,29 @@
 	const name = (g: Schemas['GroupMember']) => `${g.first_name} ${g.last_name}`;
 
 	const columns: Column<Schemas['GroupMember']>[] = [
-		{ label: m.members_person(), cell: personCell, primary: true },
+		{
+			label: m.members_person(),
+			cell: personCell,
+			primary: true,
+			sort: 'persona',
+			value: (g) => `${g.last_name} ${g.first_name}`
+		},
 		{
 			label: m.groups_position(),
 			cell: positionCell,
-			has: (g) => !!(g.position_label ?? g.position)
+			has: (g) => !!(g.position_label ?? g.position),
+			sort: 'posizione',
+			value: (g) => g.position_label ?? g.position
 		},
-		{ label: m.groups_from(), cell: fromCell, from: 'lg' },
-		{ label: m.groups_col_to(), cell: toCell, from: 'lg', has: (g) => !!g.valid_to }
+		{ label: m.groups_from(), cell: fromCell, from: 'lg', sort: 'dal', value: (g) => g.valid_from },
+		{
+			label: m.groups_col_to(),
+			cell: toCell,
+			from: 'lg',
+			has: (g) => !!g.valid_to,
+			sort: 'al',
+			value: (g) => g.valid_to
+		}
 	];
 	const startChange = (g: Schemas['GroupMember']) => {
 		target = g;
@@ -80,7 +98,27 @@
 		changing = true;
 	};
 
-	const historyField: FilterField = { key: 'storico', label: m.groups_history(), kind: 'bool' };
+	const fields = $derived<FilterField[]>([
+		{ key: 'storico', label: m.groups_history(), icon: FileClockIcon, kind: 'bool' },
+		...(positions.length
+			? [
+					{
+						key: 'posizione',
+						label: m.groups_position(),
+						icon: TagIcon,
+						kind: 'select' as const,
+						options: positions.map((p) => ({ value: p.code, label: p.label }))
+					}
+				]
+			: [])
+	]);
+	const rows = $derived(
+		data.members.filter(
+			(g) =>
+				!page.url.searchParams.get('posizione') ||
+				g.position === page.url.searchParams.get('posizione')
+		)
+	);
 	function clearHistory() {
 		goto(resolve('/(app)/gruppi/[id]', { id: data.group.id }), { reset: false });
 	}
@@ -128,36 +166,32 @@
 	</Button>
 </PageHeader>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.groups_members()}</h2></Card.Title>
-		<Card.Action>
-			<Button
-				size="sm"
-				variant="outline"
-				onclick={() => ((person = null), (join = { position: '', from: today() }), (adding = true))}
-			>
-				<PlusIcon data-icon="inline-start" />
-				{m.groups_add()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
-		<FilterBar fields={[historyField]} search={false} />
-		<DataTable
-			rows={data.members}
-			key={(g) => g.id}
-			{name}
-			label={m.groups_members()}
-			{columns}
-			{menu}
-			muted={(g) => !!g.valid_to}
-			empty={{ title: m.groups_members_none() }}
-			filtered={data.history}
-			onclear={clearHistory}
-		/>
-	</Card.Content>
-</Card.Root>
+<PageSection bare title={m.groups_members()} count={rows.length}>
+	{#snippet action()}
+		<Button
+			size="sm"
+			variant="outline"
+			onclick={() => ((person = null), (join = { position: '', from: today() }), (adding = true))}
+		>
+			<PlusIcon data-icon="inline-start" />
+			{m.groups_add()}
+		</Button>
+	{/snippet}
+	<FilterBar {fields} search={false} />
+	<DataTable
+		{rows}
+		key={(g) => g.id}
+		{name}
+		label={m.groups_members()}
+		{columns}
+		{menu}
+		muted={(g) => !!g.valid_to}
+		empty={{ title: m.groups_members_none() }}
+		filtered={filtering(page.url.searchParams, fields)}
+		onclear={clearHistory}
+		defaultSort="persona"
+	/>
+</PageSection>
 
 <FormDialog bind:open={adding} title={m.groups_add()} onsubmit={add}>
 	<Field.FieldGroup>

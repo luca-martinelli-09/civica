@@ -317,7 +317,7 @@
 			{/if}
 		</PageSection>
 
-		<PageSection title={m.inventory_maintenance()}>
+		<PageSection bare title={m.inventory_maintenance()}>
 			{#snippet action()}
 				<Button
 					size="sm"
@@ -345,7 +345,7 @@
 			/>
 		</PageSection>
 
-		<PageSection title={m.inventory_history()}>
+		<PageSection bare title={m.inventory_history()}>
 			<DataTable
 				rows={data.detail.loans}
 				key={(l) => l.id}

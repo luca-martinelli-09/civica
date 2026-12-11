@@ -92,7 +92,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.org_entities()}>
+<PageSection bare title={m.org_entities()}>
 	{#snippet description()}{m.org_entities_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" href={href('nuovo')}>

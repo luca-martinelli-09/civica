@@ -1,8 +1,8 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import { longDate as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -35,9 +35,8 @@
 {/if}
 
 {#if warnings.terms_ending.length || warnings.people_to_invite.length}
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.gov_warnings()}</h2></Card.Title></Card.Header>
-		<Card.Content class="flex flex-col gap-4 text-sm">
+	<PageSection bare title={m.gov_warnings()}>
+		<div class="flex flex-col gap-4 text-sm">
 			{#each warnings.terms_ending as o (o.id)}
 				<p>
 					{m.gov_term_ending({
@@ -59,6 +58,6 @@
 					/>
 				</section>
 			{/if}
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</PageSection>
 {/if}

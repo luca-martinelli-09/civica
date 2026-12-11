@@ -1,29 +1,43 @@
 import { api, type Schemas } from '#lib/api.js';
+import { apiParams, STATUS_GROUPS } from '#lib/components/enrollments/enrollments.js';
 import type { PageLoad } from './$types';
 
-/** Gli stati del filtro rapido: quelli della card dell'offerta. */
-const SEGMENTS: Record<string, string> = {
-	active: 'active,trial',
-	pending: 'pending_approval,pending_signature,pending_payment',
-	waitlist: 'waitlisted,place_offered',
-	ended: 'withdrawn,rejected,transferred'
+/** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
+const SORTS: Record<string, string> = {
+	nome: 'name',
+	offerta: 'offer',
+	dal: 'since',
+	residuo: 'open'
 };
 
 export const load: PageLoad = async ({ fetch, url }) => {
 	const get = (k: string) => url.searchParams.get(k);
 	const stato = get('stato') ?? 'active';
-	const query = new URLSearchParams();
+	const query = apiParams(url.searchParams, new URLSearchParams());
 	if (get('cerca')) query.set('q', get('cerca')!);
-	if (stato in SEGMENTS) query.set('status', SEGMENTS[stato]);
-	if (get('offerta')) query.set('offer', get('offerta')!);
-	if (get('stagione')) query.set('season', get('stagione')!);
-	if (get('pagamento')) query.set('payment', get('pagamento')!);
+	if (stato in STATUS_GROUPS) query.set('status', STATUS_GROUPS[stato].join(','));
+	for (const [k, api] of [
+		['offerta', 'offer'],
+		['stagione', 'season'],
+		['tipo', 'offer_type'],
+		['sezione', 'section']
+	])
+		if (get(k)) query.set(api, get(k)!);
+	const ordine = get('ordine') ?? '';
+	const sort = SORTS[ordine.replace(/^-/, '')];
+	if (sort) query.set('sort', `${ordine.startsWith('-') ? '-' : ''}${sort}`);
 	const n = Number(get('pagina'));
 	if (n > 1) query.set('page', String(n));
-	const [enrollments, offers, seasons] = await Promise.all([
+	const offer = get('offerta');
+	const [enrollments, offers, seasons, types, units, facets, detail] = await Promise.all([
 		api<Schemas['Page_EnrollmentRow']>(`/enrollments?${query}`, { fetch }),
 		api<Schemas['Offer'][]>('/offers', { fetch }),
-		api<Schemas['Season'][]>('/seasons', { fetch })
+		api<Schemas['Season'][]>('/seasons', { fetch }),
+		api<Schemas['OfferType'][]>('/offer-types', { fetch }),
+		api<Schemas['Unit'][]>('/units', { fetch }),
+		api<Schemas['EnrollmentFacets']>('/enrollments/facets', { fetch }),
+		// le scelte si filtrano dentro un'offerta: le sue opzioni
+		offer ? api<Schemas['OfferDetail']>(`/offers/${offer}`, { fetch }) : null
 	]);
-	return { enrollments, offers, seasons };
+	return { enrollments, offers, seasons, types, units, facets, options: detail?.options ?? [] };
 };

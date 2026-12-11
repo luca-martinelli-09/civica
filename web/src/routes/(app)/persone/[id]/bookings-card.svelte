@@ -37,7 +37,7 @@
 		: '—'}
 {/snippet}
 
-<PageSection title={m.bookings_title()}>
+<PageSection bare title={m.bookings_title()}>
 	{#snippet description()}{m.person_bookings_hint()}{/snippet}
 	<DataTable rows={bookings} key={(b) => b.id} label={m.bookings_title()} {columns} />
 </PageSection>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -13,7 +14,6 @@
 	import { slug } from '#lib/slug.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { inheritedPaper, kindLabel, paperLabel } from './labels.js';
 	import type { PageProps } from './$types';
@@ -165,68 +165,49 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.tpl_title()} description={m.tpl_description()} />
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.tpl_layouts_title()}</h2></Card.Title>
-			<Card.Description>{m.tpl_layouts_description({ token: '{{ content }}' })}</Card.Description>
-			<Card.Action>
-				<Button size="sm" variant="outline" onclick={startLayout}>
-					<PlusIcon data-icon="inline-start" />
-					{m.tpl_new_layout()}
-				</Button>
-			</Card.Action>
-		</Card.Header>
-		<Card.Content
-			><DataTable
-				rows={layouts}
-				key={(t) => t.code}
-				name={(t) => t.name}
-				label={m.tpl_layouts_title()}
-				columns={modelColumns}
-				{menu}
-			/></Card.Content
-		>
-	</Card.Root>
+	<PageSection bare title={m.tpl_layouts_title()}>
+		{#snippet description()}{m.tpl_layouts_description({ token: '{{ content }}' })}{/snippet}
+		{#snippet action()}<Button size="sm" variant="outline" onclick={startLayout}>
+				<PlusIcon data-icon="inline-start" />
+				{m.tpl_new_layout()}
+			</Button>{/snippet}
+		<DataTable
+			rows={layouts}
+			key={(t) => t.code}
+			name={(t) => t.name}
+			label={m.tpl_layouts_title()}
+			columns={modelColumns}
+			{menu}
+		/>
+	</PageSection>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.tpl_models_title()}</h2></Card.Title>
-			<Card.Description>{m.tpl_models_description()}</Card.Description>
-			<Card.Action>
-				<Button size="sm" variant="outline" onclick={start}>
-					<PlusIcon data-icon="inline-start" />
-					{m.tpl_new()}
-				</Button>
-			</Card.Action>
-		</Card.Header>
-		<Card.Content
-			><DataTable
-				rows={models}
-				key={(t) => t.code}
-				name={(t) => t.name}
-				label={m.tpl_models_title()}
-				columns={modelColumns}
-				{menu}
-			/></Card.Content
-		>
-	</Card.Root>
+	<PageSection bare title={m.tpl_models_title()}>
+		{#snippet description()}{m.tpl_models_description()}{/snippet}
+		{#snippet action()}<Button size="sm" variant="outline" onclick={start}>
+				<PlusIcon data-icon="inline-start" />
+				{m.tpl_new()}
+			</Button>{/snippet}
+		<DataTable
+			rows={models}
+			key={(t) => t.code}
+			name={(t) => t.name}
+			label={m.tpl_models_title()}
+			columns={modelColumns}
+			{menu}
+		/>
+	</PageSection>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.tpl_emails_title()}</h2></Card.Title>
-			<Card.Description>{m.tpl_emails_description()}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<DataTable
-				rows={data.notices}
-				key={(n) => n.code}
-				name={(n) => n.name}
-				label={m.tpl_emails_title()}
-				columns={emailColumns}
-				menu={emailMenu}
-			/>
-		</Card.Content>
-	</Card.Root>
+	<PageSection bare title={m.tpl_emails_title()}>
+		{#snippet description()}{m.tpl_emails_description()}{/snippet}
+		<DataTable
+			rows={data.notices}
+			key={(n) => n.code}
+			name={(n) => n.name}
+			label={m.tpl_emails_title()}
+			columns={emailColumns}
+			menu={emailMenu}
+		/>
+	</PageSection>
 </div>
 
 <FormDialog

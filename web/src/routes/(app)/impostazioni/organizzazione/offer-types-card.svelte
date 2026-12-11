@@ -40,7 +40,7 @@
 	<RowMenu name={t.name} actions={[{ label: m.edit(), href: href(t.id) }]} />
 {/snippet}
 
-<PageSection title={m.offer_types_title()}>
+<PageSection bare title={m.offer_types_title()}>
 	{#snippet description()}{m.offer_types_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" href={href('nuovo')}>

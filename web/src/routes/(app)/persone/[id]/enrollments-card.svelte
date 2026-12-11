@@ -39,7 +39,7 @@
 	</Badge>
 {/snippet}
 
-<PageSection title={m.person_enrollments_title()}>
+<PageSection bare title={m.person_enrollments_title()}>
 	<DataTable
 		rows={enrollments}
 		key={(e) => e.id}

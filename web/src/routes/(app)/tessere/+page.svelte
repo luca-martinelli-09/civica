@@ -6,6 +6,11 @@
 	import { page } from '$app/state';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
+	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
+	import HashIcon from '@lucide/svelte/icons/hash';
+	import LandmarkIcon from '@lucide/svelte/icons/landmark';
+	import ShapesIcon from '@lucide/svelte/icons/shapes';
 	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
@@ -40,6 +45,7 @@
 					{
 						key: 'ente',
 						label: m.cards_body(),
+						icon: LandmarkIcon,
 						kind: 'select' as const,
 						fixed: true,
 						default: [data.body],
@@ -53,17 +59,45 @@
 		{
 			key: 'tipo',
 			label: m.cards_type(),
+			icon: ShapesIcon,
 			kind: 'select',
 			options: [...new Set(data.cards.flatMap((c) => (c.card_type ? [c.card_type] : [])))].map(
 				(t) => ({ value: t, label: t })
 			)
-		}
+		},
+		{
+			key: 'validita',
+			label: m.cards_validity(),
+			icon: BadgeCheckIcon,
+			kind: 'select',
+			options: [
+				{ value: 'valide', label: m.cards_valid_today() },
+				{ value: 'scadute', label: m.cards_expired() },
+				{ value: 'future', label: m.cards_future() }
+			]
+		},
+		{
+			key: 'scadenza',
+			label: m.cards_valid_to(),
+			icon: CalendarClockIcon,
+			kind: 'date-range',
+			params: ['scadenza_dal', 'scadenza_al']
+		},
+		{ key: 'senza_numero', label: m.cards_without_number(), icon: HashIcon, kind: 'bool' }
 	]);
+	const today = new Date().toLocaleDateString('sv');
+	/** Dove sta la tessera rispetto a oggi. */
+	const phase = (c: Schemas['Card']) =>
+		c.valid_from > today ? 'future' : c.valid_to < today ? 'scadute' : 'valide';
 	const param = (k: string) => page.url.searchParams.get(k) ?? '';
 	const rows = $derived(
 		data.cards.filter(
 			(c) =>
 				(!param('tipo') || c.card_type === param('tipo')) &&
+				(!param('validita') || phase(c) === param('validita')) &&
+				(!param('scadenza_dal') || c.valid_to >= param('scadenza_dal')) &&
+				(!param('scadenza_al') || c.valid_to <= param('scadenza_al')) &&
+				(!param('senza_numero') || (param('senza_numero') === '1') === !c.card_number) &&
 				(!param('cerca') ||
 					`${c.last_name} ${c.first_name} ${c.card_number ?? ''}`
 						.toLowerCase()
@@ -104,10 +138,22 @@
 	const personHref = (c: Card) =>
 		`${resolve('/(app)/persone/[id]', { id: c.person_id })}?sezione=tesseramento`;
 	const columns: Column<Card>[] = [
-		{ label: m.members_name(), cell: nameCell, primary: true },
-		{ label: m.cards_number(), cell: numberCell },
-		{ label: m.cards_type(), cell: typeCell, has: (c) => !!c.card_type },
-		{ label: m.cards_validity(), cell: validityCell }
+		{
+			label: m.members_name(),
+			cell: nameCell,
+			primary: true,
+			sort: 'nome',
+			value: (c) => `${c.last_name} ${c.first_name}`
+		},
+		{ label: m.cards_number(), cell: numberCell, sort: 'numero', value: (c) => c.card_number },
+		{
+			label: m.cards_type(),
+			cell: typeCell,
+			has: (c) => !!c.card_type,
+			sort: 'tipo',
+			value: (c) => c.card_type
+		},
+		{ label: m.cards_validity(), cell: validityCell, sort: 'scadenza', value: (c) => c.valid_to }
 	];
 	function setNumber(c: Card) {
 		numbering = c;
@@ -193,6 +239,7 @@
 	}}
 	filtered={filtering(page.url.searchParams, fields, ['cerca'])}
 	onclear={clearFilters}
+	defaultSort="nome"
 />
 
 <CardDialog

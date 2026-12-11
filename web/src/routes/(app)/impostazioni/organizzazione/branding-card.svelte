@@ -119,7 +119,7 @@
 	<RowMenu name={b.name} actions={[{ label: m.edit(), onselect: () => edit(b) }]} />
 {/snippet}
 
-<PageSection title={m.brand_title()}>
+<PageSection bare title={m.brand_title()}>
 	{#snippet description()}{m.brand_description()}{/snippet}
 	{#if branding.length > 0}
 		<DataTable

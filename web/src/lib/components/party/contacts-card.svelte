@@ -59,7 +59,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.contacts_log_title()} count={logs.length || undefined}>
+<PageSection bare title={m.contacts_log_title()} count={logs.length || undefined}>
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => edit(null)}>
 			<PlusIcon data-icon="inline-start" />

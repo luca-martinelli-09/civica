@@ -5,7 +5,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { longDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -28,9 +28,26 @@
 		}
 	}
 	const columns: Column<Schemas['LoanRequest']>[] = [
-		{ label: m.loan_requests_col_person(), cell: personCell, primary: true },
-		{ label: m.loan_requests_col_category(), cell: categoryCell },
-		{ label: m.loan_requests_col_date(), cell: dateCell, from: 'lg' },
+		{
+			label: m.loan_requests_col_person(),
+			cell: personCell,
+			primary: true,
+			sort: 'persona',
+			value: (r) => r.person_name
+		},
+		{
+			label: m.loan_requests_col_category(),
+			cell: categoryCell,
+			sort: 'categoria',
+			value: (r) => r.category_name
+		},
+		{
+			label: m.loan_requests_col_date(),
+			cell: dateCell,
+			from: 'lg',
+			sort: 'data',
+			value: (r) => r.created_at
+		},
 		{ label: m.loan_requests_col_note(), cell: noteCell, from: 'lg', has: (r) => !!r.note },
 		{ label: m.loan_requests_answer(), cell: answerCell }
 	];
@@ -67,21 +84,17 @@
 {/snippet}
 
 {#if requests.length}
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.loan_requests_title()}</h2></Card.Title>
-			<Card.Description>{m.loan_requests_hint()}</Card.Description>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
-			<DataTable
-				rows={requests}
-				key={(r) => r.id}
-				name={(r) => r.person_name}
-				label={m.loan_requests_title()}
-				{columns}
-				{menu}
-			/>
-		</Card.Content>
-	</Card.Root>
+	<PageSection bare title={m.loan_requests_title()} count={requests.length}>
+		{#snippet description()}{m.loan_requests_hint()}{/snippet}
+		{#if error}<ErrorAlert message={error} />{/if}
+		<DataTable
+			rows={requests}
+			key={(r) => r.id}
+			name={(r) => r.person_name}
+			label={m.loan_requests_title()}
+			{columns}
+			{menu}
+			sortParam="ordine_richieste"
+		/>
+	</PageSection>
 {/if}

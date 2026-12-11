@@ -69,7 +69,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.checks_title()}>
+<PageSection bare title={m.checks_title()}>
 	{#snippet description()}{m.checks_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" href={edit('nuovo')}>

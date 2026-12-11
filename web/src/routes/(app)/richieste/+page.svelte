@@ -6,6 +6,9 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
+	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -51,33 +54,70 @@
 		});
 
 	// ricerca e stato nell'indirizzo; si filtrano le richieste già caricate
-	const statusField: FilterField = {
-		key: 'stato',
-		label: m.req_status(),
-		kind: 'select',
-		options: Object.entries(statuses).map(([value, label]) => ({ value, label: label() }))
-	};
+	const fields: FilterField[] = [
+		{
+			key: 'stato',
+			label: m.req_status(),
+			icon: CircleDotIcon,
+			kind: 'select',
+			options: Object.entries(statuses).map(([value, label]) => ({ value, label: label() }))
+		},
+		{
+			key: 'documento',
+			label: m.req_kind(),
+			icon: FileTextIcon,
+			kind: 'select',
+			options: [
+				{ value: 'attendance', label: m.req_kind_attendance() },
+				{ value: 'tax_summary', label: m.req_kind_tax_any() }
+			]
+		},
+		{
+			key: 'data',
+			label: m.req_date(),
+			icon: CalendarIcon,
+			kind: 'date-range',
+			params: ['dal', 'al']
+		}
+	];
 	const q = $derived(page.url.searchParams);
+	const day = (iso: string) => new Date(iso).toLocaleDateString('sv');
 	const listed = $derived(
 		data.requests.filter((r) => {
-			const [status, search] = [q.get('stato'), q.get('cerca')?.trim().toLowerCase()];
+			const search = q.get('cerca')?.trim().toLowerCase();
 			return (
-				(!status || r.status === status) &&
+				(!q.get('stato') || r.status === q.get('stato')) &&
+				(!q.get('documento') ||
+					(q.get('documento') === 'tax_summary') === (r.kind === 'tax_summary')) &&
+				(!q.get('dal') || day(r.created_at) >= q.get('dal')!) &&
+				(!q.get('al') || day(r.created_at) <= q.get('al')!) &&
 				(!search || r.person_name.toLowerCase().includes(search))
 			);
 		})
 	);
 	function clearFilters() {
-		const next = cleared(q, [], ['cerca', 'stato']);
+		const next = cleared(q, fields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${next}`, { reset: false });
 	}
 
 	const columns = $derived<Column<Schemas['DocumentRequest']>[]>([
-		{ label: m.gov_person(), cell: person, primary: true },
+		{
+			label: m.gov_person(),
+			cell: person,
+			primary: true,
+			sort: 'persona',
+			value: (r) => r.person_name
+		},
 		{ label: m.req_kind(), cell: kind },
-		{ label: m.req_date(), cell: created },
-		{ label: m.req_status(), cell: status, end: true }
+		{ label: m.req_date(), cell: created, sort: 'data', value: (r) => r.created_at },
+		{
+			label: m.req_status(),
+			cell: status,
+			end: true,
+			sort: 'stato',
+			value: (r) => statuses[r.status]?.() ?? r.status
+		}
 	]);
 </script>
 
@@ -150,7 +190,7 @@
 {#if error}<ErrorAlert message={error} />{/if}
 
 <div class="flex flex-col gap-4">
-	<FilterBar quick={statusField} searchLabel={m.req_search()} />
+	<FilterBar {fields} searchLabel={m.req_search()} />
 	<DataTable
 		rows={listed}
 		key={(r) => r.id}
@@ -159,7 +199,7 @@
 		menu={rowMenu}
 		name={(r) => r.person_name}
 		empty={{ title: m.req_empty_title(), description: m.req_none() }}
-		filtered={filtering(q, [], ['cerca', 'stato'])}
+		filtered={filtering(q, fields, ['cerca'])}
 		onclear={clearFilters}
 	/>
 </div>

@@ -66,7 +66,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.person_cards_title()} class="col-span-full">
+<PageSection bare title={m.person_cards_title()} class="col-span-full">
 	<DataTable
 		rows={cards}
 		key={(c) => c.id}

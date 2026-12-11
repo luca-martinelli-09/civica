@@ -113,7 +113,7 @@
 {/snippet}
 
 {#if toRatify.length > 0}
-	<PageSection title={m.ratify_title()}>
+	<PageSection bare title={m.ratify_title()}>
 		{#snippet description()}{m.ratify_description()}{/snippet}
 		<DataTable
 			rows={toRatify}
@@ -153,7 +153,7 @@
 {/if}
 
 {#if lapsing.length > 0}
-	<PageSection title={m.lapsing_title()}>
+	<PageSection bare title={m.lapsing_title()}>
 		{#snippet description()}{m.lapsing_description()}{/snippet}
 		<DataTable
 			rows={lapsing}
@@ -166,7 +166,7 @@
 {/if}
 
 {#if comingOfAge.length > 0}
-	<PageSection title={m.coming_title()}>
+	<PageSection bare title={m.coming_title()}>
 		{#snippet description()}{m.coming_description()}{/snippet}
 		<div class="flex flex-col gap-3">
 			{#if error}<ErrorAlert message={error} />{/if}

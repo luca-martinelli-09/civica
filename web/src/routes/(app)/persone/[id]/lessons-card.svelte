@@ -33,7 +33,7 @@
 	{/if}
 {/snippet}
 
-<PageSection title={m.person_lessons_title()}>
+<PageSection bare title={m.person_lessons_title()}>
 	{#snippet description()}
 		{m.person_lessons_hint({ count: lessons.length, recorded: present })}
 	{/snippet}

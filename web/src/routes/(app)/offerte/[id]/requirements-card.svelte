@@ -130,7 +130,7 @@
 	<Badge variant={severityVariant(r.severity ?? 'warn')}>{label(r.severity ?? 'warn')}</Badge>
 {/snippet}
 
-<PageSection title={m.requirements_title()}>
+<PageSection bare title={m.requirements_title()}>
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
 	{/snippet}

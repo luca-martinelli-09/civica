@@ -131,7 +131,7 @@
 	{/if}
 {/snippet}
 
-<PageSection title={m.access_title()}>
+<PageSection bare={access.assignments.length > 0} title={m.access_title()}>
 	{#snippet description()}
 		{#if access.account}
 			{access.account.email} · {statusLabel[access.account.status]?.() ?? access.account.status}

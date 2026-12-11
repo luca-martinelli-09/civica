@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { setContext, untrack, type Snippet } from 'svelte';
+	import { setContext, type Snippet } from 'svelte';
 	import Chip from '#lib/components/app/chip.svelte';
 	import { cn } from '#lib/utils.js';
 
@@ -28,11 +28,8 @@
 		class?: string;
 	} = $props();
 
-	// dentro una card gli stati vuoti sono compatti (EmptyState lo legge)
-	setContext(
-		'in-card',
-		untrack(() => !bare)
-	);
+	// dentro una sezione gli stati vuoti sono compatti (EmptyState lo legge), anche senza card
+	setContext('in-card', true);
 </script>
 
 <section

@@ -350,7 +350,7 @@
 	{/if}
 
 	{#if report}
-		<PageSection title={report.dry_run ? m.imp_report_dry() : m.imp_report_done()}>
+		<PageSection bare title={report.dry_run ? m.imp_report_dry() : m.imp_report_done()}>
 			{#snippet description()}
 				{#if report!.balanced}
 					<Badge variant="secondary"><CircleCheckIcon /> {m.imp_balanced()}</Badge>
@@ -380,7 +380,7 @@
 	{/if}
 
 	{#if data.runs.length}
-		<PageSection title={m.imp_history()}>
+		<PageSection bare title={m.imp_history()}>
 			{#snippet description()}{m.imp_history_hint()}{/snippet}
 			<DataTable
 				rows={data.runs}

@@ -13,8 +13,18 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		center: p.get('centro') ?? '',
 		source: p.get('tipo') ?? '',
 		method: p.get('metodo') ?? '',
-		q: p.get('cerca') ?? ''
+		q: p.get('cerca') ?? '',
+		direction: p.get('verso') ?? '',
+		party: p.get('soggetto') ?? '',
+		category: p.get('categoria') ?? '',
+		min: p.get('importo_da') ?? '',
+		max: p.get('importo_a') ?? '',
+		matched: p.get('abbinato') ?? '',
+		document: p.get('documento') ?? '',
+		sort: p.get('ordine') ?? ''
 	};
+	const cents = (v: string) => String(Math.round(Number(v) * 100));
+	const bool = (v: string) => String(v === '1');
 	const query = new URLSearchParams({ from: filters.from, to: filters.to });
 	if (filters.account) query.set('cash_account_id', filters.account);
 	if (filters.tag) query.set('tag_id', filters.tag);
@@ -22,15 +32,28 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (filters.source) query.set('source', filters.source);
 	if (filters.method) query.set('method', filters.method);
 	if (filters.q) query.set('q', filters.q);
-	const [accounts, movements, tags, centers, entities, expenses, payments] = await Promise.all([
-		api<Schemas['CashAccounts']>(`/cash-accounts?on=${filters.to}`, { fetch }),
-		api<Schemas['Movement'][]>(`/movements?${query}`, { fetch }),
-		api<Schemas['Tag'][]>('/tags', { fetch }),
-		api<Schemas['CostCenter'][]>('/cost-centers', { fetch }),
-		api<Schemas['Branding'][]>('/branding', { fetch }),
-		api<Schemas['Expense'][]>('/expenses', { fetch }),
-		api<Schemas['PersonPayment'][]>(`/payments?from=${filters.from}&to=${filters.to}`, { fetch })
-	]);
+	if (filters.direction) query.set('direction', filters.direction);
+	if (filters.party) query.set('party_id', filters.party);
+	if (filters.category) query.set('category', filters.category);
+	if (filters.min) query.set('amount_min', cents(filters.min));
+	if (filters.max) query.set('amount_max', cents(filters.max));
+	if (filters.matched) query.set('matched', bool(filters.matched));
+	if (filters.document) query.set('has_document', bool(filters.document));
+	if (filters.sort) query.set('sort', filters.sort);
+	const [accounts, movements, tags, centers, entities, expenses, payments, categories] =
+		await Promise.all([
+			api<Schemas['CashAccounts']>(`/cash-accounts?on=${filters.to}`, { fetch }),
+			api<Schemas['Movement'][]>(`/movements?${query}`, { fetch }),
+			api<Schemas['Tag'][]>('/tags', { fetch }),
+			api<Schemas['CostCenter'][]>('/cost-centers', { fetch }),
+			api<Schemas['Branding'][]>('/branding', { fetch }),
+			api<Schemas['Expense'][]>('/expenses', { fetch }),
+			api<Schemas['PersonPayment'][]>(`/payments?from=${filters.from}&to=${filters.to}`, { fetch }),
+			// le voci d'entrata servono solo al filtro: senza il permesso il filtro non c'è
+			api<Schemas['RevenueCategory'][]>('/revenue-categories', { fetch }).catch(
+				() => [] as Schemas['RevenueCategory'][]
+			)
+		]);
 	return {
 		filters,
 		query: query.toString(),
@@ -40,6 +63,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		centers,
 		expenses,
 		payments,
+		categories,
 		entities: entities.map((e) => ({ id: e.legal_entity_id, name: e.name }))
 	};
 };

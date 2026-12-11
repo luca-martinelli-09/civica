@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
@@ -183,11 +184,8 @@
 		</Card.Root>
 	{/if}
 
-	<Card.Root class={open ? '' : 'lg:col-span-2'}>
-		<Card.Header>
-			<Card.Title><h2>{m.stocktake_differences()}</h2></Card.Title>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-4">
+	<PageSection bare title={m.stocktake_differences()} class={open ? '' : 'lg:col-span-2'}>
+		<div class="flex flex-col gap-4">
 			{#each groups as [result, lines] (result)}
 				<section class="flex flex-col gap-1">
 					<h3 class="text-sm font-semibold">{results[result]?.()} · {lines.length}</h3>
@@ -199,8 +197,8 @@
 					/>
 				</section>
 			{/each}
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</PageSection>
 </div>
 
 <FormDialog

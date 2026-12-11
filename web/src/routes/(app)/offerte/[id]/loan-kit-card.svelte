@@ -50,29 +50,19 @@
 {/snippet}
 {#snippet missingCell(p: Schemas['KitPending'])}{p.missing.join(', ')}{/snippet}
 
-<PageSection title={m.loan_kit_title()}>
+<PageSection bare title={m.loan_kit_title()} count={pending.length || undefined}>
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
 	{/snippet}
-	{#snippet description()}{m.loan_kit_description()}{/snippet}
-	<div class="flex flex-col gap-3 text-sm">
-		{#if kit.categories.length}
-			<p>{kit.categories.map(name).join(', ')}</p>
-			{#if pending.length}
-				<p class="font-medium">{m.loan_kit_pending({ count: pending.length })}</p>
-				<DataTable
-					rows={pending}
-					key={(p) => p.enrollment_id}
-					label={m.loan_kit_title()}
-					{columns}
-				/>
-			{:else}
-				<p class="text-muted-foreground">{m.loan_kit_all_given()}</p>
-			{/if}
-		{:else}
-			<p class="text-muted-foreground">{m.loan_kit_none()}</p>
-		{/if}
-	</div>
+	{#snippet description()}{m.loan_kit_description()}
+		{#if kit.categories.length}· {kit.categories.map(name).join(', ')}{/if}{/snippet}
+	<DataTable
+		rows={pending}
+		key={(p) => p.enrollment_id}
+		label={m.loan_kit_title()}
+		{columns}
+		empty={{ title: kit.categories.length ? m.loan_kit_all_given() : m.loan_kit_none() }}
+	/>
 </PageSection>
 
 <FormDialog bind:open title={m.loan_kit_title()} onsubmit={save}>

@@ -55,7 +55,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.teachers_title()}>
+<PageSection bare title={m.teachers_title()}>
 	{#snippet description()}{m.teachers_hint()}{/snippet}
 	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}

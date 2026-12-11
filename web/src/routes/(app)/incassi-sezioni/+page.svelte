@@ -3,7 +3,12 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import type { FilterField } from '#lib/filters.js';
+	import { cleared, type FilterField } from '#lib/filters.js';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import Building2Icon from '@lucide/svelte/icons/building-2';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import ScaleIcon from '@lucide/svelte/icons/scale';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -31,6 +36,7 @@
 					{
 						key: 'entita',
 						label: m.ms_entity(),
+						icon: Building2Icon,
 						kind: 'select' as const,
 						fixed: true,
 						default: [data.entity],
@@ -41,33 +47,59 @@
 		{
 			key: 'periodo',
 			label: m.ledger_period(),
+			icon: CalendarIcon,
 			kind: 'date-range',
 			params: ['dal', 'al'],
 			fixed: true,
 			default: [data.from, data.to]
-		}
+		},
+		{ key: 'scarto', label: m.lc_revenue_gap(), icon: ScaleIcon, kind: 'bool' }
 	]);
+	const gapOnly = $derived(page.url.searchParams.get('scarto') ?? '');
+	const rows = $derived(
+		(o?.sections ?? []).filter(
+			(r) => !gapOnly || (r.collected_cents !== r.expected_cents) === (gapOnly === '1')
+		)
+	);
+	function clearGap() {
+		const next = cleared(page.url.searchParams, filterFields);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${next}`, { reset: false });
+	}
 	type Section = NonNullable<typeof o>['sections'][number];
 	const columns = $derived<Column<Section>[]>([
-		{ label: m.spaces_section(), cell: name, primary: true, total: m.section_revenue_total() },
+		{
+			label: m.spaces_section(),
+			cell: name,
+			primary: true,
+			total: m.section_revenue_total(),
+			sort: 'sezione',
+			value: (r) => r.name
+		},
 		{
 			label: m.section_revenue_expected(),
 			cell: expected,
 			right: true,
-			total: money(o?.expected_cents ?? 0)
+			total: money(o?.expected_cents ?? 0),
+			sort: 'previsto',
+			value: (r) => r.expected_cents
 		},
 		{
 			label: m.section_revenue_amount(),
 			cell: collected,
 			right: true,
 			end: true,
-			total: money(o?.collected_cents ?? 0)
+			total: money(o?.collected_cents ?? 0),
+			sort: 'incassato',
+			value: (r) => r.collected_cents
 		},
 		{
 			label: m.section_revenue_gap(),
 			cell: gap,
 			right: true,
-			total: money((o?.collected_cents ?? 0) - (o?.expected_cents ?? 0))
+			total: money((o?.collected_cents ?? 0) - (o?.expected_cents ?? 0)),
+			sort: 'scarto',
+			value: (r) => r.collected_cents - r.expected_cents
 		}
 	]);
 </script>
@@ -93,12 +125,14 @@
 </FilterBar>
 
 <DataTable
-	rows={o?.sections ?? []}
+	{rows}
 	key={(r) => r.section ?? ''}
 	label={m.section_revenue_title()}
 	{columns}
 	showTotals
 	empty={{ title: m.section_revenue_empty_title(), description: m.section_revenue_empty() }}
+	filtered={!!gapOnly}
+	onclear={clearGap}
 />
 
 {#if o && o.sections.length}

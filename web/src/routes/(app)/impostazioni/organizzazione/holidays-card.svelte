@@ -90,7 +90,7 @@
 	<RowMenu name={h.name} remove={{ run: () => api(`/holidays/${h.id}`, { method: 'DELETE' }) }} />
 {/snippet}
 
-<PageSection title={m.holidays_title()}>
+<PageSection bare title={m.holidays_title()}>
 	{#snippet description()}{m.holidays_hint()}{/snippet}
 	{#snippet action()}
 		<Choice

@@ -2,7 +2,8 @@ import { api, type Schemas } from '#lib/api.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, url }) => {
-	const ended = url.searchParams.get('cessati') === '1';
+	// i rapporti cessati si caricano solo se il filtro «Rapporto» li chiede
+	const ended = ['cessati', 'tutti'].includes(url.searchParams.get('rapporto') ?? '');
 	// le entità vengono dall'identità visiva: basta il permesso di lettura delle persone
 	const [members, types, entities, applications, toRatify, lapsing, comingOfAge, bodies] =
 		await Promise.all([

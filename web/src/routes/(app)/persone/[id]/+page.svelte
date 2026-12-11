@@ -108,7 +108,10 @@
 		return query ? `?${query}` : '';
 	}
 	const listSearch = $derived(searchWith(null));
-	const customGroups = $derived(data.groups.filter((g) => g.fields.some((f) => f.active)));
+	// i gruppi con almeno un campo che l'account legge: vanno nella panoramica, con le card di testa
+	const customGroups = $derived(
+		data.groups.filter((g) => g.fields.some((f) => f.active && !data.custom.hidden.includes(f.key)))
+	);
 	// ordine fisso: le sezioni senza dati restano, attenuate; spariscono solo i moduli spenti o
 	// non permessi. Accanto al nome quante cose ci sono.
 	const tabs = $derived<PartyTab[]>([
@@ -148,7 +151,6 @@
 			label: m.person_tab_family(),
 			count: data.family.guardians.length + data.family.wards.length + data.relationships.length
 		},
-		...(customGroups.length > 0 ? [{ id: 'campi', label: m.person_tab_custom() }] : []),
 		{ id: 'accesso', label: m.person_tab_access() },
 		{ id: 'storico', label: m.person_tab_history() },
 		{ id: 'registro', label: m.party_tab_changes() }
@@ -427,6 +429,19 @@
 						<p class="text-sm text-muted-foreground">—</p>
 					{/if}
 				</PageSection>
+				{#each customGroups as group (group.id)}
+					<CustomFieldsCard
+						{group}
+						values={data.custom.values as Record<string, unknown>}
+						hidden={data.custom.hidden}
+						lists={data.lists}
+						save={(values) =>
+							api(`/persons/${p.id}/custom`, {
+								method: 'PUT',
+								body: { values }
+							})}
+					/>
+				{/each}
 			</div>
 			{#if !p.deleted_at && !p.merged_into_person_id}
 				<PartySummary party={p.id} tiles={summary} changesHref={tabHref('registro')} />
@@ -521,24 +536,6 @@
 					lists={data.lists}
 				/>
 				<RelationsCard person={p} relations={data.relations} />
-			</div>
-		{:else if tab === 'campi'}
-			<div
-				class="grid items-stretch gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2"
-			>
-				{#each customGroups as group (group.id)}
-					<CustomFieldsCard
-						{group}
-						values={data.custom.values as Record<string, unknown>}
-						hidden={data.custom.hidden}
-						lists={data.lists}
-						save={(values) =>
-							api(`/persons/${p.id}/custom`, {
-								method: 'PUT',
-								body: { values }
-							})}
-					/>
-				{/each}
 			</div>
 		{:else if tab === 'accesso'}
 			<div class="grid items-stretch gap-4 lg:grid-cols-2">

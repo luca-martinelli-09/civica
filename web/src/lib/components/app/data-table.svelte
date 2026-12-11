@@ -65,7 +65,8 @@
 		onclear,
 		name,
 		sortParam = 'ordine',
-		defaultSort
+		defaultSort,
+		href
 	}: {
 		rows: T[];
 		key: (r: T) => string;
@@ -93,7 +94,18 @@
 		sortParam?: string;
 		/** L'ordine quando l'indirizzo non ne dice (es. `-date`): la freccia lo mostra. */
 		defaultSort?: string;
+		/** La pagina di dettaglio della riga: il clic sulla riga la apre (non su pulsanti e link). */
+		href?: (r: T) => string;
 	} = $props();
+
+	function open_(e: MouseEvent, r: T) {
+		if (!href) return;
+		const target = e.target as HTMLElement;
+		if (target.closest('a, button, input, label, [role="menuitem"], [role="checkbox"]')) return;
+		if (window.getSelection()?.toString()) return;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- chi chiama passa indirizzi da resolve()
+		goto(href(r));
+	}
 
 	const sortBy = $derived(page.url.searchParams.get(sortParam) ?? defaultSort ?? '');
 	const sortKey = $derived(sortBy.replace(/^-/, ''));
@@ -222,7 +234,10 @@
 			</Table.Header>
 			<Table.Body>
 				{#each shown as r (key(r))}
-					<Table.Row class={cn(muted?.(r) && 'text-muted-foreground')}>
+					<Table.Row
+						class={cn(muted?.(r) && 'text-muted-foreground', href && 'cursor-pointer')}
+						onclick={(e) => open_(e, r)}
+					>
 						{#if selectable}<Table.Cell>{@render check(r)}</Table.Cell>{/if}
 						{#if details}
 							<Table.Cell class="pr-0"
@@ -283,11 +298,15 @@
 	{/if}
 	<ul class="flex flex-col gap-2 md:hidden" aria-label={label}>
 		{#each shown as r (key(r))}
+			<!-- il clic sulla scheda è una scorciatoia: da tastiera si apre dal link del nome -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<li
 				class={cn(
 					'flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm',
-					muted?.(r) && 'text-muted-foreground'
+					muted?.(r) && 'text-muted-foreground',
+					href && 'cursor-pointer'
 				)}
+				onclick={(e) => open_(e, r)}
 			>
 				<div class="flex items-start gap-2">
 					{#if selectable}<span class="mt-0.5">{@render check(r)}</span>{/if}

@@ -34,7 +34,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.connected_apps_title()}>
+<PageSection bare title={m.connected_apps_title()}>
 	{#snippet description()}{m.connected_apps_description()}{/snippet}
 	<DataTable
 		rows={apps}

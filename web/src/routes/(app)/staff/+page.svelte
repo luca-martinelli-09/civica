@@ -3,6 +3,11 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import BriefcaseIcon from '@lucide/svelte/icons/briefcase';
+	import Building2Icon from '@lucide/svelte/icons/building-2';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import MailIcon from '@lucide/svelte/icons/mail';
+	import ScaleIcon from '@lucide/svelte/icons/scale';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -24,7 +29,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import Records from './records.svelte';
-	import { classLabel, rateLabel, type Rate } from './staff.js';
+	import { classes, classLabel, rateLabel, type Rate } from './staff.js';
 	import type { PageProps } from './$types';
 
 	/** Collaboratori: incarichi, lettere, compensi dal registro e bonifici. */
@@ -97,17 +102,42 @@
 	};
 	type Engagement = Schemas['Engagement'];
 	const columns: Column<Engagement>[] = [
-		{ label: m.gov_person(), cell: personCell, primary: true },
-		{ label: m.staff_role(), cell: roleCell },
-		{ label: m.staff_period(), cell: periodCell, from: 'lg' },
+		{
+			label: m.gov_person(),
+			cell: personCell,
+			primary: true,
+			sort: 'persona',
+			value: (e) => e.person_name
+		},
+		{ label: m.staff_role(), cell: roleCell, sort: 'ruolo', value: (e) => e.role_label },
+		{
+			label: m.staff_period(),
+			cell: periodCell,
+			from: 'lg',
+			sort: 'dal',
+			value: (e) => e.valid_from
+		},
 		{ label: m.staff_rate(), cell: rateCell, end: true },
 		{ label: m.staff_letter(), cell: letterCell }
 	];
 	type Unpaid = Schemas['Compensation'];
 	const unpaidColumns: Column<Unpaid>[] = [
-		{ label: m.gov_person(), cell: unpaidPerson, primary: true },
+		{
+			label: m.gov_person(),
+			cell: unpaidPerson,
+			primary: true,
+			sort: 'persona',
+			value: (c) => c.person_name
+		},
 		{ label: m.staff_period(), cell: unpaidPeriod },
-		{ label: m.pay_sum_total(), cell: unpaidAmount, right: true, end: true }
+		{
+			label: m.pay_sum_total(),
+			cell: unpaidAmount,
+			right: true,
+			end: true,
+			sort: 'importo',
+			value: (c) => c.amount_cents
+		}
 	];
 	type Batch = Schemas['PayoutBatch'];
 	const batchColumns: Column<Batch>[] = [
@@ -118,22 +148,51 @@
 	];
 	const fields = $derived<FilterField[]>([
 		{
+			key: 'rapporto',
+			label: m.members_relation(),
+			icon: LinkIcon,
+			kind: 'select',
+			options: [
+				{ value: 'in-corso', label: m.staff_relation_current() },
+				{ value: 'conclusi', label: m.staff_relation_ended() }
+			]
+		},
+		{
 			key: 'ruolo',
 			label: m.staff_role(),
+			icon: BriefcaseIcon,
 			kind: 'select',
 			options: data.roles.map((r) => ({ value: r.code, label: r.label }))
 		},
 		{
 			key: 'lettera',
 			label: m.staff_letter(),
+			icon: MailIcon,
 			kind: 'select',
 			options: [
 				{ value: 'letta', label: m.staff_letter_read() },
 				{ value: 'inviata', label: m.staff_letter_sent() },
 				{ value: 'da-emettere', label: m.staff_letter_todo() }
 			]
+		},
+		{
+			key: 'inquadramento',
+			label: m.staff_classification(),
+			icon: ScaleIcon,
+			kind: 'select',
+			options: classes.map(([value, label]) => ({ value, label: label() }))
+		},
+		{
+			key: 'unita',
+			label: m.offers_unit(),
+			icon: Building2Icon,
+			kind: 'select',
+			options: [...new Map(data.engagements.map((e) => [e.section_id, e.section_name]))].map(
+				([value, label]) => ({ value, label })
+			)
 		}
 	]);
+	const today = new Date().toLocaleDateString('sv');
 	const letterState = (e: Engagement) =>
 		e.letter_acknowledged_at ? 'letta' : e.letter_document_id ? 'inviata' : 'da-emettere';
 	const param = (k: string) => page.url.searchParams.get(k) ?? '';
@@ -145,7 +204,11 @@
 						.toLowerCase()
 						.includes(param('cerca').toLowerCase())) &&
 				(!param('ruolo') || e.role === param('ruolo')) &&
-				(!param('lettera') || letterState(e) === param('lettera'))
+				(!param('lettera') || letterState(e) === param('lettera')) &&
+				(!param('inquadramento') || e.classification === param('inquadramento')) &&
+				(!param('unita') || e.section_id === param('unita')) &&
+				(!param('rapporto') ||
+					(param('rapporto') === 'conclusi') === (!!e.valid_to && e.valid_to < today))
 		)
 	);
 	function clearFilters() {
@@ -237,7 +300,7 @@
 {/snippet}
 
 <div class="flex flex-col gap-4">
-	<PageSection title={m.staff_engagements()}>
+	<PageSection bare title={m.staff_engagements()} count={engagements.length}>
 		<FilterBar {fields} />
 		<DataTable
 			rows={engagements}
@@ -251,10 +314,11 @@
 			}}
 			filtered={filtering(page.url.searchParams, fields, ['cerca'])}
 			onclear={clearFilters}
+			defaultSort="persona"
 		/>
 	</PageSection>
 
-	<PageSection title={m.staff_unpaid()}>
+	<PageSection bare title={m.staff_unpaid()}>
 		{#snippet action()}
 			{#if data.batches}
 				<Button
@@ -295,6 +359,7 @@
 			name={(c) => c.person_name}
 			label={m.staff_unpaid()}
 			columns={unpaidColumns}
+			sortParam="ordine_compensi"
 			empty={{ title: m.staff_nothing_unpaid() }}
 		/>
 		{#if data.batches?.length}

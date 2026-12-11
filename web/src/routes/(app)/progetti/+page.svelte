@@ -11,6 +11,9 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import AlarmClockIcon from '@lucide/svelte/icons/alarm-clock';
+	import ArchiveIcon from '@lucide/svelte/icons/archive';
+	import ListTodoIcon from '@lucide/svelte/icons/list-todo';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -31,10 +34,21 @@
 		});
 
 	// gli archiviati li carica il server (`archiviati`); la ricerca filtra quelli caricati
-	const fields: FilterField[] = [{ key: 'archiviati', label: m.projects_archived(), kind: 'bool' }];
-	const search = $derived((page.url.searchParams.get('cerca') ?? '').toLowerCase());
+	const fields: FilterField[] = [
+		{ key: 'archiviati', label: m.projects_archived(), icon: ArchiveIcon, kind: 'bool' },
+		{ key: 'aperte', label: m.lc_projects_open(), icon: ListTodoIcon, kind: 'bool' },
+		{ key: 'scadute', label: m.lc_projects_overdue(), icon: AlarmClockIcon, kind: 'bool' }
+	];
+	const params = $derived(page.url.searchParams);
+	const search = $derived((params.get('cerca') ?? '').toLowerCase());
+	const has = (key: string, n: number) => !params.get(key) || n > 0 === (params.get(key) === '1');
 	const rows = $derived(
-		data.projects.filter((p) => `${p.name} ${p.description ?? ''}`.toLowerCase().includes(search))
+		data.projects.filter(
+			(p) =>
+				`${p.name} ${p.description ?? ''}`.toLowerCase().includes(search) &&
+				has('aperte', p.open_count) &&
+				has('scadute', p.overdue_count)
+		)
 	);
 	function clearFilters() {
 		const q = cleared(page.url.searchParams, fields, ['cerca']);

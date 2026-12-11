@@ -20,51 +20,28 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import type { FilterField } from '#lib/filters.js';
+	import { cleared, filtering } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Schemas } from '#lib/api.js';
 	import type { PageProps } from './$types';
 	import OrgList from './org-list.svelte';
 	import PeopleList from './people-list.svelte';
+	import { partyFields } from './filters.js';
 
 	let { data }: PageProps = $props();
 	type Party = Schemas['PartyRow'];
 
-	// il tipo (persone, organizzazioni) è il filtro rapido; l'ordine solo per le persone
-	const kindField: FilterField = {
-		key: 'tipo',
-		label: m.parties_kind(),
-		kind: 'select',
-		options: [
-			{ value: 'persone', label: m.nav_people() },
-			{ value: 'organizzazioni', label: m.nav_organizations() }
-		]
-	};
-	const sorts: [string, string][] = [
-		['last_name', m.people_name()],
-		['birth_date', m.people_birth_date()],
-		['city', m.people_city()]
-	];
-	const sortField: FilterField = {
-		key: 'sort',
-		label: m.people_sort(),
-		kind: 'select',
-		options: sorts.flatMap(([value, label]) => [
-			{ value, label: `${label} ↑` },
-			{ value: `-${value}`, label: `${label} ↓` }
-		])
-	};
-	const fields = $derived(data.people ? [sortField] : []);
+	// il tipo è un filtro come gli altri; l'ordine sta nelle intestazioni delle colonne
+	const fields = $derived(partyFields(data.filters));
 	const searchLabel = $derived(
 		data.people ? m.people_search() : data.organizations ? m.orgs_search() : m.parties_search()
 	);
 
-	// per la lista vuota conta solo la ricerca: il tipo e l'ordine non nascondono niente
-	const searching = $derived(!!page.url.searchParams.get('q'));
+	// il tipo non nasconde niente: la lista vuota propone di cancellare gli altri filtri
+	const others = $derived(fields.filter((f) => f.key !== 'tipo'));
+	const searching = $derived(filtering(page.url.searchParams, others, ['q']));
 	function clearSearch() {
-		const q = new URLSearchParams(page.url.search); // eslint-disable-line svelte/prefer-svelte-reactivity
-		q.delete('q');
-		q.delete('pagina');
+		const q = cleared(page.url.searchParams, others, ['q']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${q}`, { reset: false, replace: true });
 	}
@@ -76,7 +53,7 @@
 			: resolve('/(app)/persone/[id]', { id: p.id });
 
 	const columns: Column<Party>[] = [
-		{ label: m.people_name(), cell: nameCell, primary: true },
+		{ label: m.people_name(), cell: nameCell, primary: true, sort: 'nome' },
 		{ label: m.parties_kind(), cell: kindCell, from: 'lg' },
 		{ label: m.people_tax_code(), cell: taxCell, from: 'lg', has: (p) => !!p.tax_code },
 		{ label: m.people_contacts(), cell: contactsCell, has: (p) => !!(p.email || p.phone) }
@@ -202,7 +179,7 @@
 	{/if}
 </PageHeader>
 
-<FilterBar {fields} quick={kindField} search="q" {searchLabel}>
+<FilterBar {fields} search="q" {searchLabel}>
 	{#snippet actions()}
 		{#if data.people}
 			<ExportLink list="people" params={{ q: page.url.searchParams.get('q') }} />
@@ -230,6 +207,7 @@
 		}}
 		filtered={searching}
 		onclear={clearSearch}
+		defaultSort="nome"
 	/>
 {/if}
 

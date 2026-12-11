@@ -163,7 +163,7 @@
 		</div>
 	{/if}
 {/snippet}
-<PageSection title={m.family_title()}>
+<PageSection bare title={m.family_title()}>
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => open({ kind: 'add', role: 'guardian' })}>
 			<PlusIcon data-icon="inline-start" />

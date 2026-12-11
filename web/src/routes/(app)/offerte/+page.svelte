@@ -4,6 +4,12 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
+	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
+	import LayersIcon from '@lucide/svelte/icons/layers';
+	import ShapesIcon from '@lucide/svelte/icons/shapes';
+	import UsersIcon from '@lucide/svelte/icons/users';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
@@ -24,6 +30,7 @@
 	const seasonField = $derived<FilterField>({
 		key: 'stagione',
 		label: m.offers_season(),
+		icon: CalendarRangeIcon,
 		kind: 'select',
 		fixed: true,
 		default: [data.seasons.find((s) => s.status === 'open')?.id ?? ALL],
@@ -32,27 +39,54 @@
 			...data.seasons.map((s) => ({ value: s.id, label: s.code }))
 		]
 	});
-	const statusField: FilterField = {
-		key: 'stato',
-		label: m.offers_status(),
-		kind: 'select',
-		options: Object.entries(offerStatus).map(([value, label]) => ({ value, label: label() }))
-	};
 	const fields = $derived<FilterField[]>([
 		...(data.seasons.length > 1 ? [seasonField] : []),
 		{
+			key: 'stato',
+			label: m.offers_status(),
+			icon: CircleDotIcon,
+			kind: 'select',
+			options: Object.entries(offerStatus).map(([value, label]) => ({ value, label: label() }))
+		},
+		{
 			key: 'tipo',
 			label: m.offers_type(),
+			icon: ShapesIcon,
 			kind: 'select',
 			options: data.types.map((t) => ({ value: t.id, label: t.name }))
 		},
 		{
 			key: 'unita',
 			label: m.offers_unit(),
+			icon: LayersIcon,
 			kind: 'select',
 			options: data.units.map((u) => ({ value: u.id, label: u.name }))
+		},
+		{
+			key: 'posti',
+			label: m.offers_places(),
+			icon: UsersIcon,
+			kind: 'select',
+			options: [
+				{ value: 'liberi', label: m.offers_places_free() },
+				{ value: 'completa', label: m.offers_places_full() },
+				{ value: 'attesa', label: m.offers_places_waitlist() }
+			]
+		},
+		{
+			key: 'inizio',
+			label: m.offers_starts(),
+			icon: CalendarIcon,
+			kind: 'date-range',
+			params: ['dal', 'al']
 		}
 	]);
+	const full = (o: Offer) => !!o.capacity && o.taken >= o.capacity;
+	const places: Record<string, (o: Offer) => boolean> = {
+		liberi: (o) => !full(o),
+		completa: full,
+		attesa: (o) => o.waitlisted > 0
+	};
 
 	const param = (k: string) => page.url.searchParams.get(k) ?? '';
 	const season = $derived(
@@ -65,15 +99,18 @@
 				(!season || season === ALL || o.season_id === season || !o.season_id) &&
 				(!param('stato') || o.status === param('stato')) &&
 				(!param('tipo') || o.offer_type_id === param('tipo')) &&
-				(!param('unita') || o.section_id === param('unita'))
+				(!param('unita') || o.section_id === param('unita')) &&
+				(!places[param('posti')] || places[param('posti')](o)) &&
+				(!param('dal') || (!!o.starts_on && o.starts_on >= param('dal'))) &&
+				(!param('al') || (!!o.starts_on && o.starts_on <= param('al')))
 		)
 	);
 	const filtered = $derived(
-		filtering(page.url.searchParams, fields, ['cerca', 'stato']) ||
+		filtering(page.url.searchParams, fields, ['cerca']) ||
 			(!!season && season !== ALL && data.offers.length > 0)
 	);
 	function clearFilters() {
-		const q = cleared(page.url.searchParams, fields, ['cerca', 'stato']);
+		const q = cleared(page.url.searchParams, fields, ['cerca']);
 		// la stagione non si toglie, si allarga a tutte
 		if (data.seasons.length > 1) q.set('stagione', ALL);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -81,11 +118,23 @@
 	}
 
 	const columns: Column<Offer>[] = [
-		{ label: m.org_name(), cell: nameCell, primary: true },
-		{ label: m.offers_type(), cell: typeCell },
-		{ label: m.offers_status(), cell: statusCell, end: true },
-		{ label: m.offers_capacity(), cell: capacityCell },
-		{ label: m.offers_starts(), cell: startsCell, has: (o) => !!o.starts_on }
+		{ label: m.org_name(), cell: nameCell, primary: true, sort: 'nome', value: (o) => o.name },
+		{ label: m.offers_type(), cell: typeCell, sort: 'tipo', value: (o) => o.type_name },
+		{
+			label: m.offers_status(),
+			cell: statusCell,
+			end: true,
+			sort: 'stato',
+			value: (o) => offerStatus[o.status]?.() ?? o.status
+		},
+		{ label: m.offers_capacity(), cell: capacityCell, sort: 'iscritti', value: (o) => o.taken },
+		{
+			label: m.offers_starts(),
+			cell: startsCell,
+			has: (o) => !!o.starts_on,
+			sort: 'inizio',
+			value: (o) => o.starts_on
+		}
 	];
 	const canCreate = $derived(data.types.length > 0 && data.units.length > 0);
 </script>
@@ -135,7 +184,7 @@
 	</Button>
 </PageHeader>
 
-<FilterBar {fields} quick={statusField} />
+<FilterBar {fields} />
 
 <DataTable
 	{rows}

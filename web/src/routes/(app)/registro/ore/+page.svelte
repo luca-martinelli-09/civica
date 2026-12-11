@@ -27,11 +27,35 @@
 		`${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
 
 	const columns = $derived<Column<Schemas['StaffHours']>[]>([
-		{ label: m.schedules_staff(), cell: name, primary: true },
-		{ label: m.hours_held(), cell: held, right: true },
-		{ label: m.hours_hours(), cell: held_hours, right: true },
-		{ label: m.hours_not_held(), cell: notHeld, right: true },
-		{ label: m.hours_to_record(), cell: toRecord, right: true }
+		{
+			label: m.schedules_staff(),
+			cell: name,
+			primary: true,
+			sort: 'nome',
+			value: (h) => h.staff_name
+		},
+		{ label: m.hours_held(), cell: held, right: true, sort: 'svolte', value: (h) => h.held },
+		{
+			label: m.hours_hours(),
+			cell: held_hours,
+			right: true,
+			sort: 'ore',
+			value: (h) => h.held_minutes
+		},
+		{
+			label: m.hours_not_held(),
+			cell: notHeld,
+			right: true,
+			sort: 'non_svolte',
+			value: (h) => h.not_held
+		},
+		{
+			label: m.hours_to_record(),
+			cell: toRecord,
+			right: true,
+			sort: 'da_registrare',
+			value: (h) => h.to_record
+		}
 	]);
 </script>
 

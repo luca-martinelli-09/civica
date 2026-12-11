@@ -181,7 +181,7 @@
 {#if error}<ErrorAlert message={error} />{/if}
 
 <div class="grid items-start gap-4 lg:grid-cols-2">
-	<PageSection title={m.staff_thresholds({ year })}>
+	<PageSection bare title={m.staff_thresholds({ year })}>
 		{#snippet description()}{m.staff_thresholds_hint()}{/snippet}
 		<DataTable
 			rows={thresholds}
@@ -192,7 +192,7 @@
 		/>
 	</PageSection>
 
-	<PageSection title={m.staff_claims()}>
+	<PageSection bare title={m.staff_claims()}>
 		{#snippet description()}{m.staff_claims_hint()}{/snippet}
 		<DataTable
 			rows={claims}
@@ -205,7 +205,7 @@
 		/>
 	</PageSection>
 
-	<PageSection title={m.staff_policies()}>
+	<PageSection bare title={m.staff_policies()}>
 		{#snippet description()}
 			{#if coverage.volunteers > 0 && coverage.insured}
 				{m.staff_volunteers_count({ count: coverage.volunteers })} · {m.staff_insured()}

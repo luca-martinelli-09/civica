@@ -62,7 +62,9 @@
 		chip,
 		empty,
 		filtered,
-		onclear
+		onclear,
+		sorting,
+		defaultSort
 	}: {
 		rows: MoneyRow<T>[];
 		label: string;
@@ -82,14 +84,47 @@
 		empty?: ComponentProps<typeof DataTable>['empty'];
 		filtered?: boolean;
 		onclear?: () => void;
+		/**
+		 * Colonne ordinabili (`date`, `subject`, `description`, `account`, `amount`): `server` se
+		 * l'ordine lo fa l'API, `local` se lo fa la tabella.
+		 */
+		sorting?: 'server' | 'local';
+		defaultSort?: string;
 	} = $props();
+
+	type Sorted = Pick<Column<MoneyRow<T>>, 'sort' | 'value'>;
+	const by = (name: string, value: (r: MoneyRow<T>) => string | number | null | undefined) =>
+		(!sorting ? {} : sorting === 'server' ? { sort: name } : { sort: name, value }) as Sorted;
 
 	type R = MoneyRow<T>;
 	const columns = $derived<Column<R>[]>([
-		{ label: m.pay_col_date(), cell: date },
-		...(subject ? [{ label: m.money_col_subject(), cell: who, has: (r: R) => !!r.subject }] : []),
-		{ label: m.pay_col_description(), cell: what, primary: true },
-		...(account ? [{ label: m.ledger_account(), cell: accountCell, from: 'lg' as const }] : []),
+		{ label: m.pay_col_date(), cell: date, ...by('date', (r) => r.date) },
+		...(subject
+			? [
+					{
+						label: m.money_col_subject(),
+						cell: who,
+						has: (r: R) => !!r.subject,
+						...by('subject', (r) => r.subject?.name)
+					}
+				]
+			: []),
+		{
+			label: m.pay_col_description(),
+			cell: what,
+			primary: true,
+			...by('description', (r) => r.title)
+		},
+		...(account
+			? [
+					{
+						label: m.ledger_account(),
+						cell: accountCell,
+						from: 'lg' as const,
+						...by('account', (r) => r.account)
+					}
+				]
+			: []),
 		{ label: m.pay_col_method(), cell: method, from: 'xl', has: (r) => !!r.method },
 		{ label: m.pay_col_status(), cell: state, has: (r) => !!r.state },
 		...(receipt
@@ -108,7 +143,8 @@
 			cell: amount,
 			right: true,
 			end: true,
-			total: total === undefined ? undefined : money(total)
+			total: total === undefined ? undefined : money(total),
+			...by('amount', (r) => r.amount)
 		}
 	]);
 </script>
@@ -179,4 +215,5 @@
 	{empty}
 	{filtered}
 	{onclear}
+	{defaultSort}
 />

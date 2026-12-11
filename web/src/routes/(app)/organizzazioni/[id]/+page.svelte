@@ -41,7 +41,6 @@
 			: []),
 		{ id: 'pagamenti', label: m.person_tab_payments(), count: data.charges.length },
 		{ id: 'relazioni', label: m.relations_title(), count: data.relations.length },
-		...(customGroups.length > 0 ? [{ id: 'campi', label: m.person_tab_custom() }] : []),
 		{
 			id: 'storico',
 			label: m.person_tab_history(),
@@ -168,6 +167,14 @@
 						{o.address || '—'}
 					</p>
 				</PageSection>
+				{#each customGroups as group (group.id)}
+					<CustomFieldsCard
+						{group}
+						values={(o.custom ?? {}) as Record<string, unknown>}
+						lists={data.lists}
+						save={saveCustom}
+					/>
+				{/each}
 			</div>
 			<PartySummary party={id} tiles={summary} changesHref={tabHref('registro')} />
 		{:else if tab === 'tesseramento'}
@@ -186,22 +193,9 @@
 			<DocumentsHistory party={id} />
 		{:else if tab === 'relazioni'}
 			<RelationsCard organization={o} relations={data.relations} />
-		{:else if tab === 'campi'}
-			<div
-				class="grid items-stretch gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2"
-			>
-				{#each customGroups as group (group.id)}
-					<CustomFieldsCard
-						{group}
-						values={(o.custom ?? {}) as Record<string, unknown>}
-						lists={data.lists}
-						save={saveCustom}
-					/>
-				{/each}
-			</div>
 		{:else if tab === 'storico'}
 			{#if data.tasks.length > 0}
-				<PageSection title={m.orgs_tasks()}>
+				<PageSection bare title={m.orgs_tasks()} count={data.tasks.length}>
 					<DataTable
 						rows={data.tasks}
 						key={(t) => t.id}
@@ -219,7 +213,7 @@
 				<NotesCard partyId={id} notes={data.notes} />
 			</div>
 			{#if data.practices.length > 0}
-				<PageSection title={m.orgs_practices()}>
+				<PageSection bare title={m.orgs_practices()} count={data.practices.length}>
 					<DataTable
 						rows={data.practices}
 						key={(p) => p.id}

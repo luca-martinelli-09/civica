@@ -38,7 +38,7 @@
 	<RowMenu name={t.name} actions={[{ label: m.edit(), href: edit(t.id) }]} />
 {/snippet}
 
-<PageSection title={m.ms_types()}>
+<PageSection bare title={m.ms_types()}>
 	{#snippet action()}
 		<Button
 			size="sm"

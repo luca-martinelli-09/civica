@@ -4,7 +4,15 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import ArchiveIcon from '@lucide/svelte/icons/archive';
+	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
+	import HandIcon from '@lucide/svelte/icons/hand';
+	import LayersIcon from '@lucide/svelte/icons/layers';
+	import MapPinIcon from '@lucide/svelte/icons/map-pin';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import ShapesIcon from '@lucide/svelte/icons/shapes';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
+	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -39,12 +47,14 @@
 		{
 			key: 'location',
 			label: m.inventory_location(),
+			icon: MapPinIcon,
 			kind: 'select',
 			options: locations.map((l) => ({ value: l, label: l }))
 		},
 		{
 			key: 'category',
 			label: m.inventory_category(),
+			icon: ShapesIcon,
 			kind: 'select',
 			options: data.categories
 				.filter((c) => c.mode === 'item')
@@ -53,18 +63,34 @@
 		{
 			key: 'status',
 			label: m.inventory_status(),
+			icon: CircleDotIcon,
 			kind: 'select',
 			options: data.options.statuses.map((s) => ({ value: s.code, label: s.label }))
-		}
+		},
+		{
+			key: 'condizione',
+			label: m.lc_inventory_condition(),
+			icon: SparklesIcon,
+			kind: 'select',
+			options: data.options.conditions.map((s) => ({ value: s.code, label: s.label }))
+		},
+		...(data.structure.units.length > 1
+			? [
+					{
+						key: 'sezione',
+						label: m.spaces_section(),
+						icon: LayersIcon,
+						kind: 'select' as const,
+						options: data.structure.units.map((u) => ({ value: u.id, label: u.name }))
+					}
+				]
+			: []),
+		{ key: 'consegnato', label: m.lc_inventory_on_loan(), icon: HandIcon, kind: 'bool' },
+		{ key: 'revisione', label: m.inventory_due_filter(), icon: WrenchIcon, kind: 'bool' },
+		{ key: 'dismesso', label: m.lc_inventory_disposed(), icon: ArchiveIcon, kind: 'bool' }
 	]);
-	const dueField: FilterField = {
-		key: 'due',
-		label: m.inventory_due_filter(),
-		kind: 'select',
-		options: [{ value: 'true', label: m.inventory_due_filter() }]
-	};
 	function clearFilters() {
-		const next = cleared(page.url.searchParams, filterFields, ['q', 'due']);
+		const next = cleared(page.url.searchParams, filterFields, ['q']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${next}`, { reset: false });
 	}
@@ -76,11 +102,11 @@
 	];
 
 	const columns = $derived<Column<Schemas['AssetRow']>[]>([
-		{ label: m.inventory_code(), cell: code },
-		{ label: m.inventory_name(), cell: name, primary: true },
-		{ label: m.inventory_location(), cell: location, has: (a) => !!a.location },
-		{ label: m.inventory_status(), cell: status, end: true },
-		{ label: m.inventory_holder(), cell: holder, has: (a) => !!a.holder_name }
+		{ label: m.inventory_code(), cell: code, sort: 'code' },
+		{ label: m.inventory_name(), cell: name, primary: true, sort: 'name' },
+		{ label: m.inventory_location(), cell: location, has: (a) => !!a.location, sort: 'location' },
+		{ label: m.inventory_status(), cell: status, end: true, sort: 'status' },
+		{ label: m.inventory_holder(), cell: holder, has: (a) => !!a.holder_name, sort: 'holder' }
 	]);
 </script>
 
@@ -204,7 +230,7 @@
 <div class="flex flex-col gap-4">
 	<RequestsCard requests={data.requests} />
 	{#if data.alerts.length}
-		<PageSection title={m.loan_alerts()}>
+		<PageSection bare title={m.loan_alerts()}>
 			{#snippet description()}{m.loan_alerts_hint()}{/snippet}
 			<DataTable
 				rows={data.alerts}
@@ -215,7 +241,7 @@
 		</PageSection>
 	{/if}
 
-	<FilterBar fields={filterFields} quick={dueField} searchLabel={m.inventory_search()} search="q" />
+	<FilterBar fields={filterFields} searchLabel={m.inventory_search()} search="q" />
 	<DataTable
 		rows={data.assets}
 		key={(a) => a.id}
@@ -228,8 +254,9 @@
 			description: m.inventory_none(),
 			action: data.categories.some((c) => c.mode === 'item') ? add : undefined
 		}}
-		filtered={filtering(page.url.searchParams, filterFields, ['q', 'due'])}
+		filtered={filtering(page.url.searchParams, filterFields, ['q'])}
 		onclear={clearFilters}
+		defaultSort="code"
 	/>
 
 	<StockCard

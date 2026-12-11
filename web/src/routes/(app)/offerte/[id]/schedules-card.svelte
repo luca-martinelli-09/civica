@@ -115,7 +115,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.schedules_title()}>
+<PageSection bare title={m.schedules_title()}>
 	{#snippet description()}{m.schedules_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={add}>

@@ -100,7 +100,7 @@
 	</Button>
 {/snippet}
 
-<PageSection title={m.docs_history_title()}>
+<PageSection bare title={m.docs_history_title()}>
 	{#snippet description()}{m.docs_history_description()}{/snippet}
 	{#if error}<ErrorAlert message={error} />{/if}
 	{#if docs === null}

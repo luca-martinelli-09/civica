@@ -97,7 +97,7 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-<PageSection title={m.exp_saved()}>
+<PageSection bare title={m.exp_saved()}>
 	{#snippet description()}{m.exp_saved_hint()}{/snippet}
 	<DataTable
 		rows={exports.templates}
@@ -110,7 +110,7 @@
 	/>
 </PageSection>
 
-<PageSection title={m.exp_runs()}>
+<PageSection bare title={m.exp_runs()}>
 	{#snippet description()}{m.exp_runs_hint()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>

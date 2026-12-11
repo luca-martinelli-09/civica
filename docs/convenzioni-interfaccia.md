@@ -12,9 +12,9 @@ della piattaforma, che hanno un'impaginazione propria.
 
 | Cosa | Come |
 |---|---|
-| Testata | `PageHeader` (titolo, conteggio, descrizione, azioni a destra). Su dettaglio, modifica, creazione e sotto-pagine: `crumbs` con i nomi veri degli oggetti, mai un tasto «indietro». Sul telefono il percorso mostra solo il genitore. |
-| Schede di un oggetto | Testata e sezioni comuni: per persona e organizzazione `party/party-header.svelte` e `party/party-tabs.svelte` (sezione nell'URL, `?sezione=`). A tutta larghezza. |
-| Moduli | `FormPage` (titolo, percorso, invio, errori, guardia delle modifiche non salvate) o `FormLayout` + `FormSection` + `FormActions` se il modulo ha una logica d'invio propria. Centrati, max 920 px; una card per sezione col titolo dentro; due colonne da tablet, una sul telefono; Annulla/Salva nella barra fissa in fondo; azioni secondarie (Elimina…) nello snippet `extra`. |
+| Testata | `PageHeader` (titolo, conteggio, descrizione, azioni a destra). Su dettaglio, modifica, creazione e sotto-pagine: `crumbs` con i nomi veri degli oggetti, mai un tasto «indietro»; la pagina corrente nel percorso è attenuata e il percorso ha il suo respiro sopra il titolo. Sul telefono il percorso mostra solo il genitore. |
+| Schede di un oggetto | Testata e sezioni comuni: per persona e organizzazione `party/party-header.svelte` e `party/party-tabs.svelte` (sezione nell'URL, `?sezione=`). A tutta larghezza. I campi personalizzati non hanno una sezione: ogni gruppo è una card della Panoramica, dopo le tre principali, con «Modifica» nell'intestazione. Un oggetto con una pagina sua (iscrizione, offerta, gruppo) si apre anche cliccando la riga (`DataTable` `href`). |
+| Moduli | `FormPage` (titolo, percorso, invio, errori, guardia delle modifiche non salvate) o `FormLayout` + `FormSection` + `FormActions` se il modulo ha una logica d'invio propria. Centrati, max 920 px; una card per sezione col titolo dentro; due colonne da tablet, una sul telefono; Annulla/Salva nella barra fissa in fondo, senza bordo sopra i pulsanti (vale per ogni gruppo di pulsanti); azioni secondarie (Elimina…) nello snippet `extra`. |
 | Interruttori | `SwitchField` (etichetta, descrizione, interruttore a sinistra). |
 | Dialoghi con un modulo | `FormDialog`: Annulla a sinistra, conferma a destra, attesa con spinner, errore tradotto, toast «Salvato/Fatto». |
 
@@ -22,12 +22,12 @@ della piattaforma, che hanno un'impaginazione propria.
 
 | Cosa | Come |
 |---|---|
-| Contenitore | Ogni blocco di dati sta in una card bianca (`PageSection`, o `Card` per gli oggetti a sé): stesso raggio, bordo leggero e padding ovunque. Il beige è solo lo sfondo della pagina: niente testo sciolto sul beige. Tabelle, storici e riepiloghi stanno dentro una card. |
+| Contenitore | Dati etichetta–valore, moduli, riepiloghi e feed cronologici stanno in una card bianca (`PageSection`, o `Card` per gli oggetti a sé): stesso raggio, bordo leggero e padding ovunque. **Le tabelle no**: stanno fuori, direttamente sulla pagina, con titolo, conteggio e azioni sopra (`PageSection bare`); la tabella ha già il suo bordo. |
 | Intestazione della card | Titolo, conteggio o badge, e l'azione della card a destra (es. «Aggiungi recapito» nella card Recapiti), mai un pulsante sciolto sotto o accanto a un'altra card. |
 | Dati | Coppie etichetta e valore allineate (`DescList`), un valore vuoto è «—». |
 | Griglia | Schede e dettagli: card affiancate della stessa altezza in una riga (`grid md:grid-cols-2 xl:grid-cols-3`), oppure 2/3 + 1/3 (elenco principale e storico/laterale). Niente card isolate a mezza larghezza con il vuoto accanto. Da 2000 px la pagina non si allarga oltre il contenitore. |
 | Riassunto | Una sezione «Panoramica» mostra i dati di testa e, sotto, riquadri cliccabili verso le altre sezioni (stato, saldo, iscrizioni, prossimi impegni), non pagina vuota. |
-| Stato vuoto in una card | Compatto: una riga col testo e l'azione (`EmptyState` lo fa da sé dentro `PageSection`, o con `compact`). La variante grande, col riquadro, solo per l'elenco principale di una pagina. |
+| Stato vuoto in una sezione | Compatto: una riga col testo e l'azione (`EmptyState` lo fa da sé dentro `PageSection`, anche `bare`, o con `compact`). La variante grande, col riquadro, solo per l'elenco principale di una pagina. |
 
 ## Pulsanti
 
@@ -45,10 +45,10 @@ della piattaforma, che hanno un'impaginazione propria.
 
 | Cosa | Come |
 |---|---|
-| Righe di dati | `DataTable` (`MoneyTable` per i movimenti di denaro): colonne, card sul telefono, righe espandibili (`details`), totali. Anche dentro le card delle schede. Fanno eccezione i feed cronologici (registro modifiche, storico, contatti), le etichette da stampare e gli editor di righe. |
+| Righe di dati | `DataTable` (`MoneyTable` per i movimenti di denaro): colonne, card sul telefono, righe espandibili (`details`), totali. Nelle schede in una `PageSection bare`, mai in una card. Ordine dalle intestazioni delle colonne (`Column.sort` per l'API, `value` per le righe già caricate; `?ordine=campo` o `-campo`; sul telefono la riga «Ordina per»), mai un campo «Ordine» fra i filtri. Fanno eccezione i feed cronologici (registro modifiche, storico, contatti), le etichette da stampare e gli editor di righe. |
 | Azioni di una riga | `RowMenu` (⋯). Al più una azione visibile, se è quella che sblocca la riga (Firma, Approva…). |
 | Azioni su più righe | Selezione del `DataTable` + `SelectionBar`. |
-| Filtri e ricerca | `FilterBar` sopra l'elenco: ricerca, segmenti rapidi (`quick`), «Filtro» con i campi, chip rimovibili, «Cancella filtri», viste salvate; stato nell'URL (`lib/filters.ts`). I filtri sono dati: campo, operatore, valore. Le azioni che non filtrano (Nuovo, Esporta) vanno nello snippet `actions`. |
+| Filtri e ricerca | `FilterBar` sopra l'elenco: ricerca, pulsante «Filtro» sempre presente, chip rimovibili, «Cancella filtri»; stato nell'URL (`lib/filters.ts`). Tipo e stato sono campi del Filtro, non schede né segmenti (eccezione: una vista quotidiana come Scadute/In arrivo). Ogni campo ha `icon` e, se sono tanti, `group`; i sì/no (`bool`) diventano interruttori in fondo al pannello. Un filtro che riduce un elenco paginato va nell'API, con un test. Niente viste salvate. Le azioni che non filtrano (Nuovo, Esporta) vanno nello snippet `actions`. |
 | Elenco vuoto | `EmptyState` (o la prop `empty` di `DataTable`): vuoto vero con l'azione «Nuovo…» se permessa; con i filtri attivi la variante «Nessun risultato» con «Cancella filtri». Mai un paragrafo «Nessun …» fatto a mano. |
 | Pagine | `Pagination` sotto gli elenchi paginati dell'API (`?pagina=`); «Carica altri» solo per i feed a cursore. |
 

@@ -26,10 +26,27 @@
 		await goto(resolve('/(app)/inventario/giri/[id]', { id }));
 	};
 	const columns: Column<Schemas['Session']>[] = [
-		{ label: m.inventory_location(), cell: where, primary: true },
-		{ label: m.loan_requests_col_date(), cell: startedAt },
+		{
+			label: m.inventory_location(),
+			cell: where,
+			primary: true,
+			sort: 'luogo',
+			value: (s) => s.location
+		},
+		{
+			label: m.loan_requests_col_date(),
+			cell: startedAt,
+			sort: 'data',
+			value: (s) => s.started_at
+		},
 		{ label: m.stocktake_title(), cell: checked, noMobile: true },
-		{ label: m.inventory_status(), cell: state, end: true }
+		{
+			label: m.inventory_status(),
+			cell: state,
+			end: true,
+			sort: 'stato',
+			value: (s) => (s.closed_at ? 1 : 0)
+		}
 	];
 </script>
 

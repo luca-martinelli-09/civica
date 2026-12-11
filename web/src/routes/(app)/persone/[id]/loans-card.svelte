@@ -51,7 +51,7 @@
 	</span>
 {/snippet}
 
-<PageSection title={m.loan_person_title()}>
+<PageSection bare title={m.loan_person_title()}>
 	{#if error}
 		<ErrorAlert message={error} />
 	{:else if loans === null}

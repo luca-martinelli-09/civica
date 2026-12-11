@@ -111,7 +111,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.apps_title()}>
+<PageSection bare title={m.apps_title()}>
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={create} disabled={types.length === 0}>
 			<PlusIcon data-icon="inline-start" />

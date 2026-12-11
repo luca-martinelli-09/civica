@@ -129,7 +129,7 @@
 		{/if}
 	</PageSection>
 
-	<PageSection title={m.rules_fields()}>
+	<PageSection bare title={m.rules_fields()}>
 		<DataTable
 			rows={data.catalog.fields}
 			key={(f) => f.field}

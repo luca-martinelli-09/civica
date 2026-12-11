@@ -43,6 +43,18 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import ArrowDownUpIcon from '@lucide/svelte/icons/arrow-down-up';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import CreditCardIcon from '@lucide/svelte/icons/credit-card';
+	import EuroIcon from '@lucide/svelte/icons/euro';
+	import FolderIcon from '@lucide/svelte/icons/folder';
+	import LandmarkIcon from '@lucide/svelte/icons/landmark';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import ReceiptIcon from '@lucide/svelte/icons/receipt';
+	import ShapesIcon from '@lucide/svelte/icons/shapes';
+	import TagIcon from '@lucide/svelte/icons/tag';
+	import TargetIcon from '@lucide/svelte/icons/target';
+	import UserIcon from '@lucide/svelte/icons/user';
 	import AccountsCard from './accounts-card.svelte';
 	import type { PageProps } from './$types';
 
@@ -93,24 +105,88 @@
 		other: m.ledger_method_other
 	};
 	const year = new Date().getFullYear();
+	const group = {
+		movement: m.lc_group_movement(),
+		classification: m.lc_group_classification(),
+		subject: m.lc_group_subject(),
+		links: m.lc_group_links()
+	};
+	// i soggetti dei movimenti caricati: chi ha pagato o ricevuto nel periodo
+	const subjects = $derived(
+		[
+			...new Map(
+				data.movements.flatMap((mv) =>
+					mv.party_id && mv.counterpart ? [[mv.party_id, mv.counterpart] as const] : []
+				)
+			)
+		]
+			.map(([value, label]) => ({ value, label }))
+			.sort((a, b) => a.label.localeCompare(b.label))
+	);
 	const filterFields = $derived<FilterField[]>([
 		{
 			key: 'periodo',
 			label: m.ledger_period(),
+			icon: CalendarIcon,
+			group: group.movement,
 			kind: 'date-range',
 			params: ['dal', 'al'],
 			fixed: true,
 			default: [`${year}-01-01`, `${year}-12-31`]
 		},
 		{
+			key: 'verso',
+			label: m.ledger_direction(),
+			icon: ArrowDownUpIcon,
+			group: group.movement,
+			kind: 'select',
+			options: [
+				{ value: 'in', label: m.ledger_in() },
+				{ value: 'out', label: m.ledger_out() },
+				{ value: 'transfer', label: m.ledger_source_transfer() }
+			]
+		},
+		{
+			key: 'tipo',
+			label: m.ledger_source(),
+			icon: ShapesIcon,
+			group: group.movement,
+			kind: 'select',
+			options: Object.entries(sources).map(([value, label]) => ({ value, label: label() }))
+		},
+		{
 			key: 'conto',
 			label: m.ledger_account(),
+			icon: LandmarkIcon,
+			group: group.movement,
 			kind: 'select',
 			options: data.accounts.accounts.map((a) => ({ value: a.id, label: a.name }))
 		},
 		{
+			key: 'metodo',
+			label: m.ledger_method(),
+			icon: CreditCardIcon,
+			group: group.movement,
+			kind: 'select',
+			options: Object.entries(methods).map(([value, label]) => ({ value, label: label() }))
+		},
+		...(data.categories.length
+			? [
+					{
+						key: 'categoria',
+						label: m.bank_assign_category(),
+						icon: FolderIcon,
+						group: group.classification,
+						kind: 'select' as const,
+						options: data.categories.map((c) => ({ value: c.code, label: c.name }))
+					}
+				]
+			: []),
+		{
 			key: 'tag',
 			label: m.ledger_tag(),
+			icon: TagIcon,
+			group: group.classification,
 			kind: 'select',
 			options: data.tags.map((t) => ({ value: t.id, label: t.name }))
 		},
@@ -119,50 +195,50 @@
 					{
 						key: 'centro',
 						label: m.ledger_cost_center(),
+						icon: TargetIcon,
+						group: group.classification,
 						kind: 'select' as const,
 						options: data.centers.map((c) => ({ value: c.id, label: c.name }))
 					}
 				]
 			: []),
 		{
-			key: 'tipo',
-			label: m.ledger_source(),
+			key: 'soggetto',
+			label: m.money_col_subject(),
+			icon: UserIcon,
+			group: group.subject,
 			kind: 'select',
-			options: Object.entries(sources).map(([value, label]) => ({ value, label: label() }))
+			options: subjects
 		},
 		{
-			key: 'metodo',
-			label: m.ledger_method(),
-			kind: 'select',
-			options: Object.entries(methods).map(([value, label]) => ({ value, label: label() }))
+			key: 'importo',
+			label: m.lc_amount(),
+			icon: EuroIcon,
+			group: group.subject,
+			kind: 'amount-range'
+		},
+		{
+			key: 'abbinato',
+			label: m.lc_bank_matched(),
+			icon: LinkIcon,
+			group: group.links,
+			kind: 'bool'
+		},
+		{
+			key: 'documento',
+			label: m.lc_has_document(),
+			icon: ReceiptIcon,
+			group: group.links,
+			kind: 'bool'
 		}
 	]);
-	const directionField: FilterField = {
-		key: 'verso',
-		label: m.ledger_direction(),
-		kind: 'select',
-		options: [
-			{ value: 'in', label: m.ledger_in() },
-			{ value: 'out', label: m.ledger_out() },
-			{ value: 'transfer', label: m.ledger_source_transfer() }
-		]
-	};
-	// entrate, uscite o giroconti: filtro sul posto, sui movimenti già caricati
-	const direction = $derived(page.url.searchParams.get('verso') ?? '');
 	function clearFilters() {
-		const q = cleared(page.url.searchParams, filterFields, ['cerca', 'verso']);
+		const q = cleared(page.url.searchParams, filterFields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${q}`, { reset: false });
 	}
-	const rows = $derived(
-		data.movements.filter(
-			(mv) =>
-				!direction ||
-				(direction === 'transfer'
-					? mv.transfer
-					: !mv.transfer && (direction === 'in' ? mv.amount_cents > 0 : mv.amount_cents < 0))
-		)
-	);
+	// entrate, uscite e giroconti li filtra l'API (`verso`)
+	const rows = $derived(data.movements);
 	const totals = $derived(
 		rows.reduce(
 			(t, mv) =>
@@ -647,14 +723,14 @@
 	{/if}
 {/snippet}
 
-<PageSection title={m.ledger_movements()}>
+<PageSection bare title={m.ledger_movements()} count={rows.length}>
 	{#snippet description()}{m.ledger_totals({
 			in: money(totals.in),
 			out: money(totals.out)
 		})} · {m.ledger_balance({ amount: money(totals.in - totals.out) })}{/snippet}
 
 	<div class="flex flex-col gap-4">
-		<FilterBar fields={filterFields} quick={directionField}>
+		<FilterBar fields={filterFields}>
 			{#snippet actions()}
 				<ExportLink
 					list="movements"
@@ -682,8 +758,10 @@
 			chip={classification}
 			total={totals.in - totals.out}
 			empty={{ title: m.ledger_no_movements_title(), description: m.ledger_no_movements() }}
-			filtered={filtering(page.url.searchParams, filterFields, ['cerca', 'verso'])}
+			filtered={filtering(page.url.searchParams, filterFields, ['cerca'])}
 			onclear={clearFilters}
+			sorting="server"
+			defaultSort="date"
 		/>
 		<SelectionBar
 			count={chosen.length}

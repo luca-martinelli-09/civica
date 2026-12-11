@@ -56,10 +56,35 @@
 		open = true;
 	}
 	const columns = $derived<Column<Schemas['StockRow']>[]>([
-		{ label: m.inventory_category(), cell: category, primary: true },
-		{ label: m.inventory_variant(), cell: variant, has: (s) => !!s.variant },
-		{ label: m.inventory_location(), cell: location, has: (s) => !!s.location },
-		{ label: m.inventory_available(), cell: available, right: true, end: true }
+		{
+			label: m.inventory_category(),
+			cell: category,
+			primary: true,
+			sort: 'categoria',
+			value: (s) => s.category_name
+		},
+		{
+			label: m.inventory_variant(),
+			cell: variant,
+			has: (s) => !!s.variant,
+			sort: 'variante',
+			value: (s) => s.variant
+		},
+		{
+			label: m.inventory_location(),
+			cell: location,
+			has: (s) => !!s.location,
+			sort: 'luogo',
+			value: (s) => s.location
+		},
+		{
+			label: m.inventory_available(),
+			cell: available,
+			right: true,
+			end: true,
+			sort: 'disponibili',
+			value: (s) => s.quantity_available
+		}
 	]);
 	const save = () =>
 		api('/asset-stocks', {
@@ -102,7 +127,7 @@
 	</Button>
 {/snippet}
 
-<PageSection title={m.inventory_stock()}>
+<PageSection bare title={m.inventory_stock()}>
 	{#snippet description()}{m.inventory_stock_hint()}{/snippet}
 	{#snippet action()}{@render add()}{/snippet}
 	<DataTable
@@ -112,6 +137,7 @@
 		{columns}
 		menu={rowMenu}
 		name={(s) => s.category_name}
+		sortParam="ordine_scorte"
 		empty={{
 			title: m.inventory_stock_empty_title(),
 			description: m.inventory_stock_none(),

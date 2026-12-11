@@ -2,9 +2,15 @@
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
+	import EuroIcon from '@lucide/svelte/icons/euro';
+	import ListChecksIcon from '@lucide/svelte/icons/list-checks';
 	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
+	import ToggleLeftIcon from '@lucide/svelte/icons/toggle-left';
 	import XIcon from '@lucide/svelte/icons/x';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -13,9 +19,9 @@
 	import * as Command from '#lib/components/ui/command/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import {
 		cleared,
@@ -102,54 +108,112 @@
 		}, 300);
 	}
 
-	// il pannello: l'elenco dei campi, poi l'editor di quello scelto
+	// il pannello: i filtri attivi e gli interruttori, l'elenco dei campi, l'editor di uno
 	let open = $state(false);
+	let view = $state<'home' | 'pick' | 'edit'>('home');
 	let editing = $state<FilterField | null>(null);
 	let draft = $state<string[]>([]);
 	function edit(f: FilterField | null) {
 		editing = f;
+		view = f ? 'edit' : 'home';
 		draft = f ? [...(activeOf(f.key)?.value ?? (paramsOf(f).length === 2 ? ['', ''] : []))] : [];
 		open = true;
 	}
 	function apply(value = draft) {
 		if (editing) set(editing, value);
+		view = 'home';
 		open = false;
 	}
-	const available = $derived(fields.filter((f) => !activeOf(f.key)));
+	// i sì/no sono interruttori in fondo al pannello, non voci dell'elenco
+	const toggles = $derived(fields.filter((f) => f.kind === 'bool'));
+	const rows = $derived(fields.filter((f) => f.kind !== 'bool' && activeOf(f.key)));
+	const available = $derived(fields.filter((f) => f.kind !== 'bool' && !activeOf(f.key)));
+	const groups = $derived(
+		[...new Set(available.map((f) => f.group ?? ''))].map((g) => ({
+			heading: g || undefined,
+			items: available.filter((f) => (f.group ?? '') === g)
+		}))
+	);
+	const toggle = (f: FilterField, on: boolean) => set(f, on ? ['1'] : f.default ? ['0'] : []);
+
+	const fallbackIcon = {
+		select: CircleDotIcon,
+		multi: ListChecksIcon,
+		'date-range': CalendarRangeIcon,
+		'amount-range': EuroIcon,
+		bool: ToggleLeftIcon
+	};
+	const kindLabel = (f: FilterField) =>
+		f.kind === 'date-range'
+			? m.filters_kind_date()
+			: f.kind === 'amount-range'
+				? m.filters_kind_amount()
+				: m.filters_kind_choice();
+	// gli intervalli aperti hanno già ≥ / ≤ nel valore
+	function operator(f: FilterField, value: string[]) {
+		if (f.kind === 'date-range' || f.kind === 'amount-range')
+			return value[0] && value[1] ? m.filters_op_between() : '';
+		return value.length > 1 ? m.filters_op_in() : m.filters_op_is();
+	}
+	const row = 'min-h-9 pointer-coarse:min-h-11';
+	const focus = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 </script>
 
+{#snippet fieldIcon(f: FilterField)}
+	{@const Icon = f.icon ?? fallbackIcon[f.kind]}
+	<Icon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+{/snippet}
+
+{#snippet back(title: string, f?: FilterField)}
+	<div class="flex items-center gap-1.5 px-1 pb-1">
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			aria-label={m.filters_back()}
+			onclick={() => (view = 'home')}><ChevronLeftIcon /></Button
+		>
+		{#if f}{@render fieldIcon(f)}{/if}
+		<span class="text-sm font-medium">{title}</span>
+	</div>
+{/snippet}
+
 {#snippet editor()}
-	{#if !editing}
+	{#if view === 'pick'}
+		{@render back(m.filters_add())}
 		<Command.Root>
-			<Command.Input placeholder={m.filters_pick_field()} />
-			<Command.List>
-				<Command.Empty>{m.filters_pick_field()}</Command.Empty>
-				{#each available as f (f.key)}
-					<Command.Item value={f.label} onSelect={() => edit(f)}>{f.label}</Command.Item>
+			<Command.Input placeholder={m.filters_pick_field()} autofocus />
+			<Command.List class="max-h-80">
+				<Command.Empty>{m.filters_no_fields()}</Command.Empty>
+				{#each groups as g (g.heading ?? '')}
+					<Command.Group heading={g.heading}>
+						{#each g.items as f (f.key)}
+							<Command.Item value={f.label} class={row} onSelect={() => edit(f)}>
+								{@render fieldIcon(f)}
+								<span class="min-w-0 flex-1 truncate">{f.label}</span>
+								<span class="text-xs text-muted-foreground">{kindLabel(f)}</span>
+							</Command.Item>
+						{/each}
+					</Command.Group>
 				{/each}
 			</Command.List>
 		</Command.Root>
-	{:else}
+	{:else if view === 'edit' && editing}
 		{@const f = editing}
+		{@render back(f.label, f)}
 		<div class="flex flex-col gap-3 p-1">
-			<div class="flex items-center gap-1">
-				{#if !activeOf(f.key)}
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.filters_back()}
-						onclick={() => (editing = null)}><ChevronLeftIcon /></Button
-					>
-				{/if}
-				<span class="text-sm font-medium">{f.label}</span>
-			</div>
 			{#if f.kind === 'select' || f.kind === 'multi'}
 				<Command.Root>
-					{#if (f.options?.length ?? 0) > 7}<Command.Input placeholder={m.filters_search()} />{/if}
-					<Command.List>
+					{#if (f.options?.length ?? 0) > 7}<Command.Input
+							placeholder={m.filters_search()}
+							autofocus
+						/>{/if}
+					<Command.List class="max-h-72">
+						<Command.Empty>{m.filters_no_options()}</Command.Empty>
 						{#each f.options ?? [] as o (o.value)}
 							<Command.Item
 								value={o.label}
+								class={row}
+								data-checked={f.kind === 'select' && draft.includes(o.value)}
 								onSelect={() =>
 									f.kind === 'select'
 										? apply([o.value])
@@ -167,39 +231,93 @@
 						{/each}
 					</Command.List>
 				</Command.Root>
-				{#if f.kind === 'multi'}<Button size="sm" onclick={() => apply()}
-						>{m.filters_apply()}</Button
-					>{/if}
-			{:else if f.kind === 'bool'}
-				<div class="flex gap-2">
-					<Button size="sm" variant="outline" onclick={() => apply(['1'])}>{m.filters_yes()}</Button
-					>
-					<Button size="sm" variant="outline" onclick={() => apply(['0'])}>{m.filters_no()}</Button>
-				</div>
-			{:else}
-				<div class="grid gap-3 sm:grid-cols-2">
+				{#if f.kind === 'multi'}<Button onclick={() => apply()}>{m.filters_apply()}</Button>{/if}
+			{:else if f.kind === 'date-range' || f.kind === 'amount-range'}
+				{#each [m.filters_from(), m.filters_to()] as label, i (i)}
 					<Field.Field>
-						<Field.FieldLabel for="flt-from">{m.filters_from()}</Field.FieldLabel>
+						<Field.FieldLabel for="flt-{i}">{label}</Field.FieldLabel>
 						{#if f.kind === 'date-range'}
-							<DatePicker id="flt-from" bind:value={draft[0]} />
+							<DatePicker id="flt-{i}" bind:value={draft[i]} />
 						{:else}
-							<Input id="flt-from" type="number" step="0.01" bind:value={draft[0]} />
+							<InputGroup.Root>
+								<InputGroup.Addon>€</InputGroup.Addon>
+								<InputGroup.Input
+									id="flt-{i}"
+									type="number"
+									step="0.01"
+									inputmode="decimal"
+									bind:value={draft[i]}
+								/>
+							</InputGroup.Root>
 						{/if}
 					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="flt-to">{m.filters_to()}</Field.FieldLabel>
-						{#if f.kind === 'date-range'}
-							<DatePicker id="flt-to" bind:value={draft[1]} />
-						{:else}
-							<Input id="flt-to" type="number" step="0.01" bind:value={draft[1]} />
-						{/if}
-					</Field.Field>
-				</div>
-				<Button size="sm" onclick={() => apply(draft.map((v) => String(v ?? '')))}
-					>{m.filters_apply()}</Button
+				{/each}
+				<Button onclick={() => apply(draft.map((v) => String(v ?? '')))}>{m.filters_apply()}</Button
 				>
 			{/if}
 		</div>
+	{:else}
+		<div class="flex flex-col gap-1">
+			{#each rows as f (f.key)}
+				{@const a = activeOf(f.key)!}
+				{@const op = operator(f, a.value)}
+				<div class={cn('flex items-center gap-1 rounded-md hover:bg-muted', row)}>
+					<button
+						type="button"
+						class={cn(
+							'flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-md px-2 text-left text-sm',
+							focus
+						)}
+						onclick={() => edit(f)}
+					>
+						{@render fieldIcon(f)}
+						<span class="min-w-0 flex-1 truncate">
+							<span class="text-muted-foreground">{f.label}</span>
+							{#if op}<span class="text-muted-foreground"> · {op}</span>{/if}
+							<span class="font-medium"> · {describe(f, a, fmt)}</span>
+						</span>
+					</button>
+					{#if !f.fixed}
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="shrink-0 text-muted-foreground"
+							aria-label={m.filters_remove({ name: f.label })}
+							onclick={() => set(f, [])}><XIcon /></Button
+						>
+					{/if}
+				</div>
+			{:else}
+				{#if !toggles.some((t) => activeOf(t.key))}
+					<p class="px-2 py-3 text-sm text-muted-foreground">{m.filters_none()}</p>
+				{/if}
+			{/each}
+			{#if available.length}
+				<Button
+					variant="ghost"
+					class="justify-start text-muted-foreground"
+					onclick={() => (view = 'pick')}
+					><PlusIcon data-icon="inline-start" />{m.filters_add()}</Button
+				>
+			{/if}
+		</div>
+		{#if toggles.length}
+			<div class="mt-2 flex flex-col gap-1 rounded-md bg-muted/50 p-1">
+				{#each toggles as f (f.key)}
+					{@const on = activeOf(f.key)?.value[0] === '1'}
+					<label
+						class={cn(
+							'flex cursor-pointer items-center gap-2 rounded-md px-2 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
+							row
+						)}
+					>
+						{@render fieldIcon(f)}
+						<span class="min-w-0 flex-1">{f.label}</span>
+						<Switch checked={on} onCheckedChange={(v) => toggle(f, v)} />
+					</label>
+				{/each}
+			</div>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -254,7 +372,10 @@
 					<Sheet.Trigger>
 						{#snippet child({ props })}{@render trigger(props)}{/snippet}
 					</Sheet.Trigger>
-					<Sheet.Content side="bottom" class="max-h-[90svh] overflow-y-auto p-4">
+					<Sheet.Content
+						side="bottom"
+						class="max-h-[90svh] gap-3 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+					>
 						<Sheet.Header class="p-0"><Sheet.Title>{m.filters_button()}</Sheet.Title></Sheet.Header>
 						{@render editor()}
 					</Sheet.Content>
@@ -264,7 +385,7 @@
 					<Popover.Trigger>
 						{#snippet child({ props })}{@render trigger(props)}{/snippet}
 					</Popover.Trigger>
-					<Popover.Content align="start" class="w-80 p-2">{@render editor()}</Popover.Content>
+					<Popover.Content align="start" class="w-[340px] p-2">{@render editor()}</Popover.Content>
 				</Popover.Root>
 			{/if}
 		{/if}

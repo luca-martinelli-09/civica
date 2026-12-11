@@ -172,7 +172,7 @@
 
 		{#if e.code}
 			{@const code = e.code}
-			<PageSection title={m.safeguarding_pending({ count: e.pending.length })}>
+			<PageSection bare title={m.safeguarding_pending({ count: e.pending.length })}>
 				{#snippet description()}{m.safeguarding_pending_hint()}{/snippet}
 				<DataTable
 					rows={e.pending}

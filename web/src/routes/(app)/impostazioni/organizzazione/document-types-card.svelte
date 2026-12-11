@@ -77,7 +77,7 @@
 	<RowMenu name={t.name} actions={[{ label: m.edit(), onselect: () => edit(t) }]} />
 {/snippet}
 
-<PageSection title={m.doctypes_title()}>
+<PageSection bare title={m.doctypes_title()}>
 	{#snippet description()}{m.doctypes_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => edit()}>

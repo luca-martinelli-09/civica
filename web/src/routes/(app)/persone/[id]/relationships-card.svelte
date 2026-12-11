@@ -177,7 +177,7 @@
 	{/if}
 {/snippet}
 
-<PageSection title={m.rel_title()}>
+<PageSection bare title={m.rel_title()}>
 	{#snippet action()}<Button size="sm" variant="outline" onclick={add}>
 			<PlusIcon data-icon="inline-start" />
 			{m.rel_add()}

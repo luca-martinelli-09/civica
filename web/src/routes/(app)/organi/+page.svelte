@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
@@ -9,7 +10,6 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -160,32 +160,27 @@
 
 <div class="grid items-start gap-4 xl:grid-cols-2">
 	{#each data.bodies as b (b.id)}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title><h2>{b.name}</h2></Card.Title>
-				<Card.Description>{typeName(b.body_type)}</Card.Description>
-				<Card.Action>
-					<Button
-						size="sm"
-						variant="outline"
-						onclick={() => (
-							(office = {
-								body: b.id,
-								role: data.catalog.roles[0]?.code ?? '',
-								from: '',
-								until: '',
-								by: '',
-								euros: null
-							}),
-							(person = null),
-							(officeOpen = true)
-						)}
-					>
-						{m.gov_appoint()}
-					</Button>
-				</Card.Action>
-			</Card.Header>
-			<Card.Content class="flex flex-col gap-4">
+		<PageSection bare title={b.name}>
+			{#snippet description()}{typeName(b.body_type)}{/snippet}
+			{#snippet action()}<Button
+					size="sm"
+					variant="outline"
+					onclick={() => (
+						(office = {
+							body: b.id,
+							role: data.catalog.roles[0]?.code ?? '',
+							from: '',
+							until: '',
+							by: '',
+							euros: null
+						}),
+						(person = null),
+						(officeOpen = true)
+					)}
+				>
+					{m.gov_appoint()}
+				</Button>{/snippet}
+			<div class="flex flex-col gap-4">
 				<SwitchField
 					id="published-{b.id}"
 					label={m.gov_published()}
@@ -221,8 +216,8 @@
 						</div>
 					</details>
 				{/if}
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</PageSection>
 	{:else}
 		<div class="col-span-full">
 			<EmptyState title={m.gov_no_bodies()} action={newBodyAction} />

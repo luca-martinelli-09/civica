@@ -17,6 +17,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import type { FilterField } from '#lib/filters.js';
+	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import { kindName } from '#lib/notices.js';
 	import KindsCard from './kinds-card.svelte';
 	import { date } from '#lib/format.js';
@@ -34,6 +35,7 @@
 	const entityField: FilterField = $derived({
 		key: 'entita',
 		label: m.ms_entity(),
+		icon: Building2Icon,
 		kind: 'select',
 		fixed: true,
 		options: data.entities.map((e) => ({ value: e.id, label: e.name })),
@@ -139,7 +141,7 @@
 	<KindsCard kinds={data.kinds} />
 
 	{#each byKind as g (g.kind)}
-		<PageSection title={kindName(data.kinds, g.kind)}>
+		<PageSection bare title={kindName(data.kinds, g.kind)}>
 			<DataTable
 				rows={g.notices}
 				key={(n) => n.id}

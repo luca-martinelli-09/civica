@@ -131,7 +131,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.prices_title()}>
+<PageSection bare title={m.prices_title()}>
 	{#snippet description()}{prices.length
 			? `${m.prices_description()} ${m.prices_mandatory_total({ amount: money(mandatoryTotal) })}`
 			: m.prices_description()}{/snippet}

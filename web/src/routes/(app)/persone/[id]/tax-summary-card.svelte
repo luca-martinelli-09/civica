@@ -67,7 +67,7 @@
 {#snippet receiptsCell(r: R)}{r.receipts.join(', ')}{/snippet}
 {#snippet deductibleCell(r: R)}{money(r.deductible_cents)}{/snippet}
 
-<PageSection title={m.tax_summary_title()}>
+<PageSection bare title={m.tax_summary_title()}>
 	{#snippet description()}{m.tax_summary_description()}{/snippet}
 	<Field.Field class="w-40">
 		<Field.FieldLabel for="tax-year">{m.tax_summary_year()}</Field.FieldLabel>

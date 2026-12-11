@@ -79,7 +79,7 @@
 {#snippet claimAmountCell(c: C)}{money(c.amount_cents)}{/snippet}
 
 {#if engagements.length}
-	<PageSection title={m.staff_engagements()}>
+	<PageSection bare title={m.staff_engagements()}>
 		<DataTable
 			rows={engagements}
 			key={(e) => e.id}
@@ -90,7 +90,7 @@
 {/if}
 
 {#if compensations.length}
-	<PageSection title={m.person_staff_compensations()}>
+	<PageSection bare title={m.person_staff_compensations()}>
 		<DataTable
 			rows={compensations}
 			key={(c) => c.id}
@@ -101,7 +101,7 @@
 {/if}
 
 {#if claims.length}
-	<PageSection title={m.staff_claims()}>
+	<PageSection bare title={m.staff_claims()}>
 		<DataTable rows={claims} key={(c) => c.id} label={m.staff_claims()} columns={claimColumns} />
 	</PageSection>
 {/if}

@@ -55,7 +55,7 @@
 	{#if t.requires_document}<Badge variant="outline">{m.reltypes_document()}</Badge>{:else}—{/if}
 {/snippet}
 
-<PageSection title={m.reltypes_title()}>
+<PageSection bare title={m.reltypes_title()}>
 	{#snippet description()}{m.reltypes_description()}{/snippet}
 	<DataTable
 		rows={types}

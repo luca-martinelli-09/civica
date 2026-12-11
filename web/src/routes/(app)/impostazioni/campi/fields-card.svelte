@@ -163,7 +163,7 @@
 	/>
 {/snippet}
 
-<PageSection title={titles[entity][0]()}>
+<PageSection bare title={titles[entity][0]()}>
 	{#snippet description()}{titles[entity][1]()}{/snippet}
 	{#snippet action()}
 		<Button

@@ -79,7 +79,7 @@
 	<RowMenu name={u.name} actions={[{ label: m.edit(), onselect: () => edit(u) }]} />
 {/snippet}
 
-<PageSection title={term(page.data.terms ?? [], 'section', { plural: true })}>
+<PageSection bare title={term(page.data.terms ?? [], 'section', { plural: true })}>
 	{#snippet description()}{m.org_units_description()}{/snippet}
 	{#snippet action()}
 		<Button variant="ghost" size="sm" onclick={newType}>{m.org_unit_type_new()}</Button>

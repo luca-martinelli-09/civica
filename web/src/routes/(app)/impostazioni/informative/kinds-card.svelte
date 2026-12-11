@@ -67,7 +67,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.consent_kinds_title()}>
+<PageSection bare title={m.consent_kinds_title()}>
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
