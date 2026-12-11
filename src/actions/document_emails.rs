@@ -113,7 +113,11 @@ pub(crate) async fn draft(doc: Sendable) -> Result<DocumentEmailDraft, AppError>
         subject: format!("{} · {}", a.label, a.issuer),
         body: format!(
             "Buongiorno,\n\nin allegato {} del {}, di {euros}.\n\nCordiali saluti\n{}",
-            a.label.to_lowercase(),
+            // «Nota di credito NC2026/0002» → «nota di credito NC2026/0002»: il numero resta com'è
+            a.label
+                .char_indices()
+                .map(|(i, c)| if i == 0 { c.to_ascii_lowercase() } else { c })
+                .collect::<String>(),
             a.date.format("%d/%m/%Y"),
             a.issuer
         ),

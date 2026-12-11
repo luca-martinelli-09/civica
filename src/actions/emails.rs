@@ -42,6 +42,9 @@ fn pattern(locale: &str, id: &str) -> Option<&'static Pattern<&'static str>> {
     })
 }
 
+/// Le email il cui testo lo scrive chi invia: l'ente non ne fa un modello.
+pub const WRITTEN_BY_SENDER: &[&str] = &["document-email"];
+
 /// Le notifiche che partono per email: le chiavi `<codice>-subject` dei testi di sistema.
 pub fn catalog() -> Vec<&'static str> {
     RESOURCES[BASE_LOCALE]
@@ -52,6 +55,7 @@ pub fn catalog() -> Vec<&'static str> {
             _ => None,
         })
         .filter(|code| pattern(BASE_LOCALE, &format!("{code}-body")).is_some())
+        .filter(|code| !WRITTEN_BY_SENDER.contains(code))
         .collect()
 }
 
@@ -271,6 +275,7 @@ pub(crate) async fn compose(
         .to_owned();
     let custom: Option<(String, String, Option<String>)> = match source {
         Some((s, h, p)) => Some((s.to_owned(), h.to_owned(), p.map(str::to_owned))),
+        None if WRITTEN_BY_SENDER.contains(&code) => None,
         None => DocumentTemplate::query()
             .filter(DocumentTemplate::code.eq(code) & DocumentTemplate::kind.eq("email"))
             .order_by(DocumentTemplate::version.desc())

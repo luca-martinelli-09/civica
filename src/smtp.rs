@@ -4,7 +4,7 @@
 
 use laravel::mail::{Email, SentMessage, Transport};
 use lettre::message::header::{ContentType, HeaderName, HeaderValue};
-use lettre::message::{Mailbox, MultiPart};
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 pub struct Smtp {
@@ -29,8 +29,8 @@ fn mailbox(address: impl std::fmt::Display) -> laravel::Result<Mailbox> {
         .map_err(|e| laravel::Error::msg(format!("indirizzo non valido: {e}")))
 }
 
-/// Il messaggio MIME dell'email già composta da Laravel.
-pub fn message(email: &Email) -> laravel::Result<Message> {
+/// Il messaggio MIME dell'email già composta da Laravel, con gli allegati (un PDF inviato).
+pub async fn message(email: &Email) -> laravel::Result<Message> {
     let mut builder = Message::builder()
         .from(mailbox(email.from())?)
         .subject(email.subject());
@@ -43,19 +43,36 @@ pub fn message(email: &Email) -> laravel::Result<Message> {
         builder = builder.raw_header(HeaderValue::new(name, value.clone()));
     }
     let text = email.text().unwrap_or_default().to_owned();
-    match email.html() {
-        Some(html) => builder.multipart(MultiPart::alternative_plain_html(text, html.to_owned())),
+    let body = match email.html() {
+        Some(html) => MultiPart::alternative_plain_html(text, html.to_owned()),
         // senza charset i client leggono gli accenti come Latin-1
-        None => builder.header(ContentType::TEXT_PLAIN).body(text),
+        None => MultiPart::alternative().singlepart(SinglePart::plain(text)),
+    };
+    let fail = |e: &dyn std::fmt::Display| laravel::Error::msg(e.to_string());
+    if email.attachments().is_empty() {
+        return match email.html() {
+            Some(_) => builder.multipart(body),
+            None => builder
+                .header(ContentType::TEXT_PLAIN)
+                .body(email.text().unwrap_or_default().to_owned()),
+        }
+        .map_err(|e| fail(&e));
     }
-    .map_err(|e| laravel::Error::msg(e.to_string()))
+    let mut mixed = MultiPart::mixed().multipart(body);
+    for file in email.attachments() {
+        let kind = ContentType::parse(file.mime_type()).map_err(|e| fail(&e))?;
+        mixed = mixed.singlepart(
+            Attachment::new(file.file_name().to_owned()).body(file.bytes().await?.to_vec(), kind),
+        );
+    }
+    builder.multipart(mixed).map_err(|e| fail(&e))
 }
 
 impl Transport for Smtp {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
         let response = self
             .transport
-            .send(message(email)?)
+            .send(message(email).await?)
             .await
             .map_err(|e| laravel::Error::msg(e.to_string()))?;
         Ok(response

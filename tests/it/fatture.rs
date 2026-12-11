@@ -409,6 +409,19 @@ async fn invio_del_pdf_per_email(app: laravel::Application) {
     let mail = laravel::mail::fake();
     let body = |to: &str| json!({"recipient": to, "subject": "La fattura", "body": "Buongiorno,\n\nin allegato."});
 
+    // il testo lo scrive chi invia: l'ente non ne fa un modello
+    let r = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/email-notices/document-email/customize",
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404);
+    let notices = ok(call(&ctx, &c, "GET", "/api/email-notices", None).await);
+    assert!(!notices.to_string().contains("\"document-email\""));
+
     // la bozza non si invia
     let d = ok(call(
         &ctx,

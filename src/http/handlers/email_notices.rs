@@ -89,6 +89,9 @@ pub async fn customize(
 ) -> laravel::Result<NoContent> {
     current.authorize(DocumentTemplatePolicy::code, ()).await?;
     crate::actions::document_templates::ensure_defaults().await?;
+    if crate::actions::emails::WRITTEN_BY_SENDER.contains(&code.as_str()) {
+        return Err(AppError::NotFound.into());
+    }
     let (subject, html) =
         default_sources(&current.tenant.default_locale, &code).ok_or(AppError::NotFound)?;
     let info = notice(&current.tenant.default_locale, &code, None);
