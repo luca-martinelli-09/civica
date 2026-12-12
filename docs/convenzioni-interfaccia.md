@@ -6,7 +6,8 @@ riporta a queste regole. I componenti stanno in `web/src/lib/components/app/`.
 
 Fuori da queste regole: le pagine pubbliche e del cittadino (prenotazione, portale, tessera,
 verifica, widget, trasparenza, accesso e registrazione), l'ingresso dei volontari e la console
-della piattaforma, che hanno un'impaginazione propria.
+della piattaforma, che hanno un'impaginazione propria. Il portale delle famiglie è descritto in
+`docs/portale-struttura.md`.
 
 ## Pagine
 

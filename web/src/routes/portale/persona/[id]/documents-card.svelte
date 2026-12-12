@@ -65,7 +65,7 @@
 	}
 </script>
 
-<Card.Root>
+<Card.Root id="documenti" class="scroll-mt-20">
 	<Card.Header>
 		<Card.Title><h2>{m.portal_documents()}</h2></Card.Title>
 		<Card.Description>{m.portal_documents_hint()}</Card.Description>

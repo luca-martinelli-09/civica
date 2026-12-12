@@ -42,19 +42,32 @@
 			<Table.Header>
 				<Table.Row>
 					<Table.Head>{m.invoice_description()}</Table.Head>
-					<Table.Head class="text-right">{m.invoice_quantity()}</Table.Head>
-					<Table.Head class="text-right">{m.doc_lines_unit()}</Table.Head>
-					<Table.Head>{m.invoice_vat()}</Table.Head>
+					<Table.Head class="hidden text-right sm:table-cell">{m.invoice_quantity()}</Table.Head>
+					<Table.Head class="hidden text-right sm:table-cell">{m.doc_lines_unit()}</Table.Head>
+					<Table.Head class="hidden sm:table-cell">{m.invoice_vat()}</Table.Head>
 					<Table.Head class="text-right">{m.pay_col_amount()}</Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
 				{#each doc.lines as l, i (i)}
 					<Table.Row>
-						<Table.Cell class="whitespace-normal">{l.description}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{number(l.quantity ?? 1)}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{money(l.unit_cents)}</Table.Cell>
-						<Table.Cell>{l.vat_nature ?? `${number(l.vat_rate)}%`}</Table.Cell>
+						<Table.Cell class="whitespace-normal"
+							>{l.description}
+							<!-- sul telefono quantità, prezzo e IVA stanno sotto la descrizione -->
+							<span class="block text-xs text-muted-foreground tabular-nums sm:hidden"
+								>{number(l.quantity ?? 1)} × {money(l.unit_cents)} · {l.vat_nature ??
+									`${number(l.vat_rate)}%`}</span
+							></Table.Cell
+						>
+						<Table.Cell class="hidden text-right tabular-nums sm:table-cell"
+							>{number(l.quantity ?? 1)}</Table.Cell
+						>
+						<Table.Cell class="hidden text-right tabular-nums sm:table-cell"
+							>{money(l.unit_cents)}</Table.Cell
+						>
+						<Table.Cell class="hidden sm:table-cell"
+							>{l.vat_nature ?? `${number(l.vat_rate)}%`}</Table.Cell
+						>
 						<Table.Cell class="text-right tabular-nums"
 							>{money((l.quantity ?? 1) * l.unit_cents)}</Table.Cell
 						>

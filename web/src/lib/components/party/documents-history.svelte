@@ -126,6 +126,7 @@
 			{columns}
 			{menu}
 			{details}
+			detailsLabel={m.docs_lines_toggle()}
 			empty={{ title: m.docs_history_empty() }}
 		/>
 	{/if}

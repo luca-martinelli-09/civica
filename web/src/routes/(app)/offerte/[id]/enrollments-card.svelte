@@ -325,6 +325,7 @@
 		bind:selected={picked}
 		menu={rowMenu}
 		{details}
+		detailsLabel={m.pay_details()}
 		muted={(e) => !alive(e.status)}
 		name={(e) => `${e.first_name} ${e.last_name}`}
 		empty={{ title: m.enrollments_empty() }}

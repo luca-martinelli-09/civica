@@ -270,6 +270,7 @@
 		{columns}
 		{menu}
 		{details}
+		detailsLabel={m.docs_lines_toggle()}
 		paged
 		showTotals
 		empty={{

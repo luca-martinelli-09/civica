@@ -58,6 +58,7 @@
 		menu,
 		details,
 		hasDetails,
+		detailsLabel,
 		total,
 		chip,
 		empty,
@@ -78,6 +79,7 @@
 		menu?: Snippet<[MoneyRow<T>]>;
 		details?: Snippet<[MoneyRow<T>]>;
 		hasDetails?: (r: MoneyRow<T>) => boolean;
+		detailsLabel?: string;
 		/** Il totale degli importi, nella riga in fondo. */
 		total?: number;
 		/** Etichette sotto la descrizione (tag, centro di costo). */
@@ -213,6 +215,7 @@
 	{menu}
 	{details}
 	{hasDetails}
+	{detailsLabel}
 	muted={(r) => !!r.muted}
 	showTotals={total !== undefined}
 	{empty}

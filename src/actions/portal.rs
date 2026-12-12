@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::actions::media::Collection;
 use crate::error::AppError;
+use crate::models;
 use crate::sql::Fetch as _;
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -70,7 +71,15 @@ pub struct PortalOffer {
     pub ends_on: Option<chrono::NaiveDate>,
     /// Voci obbligatorie senza categoria: il prezzo di partenza, prima di scelte e sconti.
     pub base_cents: i64,
+    /// Le voci obbligatorie senza categoria, una per addebito, per il riepilogo dei costi.
+    pub prices: Vec<PortalPrice>,
     pub options: Vec<crate::actions::offers::OfferOption>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct PortalPrice {
+    pub label: String,
+    pub amount_cents: i64,
 }
 
 /// Offerta, nome, descrizione, inizio, fine, prezzo di partenza.
@@ -108,6 +117,21 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
     let mut out = vec![];
     for (id, name, description, starts_on, ends_on, base_cents) in rows {
         let options = crate::actions::offers::options_of(locale, id).await?;
+        // le stesse voci (e lo stesso ordine) di `charges::ensure_for_enrollment`
+        let prices = models::OfferPrice::query()
+            .filter(models::OfferPrice::offer_id.eq(id))
+            .filter(models::OfferPrice::mandatory.eq(true))
+            .filter(models::OfferPrice::participant_category.is_null())
+            .order_by(models::OfferPrice::sort)
+            .order_by(models::OfferPrice::code)
+            .get()
+            .await?
+            .into_iter()
+            .map(|p| PortalPrice {
+                label: models::localized(&p.label_i18n, locale).unwrap_or_default(),
+                amount_cents: p.amount_cents,
+            })
+            .collect();
         out.push(PortalOffer {
             id,
             name,
@@ -115,6 +139,7 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
             starts_on,
             ends_on,
             base_cents,
+            prices,
             options,
         });
     }

@@ -117,35 +117,38 @@
 		{/if}
 	</PageSection>
 
-	<PageSection bare title={m.nav_organizations()} count={data.organizations.length}>
-		{#if data.organizations.length === 0}
-			<EmptyState title={m.dup_empty()} />
-		{:else}
-			<div class="flex flex-col gap-3">
-				{#each data.organizations as pair (`${pair.a.id}-${pair.b.id}`)}
-					<Card.Root>
-						<Card.Content class="flex flex-col gap-3">
-							<Badge variant="secondary" class="self-start"
-								>{reason[pair.reason]?.() ?? pair.reason}</Badge
-							>
-							{#each [pair.a, pair.b] as o (o.id)}
-								<div class="flex flex-col">
-									<a
-										class="font-medium underline-offset-4 hover:underline"
-										href={resolve('/(app)/organizzazioni/[id]', { id: o.id ?? '' })}>{o.name}</a
-									>
-									<span class="text-xs text-muted-foreground">{orgDetails(o)}</span>
-								</div>
-							{/each}
-						</Card.Content>
-						<Card.Footer class="flex flex-wrap gap-2">
-							<Button variant="outline" onclick={() => startMerge(pair)}>{m.dup_merge()}</Button>
-						</Card.Footer>
-					</Card.Root>
-				{/each}
-			</div>
-		{/if}
-	</PageSection>
+	<!-- «Doppioni» dalla scheda di un'organizzazione arriva qui -->
+	<div id="organizzazioni" class="scroll-mt-28">
+		<PageSection bare title={m.nav_organizations()} count={data.organizations.length}>
+			{#if data.organizations.length === 0}
+				<EmptyState title={m.dup_empty()} />
+			{:else}
+				<div class="flex flex-col gap-3">
+					{#each data.organizations as pair (`${pair.a.id}-${pair.b.id}`)}
+						<Card.Root>
+							<Card.Content class="flex flex-col gap-3">
+								<Badge variant="secondary" class="self-start"
+									>{reason[pair.reason]?.() ?? pair.reason}</Badge
+								>
+								{#each [pair.a, pair.b] as o (o.id)}
+									<div class="flex flex-col">
+										<a
+											class="font-medium underline-offset-4 hover:underline"
+											href={resolve('/(app)/organizzazioni/[id]', { id: o.id ?? '' })}>{o.name}</a
+										>
+										<span class="text-xs text-muted-foreground">{orgDetails(o)}</span>
+									</div>
+								{/each}
+							</Card.Content>
+							<Card.Footer class="flex flex-wrap gap-2">
+								<Button variant="outline" onclick={() => startMerge(pair)}>{m.dup_merge()}</Button>
+							</Card.Footer>
+						</Card.Root>
+					{/each}
+				</div>
+			{/if}
+		</PageSection>
+	</div>
 </div>
 
 <FormDialog
