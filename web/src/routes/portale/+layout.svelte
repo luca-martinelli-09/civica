@@ -1,58 +1,108 @@
 <script lang="ts">
-	import NotificationBell from '#lib/components/app/notification-bell.svelte';
-	import { goto } from '$app/navigation';
+	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
+	import CircleUserRoundIcon from '@lucide/svelte/icons/circle-user-round';
+	import ClipboardPenIcon from '@lucide/svelte/icons/clipboard-pen';
+	import HouseIcon from '@lucide/svelte/icons/house';
+	import WalletIcon from '@lucide/svelte/icons/wallet';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { api } from '#lib/api.js';
-	import { leaveDevice } from '#lib/register-queue.js';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import NotificationBell from '#lib/components/app/notification-bell.svelte';
 	import { applyAccountLanguage } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { cn } from '#lib/utils.js';
+	import FamilySwitch from './family-switch.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 	$effect(() => applyAccountLanguage(data.me));
 
-	async function logout() {
-		await leaveDevice();
-		await api('/auth/logout', { method: 'POST' });
-		await goto(resolve('/login'));
-	}
+	// le cinque voci: barra in basso sul telefono, in alto sul computer (docs/portale-struttura.md)
+	const items = [
+		{ href: resolve('/portale'), label: m.portal_nav_home, icon: HouseIcon, also: [] },
+		{
+			href: resolve('/portale/iscrizione'),
+			label: m.portal_enroll,
+			icon: ClipboardPenIcon,
+			also: []
+		},
+		{ href: resolve('/portale/prenota'), label: m.booking_nav, icon: CalendarPlusIcon, also: [] },
+		{
+			href: resolve('/portale/pagamenti'),
+			label: m.portal_nav_payments,
+			icon: WalletIcon,
+			also: [resolve('/portale/730')]
+		},
+		{
+			href: resolve('/portale/profilo'),
+			label: m.portal_nav_profile,
+			icon: CircleUserRoundIcon,
+			also: ['/portale/persona']
+		}
+	];
+	const active = (i: (typeof items)[number]) => {
+		const path = page.url.pathname;
+		if (i.href === resolve('/portale')) return path === i.href || path === `${i.href}/`;
+		return [i.href, ...i.also].some((h) => path === h || path.startsWith(`${h}/`));
+	};
+	// il selettore serve dove le pagine mostrano o propongono una persona
+	const switchable = $derived(
+		data.family.length > 1 && !page.url.pathname.startsWith('/portale/persona')
+	);
 </script>
 
-<div class="min-h-dvh bg-background">
+<div class="min-h-dvh bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
 	<a
 		href="#contenuto"
 		class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow"
 	>
 		{m.skip_to_content()}
 	</a>
-	<header class="border-b bg-card">
-		<div
-			class="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-3"
-		>
+	<header class="sticky top-0 z-30 border-b bg-card">
+		<div class="mx-auto flex min-h-14 max-w-3xl items-center gap-2 px-4">
 			<a
 				href={resolve('/portale')}
-				class="truncate rounded-sm font-[650] outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+				class="flex-1 truncate rounded-sm font-[650] outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
 				>{data.site.name}</a
 			>
-			<nav class="-mx-2 flex flex-wrap items-center gap-1 text-sm">
-				<Button variant="ghost" size="sm" href={resolve('/portale/iscrizione')}
-					>{m.portal_enroll()}</Button
-				>
-				<Button variant="ghost" size="sm" href={resolve('/portale/prenota')}
-					>{m.booking_nav()}</Button
-				>
-				<Button variant="ghost" size="sm" href={resolve('/portale/730')}>{m.portal_tax()}</Button>
-				<NotificationBell />
-				<Button variant="ghost" size="sm" onclick={logout}>{m.logout()}</Button>
+			<nav aria-label={m.portal_nav()} class="hidden items-center gap-1 md:flex">
+				{#each items as i (i.href)}
+					<a
+						href={i.href}
+						aria-current={active(i) ? 'page' : undefined}
+						class={cn(
+							'flex min-h-11 items-center rounded-md px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring',
+							active(i) && 'bg-selected'
+						)}>{i.label()}</a
+					>
+				{/each}
 			</nav>
+			<NotificationBell />
 		</div>
 	</header>
 	<main
 		id="contenuto"
 		tabindex="-1"
-		class="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6 outline-none"
+		class="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-5 outline-none md:py-8"
 	>
+		{#if switchable}<FamilySwitch family={data.family} />{/if}
 		{@render children()}
 	</main>
+	<nav
+		aria-label={m.portal_nav()}
+		class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+	>
+		{#each items as i (i.href)}
+			<a
+				href={i.href}
+				aria-current={active(i) ? 'page' : undefined}
+				class={cn(
+					'flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset',
+					active(i) && 'text-primary'
+				)}
+			>
+				<i.icon class="size-6" aria-hidden="true" />
+				{i.label()}
+			</a>
+		{/each}
+	</nav>
 </div>
