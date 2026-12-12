@@ -650,3 +650,175 @@ async fn la_foto_sostituita_dopo_la_fusione_resta(app: laravel::Application) {
     assert!(laravel::storage::exists(&new[0]).await.unwrap());
     assert_eq!(photos_of(t, &b).await, pb, "l'unita ha ancora la sua");
 }
+
+#[laravel::test]
+async fn doppioni_senza_famiglie(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let casa = json!({"email": "casa.rossi@esempio.it", "phone": "+393331234567"});
+    let with = |extra: Value| {
+        let mut body = casa.clone();
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        body
+    };
+    // genitore e figlio con la stessa email e lo stesso telefono, senza legami registrati
+    let papa = person(
+        &ctx,
+        &c,
+        with(json!({"first_name": "Mario", "last_name": "Rossi"})),
+    )
+    .await;
+    let figlio = person(
+        &ctx,
+        &c,
+        with(json!({"first_name": "Luca", "last_name": "Rossi"})),
+    )
+    .await;
+    // stesso nome scritto con nome e cognome invertiti e un accento
+    let doppio = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Rossi", "last_name": "Màrio"}),
+    )
+    .await;
+    // nome simile e stessa data di nascita
+    let anna = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Anna Maria", "last_name": "Verdi", "birth_date": "1980-03-01"}),
+    )
+    .await;
+    let anna2 = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Anna", "last_name": "Verdi", "birth_date": "1980-03-01"}),
+    )
+    .await;
+    // nonna e nipote omonime, legate da una relazione
+    let nonna = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Giulia", "last_name": "Neri"}),
+    )
+    .await;
+    let nipote = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Giulia", "last_name": "Neri"}),
+    )
+    .await;
+    let tipo = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/relation-types",
+        Some(json!({"code": "nonna", "name": "Nonna", "target": "person", "active": true})),
+    )
+    .await
+    .body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let rel = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/person-relations",
+        Some(json!({"relation_type_id": tipo, "person_id": nonna, "related_person_id": nipote})),
+    )
+    .await;
+    assert_eq!(rel.status, StatusCode::CREATED, "{}", rel.body);
+    // omonimi legati da una tutela
+    let mamma = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Sara", "last_name": "Galli"}),
+    )
+    .await;
+    let bimba = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Sara", "last_name": "Galli"}),
+    )
+    .await;
+    call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/guardianships",
+        Some(link(&mamma, &bimba)),
+    )
+    .await;
+
+    // un altro ente con un omonimo
+    let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let res = send(
+        &ctx.app,
+        "POST",
+        &ctx.b,
+        "/api/persons",
+        Some(&bruno),
+        Some(json!({"first_name": "Mario", "last_name": "Rossi"})),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+    let altro = res.body["id"].as_str().unwrap().to_owned();
+
+    let dups = call(&ctx, &c, "GET", "/api/persons/duplicates", None).await;
+    let pairs = dups.body.as_array().unwrap();
+    let find = |x: &str, y: &str| {
+        pairs.iter().find(|p| {
+            let (pa, pb) = (
+                p["a"]["id"].as_str().unwrap(),
+                p["b"]["id"].as_str().unwrap(),
+            );
+            (pa == x && pb == y) || (pa == y && pb == x)
+        })
+    };
+    assert!(
+        find(&papa, &figlio).is_none(),
+        "famiglia con email e telefono: {}",
+        dups.body
+    );
+    assert_eq!(find(&papa, &doppio).unwrap()["reasons"], json!(["name"]));
+    assert_eq!(
+        find(&anna, &anna2).unwrap()["reasons"],
+        json!(["name_birth"])
+    );
+    assert!(find(&nonna, &nipote).is_none(), "legate da una relazione");
+    assert!(find(&mamma, &bimba).is_none(), "legate da una tutela");
+    assert!(!dups.body.to_string().contains(&altro), "altro ente");
+    let theirs = send(
+        &ctx.app,
+        "GET",
+        &ctx.b,
+        "/api/persons/duplicates",
+        Some(&bruno),
+        None,
+    )
+    .await;
+    assert_eq!(theirs.body, json!([]), "nessun doppione dall'altro ente");
+
+    let res = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons/not-duplicates",
+        Some(json!({"person_id": anna2, "other_person_id": anna})),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let dups = call(&ctx, &c, "GET", "/api/persons/duplicates", None).await;
+    assert!(
+        !dups.body.to_string().contains(&anna2),
+        "segnate come diverse"
+    );
+}

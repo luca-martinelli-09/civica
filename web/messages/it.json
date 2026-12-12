@@ -458,7 +458,7 @@
 	"dup_empty": "Nessun possibile doppione.",
 	"dup_reason_email": "Stessa email",
 	"dup_reason_phone": "Stesso telefono",
-	"dup_reason_name_birth": "Stesso nome e data di nascita",
+	"dup_reason_name_birth": "Nome simile e stessa data di nascita",
 	"dup_reason_name": "Nome simile",
 	"dup_merge": "Unisci",
 	"dup_different": "Sono persone diverse",

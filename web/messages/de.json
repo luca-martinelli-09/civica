@@ -458,7 +458,7 @@
 	"dup_empty": "Keine möglichen Dubletten.",
 	"dup_reason_email": "Gleiche E-Mail",
 	"dup_reason_phone": "Gleiches Telefon",
-	"dup_reason_name_birth": "Gleicher Name und gleiches Geburtsdatum",
+	"dup_reason_name_birth": "Ähnlicher Name und gleiches Geburtsdatum",
 	"dup_reason_name": "Ähnlicher Name",
 	"dup_merge": "Zusammenführen",
 	"dup_different": "Es sind verschiedene Personen",

@@ -6006,8 +6006,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Possibili doppioni: stessa email, stesso telefono, nome simile con la stessa data di nascita
-         *     (o senza date). Esclusi quelli segnalati come persone diverse. Permesso `person.merge`.
+         * Possibili doppioni: nome simile (anche invertito) o stessa data di nascita con nome simile;
+         *     email e telefono in comune solo rafforzano. Esclusi i legati da tutela o relazione e i segnati
+         *     come diversi. I più probabili per primi, al più 50. Permesso `person.merge`.
          */
         get: operations["duplicates.index"];
         put?: never;
@@ -11775,8 +11776,11 @@ export interface components {
         DuplicatePair: {
             a: components["schemas"]["PersonRow"];
             b: components["schemas"]["PersonRow"];
-            /** @description `email`, `phone`, `name_birth` (stesso nome e data di nascita), `name` (nome simile). */
-            reason: string;
+            /**
+             * @description Perché si somigliano: `name_birth` (nome simile e stessa data di nascita) o `name` (nome
+             *     simile), poi `email` e `phone` in comune, che da soli non bastano.
+             */
+            reasons: string[];
         };
         EmailNotice: {
             /** @description Il codice della notifica, anche codice del suo modello email. */

@@ -23462,7 +23462,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Possibili doppioni: stessa email, stesso telefono, nome simile con la stessa data di nascita\n(o senza date). Esclusi quelli segnalati come persone diverse. Permesso `person.merge`.",
+        "summary": "Possibili doppioni: nome simile (anche invertito) o stessa data di nascita con nome simile;\nemail e telefono in comune solo rafforzano. Esclusi i legati da tutela o relazione e i segnati\ncome diversi. I più probabili per primi, al più 50. Permesso `person.merge`.",
         "operationId": "duplicates.index",
         "responses": {
           "200": {
@@ -41613,7 +41613,7 @@
         "required": [
           "a",
           "b",
-          "reason"
+          "reasons"
         ],
         "properties": {
           "a": {
@@ -41622,9 +41622,12 @@
           "b": {
             "$ref": "#/components/schemas/PersonRow"
           },
-          "reason": {
-            "type": "string",
-            "description": "`email`, `phone`, `name_birth` (stesso nome e data di nascita), `name` (nome simile)."
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Perché si somigliano: `name_birth` (nome simile e stessa data di nascita) o `name` (nome\nsimile), poi `email` e `phone` in comune, che da soli non bastano."
           }
         }
       },

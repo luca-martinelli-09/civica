@@ -86,9 +86,11 @@
 				{#each data.pairs as pair (pair.a.id + pair.b.id)}
 					<Card.Root>
 						<Card.Content class="flex flex-col gap-3">
-							<Badge variant="secondary" class="self-start"
-								>{reason[pair.reason]?.() ?? pair.reason}</Badge
-							>
+							<div class="flex flex-wrap gap-1">
+								{#each pair.reasons as r (r)}
+									<Badge variant="secondary">{reason[r]?.() ?? r}</Badge>
+								{/each}
+							</div>
 							{#each [pair.a, pair.b] as p (p.id)}
 								<div class="flex flex-col">
 									<a
