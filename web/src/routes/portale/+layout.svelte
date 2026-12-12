@@ -44,10 +44,18 @@
 		if (i.href === resolve('/portale')) return path === i.href || path === `${i.href}/`;
 		return [i.href, ...i.also].some((h) => path === h || path.startsWith(`${h}/`));
 	};
-	// il selettore serve dove le pagine mostrano o propongono una persona
-	const switchable = $derived(
-		data.family.length > 1 && !page.url.pathname.startsWith('/portale/persona')
-	);
+	// il selettore solo dove la scelta conta: home e pagamenti filtrano, iscrizione e prenotazione
+	// di un'attività o di uno spazio propongono la persona
+	const switchable = $derived.by(() => {
+		const path = page.url.pathname.replace(/\/$/, '');
+		return (
+			data.family.length > 1 &&
+			(path === '/portale' ||
+				path === '/portale/pagamenti' ||
+				path.startsWith('/portale/iscrizione/') ||
+				(path === '/portale/prenota' && page.url.searchParams.has('spazio')))
+		);
+	});
 </script>
 
 <div class="min-h-dvh bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
