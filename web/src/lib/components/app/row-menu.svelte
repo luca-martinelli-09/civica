@@ -34,37 +34,40 @@
 	let confirming = $state(false);
 </script>
 
-<DropdownMenu.Root>
-	<DropdownMenu.Trigger>
-		{#snippet child({ props })}
-			<Button {...props} variant="ghost" size="icon-sm" aria-label={m.pay_actions({ name })}>
-				<EllipsisIcon />
-			</Button>
-		{/snippet}
-	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="end">
-		{#each actions as a (a.label)}
-			{#if a.href}
-				<DropdownMenu.Item disabled={a.disabled}>
-					{#snippet child({ props })}
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- chi chiama passa un indirizzo da resolve() -->
-						<a {...props} href={a.href}>{a.label}</a>
-					{/snippet}
-				</DropdownMenu.Item>
-			{:else}
-				<DropdownMenu.Item disabled={a.disabled} onSelect={() => a.onselect?.()}
-					>{a.label}</DropdownMenu.Item
+<!-- un menu senza voci non si mostra -->
+{#if actions.length || remove}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} variant="ghost" size="icon-sm" aria-label={m.pay_actions({ name })}>
+					<EllipsisIcon />
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end">
+			{#each actions as a (a.label)}
+				{#if a.href}
+					<DropdownMenu.Item disabled={a.disabled}>
+						{#snippet child({ props })}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- chi chiama passa un indirizzo da resolve() -->
+							<a {...props} href={a.href}>{a.label}</a>
+						{/snippet}
+					</DropdownMenu.Item>
+				{:else}
+					<DropdownMenu.Item disabled={a.disabled} onSelect={() => a.onselect?.()}
+						>{a.label}</DropdownMenu.Item
+					>
+				{/if}
+			{/each}
+			{#if remove}
+				{#if actions.length}<DropdownMenu.Separator />{/if}
+				<DropdownMenu.Item variant="destructive" onSelect={() => (confirming = true)}
+					>{remove.label ?? m.delete()}</DropdownMenu.Item
 				>
 			{/if}
-		{/each}
-		{#if remove}
-			{#if actions.length}<DropdownMenu.Separator />{/if}
-			<DropdownMenu.Item variant="destructive" onSelect={() => (confirming = true)}
-				>{remove.label ?? m.delete()}</DropdownMenu.Item
-			>
-		{/if}
-	</DropdownMenu.Content>
-</DropdownMenu.Root>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+{/if}
 
 {#if remove}
 	<FormDialog

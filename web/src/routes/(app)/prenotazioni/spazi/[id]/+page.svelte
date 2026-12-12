@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -9,6 +8,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
@@ -587,71 +587,69 @@
 				{m.booking_settings_rate_add()}
 			</Button>
 		{/snippet}
-		{#each rates as r, i (i)}
-			<div
-				class="grid grid-cols-2 items-center gap-2 rounded-md border p-3 sm:grid-cols-[1fr_9rem_7rem_7rem_7rem_auto_auto]"
-			>
-				<Input aria-label={m.org_name()} placeholder={m.org_name()} required bind:value={r.label} />
-				<Choice
-					aria-label={m.booking_settings_mode()}
-					items={[
-						{ value: 'per_slot', label: m.booking_settings_per_slot() },
-						{ value: 'per_person', label: m.booking_settings_per_person() },
-						{ value: 'formula', label: m.booking_settings_formula() }
-					]}
-					bind:value={r.mode}
-				/>
-				<Input
-					type="number"
-					min="0"
-					step="0.01"
-					aria-label={m.invoice_price()}
-					placeholder={m.invoice_price()}
-					required
-					bind:value={r.euros}
-				/>
-				<Input type="time" aria-label={m.booking_settings_rate_from()} bind:value={r.from} />
-				<Input type="time" aria-label={m.booking_settings_rate_to()} bind:value={r.to} />
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={m.booking_settings_rate_up()}
-					disabled={i === 0}
-					onclick={() => ([rates[i - 1], rates[i]] = [rates[i], rates[i - 1]])}
+		<SortableList bind:items={rates} name={(r) => r.label} class="gap-2">
+			{#snippet row(r, i)}
+				<div
+					class="grid flex-1 grid-cols-2 items-center gap-2 rounded-md border p-3 sm:grid-cols-[1fr_9rem_7rem_7rem_7rem_auto]"
 				>
-					<ArrowUpIcon />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={m.booking_settings_rate_remove()}
-					onclick={() => rates.splice(i, 1)}
-				>
-					<Trash2Icon />
-				</Button>
-				{#if r.mode === 'formula'}
 					<Input
-						class="col-span-2 font-mono sm:col-span-5"
-						aria-label={m.booking_settings_formula()}
-						placeholder="base + max(0, booking.people - 4) * 500"
+						aria-label={m.org_name()}
+						placeholder={m.org_name()}
 						required
-						bind:value={r.formula}
+						bind:value={r.label}
 					/>
-				{/if}
-				<label class="col-span-1 flex min-h-9 items-center gap-2 text-sm sm:col-span-2">
-					<Checkbox bind:checked={r.members} />
-					{m.booking_settings_members()}
-				</label>
-				<Input
-					type="number"
-					min="0"
-					step="0.01"
-					aria-label={m.booking_settings_cap()}
-					placeholder={m.booking_settings_cap()}
-					bind:value={r.cap}
-				/>
-			</div>
-		{/each}
+					<Choice
+						aria-label={m.booking_settings_mode()}
+						items={[
+							{ value: 'per_slot', label: m.booking_settings_per_slot() },
+							{ value: 'per_person', label: m.booking_settings_per_person() },
+							{ value: 'formula', label: m.booking_settings_formula() }
+						]}
+						bind:value={r.mode}
+					/>
+					<Input
+						type="number"
+						min="0"
+						step="0.01"
+						aria-label={m.invoice_price()}
+						placeholder={m.invoice_price()}
+						required
+						bind:value={r.euros}
+					/>
+					<Input type="time" aria-label={m.booking_settings_rate_from()} bind:value={r.from} />
+					<Input type="time" aria-label={m.booking_settings_rate_to()} bind:value={r.to} />
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.booking_settings_rate_remove()}
+						onclick={() => rates.splice(i, 1)}
+					>
+						<Trash2Icon />
+					</Button>
+					{#if r.mode === 'formula'}
+						<Input
+							class="col-span-2 font-mono sm:col-span-5"
+							aria-label={m.booking_settings_formula()}
+							placeholder="base + max(0, booking.people - 4) * 500"
+							required
+							bind:value={r.formula}
+						/>
+					{/if}
+					<label class="col-span-1 flex min-h-9 items-center gap-2 text-sm sm:col-span-2">
+						<Checkbox bind:checked={r.members} />
+						{m.booking_settings_members()}
+					</label>
+					<Input
+						type="number"
+						min="0"
+						step="0.01"
+						aria-label={m.booking_settings_cap()}
+						placeholder={m.booking_settings_cap()}
+						bind:value={r.cap}
+					/>
+				</div>
+			{/snippet}
+		</SortableList>
 	</FormSection>
 
 	<FormSection title={m.pform_title()} description={m.pform_hint()} columns={1}>

@@ -12,8 +12,13 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { type FilterField, clearFilters } from '#lib/filters.js';
+	import { type FilterField, clearFilters, writeFilter } from '#lib/filters.js';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import BlockedItem from '#lib/components/app/blocked-item.svelte';
+	import FileDownIcon from '@lucide/svelte/icons/file-down';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import MoneyTable, { type MoneyRow } from '#lib/components/accounting/money-table.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
@@ -172,10 +177,25 @@
 	]);
 	const filter = $derived(page.url.searchParams.get('addebiti') || 'all');
 	const year = $derived(page.url.searchParams.get('anno') ?? '');
+	// gli annullati restano nascosti finché non si chiedono (o si filtra proprio su di loro)
+	const showCancelled = $derived(
+		page.url.searchParams.get('annullati') === '1' || filter === 'cancelled'
+	);
+	const showVoided = $derived(page.url.searchParams.get('incassi_annullati') === '1');
+	function toggleParam(key: string, on: boolean) {
+		const next = writeFilter(
+			page.url.searchParams,
+			{ key, label: '', kind: 'bool' },
+			on ? ['1'] : []
+		);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		return goto(`${page.url.pathname}?${next}`, { reset: false, replace: true });
+	}
 	const shown = $derived(
 		rows.filter(
 			(r) =>
 				(!year || r.year === year) &&
+				(showCancelled || r.status !== 'cancelled') &&
 				(filter === 'all' ||
 					(filter === 'open' && ['due', 'partial', 'overdue'].includes(r.status)) ||
 					r.status === filter)
@@ -242,29 +262,32 @@
 		[...new Set(p.allocations.map((a) => chargeName.get(a.installment_id)).filter(Boolean))].join(
 			', '
 		) || (p.available_cents > 0 ? m.pay_free_amount() : m.ledger_source_payment());
+	const voided = (p: Schemas['PersonPayment']) => !!p.void_reason || p.status === 'cancelled';
 	const paymentRows = $derived(
-		payments.map((p): MoneyRow<Schemas['PersonPayment']> => ({
-			key: p.id,
-			item: p,
-			date: p.received_on ?? p.created_at,
-			title: paymentTitle(p),
-			subtitle: [
-				p.payer_name,
-				p.provider ? (providers[p.provider] ?? p.provider) : null,
-				p.fee_cents ? m.payments_fee({ amount: money(p.fee_cents) }) : null,
-				p.void_reason,
-				p.note
-			]
-				.filter(Boolean)
-				.join(' · '),
-			method: methodLabel(p.method),
-			state: paymentState(p),
-			receipt: p.receipt_id
-				? { number: p.receipt_number ?? '', href: `/api/fiscal-documents/${p.receipt_id}/pdf` }
-				: null,
-			amount: p.amount_cents,
-			muted: !!p.void_reason || p.status !== 'succeeded'
-		}))
+		payments
+			.filter((p) => showVoided || !voided(p))
+			.map((p): MoneyRow<Schemas['PersonPayment']> => ({
+				key: p.id,
+				item: p,
+				date: p.received_on ?? p.created_at,
+				title: paymentTitle(p),
+				subtitle: [
+					p.payer_name,
+					p.provider ? (providers[p.provider] ?? p.provider) : null,
+					p.fee_cents ? m.payments_fee({ amount: money(p.fee_cents) }) : null,
+					p.void_reason,
+					p.note
+				]
+					.filter(Boolean)
+					.join(' · '),
+				method: methodLabel(p.method),
+				state: paymentState(p),
+				receipt: p.receipt_id
+					? { number: p.receipt_number ?? '', href: `/api/fiscal-documents/${p.receipt_id}/pdf` }
+					: null,
+				amount: p.amount_cents,
+				muted: !!p.void_reason || p.status !== 'succeeded'
+			}))
 	);
 
 	// azioni massive: sulle righe spuntate, con il riepilogo prima e l'esito per riga dopo
@@ -357,7 +380,7 @@
 			items: chosenCharges.map((r) => ({
 				key: r.charge.id,
 				label: `${r.charge.description} · ${money(r.amount)}`,
-				skip: cancellable(r) ? undefined : m.bulk_charge_not_cancellable()
+				skip: cancelBlocked(r)
 			})),
 			run: (id, reason) =>
 				api(`/charges/${id}/cancellation`, {
@@ -431,10 +454,55 @@
 			method: 'POST',
 			body: { reason: cancelReason } satisfies Schemas['ChargeCancellationInput']
 		});
-	const cancellable = (r: Row) =>
-		r.status !== 'cancelled' &&
-		r.paid === 0 &&
-		['manual', 'late_fee', 'import'].includes(r.charge.source);
+	// da dove viene un addebito: dove si apre e da dove si chiude. L'API dà l'offerta ma non l'id
+	// dell'origine, perciò si apre la sezione della scheda che la elenca.
+	type Origin = { href?: string; open: string; reason: string };
+	const tabOf = (section: string) =>
+		organization
+			? undefined
+			: `${resolve('/(app)/persone/[id]', { id: person })}?sezione=${section}`;
+	function origin(c: Schemas['Charge']): Origin | null {
+		switch (c.source) {
+			case 'enrollment':
+				return {
+					href: tabOf('attivita'),
+					open: m.charge_open_enrollments(),
+					reason: m.charge_cancel_from_enrollment()
+				};
+			case 'booking':
+			case 'ticket':
+				return {
+					href: tabOf('prenotazioni'),
+					open: m.charge_open_bookings(),
+					reason: m.charge_cancel_from_booking()
+				};
+			case 'loan':
+				return {
+					href: tabOf('inventario'),
+					open: m.charge_open_loans(),
+					reason: m.charge_cancel_from_loan()
+				};
+			case 'practice':
+				return {
+					href: resolve('/(app)/pratiche'),
+					open: m.charge_open_practices(),
+					reason: m.charge_cancel_from_practice()
+				};
+			default:
+				return null;
+		}
+	}
+	/** Perché l'addebito non si annulla da qui; niente se si annulla (a mano, mora, importato, senza incassi). */
+	function cancelBlocked(r: Row): string | undefined {
+		if (r.status === 'cancelled') return m.pay_status_cancelled();
+		const o = origin(r.charge);
+		if (o) return o.reason;
+		if (r.paid > 0) return m.charge_cancel_paid();
+		return undefined;
+	}
+	const receiptsOf = (r: Row) => r.payments.filter((p) => p.receipt_id);
+	const seePayments = () =>
+		document.getElementById('incassi')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
 	const pickedLeft = $derived(
 		open.filter((i) => picked.includes(i.id)).reduce((s, i) => s + i.left, 0)
@@ -499,50 +567,75 @@
 
 {#snippet chargeMenu(row: MoneyRow<Row>)}
 	{@const r = row.item}
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Button
-					{...props}
-					variant="ghost"
-					size="icon-sm"
-					aria-label={m.pay_actions({ name: r.charge.description })}
-				>
-					<EllipsisIcon />
-				</Button>
-			{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end">
-			{#if r.charge.offer_id}
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a {...props} href={resolve('/(app)/offerte/[id]', { id: r.charge.offer_id! })}
-							>{m.money_open_offer({ name: r.charge.offer_name ?? '' })}</a
+	{@const o = origin(r.charge)}
+	{@const blocked = cancelBlocked(r)}
+	<!-- un menu senza voci non si mostra (es. addebito a mano annullato) -->
+	{#if o?.href || r.charge.offer_id || r.left > 0 || r.payments.length > 0 || r.status !== 'cancelled'}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						variant="ghost"
+						size="icon-sm"
+						aria-label={m.pay_actions({ name: r.charge.description })}
+					>
+						<EllipsisIcon />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				{#if o?.href}
+					<DropdownMenu.Item>
+						{#snippet child({ props })}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+							<a {...props} href={o.href}>{o.open}</a>
+						{/snippet}
+					</DropdownMenu.Item>
+				{/if}
+				{#if r.charge.offer_id}
+					<DropdownMenu.Item>
+						{#snippet child({ props })}
+							<a {...props} href={resolve('/(app)/offerte/[id]', { id: r.charge.offer_id! })}
+								>{m.money_open_offer({ name: r.charge.offer_name ?? '' })}</a
+							>
+						{/snippet}
+					</DropdownMenu.Item>
+				{/if}
+				{#if r.left > 0}
+					<DropdownMenu.Item onSelect={() => start([r.charge.id])}>
+						<BanknoteIcon />{m.pay_record_for()}
+					</DropdownMenu.Item>
+				{/if}
+				{#each receiptsOf(r) as p (p.id)}
+					<DropdownMenu.Item>
+						{#snippet child({ props })}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- PDF dell'API -->
+							<a {...props} href="/api/fiscal-documents/{p.receipt_id}/pdf" download>
+								<FileDownIcon />{m.pay_receipt_download({ number: p.receipt_number ?? '' })}
+							</a>
+						{/snippet}
+					</DropdownMenu.Item>
+				{/each}
+				{#if r.payments.length > 0}
+					<DropdownMenu.Item onSelect={seePayments}>{m.charge_see_payments()}</DropdownMenu.Item>
+				{/if}
+				{#if r.status !== 'cancelled'}
+					<DropdownMenu.Separator />
+					{#if blocked}
+						<BlockedItem label={m.charge_cancel()} reason={blocked} />
+					{:else}
+						<DropdownMenu.Item
+							variant="destructive"
+							onSelect={() => ((cancelling = r.charge), (cancelReason = ''), (cancelOpen = true))}
 						>
-					{/snippet}
-				</DropdownMenu.Item>
-			{/if}
-			{#if r.left > 0}
-				<DropdownMenu.Item onSelect={() => start([r.charge.id])}>
-					<BanknoteIcon />{m.pay_record_for()}
-				</DropdownMenu.Item>
-			{/if}
-			{#if cancellable(r)}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item
-					variant="destructive"
-					onSelect={() => ((cancelling = r.charge), (cancelReason = ''), (cancelOpen = true))}
-				>
-					{m.charge_cancel()}
-				</DropdownMenu.Item>
-			{:else if r.status !== 'cancelled'}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item disabled>
-					<span class="text-xs whitespace-normal">{m.bulk_charge_not_cancellable()}</span>
-				</DropdownMenu.Item>
-			{/if}
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+							{m.charge_cancel()}
+						</DropdownMenu.Item>
+					{/if}
+				{/if}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	{/if}
 {/snippet}
 
 {#snippet chargeDetails(row: MoneyRow<Row>)}
@@ -570,6 +663,13 @@
 			</li>
 		{/each}
 	</ul>
+{/snippet}
+
+{#snippet cancelledToggle(id: string, key: string, on: boolean)}
+	<div class="flex items-center gap-2">
+		<Switch {id} checked={on} onCheckedChange={(v) => toggleParam(key, v)} />
+		<Label for={id} class="font-normal whitespace-nowrap">{m.charges_show_cancelled()}</Label>
+	</div>
 {/snippet}
 
 {#snippet paid(row: MoneyRow<Row>)}{money(row.item.paid)}{/snippet}
@@ -662,7 +762,11 @@
 		{#if charges.length === 0 && payments.length === 0}
 			<EmptyState title={m.pay_empty_title()} />
 		{:else}
-			<FilterBar fields={yearFields} search={false} />
+			<FilterBar fields={yearFields} search={false}>
+				{#snippet actions()}
+					{@render cancelledToggle('charges-cancelled', 'annullati', showCancelled)}
+				{/snippet}
+			</FilterBar>
 			<MoneyTable
 				rows={chargeRows}
 				label={m.money_charges()}
@@ -683,23 +787,29 @@
 				total={totals.amount}
 				empty={{ title: m.money_no_charges() }}
 				filtered={charges.length > 0}
-				onclear={() => clearFilters(yearFields)}
+				onclear={() => clearFilters(yearFields, ['annullati'])}
 			/>
 		{/if}
 	</PageSection>
 
 	{#if charges.length > 0 || payments.length > 0}
-		<PageSection bare title={m.money_payments()}>
-			{#snippet description()}{m.money_payments_hint()}{/snippet}
-			<MoneyTable
-				rows={paymentRows}
-				label={m.money_payments()}
-				receipt
-				bind:selected={pickedPayments}
-				menu={paymentMenu}
-				empty={{ title: m.money_no_payments() }}
-			/>
-		</PageSection>
+		<!-- «Vedi gli incassi» di un addebito porta qui, sotto l'intestazione fissa -->
+		<div id="incassi" class="scroll-mt-28">
+			<PageSection bare title={m.money_payments()}>
+				{#snippet description()}{m.money_payments_hint()}{/snippet}
+				{#snippet action()}
+					{@render cancelledToggle('payments-cancelled', 'incassi_annullati', showVoided)}
+				{/snippet}
+				<MoneyTable
+					rows={paymentRows}
+					label={m.money_payments()}
+					receipt
+					bind:selected={pickedPayments}
+					menu={paymentMenu}
+					empty={{ title: m.money_no_payments() }}
+				/>
+			</PageSection>
+		</div>
 	{/if}
 </div>
 

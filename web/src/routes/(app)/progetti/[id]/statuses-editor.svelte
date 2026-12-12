@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -45,12 +44,6 @@
 		(rows.find((x) => x.id && x.category === r.category) ?? rows.find((x) => x.id))?.id;
 	const target = (r: Schemas['Status']) => moves[r.id] ?? fallback(r);
 
-	function move(i: number, by: number) {
-		const next = [...rows];
-		[next[i], next[i + by]] = [next[i + by], next[i]];
-		rows = next;
-	}
-
 	function remove(i: number) {
 		const row = rows[i];
 		const old = statuses.find((s) => s.id === row.id);
@@ -84,9 +77,9 @@
 	{#if error}<ErrorAlert message={error} />{/if}
 	{#if readonly}<p class="text-sm text-muted-foreground">{m.error_project_archived()}</p>{/if}
 	<fieldset class="contents" disabled={readonly}>
-		<ul class="flex flex-col gap-2">
-			{#each rows as r, i (r.id ?? i)}
-				<li class="flex flex-wrap items-center gap-2">
+		<SortableList bind:items={rows} name={(r) => r.name} class="gap-2">
+			{#snippet row(r, i)}
+				<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
 					<Input
 						class="min-w-32 flex-1"
 						aria-label={m.tasks_status_name()}
@@ -99,40 +92,18 @@
 						items={categories}
 						bind:value={r.category}
 					/>
-					<div class="flex">
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon-sm"
-							aria-label={m.home_move_up()}
-							disabled={i === 0}
-							onclick={() => move(i, -1)}
-						>
-							<ArrowUpIcon />
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon-sm"
-							aria-label={m.home_move_down()}
-							disabled={i === rows.length - 1}
-							onclick={() => move(i, 1)}
-						>
-							<ArrowDownIcon />
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon-sm"
-							aria-label={m.states_remove({ label: r.name })}
-							onclick={() => remove(i)}
-						>
-							<XIcon />
-						</Button>
-					</div>
-				</li>
-			{/each}
-		</ul>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-sm"
+						aria-label={m.states_remove({ label: r.name })}
+						onclick={() => remove(i)}
+					>
+						<XIcon />
+					</Button>
+				</div>
+			{/snippet}
+		</SortableList>
 		{#each removed as r (r.id)}
 			<Field.Field>
 				<Field.FieldLabel for="move-{r.id}"
