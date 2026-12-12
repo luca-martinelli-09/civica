@@ -9760,6 +9760,11 @@ export interface components {
             /** Format: date-time */
             valid_until: string;
         };
+        /**
+         * @description Livello concesso a un client in un'area: nessuno, lettura (le GET) o scrittura.
+         * @enum {string}
+         */
+        AccessLevel: "none" | "read" | "write";
         AccessRecovery: {
             /** Format: date-time */
             completed_at?: string | null;
@@ -10259,7 +10264,7 @@ export interface components {
              *     Senza, ogni area al livello chiesto dal client. Mai oltre quello che il client chiede.
              */
             levels?: {
-                [key: string]: components["schemas"]["Level"];
+                [key: string]: components["schemas"]["AccessLevel"];
             } | null;
         };
         /** @description Parametri della richiesta di autorizzazione, come li riceve la pagina `/autorizza`. */
@@ -11415,7 +11420,7 @@ export interface components {
             last_used_at?: string | null;
             /** @description Il livello concesso in ogni area del consenso. */
             levels: {
-                [key: string]: components["schemas"]["Level"];
+                [key: string]: components["schemas"]["AccessLevel"];
             };
             /** @description `read` se nessuna area è in scrittura, altrimenti `write`. */
             scope: string;

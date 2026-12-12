@@ -33,6 +33,7 @@ pub fn issuer(state: &AppState, headers: &HeaderMap) -> String {
     utoipa::ToSchema,
 )]
 #[serde(rename_all = "lowercase")]
+#[schema(as = AccessLevel)]
 pub enum Level {
     #[default]
     None,
@@ -292,19 +293,18 @@ pub struct Grant {
 pub async fn bearer(token: &str) -> laravel::Result<Option<Grant>> {
     // SQL: `update … from … returning`: token valido, autorizzazione e account attivi in una sola
     // istruzione, che segna anche l'uso
-    let row: Option<(Uuid, Uuid, crate::sql::Jsonb<LevelMap>)> =
-        crate::sql::query_built(&format!(
-            "update oauth_grant g set last_used_at = now()
+    let row: Option<(Uuid, Uuid, crate::sql::Jsonb<LevelMap>)> = crate::sql::query_built(&format!(
+        "update oauth_grant g set last_used_at = now()
          from oauth_token t, account a
          where t.token_hash = $1 and t.kind = 'access' and t.expires_at > now()
            and g.tenant_id = t.tenant_id and g.id = t.grant_id and g.revoked_at is null
            and a.tenant_id = g.tenant_id and a.id = g.account_id and a.status = 'active'
          returning g.id, g.account_id, {GRANT_LEVELS}"
-        ))
-        .bind(token_hash(token))
-        .bind(area_names())
-        .optional()
-        .await?;
+    ))
+    .bind(token_hash(token))
+    .bind(area_names())
+    .optional()
+    .await?;
     Ok(row.map(|(id, account_id, map)| Grant {
         id,
         account_id,
