@@ -78,6 +78,7 @@
 	"error_auth_invalid_code": "Codice non valido o già usato. Controlla l'ora del telefono e riprova.",
 	"error_auth_two_factor_already_enabled": "La verifica in due passaggi è già attiva.",
 	"error_auth_two_factor_mandatory": "La verifica in due passaggi è obbligatoria per il tuo ruolo.",
+	"error_platform_two_factor_required": "Completa prima la verifica in due passaggi della console.",
 	"nav_home": "Home",
 	"nav_people": "Persone",
 	"people_description": "Iscritti, soci, tutori, staff e volontari dell'ente.",

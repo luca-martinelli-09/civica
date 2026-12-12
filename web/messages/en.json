@@ -78,6 +78,7 @@
 	"error_auth_invalid_code": "Invalid or already used code. Check your phone's clock and try again.",
 	"error_auth_two_factor_already_enabled": "Two-step verification is already on.",
 	"error_auth_two_factor_mandatory": "Two-step verification is required for your role.",
+	"error_platform_two_factor_required": "Complete the console two-step verification first.",
 	"nav_home": "Home",
 	"nav_people": "People",
 	"people_description": "Members, enrolled people, guardians, staff and volunteers.",

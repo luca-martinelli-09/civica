@@ -78,6 +78,7 @@
 	"error_auth_invalid_code": "Code ungültig oder bereits verwendet. Prüfen Sie die Uhrzeit Ihres Telefons und versuchen Sie es erneut.",
 	"error_auth_two_factor_already_enabled": "Die Zwei-Faktor-Bestätigung ist bereits aktiv.",
 	"error_auth_two_factor_mandatory": "Die Zwei-Faktor-Bestätigung ist für Ihre Rolle verpflichtend.",
+	"error_platform_two_factor_required": "Schließen Sie zuerst die Zwei-Faktor-Bestätigung der Konsole ab.",
 	"nav_home": "Startseite",
 	"nav_people": "Personen",
 	"people_description": "Eingeschriebene, Mitglieder, Erziehungsberechtigte, Mitarbeitende und Freiwillige der Körperschaft.",
