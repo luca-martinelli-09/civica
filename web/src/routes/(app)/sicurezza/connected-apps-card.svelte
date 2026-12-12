@@ -5,6 +5,8 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { areaLabel, levelLabel, type Level } from '#lib/oauth-areas.js';
 
 	let { apps }: { apps: Schemas['ConnectedApp'][] } = $props();
 
@@ -21,7 +23,19 @@
 {#snippet nameCell(a: Schemas['ConnectedApp'])}<span class="font-medium">{a.client_name}</span
 	>{/snippet}
 {#snippet scopeCell(a: Schemas['ConnectedApp'])}
-	{a.scope === 'write' ? m.connected_apps_scope_write() : m.connected_apps_scope_read()}
+	{@const given = Object.entries(a.levels).filter(([, l]) => l !== 'none')}
+	{@const same = new Set(Object.values(a.levels))}
+	{#if given.length === 0}
+		{m.connected_apps_none()}
+	{:else if same.size === 1}
+		{a.scope === 'write' ? m.connected_apps_scope_write() : m.connected_apps_scope_read()}
+	{:else}
+		<span class="flex flex-wrap gap-1">
+			{#each given as [area, level] (area)}
+				<Badge variant="outline">{areaLabel(area)}: {levelLabel(level as Level)}</Badge>
+			{/each}
+		</span>
+	{/if}
 {/snippet}
 {#snippet createdCell(a: Schemas['ConnectedApp'])}{date(a.created_at)}{/snippet}
 {#snippet usedCell(a: Schemas['ConnectedApp'])}{a.last_used_at

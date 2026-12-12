@@ -4,16 +4,19 @@
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { areaLabel, LEVELS, type Level } from '#lib/oauth-areas.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	let pending = $state(false);
-	// i client chiedono di solito tutto: chi accede può concedere solo la lettura
-	let access = $state<'write' | 'read'>('write');
+	// un livello per area; si parte da quanto chiede il client (di solito tutto)
+	const most = (): Level => (data.preview?.scope === 'write' ? 'write' : 'read');
+	const all = (level: Level) =>
+		Object.fromEntries((data.preview?.areas ?? []).map((a) => [a, level])) as Record<string, Level>;
+	let levels = $state(all(most()));
 	let error = $state<string | null>(null);
 
 	async function decide(approve: boolean) {
@@ -23,7 +26,7 @@
 			const params = Object.fromEntries(page.url.searchParams);
 			const res = await api<Schemas['AuthorizeRedirect']>('/oauth/authorize', {
 				method: 'POST',
-				body: { ...params, approve, read_only: access === 'read' } as Schemas['AuthorizeDecision']
+				body: { ...params, approve, levels } as unknown as Schemas['AuthorizeDecision']
 			});
 			// si torna al client, su un altro sito o sul suo computer
 			window.location.assign(res.redirect_to);
@@ -42,17 +45,41 @@
 	>
 		<div class="flex flex-col gap-3 text-sm">
 			{#if error}<ErrorAlert message={error} />{/if}
-			{#if preview.scope === 'write'}
-				<RadioGroup.Root bind:value={access} aria-label={m.oauth_access()} class="gap-2">
-					{#each [['write', m.oauth_scope_write()], ['read', m.oauth_scope_read()]] as [value, label] (value)}
-						<label class="flex items-start gap-3 rounded-md border p-3">
-							<RadioGroup.Item {value} class="mt-0.5" />
-							<span class="font-medium">{label}</span>
-						</label>
-					{/each}
-				</RadioGroup.Root>
-			{:else}
-				<p class="font-medium">{m.oauth_scope_read()}</p>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<span class="font-medium">{m.oauth_areas()}</span>
+				<span class="flex gap-1">
+					<Button size="sm" variant="outline" onclick={() => (levels = all('read'))}>
+						{m.oauth_preset_read()}
+					</Button>
+					{#if preview.scope === 'write'}
+						<Button size="sm" variant="outline" onclick={() => (levels = all('write'))}>
+							{m.oauth_preset_all()}
+						</Button>
+					{/if}
+				</span>
+			</div>
+			<ul class="flex flex-col divide-y rounded-md border">
+				{#each preview.areas as area (area)}
+					<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+						<span>{areaLabel(area)}</span>
+						<div role="group" aria-label={areaLabel(area)} class="flex rounded-md border p-0.5">
+							{#each LEVELS as [level, label] (level)}
+								<Button
+									size="sm"
+									variant={levels[area] === level ? 'secondary' : 'ghost'}
+									aria-pressed={levels[area] === level}
+									disabled={level === 'write' && preview.scope !== 'write'}
+									onclick={() => (levels[area] = level)}
+								>
+									{label()}
+								</Button>
+							{/each}
+						</div>
+					</li>
+				{/each}
+			</ul>
+			{#if preview.scope !== 'write'}
+				<p class="text-muted-foreground">{m.oauth_write_not_asked()}</p>
 			{/if}
 			<p class="text-muted-foreground">{m.oauth_excluded()}</p>
 			<p class="text-muted-foreground">{m.oauth_return({ host: preview.redirect_host })}</p>

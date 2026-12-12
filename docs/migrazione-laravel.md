@@ -1044,3 +1044,18 @@ dell'ente. La migrazione `0024_via_gli_accessi_di_supporto` toglie `platform.sup
 (il numero `0023` è lasciato a un altro ramo in corso). Restano `audit_log.operator_id`, l'azione
 `impersonate` (righe storiche) e l'argomento `operator` di `tenancy::act_as`/`run_by` (il recupero
 dell'accesso scrive come operatore). Per aiutare un ente ora: un account che l'ente stesso crea per chi lo assiste (con il ruolo che serve, da togliere alla fine), oppure, se l'ente è rimasto senza amministratori, il recupero dell'accesso.
+
+## Chiavi API con limiti e consenso MCP per area (12/12/2026)
+
+- **Chiavi dell'API pubblica**: descrizione, scadenza (`expires_at`) e indirizzi ammessi
+  (`allowed_ips`, IP o reti CIDR confrontati col tipo `inet`, l'IP è `tenancy::request_ip`); una
+  chiave scaduta è un 401, da un indirizzo fuori elenco un 403 (`api_key.ip`). L'ultimo uso si
+  aggiorna al più una volta al minuto. La chiave intera si vede solo nella risposta della
+  creazione; la nuova chiave si crea su una pagina sua (`/impostazioni/api/nuova`), non più in
+  un dialogo. I permessi restano quelli che `/v1` serve (`enrollments.read`, `offers.read`).
+- **Consenso MCP per area**: `oauth_grant.levels` (jsonb) con Nessuno/Lettura/Scrittura per area;
+  aree, percorsi e regole in `docs/mcp-aree.md`. Le autorizzazioni di prima (`levels` vuoto)
+  valgono col loro `scope` in ogni area.
+- Migrazione `0025_chiavi_e_consensi_per_area` (0023 e 0024 sono di altri rami).
+- **Test**: `api_pubblica::scadenza_indirizzi_e_segreto_della_chiave`,
+  `mcp::livelli_per_area_del_consenso`, unitari `actions::oauth` e `actions::api_keys`.
