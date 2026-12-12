@@ -180,24 +180,21 @@
 				{/each}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
+		{#snippet toolbar()}
+			<div class="flex flex-wrap items-center gap-1" role="group" aria-label={m.qx_mode()}>
+				{#each [['builder', m.qx_builder()], ['text', m.qx_text()]] as [value, name] (value)}
+					<Button
+						size="sm"
+						variant={mode === value ? 'secondary' : 'ghost'}
+						aria-pressed={mode === value}
+						onclick={() => (mode = value as 'builder' | 'text')}
+					>
+						{name}
+					</Button>
+				{/each}
+			</div>
+		{/snippet}
 	</PageHeader>
-
-	<div
-		class="flex flex-wrap items-center gap-1 border-b pb-2"
-		role="group"
-		aria-label={m.qx_mode()}
-	>
-		{#each [['builder', m.qx_builder()], ['text', m.qx_text()]] as [value, name] (value)}
-			<Button
-				size="sm"
-				variant={mode === value ? 'secondary' : 'ghost'}
-				aria-pressed={mode === value}
-				onclick={() => (mode = value as 'builder' | 'text')}
-			>
-				{name}
-			</Button>
-		{/each}
-	</div>
 
 	{#if mode === 'text'}
 		<form

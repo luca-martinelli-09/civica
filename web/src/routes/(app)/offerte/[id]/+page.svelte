@@ -56,26 +56,27 @@
 		<PencilIcon data-icon="inline-start" />
 		{m.offers_edit()}
 	</Button>
-</PageHeader>
-
-<nav
-	aria-label={m.person_tabs()}
-	class="tabs-scroll flex flex-wrap items-center gap-1 border-b pb-2"
-	{@attach currentTabInView}
->
-	{#each tabs as t (t.id)}
-		<Button
-			size="sm"
-			variant={tab === t.id ? 'secondary' : 'ghost'}
-			href={`?sezione=${t.id}`}
-			aria-current={tab === t.id ? 'page' : undefined}
-			data-sveltekit-reset={false}
-			data-sveltekit-replacestate
+	{#snippet toolbar()}
+		<nav
+			aria-label={m.person_tabs()}
+			class="tabs-scroll flex flex-wrap items-center gap-1"
+			{@attach currentTabInView}
 		>
-			{t.label}
-		</Button>
-	{/each}
-</nav>
+			{#each tabs as t (t.id)}
+				<Button
+					size="sm"
+					variant={tab === t.id ? 'secondary' : 'ghost'}
+					href={`?sezione=${t.id}`}
+					aria-current={tab === t.id ? 'page' : undefined}
+					data-sveltekit-reset={false}
+					data-sveltekit-replacestate
+				>
+					{t.label}
+				</Button>
+			{/each}
+		</nav>
+	{/snippet}
+</PageHeader>
 
 <div class="grid items-stretch gap-4 xl:grid-cols-2">
 	{#if tab === 'iscrizioni'}

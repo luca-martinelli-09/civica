@@ -35,9 +35,11 @@
 	<title>{m.nav_organization()} · {m.app_name()}</title>
 </svelte:head>
 
-<PageHeader title={m.nav_organization()} description={m.org_description()} />
-
-<PageSections label={m.settings_sections()} {tabs} bind:current={tab} />
+<PageHeader title={m.nav_organization()} description={m.org_description()}>
+	{#snippet toolbar()}
+		<PageSections label={m.settings_sections()} {tabs} bind:current={tab} />
+	{/snippet}
+</PageHeader>
 
 <div class="grid items-stretch gap-4 xl:grid-cols-2">
 	{#if tab === 'ente'}

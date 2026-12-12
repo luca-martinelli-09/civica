@@ -5,7 +5,7 @@
 
 	/**
 	 * Le sezioni di una pagina lunga, in `?sezione=`; la prima è quella senza parametro.
-	 * Restituisce in `current` la sezione aperta.
+	 * Restituisce in `current` la sezione aperta. Va nella `toolbar` di `PageHeader`, che ha il bordo.
 	 */
 	let {
 		tabs,
@@ -33,7 +33,7 @@
 
 <nav
 	aria-label={label}
-	class="tabs-scroll flex flex-wrap items-center gap-1 border-b pb-2"
+	class="tabs-scroll flex flex-wrap items-center gap-1"
 	{@attach currentTabInView}
 >
 	{#each tabs as t (t.id)}
