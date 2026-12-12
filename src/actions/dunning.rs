@@ -242,6 +242,7 @@ pub async fn send_notices() -> Result<usize, AppError> {
                 for (to, email, name) in recipients {
                     enqueue_email(
                         NewEmail {
+                            source: None,
                             person_id: Some(to),
                             recipient: &email,
                             template,
@@ -336,6 +337,7 @@ async fn send_escalations(
     }
     for ((person, email), lines) in lists {
         enqueue_email(NewEmail {
+            source: None,
             person_id: person,
             recipient: &email,
             template: "dunning-escalation",

@@ -545,6 +545,7 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
             );
             enqueue_email(
                 NewEmail {
+                    source: Some(("enrollment", id)),
                     person_id: Some(guardian),
                     recipient: &email,
                     template: "signature-needed",

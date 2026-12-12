@@ -152,6 +152,10 @@ pub(crate) async fn send(
         }
     };
     let message_id = crate::messages::enqueue_email(crate::messages::NewEmail {
+        source: Some(match doc {
+            Sendable::Fiscal(id) => ("fiscal_document", id),
+            Sendable::Estimate(id) => ("estimate", id),
+        }),
         person_id: a.person_id,
         recipient: &recipient,
         template: "document-email",

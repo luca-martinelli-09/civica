@@ -239,6 +239,7 @@ pub async fn send_reminders() -> Result<usize, AppError> {
                 for (person_id, email, first_name) in recipients {
                     enqueue_email(
                         NewEmail {
+                            source: None,
                             person_id: Some(person_id),
                             recipient: &email,
                             template: "document-expiring",

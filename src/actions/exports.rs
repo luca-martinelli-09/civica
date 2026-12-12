@@ -243,6 +243,7 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
                 for to in &recipients.0 {
                     enqueue_email(
                         NewEmail {
+                            source: None,
                             person_id: None,
                             recipient: to,
                             template: "export-ready",

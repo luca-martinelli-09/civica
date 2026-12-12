@@ -120,6 +120,7 @@ pub async fn issue(
             .await?;
     let (page, template) = purpose.page_and_template();
     enqueue_email(NewEmail {
+        source: None,
         person_id: Some(person_id),
         recipient: &email,
         template,

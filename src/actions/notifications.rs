@@ -117,6 +117,7 @@ pub async fn send_digests(
                 for (person, email, name) in staff {
                     crate::messages::enqueue_optional(
                         NewEmail {
+                            source: None,
                             person_id: Some(person),
                             recipient: &email,
                             template: "enrollments-digest",

@@ -63,7 +63,8 @@ pub fn providers(
         .collect()
 }
 
-/// Invia un messaggio in coda, se è ancora da inviare (un tentativo precedente può averlo fatto).
+/// Invia un messaggio in coda, se è ancora da inviare (un tentativo precedente può averlo fatto, o
+/// l'hanno annullato). Ogni tentativo si conta, con l'oggetto composto e l'errore se non parte.
 pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
     let composed = crate::tenancy::run(tenant, async || -> laravel::Result<_> {
         let Queued {
@@ -88,6 +89,14 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
                     (subject, body, None)
                 }
             };
+        Queued::query()
+            .filter(Queued::id.eq(id))
+            .update_values(values! {
+                attempts: db::raw!("attempts + 1"),
+                last_attempt_at: db::raw!("now()"),
+                subject: subject.as_str(),
+            })
+            .await?;
         Ok(Some((channel, recipient, subject, text, html, payload)))
     })
     .await?;
@@ -126,13 +135,29 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
             unsubscribe,
             attachment,
         })
-        .await?;
+        .await;
+    let sent = match sent {
+        Ok(sent) => sent,
+        Err(e) => {
+            // resta in coda per il prossimo tentativo, con l'errore da leggere nel registro
+            let error = e.to_string();
+            crate::tenancy::run(tenant, async || {
+                Queued::query()
+                    .filter(Queued::id.eq(id))
+                    .update_values(values! { error: error.as_str() })
+                    .await
+            })
+            .await?;
+            return Err(e);
+        }
+    };
     mark_message(tenant, id, "sent", sent.id(), None)
         .await
         .map_err(|e| laravel::Error::msg(e.to_string()))
 }
 
-/// Stato finale del messaggio; i segreti del payload (link con token) non restano nel database.
+/// Stato finale di un messaggio ancora in coda (uno annullato resta com'è). Inviato, i segreti del
+/// payload (link con token, allegato) non restano nel database; fallito, restano per «Ritenta».
 pub async fn mark_message(
     tenant: Uuid,
     id: Uuid,
@@ -143,15 +168,17 @@ pub async fn mark_message(
     crate::tenancy::run(tenant, async || {
         // i segreti escono dal payload nella stessa istruzione (aggregato jsonb)
         Queued::query()
-            .filter(Queued::id.eq(id))
+            .filter(Queued::id.eq(id) & Queued::status.eq("queued"))
             .update_values(values! {
                 status: status,
                 provider_ref: provider_ref,
                 error: error,
                 sent_at: db::raw!("case when {status} = 'sent' then now() end"),
                 payload: db::raw!(
-                    "(select coalesce(jsonb_object_agg(key, value), jsonb_build_object()) from jsonb_each(payload)
-                      where key not like {SECRET_PREFIX} || '%')"
+                    "case when {status} = 'sent' then
+                         (select coalesce(jsonb_object_agg(key, value), jsonb_build_object()) from jsonb_each(payload)
+                          where key not like {SECRET_PREFIX} || '%')
+                     else payload end"
                 ),
             })
             .await

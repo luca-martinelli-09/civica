@@ -59,6 +59,7 @@ pub async fn store(
     .await?;
     if let Some(email) = email {
         enqueue_email(NewEmail {
+            source: None,
             person_id: Some(officer.person_id),
             recipient: &email,
             template: "safeguarding-report",
