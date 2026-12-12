@@ -257,4 +257,27 @@ async fn la_famiglia_si_registra_da_sola(app: laravel::Application) {
     )
     .await;
     assert_eq!(r.status, 403, "{}", r.body);
+
+    // dal portale al massimo 10 figli con la tutela in corso: Leo e altri nove, poi la segreteria
+    for first in [
+        "Ada", "Bea", "Carlo", "Dario", "Elio", "Fede", "Gino", "Ida", "Luca",
+    ] {
+        ok(call(
+            &ctx,
+            &giulia,
+            "POST",
+            "/api/portal/children",
+            Some(child(first, "2016-05-10")),
+        )
+        .await);
+    }
+    let r = call(
+        &ctx,
+        &giulia,
+        "POST",
+        "/api/portal/children",
+        Some(child("Nora", "2016-05-10")),
+    )
+    .await;
+    assert_eq!(r.body["error"]["code"], "family.too_many_children");
 }

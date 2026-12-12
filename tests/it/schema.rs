@@ -272,6 +272,40 @@ async fn le_funzioni_del_nucleo_esistono(app: laravel::Application) {
     }
 }
 
+/// Le funzioni `security definer` scavalcano la RLS: le esegue `app_user`, non `public`.
+#[laravel::test]
+async fn le_funzioni_privilegiate_non_sono_di_tutti(app: laravel::Application) {
+    crate::common::migrate(&app).await;
+    let pool = pool().await;
+    let definer = names(
+        &pool,
+        "select proname::text from pg_proc
+         where pronamespace = 'public'::regnamespace and prosecdef order by 1",
+    )
+    .await;
+    assert!(
+        definer.len() >= 4,
+        "poche funzioni security definer: {definer:?}"
+    );
+    let di_tutti = names(
+        &pool,
+        "select p.proname::text from pg_proc p,
+             aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+         where p.pronamespace = 'public'::regnamespace and p.prosecdef
+           and a.grantee = 0 and a.privilege_type = 'EXECUTE'",
+    )
+    .await;
+    assert!(di_tutti.is_empty(), "eseguibili da public: {di_tutti:?}");
+    let negate = names(
+        &pool,
+        "select proname::text from pg_proc
+         where pronamespace = 'public'::regnamespace and prosecdef
+           and not has_function_privilege('app_user', oid, 'execute')",
+    )
+    .await;
+    assert!(negate.is_empty(), "app_user non può eseguire: {negate:?}");
+}
+
 /// Intervalli e range: durate in interi, periodi in due colonne, IP come testo; i vincoli tengono
 /// il nome di prima, e l'esclusione delle occupazioni lavora su `tsrange(starts_at, ends_at)`.
 #[laravel::test]

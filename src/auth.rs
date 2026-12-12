@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::error::AppError;
+use crate::sql::Fetch as _;
 use crate::tenancy::Tenant;
 use laravel::auth::Auth;
 use laravel::db::{self, col, values};
@@ -186,6 +187,35 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
         }
         Ok(current)
     }
+}
+
+/// Accessi falliti in 15 minuti oltre cui l'accesso si ferma: per email e IP, così chi sbaglia da
+/// un indirizzo non blocca il titolare dagli altri; per la sola email un tetto più alto, che tiene
+/// basso anche un attacco distribuito su molti indirizzi.
+const MAX_FAILURES_PER_IP: i64 = 5;
+const MAX_FAILURES_PER_EMAIL: i64 = 50;
+
+/// Troppi accessi falliti con `email` (minuscola) dall'IP del client, o da tutti gli indirizzi.
+pub(crate) async fn login_locked(email: &str) -> laravel::Result<bool> {
+    // SQL: due conteggi in uno, l'IP del client è quello della transazione (`app_ip()`)
+    let (from_ip, all) = crate::sql::query(
+        "select count(*) filter (where ip is not distinct from app_ip()), count(*)
+         from login_attempt where email = $1 and at > now() - interval '15 minutes'",
+    )
+    .bind(email)
+    .one::<(i64, i64)>()
+    .await?;
+    Ok(from_ip >= MAX_FAILURES_PER_IP || all >= MAX_FAILURES_PER_EMAIL)
+}
+
+/// Dopo un accesso riuscito si azzerano i tentativi falliti di quell'IP; quelli degli altri
+/// indirizzi restano nel tetto per email.
+pub(crate) async fn clear_login_failures(email: &str) -> laravel::Result<()> {
+    db::table("login_attempt")
+        .filter(col("email").eq(email) & db::raw!("ip is not distinct from app_ip()"))
+        .delete()
+        .await?;
+    Ok(())
 }
 
 /// L'accesso di un account nella sessione di Laravel (cookie `sid`), con la riga di audit.

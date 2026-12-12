@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::actions::two_factor::{
-    CONTEXT, MAX_FAILURES, check_code, is_mandatory, load, replace_recovery_codes, totp,
+    CONTEXT, check_code, is_mandatory, load, replace_recovery_codes, totp,
 };
 use crate::auth::{CurrentAccount, token_hash};
 use crate::crypto;
@@ -196,11 +196,7 @@ pub async fn verify(
     .bind(token_hash(&req.challenge)).optional()
     .await?
     .ok_or(AppError::TokenInvalid)?;
-    let failures = db::table("login_attempt")
-        .filter(col("email").eq(&email) & db::raw!("at > now() - interval '15 minutes'"))
-        .count()
-        .await?;
-    if failures >= MAX_FAILURES {
+    if crate::auth::login_locked(&email).await? {
         return Err(AppError::TooManyAttempts.into());
     }
     if !check_code(&state, &tenant, account_id, &req.code).await? {
@@ -221,10 +217,7 @@ pub async fn verify(
     if used != 1 {
         return Err(AppError::TokenInvalid.into());
     }
-    db::table("login_attempt")
-        .filter(col("email").eq(&email))
-        .delete()
-        .await?;
+    crate::auth::clear_login_failures(&email).await?;
     crate::auth::log_in(&auth, account_id).await?;
     Ok((jar, StatusCode::NO_CONTENT))
 }

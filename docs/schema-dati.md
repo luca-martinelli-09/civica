@@ -839,7 +839,7 @@ Lo spostamento avviene in una funzione `SECURITY DEFINER` (le tabelle in sola ag
 
 **`auth_token`** · `0003` — Token monouso legati a un account: `account_id uuid`, `purpose text` (`password_reset` 1 ora, `magic_link` 15 minuti, `invite` 7 giorni), `token_hash bytea` (unico, solo hash), `expires_at`, `used_at timestamp`. Un nuovo token dello stesso tipo invalida i precedenti; oltre 3 richieste in 15 minuti per account non partono altre email. Il link con il token sta nel `payload` del messaggio (chiave `secret_link`) solo finché il worker non lo invia.
 
-**`login_attempt`** · `0003` — Accessi falliti per email (minuscolo), `at`, `ip`: dopo 5 in 15 minuti l'accesso con quell'email si sospende (`auth.too_many_attempts`); un accesso riuscito o una nuova password li azzerano.
+**`login_attempt`** · `0003` — Accessi falliti per email (minuscolo), `at`, `ip`: dopo 5 in 15 minuti dallo stesso IP, o 50 da tutti, l'accesso con quell'email si sospende (`auth.too_many_attempts`); un accesso riuscito azzera quelli del suo IP, una nuova password tutti.
 
 **`recovery_code`** · `0004` — Codici di recupero della verifica in due passaggi: `account_id`, `code_hash bytea` (SHA-256 del codice normalizzato), `used_at`. Dieci per account, mostrati una sola volta; rigenerarli invalida i precedenti.
 

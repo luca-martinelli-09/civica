@@ -1775,46 +1775,6 @@
       }
     },
     "/auth/handoff": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina.",
-        "operationId": "handoffs.redeem",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "next",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "303": {
-            "description": "Sessione aperta, reindirizzamento alla pagina"
-          },
-          "400": {
-            "description": "`auth.token_invalid`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
       "post": {
         "tags": [
           "auth"
@@ -1858,6 +1818,81 @@
             "session": []
           }
         ]
+      }
+    },
+    "/auth/handoff/check": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Arrivo sul dominio: di chi è il token, senza usarlo. La pagina d'arrivo lo mostra e chiede la\nconferma, così un collegamento di passaggio mandato da altri non fa entrare a sua insaputa.",
+        "operationId": "handoffs.check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`auth.token_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/handoff/redeem": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Arrivo sul dominio, dopo la conferma: scambia il token con una sessione di questo dominio.",
+        "operationId": "handoffs.redeem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Accesso riuscito, cookie di sessione impostato"
+          },
+          "400": {
+            "description": "`auth.token_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/auth/invitation/accept": {
@@ -1946,7 +1981,7 @@
             }
           },
           "429": {
-            "description": "`auth.too_many_attempts`: troppi accessi falliti con questa email, riprovare tra 15 minuti",
+            "description": "`auth.too_many_attempts`: troppi accessi falliti con questa email (da questo indirizzo, o in tutto), riprovare tra 15 minuti",
             "content": {
               "application/json": {
                 "schema": {
@@ -26663,7 +26698,7 @@
         "tags": [
           "portal"
         ],
-        "summary": "Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i\npermessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo\ncollega la segreteria. Basta l'accesso.",
+        "summary": "Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i\npermessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo\ncollega la segreteria. Basta l'accesso, fino a 10 figli con la tutela in corso\n(`family.too_many_children`).",
         "operationId": "children.store",
         "requestBody": {
           "content": {
@@ -26687,7 +26722,7 @@
             }
           },
           "400": {
-            "description": "`family.not_minor`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`",
+            "description": "`family.not_minor`, `family.too_many_children`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`",
             "content": {
               "application/json": {
                 "schema": {
@@ -44381,7 +44416,19 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "Da aprire entro 60 secondi: apre la sessione sul dominio di arrivo."
+            "description": "Da aprire entro 60 secondi: la pagina d'arrivo chiede la conferma e apre la sessione."
+          }
+        }
+      },
+      "HandoffAccount": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "L'account con cui si entrerà: la pagina lo mostra prima di chiedere la conferma."
           }
         }
       },
