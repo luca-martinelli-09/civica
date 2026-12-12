@@ -155,7 +155,7 @@ enrollment-summary-body =
 
     { $how }
 
-    Raten und Zahlungen findest du auch im persönlichen Bereich.
+    Raten und Zahlungen finden Sie auch im persönlichen Bereich.
 
     { $tenant }
 enrollments-digest-subject = Neue Anmeldungen von heute: { $count } · { $tenant }
@@ -208,9 +208,9 @@ booking-body =
     Hallo { $name },
 
     { $status ->
-        [held] wir halten { $space } am { $when } für dich frei. Um die Buchung zu bestätigen, bezahle { $amount } über den Link unten: Ohne rechtzeitige Zahlung wird die Zeit wieder frei.
-        [pending] wir haben deine Buchung von { $space } am { $when } erhalten: Das Sekretariat bestätigt sie, wir schreiben dir sofort.
-        [waitlist] { $space } am { $when } ist voll: Du stehst auf der Warteliste. Wird ein Platz frei, schreiben wir dir.
+        [held] wir halten { $space } am { $when } für Sie frei. Um die Buchung zu bestätigen, bezahlen Sie { $amount } über den Link unten: Ohne rechtzeitige Zahlung wird die Zeit wieder frei.
+        [pending] wir haben Ihre Buchung von { $space } am { $when } erhalten: Das Sekretariat bestätigt sie, wir schreiben Ihnen sofort.
+        [waitlist] { $space } am { $when } ist voll: Sie stehen auf der Warteliste. Wird ein Platz frei, schreiben wir Ihnen.
         [rejected] die Buchung von { $space } am { $when } wurde nicht angenommen: { $reason }
         [cancelled] die Buchung von { $space } am { $when } ist storniert: { $reason }
        *[other] die Buchung von { $space } am { $when } ist bestätigt.
@@ -227,18 +227,18 @@ payment-link-subject = { $amount } online bezahlen · { $tenant }
 payment-link-body =
     Hallo { $name },
 
-    du kannst { $amount } für { $description } online über diesen Link bezahlen:
+    Sie können { $amount } für { $description } online über diesen Link bezahlen:
 
     { $link }
 
-    Der Link ist nur begrenzt gültig; wenn du bereits bezahlt hast, ignoriere diese Nachricht.
+    Der Link ist nur begrenzt gültig; wenn Sie bereits bezahlt haben, ignorieren Sie diese Nachricht.
 
     { $tenant }
 booking-place-free-subject = Ein Platz ist frei · { $space } · { $tenant }
 booking-place-free-body =
     Hallo { $name },
 
-    in { $space } am { $when } ist ein Platz frei geworden. Wenn du ihn noch willst, nimm ihn über diesen Link: Wer zuerst kommt, mahlt zuerst.
+    in { $space } am { $when } ist ein Platz frei geworden. Wenn Sie ihn noch wollen, nehmen Sie ihn über diesen Link: Wer zuerst kommt, mahlt zuerst.
 
     { $link }
 

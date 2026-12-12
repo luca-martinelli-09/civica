@@ -4589,5 +4589,10 @@
 	"portal_absence_confirm": "Avvisare l'assenza?",
 	"portal_absence_confirm_hint": "Insegnante e segreteria vedono subito l'avviso. Dal portale non si ritira: se cambi idea rivolgiti alla segreteria.",
 	"portal_absence_sent": "Assenza avvisata",
-	"booking_form_answers": "Risposte al modulo"
+	"booking_form_answers": "Risposte al modulo",
+	"error_page_missing": "Pagina non trovata",
+	"error_page_missing_hint": "Non c'è, è stata tolta oppure non è tra quelle che puoi vedere.",
+	"error_page_broken": "Qualcosa non ha funzionato",
+	"error_page_broken_hint": "Riprova tra poco; se succede ancora, avvisa la segreteria.",
+	"error_page_home": "Torna alla pagina iniziale"
 }

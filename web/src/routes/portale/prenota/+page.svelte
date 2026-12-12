@@ -25,7 +25,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { dateTime } from '#lib/format.js';
+	import { dateTime, weekdayDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import FormFill from '#lib/components/participation/form-fill.svelte';
 	import { attendeesFor, type Answers, type AttendeeInput } from '#lib/participation.js';
@@ -49,6 +49,7 @@
 	let queued = $state(false);
 	let method = $state('online');
 	let amount = $state<number | null>(null);
+	let pickedAllDay = $state(false);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 
@@ -152,6 +153,7 @@
 				waitlist={chosen.waitlist ?? false}
 				bind:picked
 				bind:amount
+				bind:allDay={pickedAllDay}
 				bind:count
 				bind:queued
 			/>
@@ -195,51 +197,54 @@
 				bind:party
 			/>
 		{/if}
-		<Field.FieldSet>
-			<Field.FieldLegend variant="label">{m.booking_mates()}</Field.FieldLegend>
-			<Field.FieldDescription>{m.booking_mates_hint()}</Field.FieldDescription>
-			{#each mates as mate, i (i)}
-				<div class="grid grid-cols-[7rem_1fr_auto] gap-2">
-					<Input
-						type="number"
-						min="1"
-						required
-						aria-label={m.booking_mate_number()}
-						placeholder={m.booking_mate_number()}
-						bind:value={mate.number}
-					/>
-					<Input
-						required
-						aria-label={m.booking_mate_last()}
-						placeholder={m.booking_mate_last()}
-						bind:value={mate.last}
-					/>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.booking_mate_remove()}
-						onclick={() => mates.splice(i, 1)}
-					>
-						<XIcon />
-					</Button>
-				</div>
-			{/each}
-			<Button
-				variant="outline"
-				size="sm"
-				class="self-start"
-				onclick={() => mates.push({ number: null, last: '' })}
-			>
-				<PlusIcon data-icon="inline-start" />
-				{m.booking_mate_add()}
-			</Button>
-			{#if mates.length}
-				<label class="flex min-h-11 items-center gap-3 text-sm">
-					<Checkbox bind:checked={split} />
-					{m.booking_split()}
-				</label>
-			{/if}
-		</Field.FieldSet>
+		<!-- i compagni di gioco servono ai campi, non agli eventi coi posti -->
+		{#if chosen.kind !== 'event'}
+			<Field.FieldSet>
+				<Field.FieldLegend variant="label">{m.booking_mates()}</Field.FieldLegend>
+				<Field.FieldDescription>{m.booking_mates_hint()}</Field.FieldDescription>
+				{#each mates as mate, i (i)}
+					<div class="grid grid-cols-[7rem_1fr_auto] gap-2">
+						<Input
+							type="number"
+							min="1"
+							required
+							aria-label={m.booking_mate_number()}
+							placeholder={m.booking_mate_number()}
+							bind:value={mate.number}
+						/>
+						<Input
+							required
+							aria-label={m.booking_mate_last()}
+							placeholder={m.booking_mate_last()}
+							bind:value={mate.last}
+						/>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={m.booking_mate_remove()}
+							onclick={() => mates.splice(i, 1)}
+						>
+							<XIcon />
+						</Button>
+					</div>
+				{/each}
+				<Button
+					variant="outline"
+					size="sm"
+					class="self-start"
+					onclick={() => mates.push({ number: null, last: '' })}
+				>
+					<PlusIcon data-icon="inline-start" />
+					{m.booking_mate_add()}
+				</Button>
+				{#if mates.length}
+					<label class="flex min-h-11 items-center gap-3 text-sm">
+						<Checkbox bind:checked={split} />
+						{m.booking_split()}
+					</label>
+				{/if}
+			</Field.FieldSet>
+		{/if}
 		<FormFill id="booking-form" form={chosen.form} count={people} bind:answers bind:attendees />
 	</PageSection>
 
@@ -254,7 +259,11 @@
 		{/if}
 		{#if picked}
 			<p class="flex flex-wrap justify-between gap-2 border-t pt-3 font-medium">
-				<span class="first-letter:uppercase">{dateTime(picked)}</span>
+				<span class="first-letter:uppercase"
+					>{pickedAllDay
+						? `${weekdayDate(picked)} · ${m.booking_all_day()}`
+						: dateTime(picked)}</span
+				>
 				<span>{m.portal_book_people({ count: people })}</span>
 			</p>
 		{:else}

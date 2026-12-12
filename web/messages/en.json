@@ -4589,5 +4589,10 @@
 	"portal_absence_confirm": "Report the absence?",
 	"portal_absence_confirm_hint": "The teacher and the office see the notice straight away. It cannot be withdrawn from the portal: if you change your mind, contact the office.",
 	"portal_absence_sent": "Absence reported",
-	"booking_form_answers": "Form answers"
+	"booking_form_answers": "Form answers",
+	"error_page_missing": "Page not found",
+	"error_page_missing_hint": "It doesn't exist, it was removed, or it isn't one you can see.",
+	"error_page_broken": "Something went wrong",
+	"error_page_broken_hint": "Try again shortly; if it happens again, let the office know.",
+	"error_page_home": "Back to the start page"
 }

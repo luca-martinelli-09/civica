@@ -116,7 +116,7 @@
 			{ label: m.booking_who(), value: b.person_name },
 			{ label: m.booking_party(), value: b.party_size },
 			{ label: m.booking_code(), value: b.code }
-		]}
+		].filter((i) => i.value != null && i.value !== '')}
 	/>
 	{#if directions || (open && !ended)}
 		<div class="flex flex-col gap-2 sm:flex-row">
