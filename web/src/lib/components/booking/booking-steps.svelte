@@ -68,15 +68,16 @@
 
 	// aprendo la pagina su un passo più avanti (un link, una bozza persa) si torna al primo passo
 	// che ha ancora qualcosa che manca; l'URL si sistema al primo cambio di passo
-	const opened = page.url.href;
 	const asked = () => stepOfSlug(page.url.searchParams.get(STEP_PARAM));
 	const resume = untrack(() => {
 		const at = stepShown(asked(), active);
 		const to = firstBlocked(at, active, blocked);
 		return to === at ? null : to;
 	});
+	// pushState non aggiorna page.url (routing superficiale): il passo scelto viaggia in page.state
+	const first = untrack(() => resume ?? asked());
 	const current = $derived(
-		stepShown(resume && page.url.href === opened ? resume : asked(), active)
+		stepShown((page.state.bookingStep as Step | undefined) ?? first, active)
 	);
 	const index = $derived(active.indexOf(current));
 	const last = $derived(current === 'confirm');
@@ -99,7 +100,7 @@
 		focusAfter = focus;
 		open = false;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- la pagina stessa, cambia solo il passo
-		pushState(urlFor(s), { bookingFrom: current });
+		pushState(urlFor(s), { bookingFrom: current, bookingStep: s });
 	}
 	function previous() {
 		const to = active[index - 1];
@@ -109,16 +110,16 @@
 		else {
 			focusAfter = null;
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- la pagina stessa, cambia solo il passo
-			replaceState(urlFor(to), {});
+			replaceState(urlFor(to), { bookingStep: to });
 		}
 	}
 
 	// cambiando passo (anche con Indietro del browser) il focus va al titolo, o al campo sbagliato
-	let seen = page.url.href;
+	let seen = untrack(() => current);
 	$effect(() => {
-		const href = page.url.href;
-		if (href === seen) return;
-		seen = href;
+		const now = current;
+		if (now === seen) return;
+		seen = now;
 		untrack(() => {
 			if (notes && notes.step !== current) notes = null;
 			tick().then(() => {
@@ -174,108 +175,114 @@
 	</Button>
 {/snippet}
 
-<form
-	bind:this={form}
-	novalidate
-	class="grid items-start gap-6 pb-28 lg:grid-cols-[minmax(0,1fr)_20rem] lg:pb-0"
-	onsubmit={submit}
->
-	<div class="flex min-w-0 flex-col gap-5">
-		{#if active.length > 1}
-			<ol class="flex gap-1.5" aria-label={m.booking_steps()}>
-				{#each active as s, i (s)}
-					<li
-						class={cn(
-							'h-1 flex-1 rounded-full motion-safe:transition-colors',
-							i <= index ? 'bg-primary' : 'bg-border'
-						)}
-						aria-current={i === index ? 'step' : undefined}
-					>
-						<span class="sr-only">{labelOf(s)}</span>
-					</li>
-				{/each}
-			</ol>
-		{/if}
-		{#each steps as s (s.key)}
-			<section
-				data-step={s.key}
-				hidden={s.key !== current}
-				aria-labelledby="{uid}-{s.key}"
-				class="flex flex-col gap-4 motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1"
-			>
-				<div class="flex flex-col gap-0.5">
-					{#if active.length > 1 && !s.skip}
-						<p class="text-sm text-muted-foreground">
-							{m.portal_step_of({ n: active.indexOf(s.key) + 1, total: active.length })}
-						</p>
-					{/if}
-					<svelte:element
-						this={`h${level}`}
-						bind:this={headings[s.key]}
-						id="{uid}-{s.key}"
-						tabindex="-1"
-						class="type-section outline-none"
-					>
-						{s.label}
-					</svelte:element>
-				</div>
-				{@render content(s.key)}
-			</section>
-		{/each}
-		{#if notes && notes.step === current}<ErrorAlert message={notes.text} />{/if}
-		<div class={cn('flex flex-wrap items-center gap-3', index === 0 && 'hidden lg:flex')}>
-			{#if index > 0}
-				<Button variant="outline" onclick={previous}>{m.portal_previous()}</Button>
-			{/if}
-			{@render primary('ml-auto hidden lg:inline-flex')}
-		</div>
-		{#if last}{@render note?.()}{/if}
-	</div>
-
-	<aside class="hidden lg:sticky lg:top-6 lg:block" aria-labelledby="{uid}-summary">
-		<div class="flex flex-col gap-4 rounded-xl bg-card p-5 text-sm ring-1 ring-foreground/10">
-			<svelte:element this={`h${level}`} id="{uid}-summary" class="font-semibold">
-				{m.booking_summary()}
-			</svelte:element>
-			{@render summary()}
-			<p class="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
-				<span>{m.booking_total()}</span>
-				<span class="tabular-nums">{total}</span>
-			</p>
-		</div>
-	</aside>
-
-	<div
-		class={cn(
-			'fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur-sm lg:hidden',
-			barClass
-		)}
+<!-- il riepilogo accanto solo se c'è posto (la pagina pubblica sì, il portale stretto no) -->
+<div class="@container">
+	<form
+		bind:this={form}
+		novalidate
+		class="grid items-start gap-6 pb-28 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:pb-0"
+		onsubmit={submit}
 	>
+		<div class="flex min-w-0 flex-col gap-5">
+			{#if active.length > 1}
+				<ol class="flex gap-1.5" aria-label={m.booking_steps()}>
+					{#each active as s, i (s)}
+						<li
+							class={cn(
+								'h-1 flex-1 rounded-full motion-safe:transition-colors',
+								i <= index ? 'bg-primary' : 'bg-border'
+							)}
+							aria-current={i === index ? 'step' : undefined}
+						>
+							<span class="sr-only">{labelOf(s)}</span>
+						</li>
+					{/each}
+				</ol>
+			{/if}
+			{#each steps as s (s.key)}
+				<section
+					data-step={s.key}
+					hidden={s.key !== current}
+					aria-labelledby="{uid}-{s.key}"
+					class="flex flex-col gap-4 motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1"
+				>
+					<div class="flex flex-col gap-0.5">
+						{#if active.length > 1 && !s.skip}
+							<p class="text-sm text-muted-foreground">
+								{m.portal_step_of({ n: active.indexOf(s.key) + 1, total: active.length })}
+							</p>
+						{/if}
+						<svelte:element
+							this={`h${level}`}
+							bind:this={headings[s.key]}
+							id="{uid}-{s.key}"
+							tabindex="-1"
+							class="type-section outline-none"
+						>
+							{s.label}
+						</svelte:element>
+					</div>
+					{@render content(s.key)}
+				</section>
+			{/each}
+			{#if notes && notes.step === current}<ErrorAlert message={notes.text} />{/if}
+			<div class={cn('flex flex-wrap items-center gap-3', index === 0 && 'hidden @4xl:flex')}>
+				{#if index > 0}
+					<Button variant="outline" onclick={previous}>{m.portal_previous()}</Button>
+				{/if}
+				{@render primary('ml-auto hidden @4xl:inline-flex')}
+			</div>
+			{#if last}{@render note?.()}{/if}
+		</div>
+
+		<aside class="hidden @4xl:sticky @4xl:top-6 @4xl:block" aria-labelledby="{uid}-summary">
+			<div class="flex flex-col gap-4 rounded-xl bg-card p-5 text-sm ring-1 ring-foreground/10">
+				<svelte:element this={`h${level}`} id="{uid}-summary" class="font-semibold">
+					{m.booking_summary()}
+				</svelte:element>
+				{@render summary()}
+				<p class="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
+					<span>{m.booking_total()}</span>
+					<span class="tabular-nums">{total}</span>
+				</p>
+			</div>
+		</aside>
+
 		<div
-			id="{uid}-sheet"
-			hidden={!open}
-			class="max-h-[50dvh] overflow-y-auto border-b px-4 py-3 text-sm motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0"
+			class={cn(
+				'fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur-sm @4xl:hidden',
+				barClass
+			)}
 		>
-			{@render summary()}
-		</div>
-		<div class="flex items-center gap-3 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-			<button
-				type="button"
-				class="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"
-				aria-expanded={open}
-				aria-controls="{uid}-sheet"
-				onclick={() => (open = !open)}
+			<div
+				id="{uid}-sheet"
+				hidden={!open}
+				class="mx-auto max-h-[50dvh] max-w-3xl overflow-y-auto border-b px-4 py-3 text-sm motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0"
 			>
-				<span class="flex items-center gap-1 text-xs text-muted-foreground">
-					{m.booking_step_confirm()}
-					<ChevronUpIcon
-						class={cn('size-3.5 motion-safe:transition-transform', !open && 'rotate-180')}
-						aria-hidden="true"
-					/>
-				</span>
-				<span class="max-w-full truncate font-semibold tabular-nums">{total}</span>
-			</button>
-			{@render primary('h-11 shrink-0 px-5')}
+				{@render summary()}
+			</div>
+			<!-- sul computer resta in colonna col contenuto, non agli estremi dello schermo -->
+			<div
+				class="mx-auto flex max-w-3xl items-center gap-3 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+			>
+				<button
+					type="button"
+					class="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"
+					aria-expanded={open}
+					aria-controls="{uid}-sheet"
+					onclick={() => (open = !open)}
+				>
+					<span class="flex items-center gap-1 text-xs text-muted-foreground">
+						{m.booking_step_confirm()}
+						<ChevronUpIcon
+							class={cn('size-3.5 motion-safe:transition-transform', !open && 'rotate-180')}
+							aria-hidden="true"
+						/>
+					</span>
+					<span class="max-w-full truncate font-semibold tabular-nums">{total}</span>
+				</button>
+				{@render primary('h-11 shrink-0 px-5')}
+			</div>
 		</div>
-	</div>
-</form>
+	</form>
+</div>

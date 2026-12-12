@@ -8,6 +8,8 @@ declare global {
 		interface PageState {
 			/** Il passo della prenotazione da cui si è arrivati (`booking-steps.svelte`). */
 			bookingFrom?: string;
+			/** Il passo mostrato, scelto con pushState/replaceState (page.url non cambia). */
+			bookingStep?: string;
 		}
 		// interface Platform {}
 	}

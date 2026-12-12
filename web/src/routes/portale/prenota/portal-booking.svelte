@@ -289,7 +289,7 @@
 			{#if family.length > 1 || !prices.length}
 				<div class="grid items-start gap-4 sm:grid-cols-2">
 					{#if family.length > 1}
-						<Field.Field>
+						<Field.Field class="min-w-0">
 							<Field.FieldLabel for="booking-who">{m.booking_who()}</Field.FieldLabel>
 							<Choice
 								id="booking-who"
