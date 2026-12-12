@@ -108,7 +108,12 @@
 			const outcome = await record(o.id, {
 				state: chosen,
 				attendances: held
-					? d.roster.map((p) => ({ person_id: p.person_id, status: marks[p.person_id] }))
+					? // la nota della presenza (scritta dalla scheda dell'iscrizione) resta
+						d.roster.map((p) => ({
+							person_id: p.person_id,
+							status: marks[p.person_id],
+							note: p.note
+						}))
 					: [],
 				content: Object.fromEntries(
 					Object.entries(content).filter(([, v]) => typeof v === 'string' && v.trim())
