@@ -1,7 +1,8 @@
 // Controllo delle traduzioni (CI): l'italiano è la lingua base e deve avere ogni chiave.
 // 1. le altre lingue hanno esattamente le chiavi dell'italiano;
 // 2. ogni messaggio usato nel codice (m.chiave) esiste in italiano;
-// 3. ogni codice di errore del backend (src/error.rs) ha il suo testo error_<codice con _>.
+// 3. ogni codice di errore del backend (src/error.rs) ha il suo testo error_<codice con _>;
+// 4. nessun testo è vuoto, e nessuna frase è rimasta in italiano nelle altre lingue.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -22,6 +23,38 @@ for (const locale of locales.filter((l) => l !== baseLocale)) {
 	const translated = keys(locale);
 	for (const key of base) {
 		if (!translated.has(key)) problems.push(`${locale}.json non traduce "${key}"`);
+	}
+}
+
+const messages = (locale) => JSON.parse(read(`messages/${locale}.json`));
+const italian = messages(baseLocale);
+// frasi uguali in tutte le lingue apposta (esempi, nomi di formati)
+const sameEverywhere = new Set([
+	'org_address_placeholder',
+	'widget_edit',
+	'members_book_xlsx',
+	'exp_by_hand',
+	'charge_amount_euros'
+]);
+for (const locale of locales) {
+	const own = messages(locale);
+	for (const [key, text] of Object.entries(own)) {
+		if (key === '$schema') continue;
+		if (typeof text === 'string' && !text.trim()) problems.push(`${locale}.json: "${key}" è vuoto`);
+		const words =
+			typeof text === 'string'
+				? text
+						.replace(/\{[^}]*\}/g, '')
+						.trim()
+						.split(/\s+/)
+				: [];
+		if (
+			locale !== baseLocale &&
+			text === italian[key] &&
+			words.length >= 2 &&
+			!sameEverywhere.has(key)
+		)
+			problems.push(`${locale}.json: "${key}" è ancora in italiano`);
 	}
 }
 

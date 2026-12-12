@@ -120,7 +120,7 @@ async fn send_invite(
     crate::jobs::SendPlatformEmail {
         recipient: email.to_owned(),
         template: "operator-invite".into(),
-        locale: "it".into(),
+        locale: ui_locale(headers).into(),
         payload: json!({
             "name": name,
             "hours": INVITE_HOURS,
@@ -130,6 +130,23 @@ async fn send_invite(
     .dispatch()
     .await?;
     Ok(())
+}
+
+/// La lingua in cui l'operatore usa la console (il cookie delle pagine): l'invito parte in quella.
+fn ui_locale(headers: &HeaderMap) -> &'static str {
+    let cookies = headers
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok());
+    let chosen = cookies
+        .flat_map(|c| c.split(';'))
+        .filter_map(|c| c.trim().strip_prefix("PARAGLIDE_LOCALE="))
+        .next();
+    match chosen {
+        Some("en") => "en",
+        Some("de") => "de",
+        _ => "it",
+    }
 }
 
 #[derive(Serialize, utoipa::ToSchema)]

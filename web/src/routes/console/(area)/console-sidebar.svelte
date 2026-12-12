@@ -17,9 +17,9 @@
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { chooseLanguage, languageNames } from '#lib/language.js';
+	import { languageNames } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale, locales } from '#lib/paraglide/runtime.js';
+	import { getLocale, isLocale, locales, setLocale } from '#lib/paraglide/runtime.js';
 	import { currentTheme, followSystem, setTheme, type Theme } from '#lib/theme.js';
 
 	/** La barra laterale della console, come quella dell'ente: voci, e in fondo l'operatore. */
@@ -181,7 +181,7 @@
 								<DropdownMenu.SubContent>
 									<DropdownMenu.RadioGroup
 										value={getLocale()}
-										onValueChange={(l) => chooseLanguage(l)}
+										onValueChange={(l) => isLocale(l) && setLocale(l)}
 									>
 										{#each locales as l (l)}
 											<DropdownMenu.RadioItem value={l}>{languageNames[l]}</DropdownMenu.RadioItem>
