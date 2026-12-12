@@ -4,14 +4,15 @@
 -- compresa; la «Quota associativa AAAA» fatta a mano è stata annullata all'import come doppione
 -- (con il suo incasso annullato). Qui, per ogni periodo segnato «compreso nel corso»
 -- (quote-nel-corso.sql), a totali invariati:
---   - la quota della stagione (persona + «AAAA» = anno d'inizio + 1, univoca) torna valida e va
---     sull'iscrizione, come nel 2025/26 (source 'enrollment', stessa stagione e sezione del corso);
+--   - la quota della stagione (persona + «AAAA» = anno d'inizio + 1) torna valida e va
+--     sull'iscrizione; dei doppioni con la stessa etichetta (20 periodi, tutti da 500) si prende
+--     il primo per anno fiscale, gli altri restano annullati; come nel 2025/26 (source 'enrollment', stessa stagione e sezione del corso);
 --     se non c'è si ricrea con lo stesso importo (500, costante in tutte le quote importate);
 --   - il «Corso …» e la sua rata calano dello stesso importo;
 --   - l'incasso del corso (il primo per data che copra la quota da solo) cede quell'importo alla
 --     rata della quota: stesse righe di pagamento, date, metodi e importi;
 --   - il periodo prende la quota come addebito e lascia l'iscrizione.
--- Si saltano, e si contano: quota ambigua, iscrizione con altri addebiti validi (già divisa),
+-- Si saltano, e si contano: quota che servirebbe a due periodi, iscrizione con altri addebiti validi (già divisa),
 -- più corsi nella stagione, corso non a una rata o non pagato per intero, corso che non supera la
 -- quota, rettifiche o rimborsi, nessun incasso che copra la quota da solo, ricevute emesse.
 --
@@ -62,9 +63,9 @@ select mp.id as period_id, m.person_id, extract(year from mp.starts_on)::int + 1
    and c.description like 'Corso%'
    and c.cancelled_at is null;
 
--- la quota annullata come doppione, se univoca da entrambe le parti
+-- le quote annullate come doppione della stagione del periodo
 create temp table dup on commit drop as
-select k.period_id, d.id as quota_id
+select k.period_id, d.id as quota_id, row_number() over (partition by k.period_id order by d.fiscal_year, d.id) as rank
   from cand k
   join charge d on d.person_id = k.person_id
  where d.cancel_reason like 'Doppione%'
@@ -77,7 +78,7 @@ select k.*, ci.id as corso_installment_id,
        pick.payment_id, pick.amount_cents as alloc_cents,
        case
          when (select count(*) from cand o where o.period_id = k.period_id) > 1 then 'piu_corsi'
-         when dq.n > 1 or (select count(*) from dup d2 where d2.quota_id = dq.quota_id) > 1 then 'quota_ambigua'
+         when (select count(*) from dup d2 where d2.quota_id = dq.quota_id) > 1 then 'quota_ambigua'
          when exists (select 1 from charge o where o.enrollment_id = k.enrollment_id and o.id <> k.corso_id and o.cancelled_at is null) then 'gia_divisa'
          when exists (select 1 from charge o where o.person_id = k.person_id and o.season_id = k.season_id and o.id <> k.corso_id
                         and o.description like 'Corso%' and o.cancelled_at is null) then 'piu_corsi'
@@ -100,7 +101,7 @@ select k.*, ci.id as corso_installment_id,
          else 'ok'
        end as esito
   from cand k
-  cross join lateral (select min(quota_id::text)::uuid as quota_id, count(*) as n from dup where dup.period_id = k.period_id) dq
+  left join dup dq on dq.period_id = k.period_id and dq.rank = 1
   left join installment ci on ci.charge_id = k.corso_id and ci.cancelled_at is null
   left join lateral (
       select pa.payment_id, pa.amount_cents from payment_allocation pa
