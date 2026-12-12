@@ -2852,13 +2852,11 @@ async fn pagamento_online_webhook_ripetuti_e_fuori_ordine(app: laravel::Applicat
         .to_owned();
     let start = || json!({"payer_person_id": ada, "installment_ids": [rate], "provider": "fake"});
 
+    let abandoned = ok(call(&ctx, &c, "POST", "/api/payments/online", Some(start())).await);
+    // il pagamento lasciato a metà lascia il posto al nuovo (un suo esito in ritardo vale lo stesso)
     let first = ok(call(&ctx, &c, "POST", "/api/payments/online", Some(start())).await);
     assert_eq!(first["amount_cents"], 6000);
-    let busy = call(&ctx, &c, "POST", "/api/payments/online", Some(start())).await;
-    assert_eq!(
-        busy.body["error"]["code"], "payment.invalid",
-        "la rata è già in pagamento"
-    );
+    assert_ne!(first["provider_ref"], abandoned["provider_ref"]);
 
     // gli id degli eventi del provider sono unici per sempre: qui unici anche fra un giro di test e l'altro
     let run = uuid::Uuid::new_v4().simple().to_string();
