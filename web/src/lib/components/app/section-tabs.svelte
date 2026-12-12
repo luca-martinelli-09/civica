@@ -25,21 +25,27 @@
 {/snippet}
 
 {#if section && tabs.length > 1}
-	<nav
-		aria-label={section.label()}
-		class="tabs-scroll -mb-2 flex flex-wrap items-center gap-1 border-b pb-2"
-		{@attach currentTabInView}
+	<!-- sticky come la testata della scheda: a tutta larghezza di #contenuto (margini negativi pari al
+		suo padding) e, se è la prima cosa della pagina, con lo stesso spazio sopra anche staccata -->
+	<div
+		class="sticky top-0 z-10 -mx-4 -mb-2 border-b bg-background/95 px-4 pt-4 pb-2 backdrop-blur first:-mt-4 sm:-mx-6 sm:px-6 sm:pt-6 sm:first:-mt-6"
 	>
-		{#each tabs.filter((t) => !t.advanced) as t (t.route)}
-			{@render tab(t.route, t.label())}
-		{/each}
-		{#if tabs.some((t) => t.advanced)}
-			<span class="ml-2 px-2 text-xs font-medium whitespace-nowrap text-muted-foreground"
-				>{m.nav_advanced()}</span
-			>
-			{#each tabs.filter((t) => t.advanced) as t (t.route)}
+		<nav
+			aria-label={section.label()}
+			class="tabs-scroll flex flex-wrap items-center gap-1"
+			{@attach currentTabInView}
+		>
+			{#each tabs.filter((t) => !t.advanced) as t (t.route)}
 				{@render tab(t.route, t.label())}
 			{/each}
-		{/if}
-	</nav>
+			{#if tabs.some((t) => t.advanced)}
+				<span class="ml-2 px-2 text-xs font-medium whitespace-nowrap text-muted-foreground"
+					>{m.nav_advanced()}</span
+				>
+				{#each tabs.filter((t) => t.advanced) as t (t.route)}
+					{@render tab(t.route, t.label())}
+				{/each}
+			{/if}
+		</nav>
+	</div>
 {/if}

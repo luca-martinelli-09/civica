@@ -30,7 +30,7 @@
 <!-- a tutta larghezza e altezza dell'area del contenuto (margini negativi pari al padding di #contenuto):
 	scorrendo, i bordi delle card non spuntano ai lati e le briciole restano staccate dal bordo -->
 <header
-	class="sticky top-0 z-10 -mx-4 -mt-4 flex flex-wrap items-end justify-between gap-3 border-b bg-background/95 px-4 pt-4 pb-4 backdrop-blur sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6"
+	class="sticky top-0 z-10 -mx-4 flex flex-wrap items-end justify-between gap-3 border-b bg-background/95 px-4 pt-4 pb-4 backdrop-blur first:-mt-4 sm:-mx-6 sm:px-6 sm:pt-6 sm:first:-mt-6"
 >
 	<div class="flex min-w-0 flex-col gap-4">
 		<Crumbs items={crumbs} current={name} />
