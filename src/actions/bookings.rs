@@ -91,7 +91,9 @@ impl BookingRules {
         let now = Utc::now();
         let min = if office { 0 } else { self.min_advance_hours };
         let started = starts_at <= now && ends_at > now;
-        let soon = starts_at > now + Duration::hours(min) || (self.running && started);
+        // una giornata intera (23–25 ore col cambio d'ora) si prenota anche il giorno stesso
+        let all_day = ends_at - starts_at >= Duration::hours(23);
+        let soon = starts_at > now + Duration::hours(min) || ((self.running || all_day) && started);
         soon && starts_at <= now + Duration::days(self.advance_days)
     }
 }
@@ -811,4 +813,19 @@ pub async fn expire_holds() -> Result<u64, AppError> {
         crate::tenancy::logged(tenant, "prenotazioni trattenute scadute", one);
     }
     Ok(expired)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_giornata_intera_si_prenota_il_giorno_stesso() {
+        let rules = BookingRules::default();
+        let now = Utc::now();
+        let day = (now - Duration::hours(2), now + Duration::hours(22));
+        let slot = (now - Duration::hours(1), now + Duration::hours(1));
+        assert!(rules.bookable_at(day.0, day.1, false));
+        assert!(!rules.bookable_at(slot.0, slot.1, false));
+    }
 }

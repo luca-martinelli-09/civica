@@ -338,8 +338,23 @@
 		{ label: m.bookings_title(), href: resolve('/(app)/prenotazioni') },
 		{ label: m.nav_bookable(), href: back }
 	]}
-	cancelHref={back}
-	doneHref={back}
+	value={[
+		info,
+		party,
+		days,
+		rules,
+		rates,
+		participation,
+		access,
+		shared,
+		capacityMode,
+		priceList,
+		periods,
+		holidays,
+		perPerson,
+		dates,
+		mode
+	]}
 	onsubmit={save}
 >
 	<FormSection title={m.booking_section_general()} columns={1}>
