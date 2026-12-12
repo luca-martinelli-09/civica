@@ -4457,6 +4457,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/memberships/{membership}/periods/{period}/charge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Collega al periodo un addebito del socio che c'è già. Il periodo compreso in un corso perde
+         *     l'iscrizione: la quota ora è quell'addebito. `membership.charge_unavailable` se l'addebito è di
+         *     un altro soggetto, annullato o già di un altro periodo. Permesso `membership.admit`.
+         */
+        put: operations["membership_period_charges.update"];
+        /**
+         * Crea l'addebito «Quota associativa AAAA» (l'anno in cui il periodo finisce) per un periodo che
+         *     non ne ha uno e lo collega; con `paid_on` registra subito l'incasso, con la ricevuta. Il periodo
+         *     compreso in un corso perde l'iscrizione. Permessi `membership.admit` e `payment.record`.
+         */
+        post: operations["membership_period_charges.store"];
+        /**
+         * Scollega l'addebito dal periodo: l'addebito e i suoi incassi restano come sono, il periodo resta
+         *     coperto. Permesso `membership.admit`.
+         */
+        delete: operations["membership_period_charges.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memberships/{membership}/periods/{period}/charge-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gli addebiti del socio che si possono collegare al periodo: non annullati e non già di un altro
+         *     periodo; prima le quote associative dell'anno del periodo, poi i più recenti. Permesso `membership.admit`.
+         */
+        get: operations["membership_period_charges.candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/memberships/{membership}/status": {
         parameters: {
             query?: never;
@@ -11034,6 +11084,34 @@ export interface components {
         ChargeCancellationInput: {
             reason: string;
         };
+        ChargeCandidate: {
+            /**
+             * Format: int64
+             * @description Importo con le rettifiche.
+             */
+            amount_cents: number;
+            description: string;
+            /**
+             * Format: date
+             * @description Scadenza della prima rata.
+             */
+            due_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description È una quota associativa (natura `membership_fee` o prezzo di un tipo di tessera). */
+            is_fee: boolean;
+            /**
+             * Format: int64
+             * @description Incassato, esclusi gli incassi falliti o annullati.
+             */
+            paid_cents: number;
+            /** @description Porta l'anno del periodo (nella descrizione o come anno fiscale). */
+            same_year: boolean;
+        };
+        ChargeLink: {
+            /** Format: uuid */
+            charge_id: string;
+        };
         Check: {
             active: boolean;
             code: string;
@@ -15323,6 +15401,27 @@ export interface components {
             ends_on: string;
             /** Format: date */
             starts_on: string;
+        };
+        PeriodFeeInput: {
+            /**
+             * Format: int64
+             * @description Importo della quota, maggiore di 0.
+             */
+            amount_cents: number;
+            issue_receipt?: boolean;
+            /** @description Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `other`. */
+            method?: string | null;
+            note?: string | null;
+            /**
+             * Format: date
+             * @description Giorno dell'incasso registrato subito; assente = la quota resta da pagare, con scadenza oggi.
+             */
+            paid_on?: string | null;
+            /**
+             * Format: uuid
+             * @description Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente.
+             */
+            payer_person_id?: string | null;
         };
         Person: {
             /** @description Stato dell'account di accesso, se la persona ne ha uno (`invited`, `active`, `disabled`). */
@@ -27693,6 +27792,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_charges.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargeLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Period"];
+                };
+            };
+            /** @description `membership.charge_unavailable` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_charges.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodFeeInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeSaved"];
+                };
+            };
+            /** @description `payment.invalid` (con `detail`), `membership.invalid` (ha già un addebito) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_charges.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scollegato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_charges.candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeCandidate"][];
                 };
             };
             /** @description `not_found` */

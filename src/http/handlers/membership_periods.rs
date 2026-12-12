@@ -76,7 +76,10 @@ pub struct PeriodChange {
 }
 
 /// Il periodo di un socio, chiuso col lucchetto: 404 se non è di quel socio.
-async fn locked(membership: Uuid, period: Uuid) -> laravel::Result<(MembershipPeriod, i64)> {
+pub(crate) async fn locked(
+    membership: Uuid,
+    period: Uuid,
+) -> laravel::Result<(MembershipPeriod, i64)> {
     // SQL: lucchetto sul periodo (`for update of mp`) con l'incassato valido del suo addebito
     let paid: i64 = crate::sql::query(
         "select coalesce((select sum(pa.amount_cents) from installment i

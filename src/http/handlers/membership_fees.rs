@@ -65,11 +65,7 @@ pub async fn store(
     if f.amount_cents < 0 {
         return Err(invalid("importo").into());
     }
-    // credito e voucher passano dalla loro funzione
-    if paying
-        && (!crate::actions::payments::MANUAL_METHODS.contains(&f.method.as_str())
-            || ["credit", "voucher"].contains(&f.method.as_str()))
-    {
+    if paying && !fee_method(&f.method) {
         return Err(invalid("metodo").into());
     }
     current.authorize(MembershipPolicy::admit, ()).await?;
@@ -129,65 +125,122 @@ pub async fn store(
         receipt: None,
     };
     if paying {
-        // l'ente socio paga da sé, a meno che non paghi una persona per lui
-        let payer_person = f.payer_person_id.or(person);
-        let payer_organization = organization.filter(|_| payer_person.is_none());
-        let charge = create!(models::Charge {
-            legal_entity_id: entity,
-            person_id: person,
-            organization_id: organization,
-            source: "manual",
-            // dopo il giorno di passaggio la quota copre anche l'anno dopo: è la quota di quello
-            description: format!("Quota associativa {}", ends_on.year()),
-            fiscal_year: to_naive(f.paid_on).year() as i16,
-            list_amount_cents: f.amount_cents,
-            revenue_nature_code: "membership_fee",
-            created_by_account_id: current.id,
-        })
-        .await?
-        .id;
-        let installment = create!(models::Installment {
-            charge_id: charge,
-            seq: 1_i16,
-            due_date: from_naive(to_naive(f.paid_on)),
-            amount_cents: f.amount_cents,
-        })
-        .await?
-        .id;
-        let payment = create!(models::Payment {
-            legal_entity_id: entity,
-            payer_person_id: payer_person,
-            payer_organization_id: payer_organization,
+        let payer = FeePayer {
+            entity,
+            person,
+            organization,
+        };
+        let pay = FeePay {
             method: &f.method,
-            amount_cents: f.amount_cents,
-            status: "succeeded",
-            received_on: from_naive(to_naive(f.paid_on)),
-            recorded_by_account_id: current.id,
-            note: f
-                .note
-                .as_deref()
-                .map(str::trim)
-                .filter(|n| !n.is_empty())
-                .map(str::to_owned),
-        })
-        .await
-        .map_err(|_| invalid("chi paga"))?
-        .id;
-        crate::actions::payments::allocate_to(payment, &[(installment, f.amount_cents)]).await?;
+            payer_person_id: f.payer_person_id,
+            note: f.note.as_deref(),
+        };
+        let (charge, payment) = fee_charge(
+            &current,
+            &payer,
+            ends_on.year(),
+            f.amount_cents,
+            to_naive(f.paid_on),
+            Some(pay),
+        )
+        .await?;
         if let Some(p) = &saved.period {
             update!(models::MembershipPeriod::query().filter(models::MembershipPeriod::id.eq(p.id)) {
                 charge_id: charge,
             })
             .await?;
         }
-        if f.issue_receipt {
+        if let Some(payment) = payment
+            && f.issue_receipt
+        {
             let origin = crate::tenancy::origin(&headers, state.secure_cookies);
             saved.receipt =
                 Some(crate::actions::receipts::issue(&current.tenant, payment, &origin).await?);
         }
-        saved.payment_id = Some(payment);
+        saved.payment_id = payment;
     }
     let today = crate::tenancy::today().await?;
     membership::recompute(Some(id), today, "pagamento della quota").await?;
     Ok(Created(saved))
+}
+
+/// Un metodo con cui si registra a mano la quota: credito e voucher passano dalla loro funzione.
+pub(crate) fn fee_method(method: &str) -> bool {
+    crate::actions::payments::MANUAL_METHODS.contains(&method)
+        && !["credit", "voucher"].contains(&method)
+}
+
+/// Chi deve la quota: il socio, persona o ente, nell'entità della tessera.
+pub(crate) struct FeePayer {
+    pub entity: Uuid,
+    pub person: Option<Uuid>,
+    pub organization: Option<Uuid>,
+}
+
+/// L'incasso della quota registrato subito.
+pub(crate) struct FeePay<'a> {
+    pub method: &'a str,
+    /// Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente.
+    pub payer_person_id: Option<Uuid>,
+    pub note: Option<&'a str>,
+}
+
+/// L'addebito «Quota associativa AAAA» con la rata unica che scade `on` e, con `pay`, l'incasso
+/// che la paga quel giorno. Dà l'addebito e l'incasso; la ricevuta la chiede chi chiama.
+pub(crate) async fn fee_charge(
+    current: &CurrentAccount,
+    payer: &FeePayer,
+    year: i32,
+    amount_cents: i64,
+    on: NaiveDate,
+    pay: Option<FeePay<'_>>,
+) -> laravel::Result<(Uuid, Option<Uuid>)> {
+    let charge = create!(models::Charge {
+        legal_entity_id: payer.entity,
+        person_id: payer.person,
+        organization_id: payer.organization,
+        source: "manual",
+        // dopo il giorno di passaggio la quota copre anche l'anno dopo: è la quota di quello
+        description: format!("Quota associativa {year}"),
+        fiscal_year: on.year() as i16,
+        list_amount_cents: amount_cents,
+        revenue_nature_code: "membership_fee",
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
+    let installment = create!(models::Installment {
+        charge_id: charge,
+        seq: 1_i16,
+        due_date: from_naive(on),
+        amount_cents,
+    })
+    .await?
+    .id;
+    let Some(pay) = pay else {
+        return Ok((charge, None));
+    };
+    // l'ente socio paga da sé, a meno che non paghi una persona per lui
+    let payer_person = pay.payer_person_id.or(payer.person);
+    let payer_organization = payer.organization.filter(|_| payer_person.is_none());
+    let payment = create!(models::Payment {
+        legal_entity_id: payer.entity,
+        payer_person_id: payer_person,
+        payer_organization_id: payer_organization,
+        method: pay.method,
+        amount_cents,
+        status: "succeeded",
+        received_on: from_naive(on),
+        recorded_by_account_id: current.id,
+        note: pay
+            .note
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned),
+    })
+    .await
+    .map_err(|_| AppError::PaymentInvalid("chi paga".into()))?
+    .id;
+    crate::actions::payments::allocate_to(payment, &[(installment, amount_cents)]).await?;
+    Ok((charge, Some(payment)))
 }

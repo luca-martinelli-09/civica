@@ -16749,6 +16749,262 @@
         ]
       }
     },
+    "/memberships/{membership}/periods/{period}/charge": {
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Collega al periodo un addebito del socio che c'è già. Il periodo compreso in un corso perde\nl'iscrizione: la quota ora è quell'addebito. `membership.charge_unavailable` se l'addebito è di\nun altro soggetto, annullato o già di un altro periodo. Permesso `membership.admit`.",
+        "operationId": "membership_period_charges.update",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargeLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Period"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`membership.charge_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Crea l'addebito «Quota associativa AAAA» (l'anno in cui il periodo finisce) per un periodo che\nnon ne ha uno e lo collega; con `paid_on` registra subito l'incasso, con la ricevuta. Il periodo\ncompreso in un corso perde l'iscrizione. Permessi `membership.admit` e `payment.record`.",
+        "operationId": "membership_period_charges.store",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodFeeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`payment.invalid` (con `detail`), `membership.invalid` (ha già un addebito)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Scollega l'addebito dal periodo: l'addebito e i suoi incassi restano come sono, il periodo resta\ncoperto. Permesso `membership.admit`.",
+        "operationId": "membership_period_charges.destroy",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Scollegato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/memberships/{membership}/periods/{period}/charge-candidates": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Gli addebiti del socio che si possono collegare al periodo: non annullati e non già di un altro\nperiodo; prima le quote associative dell'anno del periodo, poi i più recenti. Permesso `membership.admit`.",
+        "operationId": "membership_period_charges.candidates",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChargeCandidate"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/memberships/{membership}/status": {
       "put": {
         "tags": [
@@ -39398,6 +39654,64 @@
           }
         }
       },
+      "ChargeCandidate": {
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "amount_cents",
+          "paid_cents",
+          "is_fee",
+          "same_year"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Importo con le rettifiche."
+          },
+          "description": {
+            "type": "string"
+          },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Scadenza della prima rata."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_fee": {
+            "type": "boolean",
+            "description": "È una quota associativa (natura `membership_fee` o prezzo di un tipo di tessera)."
+          },
+          "paid_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Incassato, esclusi gli incassi falliti o annullati."
+          },
+          "same_year": {
+            "type": "boolean",
+            "description": "Porta l'anno del periodo (nella descrizione o come anno fiscale)."
+          }
+        }
+      },
+      "ChargeLink": {
+        "type": "object",
+        "required": [
+          "charge_id"
+        ],
+        "properties": {
+          "charge_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Check": {
         "type": "object",
         "required": [
@@ -52272,6 +52586,51 @@
           "starts_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "PeriodFeeInput": {
+        "type": "object",
+        "required": [
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Importo della quota, maggiore di 0."
+          },
+          "issue_receipt": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `other`."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paid_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Giorno dell'incasso registrato subito; assente = la quota resta da pagare, con scadenza oggi."
+          },
+          "payer_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente."
           }
         }
       },

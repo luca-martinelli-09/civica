@@ -1736,3 +1736,258 @@ async fn soci_enti(app: laravel::Application) {
     assert_eq!(after("membership_type_id"), Some(json!("Socio")));
     assert_eq!(after("representative_person_id"), Some(json!("Coro Pia")));
 }
+
+#[laravel::test]
+async fn addebito_della_quota_di_un_periodo(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let entity = id(ok(call(&ctx, &c, "POST", "/api/legal-entities", Some(json!({"code": "banda",
+        "name": "Banda APS", "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1}))).await));
+    let socio = id(ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution", "fee_cents": 500}))).await));
+    let person = |first: &'static str| {
+        let c = c.clone();
+        let ctx = &ctx;
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/persons",
+                Some(json!({"first_name": first, "last_name": "Sole"})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let (leo, bea) = (person("Leo").await, person("Bea").await);
+    let member = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity,
+        "party_id": leo, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await));
+    // tre anni senza importo
+    let mut periods = vec![];
+    for on in ["2025-03-01", "2026-03-01", "2027-03-01"] {
+        let r = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/memberships/{member}/fees"),
+            Some(json!({"paid_on": on, "amount_cents": 0, "method": "cash"})),
+        )
+        .await);
+        periods.push(r["period"]["id"].as_str().unwrap().to_owned());
+    }
+    let charge = |who: &str, description: &str, nature: &str| {
+        let (c, who, body) = (
+            c.clone(),
+            who.to_owned(),
+            json!({"legal_entity_id": entity, "description": description, "amount_cents": 500,
+                   "revenue_nature": nature, "due_on": "2025-02-01"}),
+        );
+        let ctx = &ctx;
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                &format!("/api/persons/{who}/charges"),
+                Some(body),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let other = charge(&leo, "Spartiti", "specific_consideration").await;
+    let fee = charge(&leo, "Quota associativa 2025", "membership_fee").await;
+    let cancelled = charge(&leo, "Quota associativa 2025 doppia", "membership_fee").await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/charges/{cancelled}/cancellation"),
+        Some(json!({"reason": "doppia"})),
+    )
+    .await);
+    let foreign = charge(&bea, "Quota associativa 2025", "membership_fee").await;
+
+    let path = |p: &str, tail: &str| format!("/api/memberships/{member}/periods/{p}/{tail}");
+    let p1 = &periods[0];
+    let list = ok(call(&ctx, &c, "GET", &path(p1, "charge-candidates"), None).await);
+    let ids: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, [fee.as_str(), other.as_str()], "{list}");
+    assert_eq!(
+        (
+            &list[0]["is_fee"],
+            &list[0]["same_year"],
+            &list[0]["amount_cents"]
+        ),
+        (&json!(true), &json!(true), &json!(500))
+    );
+
+    // di un'altra persona o annullato: no; il suo sì
+    for bad in [&foreign, &cancelled] {
+        let r = call(
+            &ctx,
+            &c,
+            "PUT",
+            &path(p1, "charge"),
+            Some(json!({"charge_id": bad})),
+        )
+        .await;
+        assert_eq!(
+            r.body["error"]["code"], "membership.charge_unavailable",
+            "{}",
+            r.body
+        );
+    }
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &path(p1, "charge"),
+        Some(json!({"charge_id": fee})),
+    )
+    .await);
+    let detail_path = format!("/api/memberships/{member}");
+    let row = |d: &Value, p: &str| {
+        d["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == p)
+            .cloned()
+            .unwrap()
+    };
+    let d = ok(call(&ctx, &c, "GET", &detail_path, None).await);
+    assert_eq!(
+        (&row(&d, p1)["charge_id"], &row(&d, p1)["amount_cents"]),
+        (&json!(fee), &json!(500))
+    );
+    // già collegato a un altro periodo
+    let taken = call(
+        &ctx,
+        &c,
+        "PUT",
+        &path(&periods[1], "charge"),
+        Some(json!({"charge_id": fee})),
+    )
+    .await;
+    assert_eq!(taken.body["error"]["code"], "membership.charge_unavailable");
+
+    // da un altro ente non si vede; senza permesso si rifiuta
+    let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let r = send(
+        &ctx.app,
+        "DELETE",
+        &ctx.b,
+        &path(p1, "charge"),
+        Some(&bruno),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let reader = limited(&ctx, &c, "lettore-quote", &["person.read"]).await;
+    for (method, tail) in [("DELETE", "charge"), ("GET", "charge-candidates")] {
+        assert_eq!(
+            call(&ctx, &reader, method, &path(p1, tail), None)
+                .await
+                .status,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    // scollegato, l'addebito resta e torna fra i collegabili
+    assert_eq!(
+        call(&ctx, &c, "DELETE", &path(p1, "charge"), None)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let d = ok(call(&ctx, &c, "GET", &detail_path, None).await);
+    assert!(row(&d, p1)["charge_id"].is_null());
+    let list = ok(call(&ctx, &c, "GET", &path(p1, "charge-candidates"), None).await);
+    assert_eq!(list[0]["id"], json!(fee));
+
+    // registrata da pagare: l'anno è quello del periodo
+    let p2 = &periods[1];
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &path(p2, "charge"),
+        Some(json!({"amount_cents": 500})),
+    )
+    .await);
+    let d = ok(call(&ctx, &c, "GET", &detail_path, None).await);
+    let r2 = row(&d, p2);
+    assert_eq!(
+        (&r2["amount_cents"], &r2["paid_cents"]),
+        (&json!(500), &json!(0)),
+        "{r2}"
+    );
+    let again = call(
+        &ctx,
+        &c,
+        "POST",
+        &path(p2, "charge"),
+        Some(json!({"amount_cents": 500})),
+    )
+    .await;
+    assert_eq!(again.body["error"]["code"], "membership.invalid");
+    // registrata e pagata subito
+    let p3 = &periods[2];
+    let bad = call(
+        &ctx,
+        &c,
+        "POST",
+        &path(p3, "charge"),
+        Some(json!({"amount_cents": 500, "paid_on": "2027-02-01", "method": "credit"})),
+    )
+    .await;
+    assert_eq!(bad.body["error"]["code"], "payment.invalid");
+    let saved = ok(call(&ctx, &c, "POST", &path(p3, "charge"),
+        Some(json!({"amount_cents": 500, "paid_on": "2027-02-01", "method": "cash", "issue_receipt": false}))).await);
+    assert!(saved["payment_id"].is_string());
+    let d = ok(call(&ctx, &c, "GET", &detail_path, None).await);
+    let r3 = row(&d, p3);
+    assert_eq!(
+        (&r3["paid_cents"], &r3["paid_on"], &r3["method"]),
+        (&json!(500), &json!("2027-02-01"), &json!("cash")),
+        "{r3}"
+    );
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{leo}/charges"),
+        None,
+    )
+    .await);
+    let descriptions: Vec<&str> = charges
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["description"].as_str().unwrap())
+        .collect();
+    assert!(
+        descriptions.contains(&"Quota associativa 2026")
+            && descriptions.contains(&"Quota associativa 2027"),
+        "{descriptions:?}"
+    );
+}
