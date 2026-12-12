@@ -1683,7 +1683,6 @@
 	"booking_settings_formula": "Formula",
 	"booking_settings_members": "Solo soci",
 	"booking_settings_cap": "Tetto (€)",
-	"booking_settings_rate_up": "Sposta su: vale prima",
 	"perm_ticket_sell": "Vendere e annullare biglietti",
 	"events_description": "Descrizione",
 	"events_remove": "Togli",
@@ -2164,8 +2163,6 @@
 	"home_customize": "Personalizza",
 	"home_customize_hint": "Scegli quali riquadri vedere e in che ordine. Vale solo per te.",
 	"home_reset": "Torna a quelli predefiniti",
-	"home_move_up": "Sposta su",
-	"home_move_down": "Sposta giù",
 	"home_widget_lessons": "Le tue lezioni di oggi",
 	"home_widget_todos": "Da fare",
 	"home_widget_payments": "Incassi di oggi",
@@ -2768,8 +2765,6 @@
 	"exp_direction": "Verso",
 	"exp_ascending": "Crescente",
 	"exp_descending": "Decrescente",
-	"exp_move_up": "Sposta su {name}",
-	"exp_move_down": "Sposta giù {name}",
 	"exp_columns_and_sort": "Colonne e ordine",
 	"exp_columns_hint": "Togli le colonne che non servono e mettile nell'ordine del file. L'ordine delle righe vale per anteprima e file.",
 	"exp_pick_filters": "Scegli i filtri segnati con l'asterisco.",
@@ -4155,5 +4150,8 @@
 	"charge_cancel_from_practice": "Si chiude dalla pratica di contributo o sponsor.",
 	"charge_cancel_paid": "Ha degli incassi: prima si annullano o si stornano.",
 	"reissue_blocked": "La ricevuta è già stornata.",
-	"reverse_blocked_no_receipt": "Senza ricevuta: si storna dopo averla emessa."
+	"reverse_blocked_no_receipt": "Senza ricevuta: si storna dopo averla emessa.",
+	"sortable_handle": "Sposta {name}",
+	"sortable_hint": "Trascina la maniglia per cambiare l'ordine, oppure usa freccia su e freccia giù.",
+	"sortable_moved": "{name}: posizione {position} di {total}"
 }

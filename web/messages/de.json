@@ -1683,7 +1683,6 @@
 	"booking_settings_formula": "Formel",
 	"booking_settings_members": "Nur Mitglieder",
 	"booking_settings_cap": "Obergrenze (€)",
-	"booking_settings_rate_up": "Nach oben: gilt zuerst",
 	"perm_ticket_sell": "Eintrittskarten verkaufen und stornieren",
 	"events_description": "Beschreibung",
 	"events_remove": "Entfernen",
@@ -2164,8 +2163,6 @@
 	"home_customize": "Anpassen",
 	"home_customize_hint": "Wählen Sie, welche Kacheln angezeigt werden und in welcher Reihenfolge. Gilt nur für Sie.",
 	"home_reset": "Zurück zu den Standardeinstellungen",
-	"home_move_up": "Nach oben",
-	"home_move_down": "Nach unten",
 	"home_widget_lessons": "Ihre heutigen Lektionen",
 	"home_widget_todos": "Zu erledigen",
 	"home_widget_payments": "Heutige Zahlungseingänge",
@@ -2768,8 +2765,6 @@
 	"exp_direction": "Richtung",
 	"exp_ascending": "Aufsteigend",
 	"exp_descending": "Absteigend",
-	"exp_move_up": "{name} nach oben",
-	"exp_move_down": "{name} nach unten",
 	"exp_columns_and_sort": "Spalten und Reihenfolge",
 	"exp_columns_hint": "Entferne nicht benötigte Spalten und bringe sie in die Reihenfolge der Datei. Die Sortierung gilt für Vorschau und Datei.",
 	"exp_pick_filters": "Wähle die mit Sternchen markierten Filter.",
@@ -4155,5 +4150,8 @@
 	"charge_cancel_from_practice": "Wird über den Zuschuss oder das Sponsoring abgeschlossen.",
 	"charge_cancel_paid": "Es gibt Zahlungen: zuerst stornieren.",
 	"reissue_blocked": "Die Quittung ist bereits storniert.",
-	"reverse_blocked_no_receipt": "Keine Quittung: zuerst ausstellen, dann stornieren."
+	"reverse_blocked_no_receipt": "Keine Quittung: zuerst ausstellen, dann stornieren.",
+	"sortable_handle": "{name} verschieben",
+	"sortable_hint": "Ziehe den Griff, um die Reihenfolge zu ändern, oder nutze die Pfeiltasten nach oben und unten.",
+	"sortable_moved": "{name}: Position {position} von {total}"
 }

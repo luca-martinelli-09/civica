@@ -1,8 +1,6 @@
 <script lang="ts">
-	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -33,14 +31,6 @@
 	function set(list: string[]) {
 		// tutte, nell'ordine dell'elenco: nessun parametro
 		onchange({ columns: list.join('|') === all.join('|') ? '' : list.join('|') });
-	}
-	function move(c: string, step: number) {
-		const list = [...chosen];
-		const i = list.indexOf(c);
-		const j = i + step;
-		if (j < 0 || j >= list.length) return;
-		[list[i], list[j]] = [list[j], list[i]];
-		set(list);
 	}
 </script>
 
@@ -74,9 +64,9 @@
 	</div>
 	<Field.FieldSet>
 		<Field.FieldLegend variant="label">{m.exp_columns()}</Field.FieldLegend>
-		<ul class="flex flex-col">
-			{#each chosen as c, i (c)}
-				<li class="flex min-h-10 items-center gap-2 text-sm">
+		<SortableList items={chosen} name={(c) => c} onreorder={set} class="gap-0">
+			{#snippet row(c, i)}
+				<div class="flex min-h-10 flex-1 items-center gap-2 text-sm">
 					<Checkbox
 						id="lc-{i}"
 						checked
@@ -84,28 +74,13 @@
 						onCheckedChange={() => set(chosen.filter((x) => x !== c))}
 					/>
 					<label for="lc-{i}" class="flex-1">{c}</label>
-					<Button
-						size="icon-sm"
-						variant="ghost"
-						disabled={i === 0}
-						aria-label={m.exp_move_up({ name: c })}
-						onclick={() => move(c, -1)}
-					>
-						<ArrowUpIcon />
-					</Button>
-					<Button
-						size="icon-sm"
-						variant="ghost"
-						disabled={i === chosen.length - 1}
-						aria-label={m.exp_move_down({ name: c })}
-						onclick={() => move(c, 1)}
-					>
-						<ArrowDownIcon />
-					</Button>
-				</li>
-			{/each}
+				</div>
+			{/snippet}
+		</SortableList>
+		<!-- le colonne tolte, sotto: allineate alle scelte, al posto della maniglia uno spazio -->
+		<ul class="flex flex-col">
 			{#each rest as c, i (c)}
-				<li class="flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
+				<li class="flex min-h-10 items-center gap-2 pl-10 text-sm text-muted-foreground">
 					<Checkbox id="lr-{i}" onCheckedChange={() => set([...chosen, c])} />
 					<label for="lr-{i}" class="flex-1">{c}</label>
 				</li>

@@ -2,8 +2,6 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -18,6 +16,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
+	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -106,12 +105,6 @@
 			.filter((c) => alias(c.alias))
 			.map((c) => ({ value: alias(c.alias), label: c.alias }))
 	]);
-
-	function move(i: number, by: number) {
-		const s = [...form.select];
-		[s[i], s[i + by]] = [s[i + by], s[i]];
-		form.select = s;
-	}
 
 	const fileUrl = (format: string) =>
 		`/api/queries/file?${new URLSearchParams({ q: data.q, format })}`;
@@ -248,34 +241,18 @@
 					/>
 				</Field.Field>
 				{#if form.select.length}
-					<ol class="flex flex-col gap-1">
-						{#each form.select as path, i (path)}
-							<li class="flex items-center gap-2 text-sm">
-								<span class="min-w-0 flex-1">{label(path)}</span>
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label={m.exp_move_up({ name: label(path) })}
-									disabled={i === 0}
-									onclick={() => move(i, -1)}><ArrowUpIcon /></Button
-								>
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label={m.exp_move_down({ name: label(path) })}
-									disabled={i === form.select.length - 1}
-									onclick={() => move(i, 1)}><ArrowDownIcon /></Button
-								>
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label={m.qx_remove()}
-									onclick={() => (form.select = form.select.filter((p) => p !== path))}
-									><XIcon /></Button
-								>
-							</li>
-						{/each}
-					</ol>
+					<SortableList bind:items={form.select} name={label}>
+						{#snippet row(path)}
+							<span class="min-w-0 flex-1 text-sm">{label(path)}</span>
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label={m.qx_remove()}
+								onclick={() => (form.select = form.select.filter((p) => p !== path))}
+								><XIcon /></Button
+							>
+						{/snippet}
+					</SortableList>
 				{/if}
 				<SearchChoice
 					id="qx-add-column"

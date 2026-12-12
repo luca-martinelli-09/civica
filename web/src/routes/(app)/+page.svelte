@@ -2,11 +2,10 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import { shown } from '#lib/modules.js';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ClipboardPenIcon from '@lucide/svelte/icons/clipboard-pen';
 	import HandCoinsIcon from '@lucide/svelte/icons/hand-coins';
@@ -64,11 +63,6 @@
 				.map((code) => ({ code, on: false }))
 		];
 		open = true;
-	}
-	function move(i: number, by: number) {
-		const next = [...order];
-		[next[i], next[i + by]] = [next[i + by], next[i]];
-		order = next;
 	}
 	const save = () =>
 		api('/home/layout', {
@@ -233,33 +227,13 @@
 	description={m.home_customize_hint()}
 	onsubmit={save}
 >
-	<ul class="flex flex-col gap-1">
-		{#each order as w, i (w.code)}
-			<li class="flex items-center gap-2">
-				<label class="flex min-h-11 flex-1 items-center gap-3 text-sm">
-					<Checkbox bind:checked={w.on} />
-					{names[w.code]?.() ?? w.code}
-				</label>
-				<Button
-					size="icon-sm"
-					variant="ghost"
-					aria-label={m.home_move_up()}
-					disabled={i === 0}
-					onclick={() => move(i, -1)}
-				>
-					<ArrowUpIcon />
-				</Button>
-				<Button
-					size="icon-sm"
-					variant="ghost"
-					aria-label={m.home_move_down()}
-					disabled={i === order.length - 1}
-					onclick={() => move(i, 1)}
-				>
-					<ArrowDownIcon />
-				</Button>
-			</li>
-		{/each}
-	</ul>
+	<SortableList bind:items={order} name={(w) => names[w.code]?.() ?? w.code}>
+		{#snippet row(w)}
+			<label class="flex min-h-11 flex-1 items-center gap-3 text-sm">
+				<Checkbox bind:checked={w.on} />
+				{names[w.code]?.() ?? w.code}
+			</label>
+		{/snippet}
+	</SortableList>
 	<Button variant="link" class="self-start px-0" onclick={reset}>{m.home_reset()}</Button>
 </FormDialog>
