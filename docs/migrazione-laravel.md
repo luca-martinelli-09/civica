@@ -1059,3 +1059,36 @@ dell'accesso scrive come operatore). Per aiutare un ente ora: un account che l'e
 - Migrazione `0025_chiavi_e_consensi_per_area` (0023 e 0024 sono di altri rami).
 - **Test**: `api_pubblica::scadenza_indirizzi_e_segreto_della_chiave`,
   `mcp::livelli_per_area_del_consenso`, unitari `actions::oauth` e `actions::api_keys`.
+
+## Email inviate (12/12/2026)
+
+Impostazioni › Email inviate: il registro di `message` per gli amministratori, col permesso nuovo
+`email_log.manage` (nel catalogo, quindi del ruolo `admin` senza migrazione, assegnabile agli altri
+ruoli fra le impostazioni).
+
+- **Migrazione `0027_registro_delle_email`** (0026 è di un altro ramo): su `message` `attempts`,
+  `last_attempt_at`, `cancelled_at`, `skip_reason` (`suppressed`, `deceased`, `opt_out`),
+  `source_type`/`source_id`, `resent_from_id` (con `on delete set null`), `sent_by_account_id`;
+  stati in più `cancelled` e `skipped`.
+- **Coda**: `enqueue_email` scrive anche i messaggi che non partono (`skipped`, payload senza
+  segreti) e restituisce sempre `None` per loro; `enqueue_logged` dà l'id in ogni caso. L'oggetto
+  si scrive subito (testo di sistema) e al tentativo quello composto col modello dell'ente. Ogni
+  tentativo conta in `attempts`, l'errore resta sul messaggio. I segreti (`secret_*`) escono solo
+  a invio riuscito e all'annullamento: un messaggio fallito li tiene per «Ritenta».
+  `mark_message` tocca solo un messaggio ancora in coda (uno annullato resta annullato).
+- **Rimbalzi**: il webhook segna `bounced` il messaggio (dal `provider_ref`, ora facoltativo nel
+  corpo, o l'ultimo inviato all'indirizzo negli ultimi tre giorni); risponde `message_marked`.
+  Il webhook non ha un ente: la funzione `message_bounce` (`security definer`, solo `app_user`)
+  imposta `app.tenant_id` ente per ente, perché la RLS forzata vale anche per il proprietario.
+- **API**: `GET /sent-emails` (a pagine, filtri `status`, `template`, `q`, `from`, `to`),
+  `GET /sent-emails/{id}` (con l'anteprima senza segreti e i rinvii), `POST …/retry` (solo
+  `failed`), `…/cancel` (solo `queued`), `…/resend` (1–10 indirizzi). Le azioni vanno in
+  `audit_log` (entità `message`, la tabella non ha il trigger).
+- **Cosa si rinvia** (`actions::sent_emails`): una copia senza segreti per le comunicazioni
+  normali; `document-email` si rifà con `document_emails::send` (PDF rigenerato, serve anche
+  `payment.record`); non si rinviano né si rimostrano le email con un link che vale una volta
+  (`auth-*`, `booking`, `booking-place-free`, `export-ready`, `access-recovery-notice`):
+  `sent_email.not_resendable`, il link nuovo si chiede dalla sua pagina. Il riepilogo serale si
+  rivede ma non si rinvia.
+- **Test**: `email_inviate::*` (filtri ed ente, permesso, ritenta/annulla/rinvia, non partite,
+  rimbalzo, anteprima senza segreti), unitario `actions::sent_emails`.
