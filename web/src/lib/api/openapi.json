@@ -20883,6 +20883,94 @@
         ]
       }
     },
+    "/organizations/duplicates": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Possibili doppioni fra le organizzazioni: stesso codice fiscale o stessa partita IVA, senza\nspazi, maiuscole né il prefisso «IT». Permesso `person.merge`.",
+        "operationId": "organization_duplicates.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganizationDuplicatePair"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/organizations/merge": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Unisce due schede della stessa organizzazione. Permesso `person.merge`.",
+        "operationId": "organization_duplicates.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Unite"
+          },
+          "400": {
+            "description": "`merge.same_person`, `merge.conflict`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: inesistente, nel cestino o già unita",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/organizations/{organization}": {
       "get": {
         "tags": [
@@ -20986,6 +21074,44 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Sposta un'organizzazione nel cestino: sparisce da elenchi e ricerche, i suoi addebiti, fatture e\npreventivi restano e si leggono. Permesso `person.write`.",
+        "operationId": "organizations.destroy",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Nel cestino"
+          },
+          "404": {
+            "description": "`not_found`: inesistente o già nel cestino",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/organizations/{organization}/charges": {
@@ -21067,6 +21193,16 @@
           },
           "400": {
             "description": "`payment.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: nel cestino",
             "content": {
               "application/json": {
                 "schema": {
@@ -21470,6 +21606,46 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/organizations/{organization}/restore": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Ripristina un'organizzazione dal cestino, con tutti i collegamenti. Permesso `trash.restore`.",
+        "operationId": "trashed_organizations.restore",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ripristinata"
+          },
+          "404": {
+            "description": "`not_found`: non è nel cestino, è unita in un'altra o il termine è passato",
             "content": {
               "application/json": {
                 "schema": {
@@ -34432,6 +34608,45 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/TrashedPerson"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/trash/organizations": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Organizzazioni nel cestino ancora ripristinabili (non quelle unite in un'altra). Permesso\n`trash.restore`.",
+        "operationId": "trashed_organizations.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrashedOrganization"
                   }
                 }
               }
@@ -49809,6 +50024,14 @@
             "type": "object",
             "description": "Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in\nscrittura solo quelli che cambiano, `null` toglie il valore."
           },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Nel cestino da quando: la scheda si legge soltanto. Solo in lettura."
+          },
           "email": {
             "type": [
               "string",
@@ -49825,6 +50048,14 @@
               "null"
             ],
             "description": "Comune, azienda, parrocchia, associazione…"
+          },
+          "merged_into_organization_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Unita in quest'altra organizzazione. Solo in lettura."
           },
           "name": {
             "type": "string"
@@ -49866,6 +50097,26 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "OrganizationDuplicatePair": {
+        "type": "object",
+        "required": [
+          "a",
+          "b",
+          "reason"
+        ],
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/Organization"
+          },
+          "b": {
+            "$ref": "#/components/schemas/Organization"
+          },
+          "reason": {
+            "type": "string",
+            "description": "`tax_code` (stesso codice fiscale) o `vat_number` (stessa partita IVA, anche scritta come\ncodice fiscale dell'altra)."
           }
         }
       },
@@ -49933,6 +50184,25 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "OrganizationMergeRequest": {
+        "type": "object",
+        "required": [
+          "kept_id",
+          "merged_id"
+        ],
+        "properties": {
+          "kept_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Scheda che resta."
+          },
+          "merged_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Scheda unita nella prima: i suoi collegamenti passano all'altra, i suoi dati riempiono i\ncampi vuoti di quella, e va nel cestino."
           }
         }
       },
@@ -50871,6 +51141,14 @@
                   "type": "object",
                   "description": "Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in\nscrittura solo quelli che cambiano, `null` toglie il valore."
                 },
+                "deleted_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "Nel cestino da quando: la scheda si legge soltanto. Solo in lettura."
+                },
                 "email": {
                   "type": [
                     "string",
@@ -50887,6 +51165,14 @@
                     "null"
                   ],
                   "description": "Comune, azienda, parrocchia, associazione…"
+                },
+                "merged_into_organization_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "Unita in quest'altra organizzazione. Solo in lettura."
                 },
                 "name": {
                   "type": "string"
@@ -58341,6 +58627,39 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "TrashedOrganization": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deleted_at",
+          "restorable_until"
+        ],
+        "properties": {
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deleted_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "restorable_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Ultimo giorno utile per il ripristino."
           }
         }
       },

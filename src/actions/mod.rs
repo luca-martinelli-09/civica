@@ -45,6 +45,7 @@ pub mod oauth;
 pub mod odata;
 pub mod offer_types;
 pub mod offers;
+pub mod organizations;
 pub mod parties;
 pub mod party_filters;
 pub mod passes;

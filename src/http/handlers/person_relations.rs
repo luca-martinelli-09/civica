@@ -54,7 +54,8 @@ pub async fn index(
     current
         .authorize(PersonRelationPolicy::view_any, ())
         .await?;
-    // SQL: nome del tipo dal jsonb i18n e nome dell'altra parte scelto secondo il verso (case e coalesce su sottoquery)
+    // SQL: nome del tipo dal jsonb i18n e nome dell'altra parte scelto secondo il verso (case e coalesce su sottoquery);
+    // un'organizzazione nel cestino sparisce anche da qui, e torna col ripristino
     let rows = crate::sql::query(
         "select r.id, (select coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it', (select value from jsonb_each_text(t.name_i18n) limit 1))
                        from relation_type t where t.tenant_id = r.tenant_id and t.id = r.relation_type_id) as type_name,
@@ -65,7 +66,9 @@ pub async fn index(
                          (select p.first_name || ' ' || p.last_name from person p where p.tenant_id = r.tenant_id
                             and p.id = case when r.person_id = $2 then r.related_person_id else r.person_id end)) as other_name,
                 r.role, r.valid_from, r.valid_to, r.note, (r.valid_to is null or r.valid_to >= (now() at time zone 'Europe/Rome')::date) as active
-         from person_relation r where r.person_id = $2 or r.related_person_id = $2
+         from person_relation r where (r.person_id = $2 or r.related_person_id = $2)
+           and not exists (select 1 from organization o where o.tenant_id = r.tenant_id
+                           and o.id = r.related_organization_id and o.deleted_at is not null)
          order by 11 desc, r.valid_from desc",
     )
     .bind(&current.tenant.default_locale)

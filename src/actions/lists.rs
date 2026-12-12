@@ -366,6 +366,7 @@ async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
                  left join person r on r.tenant_id = m.tenant_id and r.id = m.representative_person_id
                  join legal_entity e on e.tenant_id = m.tenant_id and e.id = m.legal_entity_id
                  where m.ended_on is null and (m.person_id is null or p.deleted_at is null)
+                   and (m.organization_id is null or o.deleted_at is null)
                    and ($1::uuid is null or m.legal_entity_id = $1) and $2::uuid is null
                  order by coalesce(p.last_name, o.name), p.first_name"
                 .to_owned(),

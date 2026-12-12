@@ -7,6 +7,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -14,15 +15,20 @@
 	let { data }: PageProps = $props();
 	let error = $state<string | null>(null);
 	type Person = PageProps['data']['trash'][number];
+	type Org = PageProps['data']['organizations'][number];
 	const columns: Column<Person>[] = [
 		{ label: m.people_name(), cell: nameCell, primary: true },
 		{ label: m.trash_col_deleted(), cell: deletedCell }
 	];
+	const orgColumns: Column<Org>[] = [
+		{ label: m.org_name(), cell: orgNameCell, primary: true },
+		{ label: m.trash_col_deleted(), cell: deletedCell }
+	];
 
-	async function restore(id: string) {
+	async function restore(path: string) {
 		error = null;
 		try {
-			await api(`/persons/${id}/restore`, { method: 'POST' });
+			await api(path, { method: 'POST' });
 			await invalidateAll();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
@@ -49,25 +55,51 @@
 		>{person.last_name} {person.first_name}</a
 	>
 {/snippet}
-{#snippet deletedCell(person: Person)}
+{#snippet orgNameCell(o: Org)}
+	<a
+		class="font-medium underline-offset-4 hover:underline"
+		href={resolve('/(app)/organizzazioni/[id]', { id: o.id })}>{o.name}</a
+	>
+{/snippet}
+{#snippet deletedCell(row: Person | Org)}
 	{m.trash_deleted({
-		date: date(person.deleted_at),
-		by: person.deleted_by ?? '—',
-		until: date(person.restorable_until)
+		date: date(row.deleted_at),
+		by: row.deleted_by ?? '—',
+		until: date(row.restorable_until)
 	})}
 {/snippet}
+<!-- l'unica azione della riga, quella che la riporta in vita -->
 {#snippet menu(person: Person)}
-	<!-- l'unica azione della riga, quella che la riporta in vita -->
-	<Button variant="outline" size="sm" onclick={() => restore(person.id)}>
+	<Button variant="outline" size="sm" onclick={() => restore(`/persons/${person.id}/restore`)}>
+		{m.trash_restore()}
+	</Button>
+{/snippet}
+{#snippet orgMenu(o: Org)}
+	<Button variant="outline" size="sm" onclick={() => restore(`/organizations/${o.id}/restore`)}>
 		{m.trash_restore()}
 	</Button>
 {/snippet}
 
-<DataTable
-	rows={data.trash}
-	key={(p) => p.id}
-	label={m.trash_title()}
-	{columns}
-	{menu}
-	empty={{ title: m.trash_empty(), icon: Trash2Icon }}
-/>
+<div class="flex flex-col gap-6">
+	<PageSection bare title={m.nav_people()} count={data.trash.length}>
+		<DataTable
+			rows={data.trash}
+			key={(p) => p.id}
+			label={m.nav_people()}
+			{columns}
+			{menu}
+			empty={{ title: m.trash_empty(), icon: Trash2Icon }}
+		/>
+	</PageSection>
+
+	<PageSection bare title={m.nav_organizations()} count={data.organizations.length}>
+		<DataTable
+			rows={data.organizations}
+			key={(o) => o.id}
+			label={m.nav_organizations()}
+			columns={orgColumns}
+			menu={orgMenu}
+			empty={{ title: m.trash_empty(), icon: Trash2Icon }}
+		/>
+	</PageSection>
+</div>

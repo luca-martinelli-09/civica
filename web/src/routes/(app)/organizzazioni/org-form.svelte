@@ -1,15 +1,28 @@
 <script lang="ts" module>
 	/** La stessa regola di `split_address` dell'API: «Via e numero, CAP Comune (PR)», con la
-	 * provincia facoltativa; l'ultimo gruppo di 5 cifre è il CAP. */
-	export function splitsAddress(address: string): boolean {
+	 * provincia facoltativa; l'ultimo gruppo di 5 cifre è il CAP. `null` se non si divide,
+	 * altrimenti la provincia (`null` se manca). */
+	export function addressProvince(address: string): { province: string | null } | null {
 		const words = address.split(/\s+/).filter(Boolean);
 		const capAt = words.findLastIndex((w) => /^\d{5}$/.test(w.replace(/^,+|,+$/g, '')));
-		if (capAt < 0) return false;
+		if (capAt < 0) return null;
 		const street = words.slice(0, capAt).join(' ').replace(/,+$/, '').trim();
 		const rest = words.slice(capAt + 1).join(' ');
 		const open = rest.lastIndexOf('(');
 		const city = (open < 0 ? rest : rest.slice(0, open)).trim();
-		return street !== '' && city !== '';
+		const code =
+			open < 0
+				? ''
+				: rest
+						.slice(open + 1)
+						.replace(/\)$/, '')
+						.trim();
+		if (street === '' || city === '') return null;
+		return { province: code.length === 2 ? code.toUpperCase() : null };
+	}
+
+	export function splitsAddress(address: string): boolean {
+		return addressProvince(address) !== null;
 	}
 </script>
 
@@ -87,6 +100,9 @@
 		const a = form.address?.trim() ?? '';
 		return addressLeft && a !== '' && a !== (organization?.address ?? '') && !splitsAddress(a);
 	});
+	// la provincia è facoltativa anche per la fattura elettronica: solo un suggerimento, mai un
+	// errore; le organizzazioni non hanno un paese, la sede si legge come italiana
+	const provinceMissing = $derived(addressProvince(form.address?.trim() ?? '')?.province === null);
 
 	async function save() {
 		// dopo l'invio l'eventuale errore lo mette l'API sotto il campo
@@ -152,6 +168,8 @@
 			<Field.FieldDescription id="org-address-hint">{m.org_address_hint()}</Field.FieldDescription>
 			{#if addressInvalid}
 				<p class="text-sm text-destructive">{m.error_organization_address_format()}</p>
+			{:else if provinceMissing}
+				<p class="text-sm text-amber-700 dark:text-amber-400">{m.org_address_no_province()}</p>
 			{/if}
 		</Field.Field>
 	</FormSection>

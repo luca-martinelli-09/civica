@@ -966,8 +966,7 @@ Progetto in `docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`, sche
 - **Non fatto**: le colonne doppie di `person`/`organization` (codice fiscale, email, telefono)
   restano la fonte e `party` ne è la copia tenuta dai trigger: toglierle significherebbe spostare
   la scrittura su `party` in tutti gli handler, senza un guadagno per chi usa il gestionale.
-  Unione dei doppioni delle organizzazioni, archivio e cestino delle organizzazioni: dopo, se
-  servono.
+  Archivio delle organizzazioni: dopo, se serve (cestino e unione dei doppioni: vedi sotto).
 - **Dati d'esempio**: i codici fiscali degli enti d'esempio hanno ora la cifra di controllo
   giusta (prima il salvataggio dell'ente dava `legal_entity.tax_code_invalid`).
 
@@ -1003,3 +1002,34 @@ Progetto in `docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`, sche
   addebiti). I modelli salvati e gli invii programmati girano come l'autore e ricontrollano i suoi
   permessi a ogni esecuzione (prima un modello su una lista girava senza controllo).
 - Il tipo dei campi nel contratto si chiama `QueryKind`, per non scontrarsi con `Kind` delle condizioni.
+
+## Cestino e doppioni delle organizzazioni (11/12/2026)
+
+- **Migrazione 0021** (`0021_cestino_delle_organizzazioni`; la 0020 è di un altro branch):
+  `organization.deleted_at`, `deleted_by_account_id` (FK verso `account`) e
+  `merged_into_organization_id` (FK verso `organization`, `on delete set null` della sola
+  colonna); `sync_party_from_organization` copia anche `deleted_at` su `party`, così `/parties` e
+  chi legge `party` lasciano fuori da sé le organizzazioni nel cestino; funzione
+  `merge_organization_refs(kept, merged)` (`security definer`, come `merge_person_refs`).
+- **Cestino**: `DELETE /organizations/{id}`, `GET /trash/organizations`,
+  `POST /organizations/{id}/restore` (permesso `trash.restore`, 30 giorni come le persone).
+  Escluse da `/organizations`, `/parties`, dalle relazioni (persona e organizzazione) e dall'elenco
+  dei soci; la scheda si legge (`deleted_at`, `merged_into_organization_id` nel contratto), la
+  policy `update` la rifiuta come 404, e `parties::pair` rifiuta documenti nuovi (spese, preventivi,
+  fatture, pratiche, movimenti) per un'organizzazione nel cestino; addebiti, incassi, fatture e
+  preventivi già fatti restano e si leggono. Dopo i 30 giorni restano nel cestino senza ripristino:
+  niente anonimizzazione (non sono dati di una persona) né cancellazione (i documenti le citano).
+- **Doppioni**: `GET /organizations/duplicates` (stesso codice fiscale o partita IVA, senza spazi,
+  maiuscole né «IT», anche incrociati), `POST /organizations/merge` (`person.merge`), azione
+  `actions::organizations::merge`: chiude il socio doppio nella stessa entità (`end_reason =
+  'merge'`), toglie le relazioni fra le due, sposta ogni chiave esterna verso l'organizzazione e
+  `document_email.party_id` (riga doppia tolta, come per le persone); chi resta prende i campi vuoti
+  e i campi personalizzati che non ha, e la foto se non ne ha; l'altra va nel cestino con il segno.
+  Restano al doppione: i documenti fiscali (immutabili: `recipient_party_id` non cambia) e
+  l'audit. Niente annullamento né «sono diverse» (a differenza delle persone).
+- **Web**: «Sposta nel cestino» e «Doppioni» nel ⋯ della scheda, avviso e ripristino sulla scheda
+  nel cestino, organizzazioni nel Cestino e nei Doppioni (unione con scelta di quale resta);
+  sotto la sede un suggerimento (non un errore) se manca la provincia.
+- **Test**: `organizzazioni::cestino_e_ripristino`, `organizzazioni::doppioni_e_unione` (un
+  riferimento in ogni tabella spostata; l'elenco delle colonne è fisso nel test, una tabella nuova
+  verso `organization` lo fa fallire finché non si aggiunge).

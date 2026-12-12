@@ -13,8 +13,8 @@ pub struct Pair {
     pub organization_id: Option<Uuid>,
 }
 
-/// Da `party_id` alla coppia di colonne. Un soggetto che non c'è o fuori dalla portata
-/// dell'operatore è un 404.
+/// Da `party_id` alla coppia di colonne. Un soggetto che non c'è, fuori dalla portata
+/// dell'operatore o un'organizzazione nel cestino è un 404.
 pub async fn pair(party_id: Option<Uuid>) -> Result<Pair, AppError> {
     let Some(id) = party_id else {
         return Ok(Pair {
@@ -32,6 +32,8 @@ pub async fn pair(party_id: Option<Uuid>) -> Result<Pair, AppError> {
             person_id: Some(id),
             organization_id: None,
         }),
+        // un'organizzazione nel cestino si legge soltanto: niente documenti nuovi
+        "organization" if party.deleted_at.is_some() => Err(AppError::NotFound),
         "organization" => Ok(Pair {
             person_id: None,
             organization_id: Some(id),

@@ -1,8 +1,17 @@
 <script lang="ts">
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import MergeIcon from '@lucide/svelte/icons/merge';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import { api, type Schemas } from '#lib/api.js';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -91,6 +100,27 @@
 			}
 		];
 	});
+	// nel cestino o unita in un'altra: si legge soltanto
+	const readOnly = $derived(!!o.deleted_at || !!o.merged_into_organization_id);
+	let confirmDelete = $state(false);
+	let restoreError = $state<string | null>(null);
+
+	async function moveToTrash() {
+		await api(`/organizations/${id}`, { method: 'DELETE' });
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- parte da resolve(), con il tipo
+		await goto(`${resolve('/(app)/anagrafica')}?tipo=organizzazioni`);
+	}
+
+	async function restore() {
+		restoreError = null;
+		try {
+			await api(`/organizations/${id}/restore`, { method: 'POST' });
+			await invalidateAll();
+		} catch (e) {
+			restoreError = e instanceof ApiError ? e.message : m.error_internal();
+		}
+	}
+
 	/** Salva i campi personalizzati: l'organizzazione si aggiorna tutta, con solo i campi cambiati. */
 	const saveCustom = (custom: Record<string, unknown>) =>
 		api(`/organizations/${id}`, { method: 'PUT', body: { ...o, custom } });
@@ -130,6 +160,9 @@
 >
 	{#snippet chips()}
 		{#if o.kind}<Chip tone="muted">{o.kind}</Chip>{/if}
+		{#if o.deleted_at && !o.merged_into_organization_id}<Chip tone="danger"
+				><Trash2Icon />{m.person_in_trash()}</Chip
+			>{/if}
 		{#if o.email}<a
 				class="truncate text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
 				href="mailto:{o.email}">{o.email}</a
@@ -139,13 +172,69 @@
 				href="tel:{o.phone}">{o.phone}</a
 			>{/if}
 	{/snippet}
-	<Button variant="outline" href={resolve('/(app)/organizzazioni/[id]/modifica', { id })}>
-		<PencilIcon data-icon="inline-start" />
-		{m.edit()}
-	</Button>
+	{#if !readOnly}
+		<Button variant="outline" href={resolve('/(app)/organizzazioni/[id]/modifica', { id })}>
+			<PencilIcon data-icon="inline-start" />
+			{m.edit()}
+		</Button>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button {...props} variant="outline" size="icon" aria-label={m.person_more()}>
+						<EllipsisIcon />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				<DropdownMenu.Group>
+					<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/doppioni'))}>
+						<CopyIcon />
+						{m.dup_title()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item variant="destructive" onSelect={() => (confirmDelete = true)}>
+						<Trash2Icon />
+						{m.person_trash()}
+					</DropdownMenu.Item>
+				</DropdownMenu.Group>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	{/if}
 </PartyHeader>
 
 <div class="flex w-full flex-col gap-4 [&_[data-slot=card]]:[--card-spacing:--spacing(4)]">
+	{#if o.merged_into_organization_id}
+		<Alert.Root>
+			<MergeIcon />
+			<Alert.Title>{m.merge_merged_banner()}</Alert.Title>
+			<Alert.Description>
+				<a
+					class="underline underline-offset-4"
+					href={resolve('/(app)/organizzazioni/[id]', { id: o.merged_into_organization_id })}
+					>{m.merge_open_kept()}</a
+				>
+			</Alert.Description>
+		</Alert.Root>
+	{:else if o.deleted_at}
+		<Alert.Root>
+			<Trash2Icon />
+			<Alert.Title>{m.person_in_trash()}</Alert.Title>
+			<Alert.Description class="flex flex-col items-start gap-2">
+				{m.org_in_trash_description()}
+				{#if restoreError}<ErrorAlert message={restoreError} />{/if}
+				<Button size="sm" onclick={restore}>{m.trash_restore()}</Button>
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+
+	<FormDialog
+		bind:open={confirmDelete}
+		title={m.person_trash_confirm({ name: o.name })}
+		description={m.org_trash_description()}
+		submitLabel={m.person_trash()}
+		destructive
+		onsubmit={moveToTrash}
+	/>
+
 	<PartyTabs {tabs} current={tab} href={tabHref} />
 
 	<!-- una colonna: ogni sezione dispone le sue card in righe di pari altezza -->

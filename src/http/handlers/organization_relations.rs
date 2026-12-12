@@ -45,7 +45,8 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<OrganizationLink>>> {
     use crate::sql::Fetch as _;
     current.authorize(OrganizationPolicy::view_any, ()).await?;
-    // SQL: unione delle relazioni delle persone e fra organizzazioni, con il nome del tipo dal jsonb i18n
+    // SQL: unione delle relazioni delle persone e fra organizzazioni, con il nome del tipo dal jsonb i18n;
+    // l'altra organizzazione nel cestino sparisce anche da qui, e torna col ripristino
     let rows = crate::sql::query(
         "with links as (
             select r.id, r.relation_type_id, 'incoming' as direction, r.person_id as other_person_id,
@@ -61,7 +62,10 @@ pub async fn index(
                    (select o.name from organization o where o.tenant_id = r.tenant_id
                       and o.id = case when r.organization_id = $2 then r.related_organization_id else r.organization_id end),
                    r.role, r.valid_from, r.valid_to, r.note
-              from organization_relation r where r.organization_id = $2 or r.related_organization_id = $2
+              from organization_relation r where (r.organization_id = $2 or r.related_organization_id = $2)
+               and not exists (select 1 from organization o where o.tenant_id = r.tenant_id
+                               and o.id = case when r.organization_id = $2 then r.related_organization_id else r.organization_id end
+                               and o.deleted_at is not null)
          )
          select l.id, (select coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it', (select value from jsonb_each_text(t.name_i18n) limit 1))
                        from relation_type t where t.id = l.relation_type_id) as type_name,
