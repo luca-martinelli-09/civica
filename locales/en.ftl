@@ -308,3 +308,14 @@ document-email-body = { $body }
 notice-document-email-name = Document sending
 notice-document-email-description = To the recipient of an invoice, credit note or estimate, with the PDF attached: subject and text are written by the sender.
 email-arg-body = the text written by the sender
+
+operator-invite-subject = You're invited to the platform console
+operator-invite-body =
+    Hi { $name },
+
+    you have been invited as an operator of the console. To get in, choose a password within { $hours } hours:
+
+    { $link }
+
+    At your first sign-in you will turn on two-step verification with an authenticator app.
+    If you don't know what this is about, ignore this email.

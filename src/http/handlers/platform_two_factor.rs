@@ -16,7 +16,7 @@ use crate::AppState;
 use crate::actions::two_factor::{
     RECOVERY_CODES, matching_step, new_recovery_code, normalize_recovery, now_step, totp,
 };
-use crate::auth::OperatorSession;
+use crate::auth::{Client, OperatorSession};
 use crate::crypto;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::platform_sessions::{
@@ -30,7 +30,7 @@ const CONTEXT: &str = "platform.operator.totp";
 const ISSUER: &str = "Gestionale console";
 
 /// Segreto cifrato e conferma dell'operatore.
-async fn load(operator_id: Uuid) -> laravel::Result<(Option<Vec<u8>>, bool)> {
+pub(crate) async fn load(operator_id: Uuid) -> laravel::Result<(Option<Vec<u8>>, bool)> {
     Ok(db::table("platform.operator")
         .select((
             "totp_secret_enc",
@@ -51,25 +51,24 @@ fn recovery_hash(code: &str) -> String {
 
 /// Un codice dell'app (6 cifre, non più vecchio dell'ultimo usato) o, se ammesso, un codice di
 /// recupero, che poi non vale più.
-async fn check_code(
+pub(crate) async fn check_code(
     state: &AppState,
-    session: &OperatorSession,
+    session: (Uuid, &str),
     secret_enc: &[u8],
     code: &str,
     recovery: bool,
 ) -> Result<bool, AppError> {
+    let (operator_id, email) = session;
     let code = code.trim();
     if code.len() == 6 && code.chars().all(|c| c.is_ascii_digit()) {
-        let secret =
-            crypto::decrypt_platform(&state.master_key, CONTEXT, session.operator_id, secret_enc)?;
-        let Some(step) = matching_step(&totp(secret, ISSUER, &session.email)?, code, now_step())
-        else {
+        let secret = crypto::decrypt_platform(&state.master_key, CONTEXT, operator_id, secret_enc)?;
+        let Some(step) = matching_step(&totp(secret, ISSUER, email)?, code, now_step()) else {
             return Ok(false);
         };
         let step = step as i64;
         let used = db::table("platform.operator")
             .filter(
-                col("id").eq(session.operator_id)
+                col("id").eq(operator_id)
                     & (col("totp_last_step").is_null() | col("totp_last_step").lt(step)),
             )
             .update(values! { totp_last_step: step })
@@ -84,17 +83,25 @@ async fn check_code(
         "update platform.operator set recovery_code_hashes = recovery_code_hashes - $2
          where id = $1 and jsonb_exists(recovery_code_hashes, $2)",
     )
-    .bind(session.operator_id)
+    .bind(operator_id)
     .bind(recovery_hash(code))
     .exec()
     .await?;
     Ok(used == 1)
 }
 
+/// Nuovi codici di recupero e i loro hash.
+pub(crate) fn new_codes() -> (Vec<String>, Vec<String>) {
+    let codes: Vec<String> = (0..RECOVERY_CODES).map(|_| new_recovery_code()).collect();
+    let hashes = codes.iter().map(|c| recovery_hash(c)).collect();
+    (codes, hashes)
+}
+
 /// La sessione ristretta lascia il posto a una sessione `active`: la consuma chi la toglie per primo.
 async fn promote(
     state: &AppState,
     jar: CookieJar,
+    client: &Client,
     session: &OperatorSession,
 ) -> laravel::Result<CookieJar> {
     let ended = db::table("platform.operator_session")
@@ -104,7 +111,14 @@ async fn promote(
     if ended != 1 {
         return Err(AppError::TokenInvalid.into());
     }
-    open_session(state, jar, session.operator_id, OperatorStage::Active).await
+    open_session(
+        state,
+        jar,
+        client,
+        session.operator_id,
+        OperatorStage::Active,
+    )
+    .await
 }
 
 /// Il segreto da registrare nell'app (sessione `setup`): lo stesso finché non è confermato.
@@ -160,6 +174,7 @@ pub async fn setup(
 pub async fn confirm(
     state: Inject<AppState>,
     jar: CookieJar,
+    client: Client,
     session: OperatorSession,
     Valid(req): Valid<CodeRequest>,
 ) -> laravel::Result<(CookieJar, Json<RecoveryCodes>)> {
@@ -171,11 +186,18 @@ pub async fn confirm(
     let Some(secret_enc) = secret_enc else {
         return Err(AppError::InvalidCode.into());
     };
-    if !check_code(&state, &session, &secret_enc, &req.code, false).await? {
+    if !check_code(
+        &state,
+        (session.operator_id, &session.email),
+        &secret_enc,
+        &req.code,
+        false,
+    )
+    .await?
+    {
         return Err(AppError::InvalidCode.into());
     }
-    let codes: Vec<String> = (0..RECOVERY_CODES).map(|_| new_recovery_code()).collect();
-    let hashes: Vec<String> = codes.iter().map(|c| recovery_hash(c)).collect();
+    let (codes, hashes) = new_codes();
     let set = crate::sql::query(
         "update platform.operator
          set totp_confirmed_at = (now() at time zone 'utc'), recovery_code_hashes = $2
@@ -188,7 +210,7 @@ pub async fn confirm(
     if set != 1 {
         return Err(AppError::TwoFactorAlreadyEnabled.into());
     }
-    let jar = promote(&state, jar, &session).await?;
+    let jar = promote(&state, jar, &client, &session).await?;
     Ok((
         jar,
         Json(RecoveryCodes {
@@ -206,6 +228,7 @@ pub async fn confirm(
 pub async fn verify(
     state: Inject<AppState>,
     jar: CookieJar,
+    client: Client,
     session: OperatorSession,
     Valid(req): Valid<CodeRequest>,
 ) -> laravel::Result<(CookieJar, Json<OperatorMe>)> {
@@ -216,10 +239,18 @@ pub async fn verify(
     let (Some(secret_enc), true) = load(session.operator_id).await? else {
         return Err(AppError::TokenInvalid.into());
     };
-    if !check_code(&state, &session, &secret_enc, &req.code, true).await? {
+    if !check_code(
+        &state,
+        (session.operator_id, &session.email),
+        &secret_enc,
+        &req.code,
+        true,
+    )
+    .await?
+    {
         return Err(AppError::InvalidCode.into());
     }
-    let jar = promote(&state, jar, &session).await?;
+    let jar = promote(&state, jar, &client, &session).await?;
     Ok((
         jar,
         Json(OperatorMe {

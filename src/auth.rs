@@ -232,6 +232,11 @@ pub const OPERATOR_COOKIE: &str = "psid";
 pub struct Operator {
     pub id: Uuid,
     pub name: String,
+    pub email: String,
+    /// La sessione della richiesta, che il profilo non lascia chiudere da sé.
+    pub session_id: Uuid,
+    /// L'IP del client, per il registro delle azioni.
+    pub ip: Option<String>,
 }
 
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Operator {
@@ -248,7 +253,42 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Operator {
         Ok(Self {
             id: session.operator_id,
             name: session.name,
+            email: session.email,
+            session_id: session.id,
+            ip: client_of(parts).ip,
         })
+    }
+}
+
+/// IP e browser di chi fa la richiesta, per le sessioni della console e il registro.
+pub struct Client {
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+}
+
+/// L'IP come lo legge Laravel (`tenancy::client_ip`, proxy fidati compresi) e il browser.
+pub fn client_of(parts: &mut axum::http::request::Parts) -> Client {
+    let empty = axum::http::Request::new(()).into_parts().0;
+    let mut req =
+        axum::http::Request::from_parts(std::mem::replace(parts, empty), axum::body::Body::empty());
+    let ip = crate::tenancy::client_ip(&mut req).map(|ip| ip.to_string());
+    *parts = req.into_parts().0;
+    let user_agent = parts
+        .headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.chars().take(300).collect());
+    Client { ip, user_agent }
+}
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Client {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(client_of(parts))
     }
 }
 

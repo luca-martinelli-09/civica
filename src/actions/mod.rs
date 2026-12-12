@@ -14,6 +14,7 @@ pub mod conditions;
 pub mod config;
 pub mod consent_kinds;
 pub mod consents;
+pub mod console;
 pub mod contacts;
 pub mod credit;
 pub mod custom_fields;

@@ -72,3 +72,30 @@ impl BuildExport {
         crate::actions::exports::build_run(self.run_id).await
     }
 }
+
+/// Un'email della piattaforma, fuori da ogni ente (l'invito di un operatore della console): il
+/// testo di sistema in Fluent, senza il registro delle email di un ente.
+#[derive(Queueable)]
+pub struct SendPlatformEmail {
+    pub recipient: String,
+    pub template: String,
+    pub locale: String,
+    pub payload: serde_json::Value,
+}
+
+#[job(name = "platform.email", tries = 5, backoff = [1.minutes(), 4.minutes(), 9.minutes(), 16.minutes()])]
+impl SendPlatformEmail {
+    async fn handle(self) -> laravel::Result<()> {
+        let (subject, text) = crate::messages::render(&self.template, &self.locale, &self.payload);
+        laravel::mail::to(self.recipient.as_str())
+            .send(crate::delivery::TenantEmail {
+                subject,
+                text,
+                html: None,
+                unsubscribe: None,
+                attachment: None,
+            })
+            .await?;
+        Ok(())
+    }
+}

@@ -13,7 +13,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{OPERATOR_COOKIE as COOKIE, OperatorSession, new_token, token_hash};
+use crate::auth::{Client, OPERATOR_COOKIE as COOKIE, OperatorSession, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 
 /// Tentativi di accesso per email di operatore in 15 minuti.
@@ -59,10 +59,12 @@ pub(crate) async fn count_attempt(email: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Una nuova sessione della console nello stadio dato, col suo cookie.
+/// Una nuova sessione della console nello stadio dato, col suo cookie. La sessione `active` segna
+/// l'ultimo accesso dell'operatore.
 pub(crate) async fn open_session(
     state: &AppState,
     jar: CookieJar,
+    client: &Client,
     operator_id: Uuid,
     stage: OperatorStage,
 ) -> laravel::Result<CookieJar> {
@@ -74,8 +76,16 @@ pub(crate) async fn open_session(
             token_hash: token_hash(&token),
             stage: stage.as_str(),
             expires_at: db::raw!("now() + make_interval(mins => {minutes}::int)"),
+            ip: client.ip.as_deref(),
+            user_agent: client.user_agent.as_deref(),
         })
         .await?;
+    if stage == OperatorStage::Active {
+        db::table("platform.operator")
+            .filter(col("id").eq(operator_id))
+            .update(values! { last_login_at: db::raw!("(now() at time zone 'utc')") })
+            .await?;
+    }
     let cookie = Cookie::build((COOKIE, token))
         .http_only(true)
         .secure(state.secure_cookies)
@@ -109,12 +119,14 @@ pub struct OperatorMe {
 pub async fn store(
     state: Inject<AppState>,
     jar: CookieJar,
+    client: Client,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Json(l): Json<OperatorLogin>,
 ) -> laravel::Result<(CookieJar, Json<OperatorMe>)> {
     count_attempt(&l.email).await?;
     let email = &l.email;
-    let row: Option<(Uuid, String, String, bool)> = db::table("platform.operator")
+    // un invitato non ha ancora la password: per lui l'accesso fallisce come per un'email sconosciuta
+    let row: Option<(Uuid, String, Option<String>, bool)> = db::table("platform.operator")
         .select((
             "id",
             "name",
@@ -124,9 +136,10 @@ pub async fn store(
         .filter(db::raw!("email = lower(trim({email}))") & col("active").eq(true))
         .first()
         .await?;
-    let hash = row.as_ref().map(|(_, _, hash, _)| hash.as_str());
+    let hash = row.as_ref().and_then(|(_, _, hash, _)| hash.as_deref());
     let checked = crate::auth::check_password(&l.password, hash).await;
-    let Some((id, name, _, two_factor)) = row.filter(|_| checked != crate::auth::Checked::Wrong)
+    let Some((id, name, _, two_factor)) =
+        row.filter(|(_, _, hash, _)| hash.is_some() && checked != crate::auth::Checked::Wrong)
     else {
         return Err(AppError::InvalidCredentials.into());
     };
@@ -141,7 +154,7 @@ pub async fn store(
     } else {
         OperatorStage::Setup
     };
-    let jar = open_session(&state, jar, id, stage).await?;
+    let jar = open_session(&state, jar, &client, id, stage).await?;
     Ok((jar, Json(OperatorMe { name, stage })))
 }
 

@@ -308,3 +308,14 @@ document-email-body = { $body }
 notice-document-email-name = Versand eines Dokuments
 notice-document-email-description = An den Empfänger einer Rechnung, Gutschrift oder eines Angebots, mit dem PDF im Anhang: Betreff und Text schreibt der Absender.
 email-arg-body = der vom Absender geschriebene Text
+
+operator-invite-subject = Einladung zur Konsole der Plattform
+operator-invite-body =
+    Hallo { $name },
+
+    Sie wurden als Operator der Konsole eingeladen. Wählen Sie innerhalb von { $hours } Stunden ein Passwort:
+
+    { $link }
+
+    Bei der ersten Anmeldung aktivieren Sie die Bestätigung in zwei Schritten mit einer Authentifizierungs-App.
+    Wenn Sie nicht wissen, worum es geht, ignorieren Sie diese E-Mail.
