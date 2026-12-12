@@ -17,6 +17,8 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { date as day } from '#lib/format.js';
@@ -148,6 +150,65 @@
 		};
 	}
 
+	// l'addebito della quota di un periodo: collegarne uno esistente, registrarlo, scollegarlo
+	const periodPath = (p: Schemas['PaidPeriod']) => `/memberships/${id}/periods/${p.id}`;
+	let linking = $state<Schemas['PaidPeriod'] | null>(null);
+	let candidates = $state<Schemas['ChargeCandidate'][] | null>(null);
+	let candidatesError = $state<string | null>(null);
+	let chosen = $state('');
+	async function startLink(p: Schemas['PaidPeriod']) {
+		linking = p;
+		candidates = null;
+		candidatesError = null;
+		chosen = '';
+		try {
+			candidates = await api<Schemas['ChargeCandidate'][]>(`${periodPath(p)}/charge-candidates`);
+			chosen = candidates[0]?.id ?? '';
+		} catch (e) {
+			candidatesError = e instanceof ApiError ? e.message : m.error_internal();
+		}
+	}
+	const link = () =>
+		api(`${periodPath(linking!)}/charge`, {
+			method: 'PUT',
+			body: { charge_id: chosen } satisfies Schemas['ChargeLink']
+		}).then(refresh);
+	const chargeState = (c: Schemas['ChargeCandidate']) =>
+		c.paid_cents >= c.amount_cents
+			? m.ms_charge_paid()
+			: c.paid_cents > 0
+				? m.ms_charge_partly_paid()
+				: m.ms_fee_unpaid();
+	const unlink = (p: Schemas['PaidPeriod']) =>
+		(confirmation = {
+			title: m.ms_unlink_title({ period: periodText(p) }),
+			detail: m.ms_unlink_detail(),
+			run: () => api(`${periodPath(p)}/charge`, { method: 'DELETE' }).then(refresh)
+		});
+	let charging = $state<Schemas['PaidPeriod'] | null>(null);
+	let periodFee = $state({ euros: 0, pay: false, on: today, method: 'cash', receipt: true });
+	function startCharge(p: Schemas['PaidPeriod']) {
+		const type = types.find((t) => t.id === member.membership_type_id);
+		periodFee = {
+			euros: (type?.fee_cents ?? 0) / 100,
+			pay: false,
+			on: today,
+			method: 'cash',
+			receipt: true
+		};
+		charging = p;
+	}
+	const saveCharge = () =>
+		api(`${periodPath(charging!)}/charge`, {
+			method: 'POST',
+			body: {
+				amount_cents: Math.round(Number(periodFee.euros || 0) * 100),
+				paid_on: periodFee.pay ? periodFee.on : null,
+				method: periodFee.pay ? periodFee.method : null,
+				issue_receipt: periodFee.receipt
+			} satisfies Schemas['PeriodFeeInput']
+		}).then(refresh);
+
 	const totalPaid = $derived((detail?.periods ?? []).reduce((s, p) => s + (p.paid_cents ?? 0), 0));
 
 	type P = Schemas['PaidPeriod'];
@@ -256,6 +317,18 @@
 	<RowMenu
 		name={periodText(p)}
 		actions={[
+			...(p.charge_id
+				? [{ label: m.ms_unlink(), onselect: () => unlink(p) }]
+				: [
+						{ label: m.ms_link_charge(), onselect: () => startLink(p) },
+						// la quota compresa nel corso si apre dall'iscrizione; si può solo collegarne una
+						p.enrollment_id
+							? {
+									label: m.ms_open_enrollment(),
+									href: resolve('/(app)/iscrizioni/[id]', { id: p.enrollment_id })
+								}
+							: { label: m.ms_register_charge(), onselect: () => startCharge(p) }
+					]),
 			{
 				label: m.edit(),
 				onselect: () => {
@@ -530,5 +603,88 @@
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione
 		goto(`${memberPage}?sezione=pagamenti`)}
 />
+
+<FormDialog
+	bind:open={() => linking !== null, (o) => !o && (linking = null)}
+	title={m.ms_link_charge()}
+	description={linking ? periodText(linking) : undefined}
+	submitLabel={m.ms_link_submit()}
+	onsubmit={link}
+>
+	{#if candidatesError}
+		<ErrorAlert message={candidatesError} />
+	{:else if candidates === null}
+		<Skeleton class="h-24 w-full" />
+	{:else if candidates.length === 0}
+		<p class="text-sm text-muted-foreground">{m.ms_link_none()}</p>
+	{:else}
+		<RadioGroup.Root
+			bind:value={chosen}
+			required
+			class="flex flex-col gap-1"
+			aria-label={m.ms_link_charge()}
+		>
+			{#each candidates as c (c.id)}
+				<label
+					class="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm has-[[data-state=checked]]:border-primary"
+				>
+					<RadioGroup.Item value={c.id} />
+					<span class="flex min-w-0 flex-1 flex-col">
+						<span class="font-medium">{c.description}</span>
+						<span class="text-muted-foreground"
+							>{c.due_on ? date(c.due_on) : '—'} · {chargeState(c)}</span
+						>
+					</span>
+					<span class="tabular-nums">{money(c.amount_cents)}</span>
+				</label>
+			{/each}
+		</RadioGroup.Root>
+	{/if}
+</FormDialog>
+
+<FormDialog
+	bind:open={() => charging !== null, (o) => !o && (charging = null)}
+	title={m.ms_register_charge()}
+	description={charging ? periodText(charging) : undefined}
+	onsubmit={saveCharge}
+>
+	<Field.Field class="max-w-48">
+		<Field.FieldLabel for="period-fee-{id}">{m.fee_amount()}</Field.FieldLabel>
+		<Input
+			id="period-fee-{id}"
+			type="number"
+			min="0.01"
+			step="0.01"
+			required
+			bind:value={periodFee.euros}
+		/>
+	</Field.Field>
+	<Field.Field orientation="horizontal">
+		<Checkbox id="period-pay-{id}" bind:checked={periodFee.pay} />
+		<Field.FieldLabel for="period-pay-{id}" class="font-normal"
+			>{m.ms_register_payment_now()}</Field.FieldLabel
+		>
+	</Field.Field>
+	{#if periodFee.pay}
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="period-paid-{id}">{m.members_paid_on()}</Field.FieldLabel>
+				<DatePicker id="period-paid-{id}" bind:value={periodFee.on} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="period-method-{id}">{m.fee_method()}</Field.FieldLabel>
+				<Choice id="period-method-{id}" items={methods} bind:value={periodFee.method} />
+			</Field.Field>
+		</div>
+		<Field.Field orientation="horizontal">
+			<Checkbox id="period-receipt-{id}" bind:checked={periodFee.receipt} />
+			<Field.FieldLabel for="period-receipt-{id}" class="font-normal"
+				>{m.fee_receipt()}</Field.FieldLabel
+			>
+		</Field.Field>
+	{:else}
+		<Field.FieldDescription>{m.ms_register_charge_hint()}</Field.FieldDescription>
+	{/if}
+</FormDialog>
 
 <ConfirmDialog bind:confirmation />
