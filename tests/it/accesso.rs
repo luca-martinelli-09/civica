@@ -381,6 +381,59 @@ async fn troppi_accessi_falliti_bloccano_l_email(app: laravel::Application) {
     );
 }
 
+/// Il blocco vale per email e IP: chi sbaglia da un indirizzo non chiude fuori il titolare dagli
+/// altri; oltre un tetto più alto per la sola email si ferma anche un attacco da molti indirizzi.
+#[laravel::test]
+async fn il_blocco_e_per_email_e_ip_con_un_tetto_per_email(app: laravel::Application) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use tower::ServiceExt;
+
+    let ctx = setup(&app).await;
+    let attempt = |ip: &'static str, password: &'static str| {
+        let req = Request::post("/api/auth/login")
+            .header(header::HOST, format!("{}.localhost", ctx.a))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-forwarded-for", ip)
+            .body(Body::from(
+                json!({"email": "anna@example.org", "password": password}).to_string(),
+            ))
+            .unwrap();
+        let app = ctx.app.clone();
+        async move { app.oneshot(req).await.unwrap().status() }
+    };
+    for _ in 0..5 {
+        assert_eq!(
+            attempt("198.51.100.7", "sbagliata").await,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        attempt("198.51.100.7", "password-di-a").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        attempt("203.0.113.9", "password-di-a").await,
+        StatusCode::NO_CONTENT
+    );
+
+    // 50 falliti in tutto, da indirizzi diversi: bloccato anche un indirizzo nuovo
+    tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
+        sql::query(
+            "insert into login_attempt (email, ip)
+             select 'anna@example.org', '192.0.2.' || n from generate_series(1, 50) n",
+        )
+        .insert()
+        .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        attempt("203.0.113.10", "password-di-a").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
 #[laravel::test]
 async fn il_worker_invia_e_toglie_il_link_dal_database(app: laravel::Application) {
     let ctx = setup(&app).await;

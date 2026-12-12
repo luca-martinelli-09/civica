@@ -18919,7 +18919,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `auth.too_many_attempts`: troppi accessi falliti con questa email, riprovare tra 15 minuti */
+            /** @description `auth.too_many_attempts`: troppi accessi falliti con questa email (da questo indirizzo, o in tutto), riprovare tra 15 minuti */
             429: {
                 headers: {
                     [name: string]: unknown;

@@ -20,8 +20,6 @@ pub const CONTEXT: &str = "account.totp";
 const STEP_SECONDS: u64 = 30;
 const RECOVERY_CODES: usize = 10;
 const CHALLENGE_MINUTES: i32 = 5;
-/// Codici sbagliati per la stessa email in 15 minuti prima del blocco del secondo passaggio.
-pub const MAX_FAILURES: u64 = 5;
 
 pub fn totp(secret: Vec<u8>, issuer: &str, email: &str) -> Result<TOTP, AppError> {
     // l'emittente non può contenere ":" (separatore dell'etichetta otpauth)
