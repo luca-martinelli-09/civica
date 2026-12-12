@@ -3491,11 +3491,7 @@ async fn stati_liberi_per_la_segreteria_e_oltre_la_capienza(app: laravel::Applic
     // non si è presentata, poi annullata: da ogni stato a ogni stato
     ok_204(status(&ada["id"], "no_show", false).await);
     ok_204(status(&ada["id"], "cancelled", false).await);
-    assert_eq!(
-        get(&ada["id"]).await["due_cents"],
-        0,
-        "addebito annullato"
-    );
+    assert_eq!(get(&ada["id"]).await["due_cents"], 0, "addebito annullato");
     let bea = book("Bea").await;
     // riaprirla supera il posto che c'è: va confermato
     let full = status(&ada["id"], "confirmed", false).await;
