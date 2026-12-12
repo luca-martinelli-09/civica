@@ -1142,3 +1142,35 @@ ruoli fra le impostazioni).
   codici di recupero da copiare o scaricare; oppure il codice), con i testi `twofa_*` già esistenti.
 - **Test**: `console_due_passaggi::*`; gli helper di `console.rs` (`operator_session`,
   `operator_cookie`) attivano la verifica dall'API.
+
+## Console della piattaforma rifatta (12/12/2026)
+
+La struttura (pagine, API, scelte) è in `docs/console-struttura.md`.
+
+- **Migrazione 0029** (`console_della_piattaforma`): `platform.tenant` ha lo stato `archived`
+  (vincolo `tenant_archived_check`: archiviato ⇔ `archived_at`), `export_path`, `exported_at`,
+  `export_downloaded_at`; `platform.operator` ha `password_hash` facoltativa (invitato),
+  `deleted_at`, `last_login_at`; `platform.operator_session` ha `ip` e `user_agent`. Tabelle
+  nuove `platform.operator_invite` (hash del token, 48 ore, monouso) e `platform.operator_action`
+  (il registro; indici SQL su `at desc` e sull'oggetto). Grant per colonna.
+- **Rotte** (tutte con `Operator`, sessione completa): enti `GET|POST /platform/tenants`
+  (ricerca `q`, `status`, `sort`, pagine), `GET|PUT|DELETE /platform/tenants/{id}`,
+  `POST …/archive`, `…/restore`, `POST|GET …/export`; operatori `GET|POST /platform/operators`,
+  `PUT|DELETE /platform/operators/{id}`, `POST …/status`, `…/reset-2fa`, `…/invitation`;
+  `POST /platform/invitation/accept` (pubblica, limite per IP); profilo `GET|PUT
+  /platform/profile`, `POST …/password`, `…/recovery-codes`, `DELETE …/sessions[/{id}]`;
+  registro `GET /platform/operator-actions`.
+- **Codice**: `actions::console` (registro, lucchetto degli operatori, `purge` dell'ente con la
+  connessione `owner`, `app.tenant_id` e `session_replication_role = replica`),
+  `actions::signups` (creazione dell'ente condivisa con l'attivazione dal sito), estrattore
+  `auth::Client` (IP e user agent), job `platform.email` (`SendPlatformEmail`) per l'invito
+  dell'operatore. `tenancy::resolve_tenant` non trova gli enti archiviati; i lavori periodici
+  già prendevano solo gli enti `active`.
+- **Errori nuovi**: `console.self`, `console.not_archived`, `console.archived`,
+  `console.archive_expired`, `console.export_required`, `console.slug_mismatch` (campo `slug`),
+  `console.email_taken` (campo `email`), `console.wrong_password` (campo `current_password`);
+  `signup.slug_taken` ora segna il campo `slug`.
+- **Web**: `/console/accesso`, `/console/invito`, e sotto `console/(area)` (barra laterale come
+  il back-office dell'ente, testata sticky) enti, scheda, nuovo, modifica, recuperi, accessi
+  falliti, operatori, registro, profilo.
+- **Test**: `console_enti::*`, `console_operatori::*`, `console_profilo::*`.
