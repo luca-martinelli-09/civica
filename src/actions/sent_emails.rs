@@ -12,10 +12,12 @@ use uuid::Uuid;
 use crate::messages::without_secrets;
 
 /// Le email il cui contenuto è un link segreto, che vale solo nell'email: oltre a quelle d'accesso
-/// (`auth-*`), la gestione della prenotazione, l'esportazione pronta e il recupero dell'accesso.
+/// (`auth-*`), la gestione della prenotazione, l'esportazione pronta, il recupero dell'accesso e il
+/// link del pagamento online (scade con la pagina di pagamento).
 const ONE_TIME: &[&str] = &[
     "booking",
     "booking-place-free",
+    "payment-link",
     "export-ready",
     "access-recovery-notice",
 ];

@@ -91,6 +91,15 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<NoteItem>>> {
     current.require(PERSON_READ).await?;
     Party::find(party).await?.ok_or(AppError::NotFound)?;
+    Ok(Json(visible_notes(&current, "n.party_id", party).await?))
+}
+
+/// Le note che l'account corrente vede, dove `column` (`n.party_id`, `n.booking_id`) è `subject`.
+pub(crate) async fn visible_notes(
+    current: &CurrentAccount,
+    column: &str,
+    subject: Uuid,
+) -> laravel::Result<Vec<NoteItem>> {
     let admin = crate::permissions::is_admin(current.id).await?
         && crate::permissions::has(current.id, crate::permissions::PERSON_WRITE).await?;
     let mine_or_admin = |mine: &str| format!("({mine} or $4)");
@@ -105,7 +114,7 @@ pub async fn index(
                 n.pinned, n.author_account_id is not distinct from $2 as mine,
                 {} as can_edit
          from person_note n
-         where n.party_id = $1
+         where {column} = $1
            and (n.visibility = 'staff' or n.author_account_id = $2
                 or (n.visibility = 'role' and exists (
                     select 1 from role_assignment ra where ra.account_id = $2 and ra.role_id = n.role_id
@@ -115,13 +124,13 @@ pub async fn index(
          limit 500",
         mine_or_admin("n.author_account_id is not distinct from $2"),
     ))
-    .bind(party)
+    .bind(subject)
     .bind(current.id)
     .bind(&current.tenant.default_locale)
     .bind(admin)
     .all()
     .await?;
-    Ok(Json(notes))
+    Ok(notes)
 }
 
 /// Nuova nota su una persona o un'organizzazione. Permesso `person.write`.
@@ -137,15 +146,28 @@ pub async fn store(
 ) -> laravel::Result<Created<NoteSaved>> {
     current.authorize(PersonNotePolicy::create, ()).await?;
     let party = Party::find(party).await?.ok_or(AppError::NotFound)?;
-    let role_id = check_role(current.id, &input).await?;
     let (person_id, organization_id) = if party.kind == "organization" {
         (None, Some(party.id))
     } else {
         (Some(party.id), None)
     };
+    let id = write(&current, &input, person_id, organization_id, None).await?;
+    Ok(Created(NoteSaved { id }))
+}
+
+/// Scrive la nota di un soggetto, di una prenotazione se c'è `booking_id`.
+pub(crate) async fn write(
+    current: &CurrentAccount,
+    input: &NoteInput,
+    person_id: Option<Uuid>,
+    organization_id: Option<Uuid>,
+    booking_id: Option<Uuid>,
+) -> laravel::Result<Uuid> {
+    let role_id = check_role(current.id, input).await?;
     let note = create!(PersonNote {
         person_id,
         organization_id,
+        booking_id,
         author_account_id: current.id,
         body: input.body.trim(),
         visibility: input.visibility,
@@ -153,7 +175,7 @@ pub async fn store(
         pinned: input.pinned,
     })
     .await?;
-    Ok(Created(NoteSaved { id: note.id }))
+    Ok(note.id)
 }
 
 /// Modifica una nota: dell'autore, o di un amministratore che la vede. Permesso `person.write`.

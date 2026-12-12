@@ -1133,6 +1133,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookings/{booking}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le note di una prenotazione, le fissate in cima. Permesso `person.read`. */
+        get: operations["booking_notes.index"];
+        put?: never;
+        /** Nuova nota su una prenotazione, anche nella scheda di chi ha prenotato. Permesso `person.write`. */
+        post: operations["booking_notes.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings/{booking}/reject": {
         parameters: {
             query?: never;
@@ -1454,6 +1472,27 @@ export interface paths {
         /** Contanti incassati dall'operatore per l'entità e non ancora chiusi. Permesso `payment.record`. */
         get: operations["cash_closings.pending"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charges/{charge}/amount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambia il dovuto di un addebito, di qualunque origine, finché nessun suo incasso ha una
+         *     ricevuta o una fattura e il nuovo importo non è sotto il già pagato: le rate seguono e resta
+         *     una rettifica col motivo. Permesso `payment.record`.
+         */
+        put: operations["charge_amounts.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5915,7 +5954,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Avvia un pagamento online del residuo delle rate scelte. Permesso `payment.record`. */
+        /**
+         * Avvia un pagamento online del residuo delle rate scelte e, con `send_email`, manda il link a chi
+         *     paga. Permesso `payment.record`.
+         */
         post: operations["online_payments.store"];
         delete?: never;
         options?: never;
@@ -11592,6 +11634,8 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             description: string;
+            /** @description Gratis: azzerato con un abbuono (`write_off`). */
+            free: boolean;
             /** Format: uuid */
             id: string;
             installments: components["schemas"]["Installment"][];
@@ -11606,6 +11650,16 @@ export interface components {
             revenue_name?: string | null;
             /** @description Da dove viene: `enrollment`, `booking`, `loan`, `practice`, `manual`, `late_fee`, `import`, `ticket`. */
             source: string;
+        };
+        ChargeAmountInput: {
+            /**
+             * Format: int64
+             * @description Il nuovo dovuto dell'addebito, in centesimi (0 con `write_off`).
+             */
+            amount_cents: number;
+            /** @description `modification` (importo nuovo), `discount` (sconto: meno di prima) o `write_off` (gratis). */
+            kind: string;
+            reason: string;
         };
         ChargeCancellationInput: {
             reason: string;
@@ -11730,6 +11784,8 @@ export interface components {
              *     il provider finto se è acceso.
              */
             provider: string;
+            /** @description Manda il link per email a chi paga (notifica `payment-link`, nel registro delle email). */
+            send_email?: boolean;
         };
         Choice: {
             /** Format: int32 */
@@ -21102,6 +21158,88 @@ export interface operations {
             };
         };
     };
+    "booking_notes.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteItem"][];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "booking_notes.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteSaved"];
+                };
+            };
+            /** @description `note.empty` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "bookings.reject": {
         parameters: {
             query?: never;
@@ -21818,6 +21956,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenCash"];
+                };
+            };
+        };
+    };
+    "charge_amounts.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                charge: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargeAmountInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `charge.documented`: un incasso ha la ricevuta o la fattura, si usa la nota di credito; `charge.paid_beyond`: il nuovo importo è sotto il pagato */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -32190,7 +32377,7 @@ export interface operations {
                     "application/json": components["schemas"]["Checkout"];
                 };
             };
-            /** @description `payment.invalid` (con `detail`) */
+            /** @description `payment.invalid` (con `detail`): anche pagamento online non attivo; `person.without_email`: con `send_email`, chi paga non ha l'email */
             400: {
                 headers: {
                     [name: string]: unknown;

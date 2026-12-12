@@ -436,6 +436,8 @@ pub struct Charge {
     #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     pub cancelled: bool,
+    /// Gratis: azzerato con un abbuono (`write_off`).
+    pub free: bool,
     #[sqlx(skip)]
     pub installments: Vec<Installment>,
 }
@@ -448,7 +450,10 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppE
                 coalesce(coalesce(rc.name_i18n, n.name_i18n) ->> $2, coalesce(rc.name_i18n, n.name_i18n) ->> 'it') as revenue_name,
                 c.list_amount_cents,
                 (select coalesce(sum(a.amount_cents), 0)::bigint from charge_adjustment a where a.charge_id = c.id) as adjustments_cents,
-                c.created_at, c.cancelled_at is not null as cancelled
+                c.created_at, c.cancelled_at is not null as cancelled,
+                c.cancelled_at is null
+                  and c.list_amount_cents + (select coalesce(sum(a.amount_cents), 0) from charge_adjustment a where a.charge_id = c.id) = 0
+                  and exists (select 1 from charge_adjustment a where a.charge_id = c.id and a.kind = 'write_off') as free
          from charge c
          left join enrollment e on e.tenant_id = c.tenant_id and e.id = c.enrollment_id
          left join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
@@ -473,6 +478,125 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppE
         .await?;
     }
     Ok(rows)
+}
+
+/// Come cambia il dovuto di un addebito: un importo nuovo, uno sconto (minore di prima) o
+/// «gratis» (zero), registrati come rettifica `modification`, `discount` o `write_off`.
+pub const AMOUNT_KINDS: &[&str] = &["modification", "discount", "write_off"];
+
+/// Porta il dovuto dell'addebito a `total` con una rettifica del tipo `kind` e il motivo (l'audit
+/// la registra con autore e ora). Le rate seguono: la riduzione toglie dalle ultime rate ancora
+/// aperte (annullando quelle che si azzerano), l'aumento va sull'ultima rata, o su una nuova dovuta
+/// oggi se non ce n'è. Si rifiuta se un incasso dell'addebito ha già una ricevuta o una fattura
+/// (`charge.documented`) o se il nuovo importo è sotto il già pagato (`charge.paid_beyond`): lì si
+/// passa dalla nota di credito o dal rimborso. L'addebito annullato, anche con la sua prenotazione
+/// o iscrizione, non cambia.
+pub(crate) async fn change_total(
+    charge: Uuid,
+    total: i64,
+    kind: &str,
+    reason: &str,
+    account: Uuid,
+) -> Result<(), AppError> {
+    let invalid = |d: &str| Err(AppError::PaymentInvalid(d.into()));
+    // SQL: lucchetto sull'addebito, col dovuto e le rettifiche dell'annullo
+    let (cancelled, closed, current): (bool, bool, i64) = crate::sql::query(
+        "select c.cancelled_at is not null,
+                exists (select 1 from charge_adjustment a where a.charge_id = c.id and a.kind = 'cancellation')
+                  and not exists (select 1 from installment i where i.charge_id = c.id and i.cancelled_at is null),
+                c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a where a.charge_id = c.id), 0)::bigint
+         from charge c where c.id = $1 for update",
+    )
+    .bind(charge)
+    .optional()
+    .await?
+    .ok_or(AppError::NotFound)?;
+    if cancelled || closed {
+        return invalid("addebito annullato");
+    }
+    if total < 0
+        || !AMOUNT_KINDS.contains(&kind)
+        || (kind == "write_off" && total != 0)
+        || (kind == "discount" && total >= current)
+    {
+        return invalid("importo");
+    }
+    if total == current {
+        return invalid("l'importo è già questo");
+    }
+    // SQL: un documento fiscale su un incasso valido ripartito sulle rate dell'addebito
+    let documented: bool = crate::sql::query(
+        "select exists (select 1 from fiscal_document d
+                        join payment y on y.id = d.payment_id and y.status not in ('failed', 'cancelled')
+                        join payment_allocation pa on pa.payment_id = y.id
+                        join installment i on i.id = pa.installment_id
+                        where i.charge_id = $1 and d.kind in ('receipt', 'invoice'))",
+    )
+    .bind(charge)
+    .scalar_one()
+    .await?;
+    if documented {
+        return Err(AppError::ChargeDocumented);
+    }
+    // SQL: lucchetto sulle rate aperte (`for update of i`) con l'incassato di ciascuna
+    let rates: Vec<(Uuid, i64, i64)> = crate::sql::query(
+        "select i.id, i.amount_cents,
+                coalesce((select sum(pa.amount_cents) from payment_allocation pa
+                          join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
+                          where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0)::bigint
+         from installment i where i.charge_id = $1 and i.cancelled_at is null
+         order by i.seq for update of i",
+    )
+    .bind(charge)
+    .all()
+    .await?;
+    if total < rates.iter().map(|r| r.2).sum::<i64>() {
+        return Err(AppError::ChargePaidBeyond);
+    }
+    let delta = total - current;
+    if delta < 0 {
+        let mut left = -delta;
+        for (id, amount, paid) in rates.iter().rev() {
+            let take = (amount - paid).min(left);
+            if take <= 0 {
+                continue;
+            }
+            if take == *amount {
+                crate::actions::transfers::cancel_installment(*id, reason).await?;
+            } else {
+                db::table("installment")
+                    .filter(col("id").eq(*id))
+                    .update(values! { amount_cents: amount - take })
+                    .await?;
+            }
+            left -= take;
+        }
+        if left > 0 {
+            return invalid("rate non coerenti con l'addebito");
+        }
+    } else if let Some((id, amount, _)) = rates.last() {
+        db::table("installment")
+            .filter(col("id").eq(*id))
+            .update(values! { amount_cents: amount + delta })
+            .await?;
+    } else {
+        create!(models::Installment {
+            charge_id: charge,
+            seq: crate::actions::transfers::next_seq(charge).await?,
+            due_date: from_naive(crate::tenancy::today().await?),
+            amount_cents: delta,
+        })
+        .await?;
+    }
+    create!(models::ChargeAdjustment {
+        charge_id: charge,
+        kind,
+        amount_cents: delta,
+        reason,
+        created_by_account_id: account,
+    })
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]

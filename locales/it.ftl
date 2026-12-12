@@ -223,6 +223,17 @@ booking-body =
 
     { $tenant }
 
+payment-link-subject = Paga online { $amount } · { $tenant }
+payment-link-body =
+    Ciao { $name },
+
+    puoi pagare online { $amount } per { $description } da questo link:
+
+    { $link }
+
+    Il link vale per un tempo limitato; se hai già pagato, ignora questo messaggio.
+
+    { $tenant }
 booking-place-free-subject = Si è liberato un posto · { $space } · { $tenant }
 booking-place-free-body =
     Ciao { $name },
@@ -273,6 +284,8 @@ notice-booking-name = Prenotazione
 notice-booking-description = A chi prenota: ricevuta, da pagare, in lista d'attesa, confermata, rifiutata o annullata, secondo lo stato.
 notice-booking-place-free-name = Posto libero in una prenotazione
 notice-booking-place-free-description = A chi è in lista d'attesa: si è liberato un posto, vale per chi arriva primo.
+notice-payment-link-name = Link per pagare online
+notice-payment-link-description = A chi paga, quando la segreteria glielo manda: il link per pagare online le rate scelte.
 
 email-arg-total = il totale da pagare
 email-arg-how = come pagare, dal testo dell'entità in Organizzazione

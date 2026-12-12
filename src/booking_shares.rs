@@ -37,11 +37,29 @@ pub const CHARGES_OF: &str =
     "(select b.charge_id union select bp.share_charge_id from booking_participant bp
                                where bp.booking_id = b.id and bp.share_charge_id is not null)";
 
-/// L'addebito `c` è pagato da incassi riusciti.
-pub const PAID: &str = "(c.list_amount_cents = 0 or (select coalesce(sum(pa.amount_cents), 0) from payment_allocation pa
+/// Il dovuto dell'addebito `c`: il listino con sconti, abbuoni e cambi d'importo. Le rettifiche
+/// dell'annullo no: una prenotazione chiusa tiene il suo prezzo.
+macro_rules! total {
+    () => {
+        "(c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a
+          where a.tenant_id = c.tenant_id and a.charge_id = c.id and a.kind <> 'cancellation'), 0))"
+    };
+}
+
+/// Il dovuto dell'addebito `c` (vedi `total!`).
+pub const TOTAL: &str = total!();
+
+/// L'addebito `c` è pagato da incassi riusciti (o gratis).
+pub const PAID: &str = concat!(
+    "(",
+    total!(),
+    " = 0 or (select coalesce(sum(pa.amount_cents), 0) from payment_allocation pa
         join payment y on y.tenant_id = pa.tenant_id and y.id = pa.payment_id
         join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
-        where i.charge_id = c.id and y.status = 'succeeded') >= c.list_amount_cents)";
+        where i.charge_id = c.id and y.status = 'succeeded') >= ",
+    total!(),
+    ")"
+);
 
 /// Riconosce i partecipanti: una persona per volta, mai chi prenota né due volte la stessa.
 pub(crate) async fn resolve(

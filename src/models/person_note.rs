@@ -48,6 +48,8 @@ pub struct PersonNote {
     #[column("updated_at")]
     pub edited_at: Option<Timestamp>,
     pub role_id: Option<Uuid>,
+    /// La prenotazione di cui parla, se è una nota della prenotazione.
+    pub booking_id: Option<Uuid>,
 }
 
 pub struct PersonNotePolicy;

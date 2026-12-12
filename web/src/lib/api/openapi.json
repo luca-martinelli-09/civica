@@ -3955,6 +3955,131 @@
         ]
       }
     },
+    "/bookings/{booking}/notes": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Le note di una prenotazione, le fissate in cima. Permesso `person.read`.",
+        "operationId": "booking_notes.index",
+        "parameters": [
+          {
+            "name": "booking",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NoteItem"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Nuova nota su una prenotazione, anche nella scheda di chi ha prenotato. Permesso `person.write`.",
+        "operationId": "booking_notes.store",
+        "parameters": [
+          {
+            "name": "booking",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`note.empty`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bookings/{booking}/reject": {
       "post": {
         "tags": [
@@ -5248,6 +5373,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OpenCash"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/charges/{charge}/amount": {
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Cambia il dovuto di un addebito, di qualunque origine, finché nessun suo incasso ha una\nricevuta o una fattura e il nuovo importo non è sotto il già pagato: le rate seguono e resta\nuna rettifica col motivo. Permesso `payment.record`.",
+        "operationId": "charge_amounts.update",
+        "parameters": [
+          {
+            "name": "charge",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargeAmountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`payment.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`charge.documented`: un incasso ha la ricevuta o la fattura, si usa la nota di credito; `charge.paid_beyond`: il nuovo importo è sotto il pagato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -22936,7 +23131,7 @@
         "tags": [
           "money"
         ],
-        "summary": "Avvia un pagamento online del residuo delle rate scelte. Permesso `payment.record`.",
+        "summary": "Avvia un pagamento online del residuo delle rate scelte e, con `send_email`, manda il link a chi\npaga. Permesso `payment.record`.",
         "operationId": "online_payments.store",
         "requestBody": {
           "content": {
@@ -22960,7 +23155,7 @@
             }
           },
           "400": {
-            "description": "`payment.invalid` (con `detail`)",
+            "description": "`payment.invalid` (con `detail`): anche pagamento online non attivo; `person.without_email`: con `send_email`, chi paga non ha l'email",
             "content": {
               "application/json": {
                 "schema": {
@@ -41585,6 +41780,7 @@
           "adjustments_cents",
           "created_at",
           "cancelled",
+          "free",
           "installments"
         ],
         "properties": {
@@ -41602,6 +41798,10 @@
           },
           "description": {
             "type": "string"
+          },
+          "free": {
+            "type": "boolean",
+            "description": "Gratis: azzerato con un abbuono (`write_off`)."
           },
           "id": {
             "type": "string",
@@ -41640,6 +41840,28 @@
           "source": {
             "type": "string",
             "description": "Da dove viene: `enrollment`, `booking`, `loan`, `practice`, `manual`, `late_fee`, `import`, `ticket`."
+          }
+        }
+      },
+      "ChargeAmountInput": {
+        "type": "object",
+        "required": [
+          "amount_cents",
+          "kind",
+          "reason"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Il nuovo dovuto dell'addebito, in centesimi (0 con `write_off`)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`modification` (importo nuovo), `discount` (sconto: meno di prima) o `write_off` (gratis)."
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -41973,6 +42195,10 @@
           "provider": {
             "type": "string",
             "description": "`stripe`, `fake` (sviluppo) o `auto`: Stripe se l'entità ha un account attivo, altrimenti\nil provider finto se è acceso."
+          },
+          "send_email": {
+            "type": "boolean",
+            "description": "Manda il link per email a chi paga (notifica `payment-link`, nel registro delle email)."
           }
         }
       },

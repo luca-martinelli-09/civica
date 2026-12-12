@@ -61,6 +61,7 @@ mod notifiche;
 mod offerte;
 mod organi;
 mod organizzazioni;
+mod pagamenti_prenotazione;
 mod paginazione_altre;
 mod paginazione_anagrafica;
 mod paginazione_contabilita;
