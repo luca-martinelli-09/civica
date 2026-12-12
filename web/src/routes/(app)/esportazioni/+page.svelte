@@ -76,8 +76,9 @@
 		const q = new URLSearchParams(
 			Object.entries(query).filter((e): e is [string, string] => !!e[1])
 		);
+		// la pagina resta la stessa: fuoco e scorrimento dove sono (es. la maniglia delle colonne)
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
-		return goto(`${resolve('/(app)/esportazioni')}?${q}`, { replace: true });
+		return goto(`${resolve('/(app)/esportazioni')}?${q}`, { replace: true, reset: false });
 	}
 	const openList = (code: string, params: Params = {}, template = '') =>
 		go({ elenco: code, modello: template, ...params });
