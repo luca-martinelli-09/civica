@@ -1167,3 +1167,42 @@ ruoli fra le impostazioni).
   `guardian_consent_person_id` fallisce (la colonna non c'è più); riguarda solo il database di
   sviluppo.
 - **Test**: `rapporti::*`.
+
+## Regole dei tutori su rapporti e domande di ammissione (12/12/2026)
+
+- **Migrazione 0060** (`regole_dei_tutori`): `relationship_type.guardian_consent_rule` e
+  `membership_type.guardian_signature_rule` (testo, default `one`, vincolo su `one`,
+  `one_with_declaration`, `both`, gli stessi valori di `guardian_signature_rule` di modelli,
+  offerte e tipi di offerta); `person_relationship_guardian_consent.declaration` (booleano, default
+  falso); il vincolo `guardian_signature_subject_table_check` si ricrea con
+  `membership_application`. Si può rilanciare (colonne solo se mancano, vincolo ricreato).
+- **Rapporti**: `RelationshipTypeInput.guardian_consent_rule` (assente = `one`; altro valore:
+  `relationship.guardian_rule_invalid`), `RelationshipType.guardian_consent_rule`;
+  `NewRelationship.guardian_declaration`. Dopo i controlli di prima, la lista dei tutori deve
+  soddisfare la regola con `signatures::complete` sui tutori che oggi possono firmare
+  (`signatures::signing_guardians`): `both` li vuole tutti, `one_with_declaration` tutti o la
+  dichiarazione; altrimenti `relationship.guardians_missing`. La dichiarazione si scrive sulle
+  righe dell'autorizzazione e torna in `RelationshipConsent.declaration`. Il tipo si chiamava
+  `GuardianConsent` come quello dei consensi (`person_consents`): nel contratto c'era solo l'altro
+  (`{id, name, given}`), quindi `PersonRelationship.guardian_consents` era descritto male; ora ha
+  il suo nome.
+- **Domande di ammissione**: le firme dei tutori di un minore stanno in `guardian_signature` con
+  `subject_table = 'membership_application'`, come iscrizioni e documenti. `ApplicationInput`
+  accetta `signatures` (le firme presenti allo sportello; per un ente: `membership.invalid`);
+  `POST /membership-applications/{id}/signatures` (`membership_applications::sign`, permesso
+  `person.write`, solo domande in attesa di una persona) aggiunge una firma e restituisce
+  `DocumentSignatures`; `Application.signatures` è lo stesso oggetto (regola solo se chi chiede è
+  minorenne oggi, età dal database come per i documenti). Approvazione e pagamento rifiutano con
+  `membership.signatures_missing` finché le firme non bastano; il rifiuto della domanda no.
+  `signatures::of_document` diventa `of_subject(tabella, …)`.
+- **`representative_person_id` resta**: è il rappresentante di un ente socio (chi vota e firma per
+  l'organizzazione), non il tutore di un minore; passa a `membership` all'ammissione. Le firme dei
+  tutori sono un'altra cosa e non lo toccano.
+- **Configurazione**: le due regole entrano in esportazione e importazione (`config_io`).
+- **Web**: Impostazioni → Organizzazione → Tipi di rapporto, campo «Tutori che devono
+  autorizzare»; pagina del tipo di tessera, campo «Firme dei tutori per i minori» (nel `value` di
+  `FormPage`); dialogo «Aggiungi un rapporto» con il suggerimento secondo la regola e la casella
+  della dichiarazione quando serve; domande in Soci con la colonna Firme e «Firma {nome}» per chi
+  manca, come i documenti emessi.
+- **Test**: `rapporti::regola_dei_tutori_del_tipo_di_rapporto`,
+  `firme::domanda_di_un_minore_firmata_dai_tutori`.
