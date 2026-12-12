@@ -1628,6 +1628,8 @@
 	"booking_taken": "taken",
 	"booking_book": "Book and pay",
 	"booking_hold_hint": "If you don't pay in time the slot is released.",
+	"booking_done": "Booking saved. Status: {status}.",
+	"booking_free": "Free",
 	"booking_mine": "Your bookings",
 	"booking_none": "No bookings in the next two months.",
 	"booking_held": "To pay",

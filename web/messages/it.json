@@ -1628,6 +1628,8 @@
 	"booking_taken": "occupato",
 	"booking_book": "Prenota e paga",
 	"booking_hold_hint": "Se non paghi in tempo l'orario torna libero.",
+	"booking_done": "Prenotazione registrata. Stato: {status}.",
+	"booking_free": "Gratis",
 	"booking_mine": "Le tue prenotazioni",
 	"booking_none": "Nessuna prenotazione nei prossimi due mesi.",
 	"booking_held": "Da pagare",

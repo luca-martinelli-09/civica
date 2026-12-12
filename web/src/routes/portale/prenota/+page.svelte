@@ -16,6 +16,7 @@
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
 	import { bookingStatus, payMethods, spaceKinds } from '#lib/booking.js';
+	import { toast } from '#lib/toast.svelte.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -124,7 +125,10 @@
 				} satisfies Schemas['BookingInput']
 			});
 			if (b.status === 'held' && b.installment_id) await payFor(b);
-			else await goto(resolve('/portale/prenota'), { invalidateAll: true });
+			else {
+				await goto(resolve('/portale/prenota'), { invalidateAll: true });
+				toast(m.booking_done({ status: bookingStatus[b.status]?.() ?? b.status }));
+			}
 		} catch (e) {
 			error = failed(e);
 		} finally {
@@ -351,7 +355,11 @@
 						<span class="flex min-w-0 flex-1 basis-48 flex-col">
 							<span class="font-medium">{b.space_name}</span>
 							<span class="text-sm text-muted-foreground first-letter:uppercase">
-								{when(b)} · {b.person_name} · {money(b.amount_cents)}
+								{[
+									when(b),
+									b.person_name,
+									b.amount_cents ? money(b.amount_cents) : m.booking_free()
+								].join(' · ')}
 							</span>
 							{#if answersText(formOf(b.space_id), b.answers)}
 								<span class="text-xs text-muted-foreground"

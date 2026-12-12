@@ -1628,6 +1628,8 @@
 	"booking_taken": "belegt",
 	"booking_book": "Buchen und bezahlen",
 	"booking_hold_hint": "Wenn Sie nicht rechtzeitig bezahlen, wird die Zeit wieder frei.",
+	"booking_done": "Buchung gespeichert. Status: {status}.",
+	"booking_free": "Kostenlos",
 	"booking_mine": "Ihre Buchungen",
 	"booking_none": "Keine Buchungen in den nächsten zwei Monaten.",
 	"booking_held": "Zu bezahlen",

@@ -127,7 +127,9 @@
 					<span class="text-xs">
 						{s.free
 							? priced
-								? money(price(s))
+								? price(s)
+									? money(price(s))
+									: m.booking_free()
 								: ''
 							: queueable(s)
 								? m.booking_slot_waitlist()
