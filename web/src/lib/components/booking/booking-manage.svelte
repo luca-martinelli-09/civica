@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import DatePicker from '#lib/components/app/date-picker.svelte';
+	import DayChoice from '#lib/components/booking/day-choice.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
@@ -27,7 +27,8 @@
 		withPass = false,
 		shares = false,
 		payable,
-		pay
+		pay,
+		portal = false
 	}: {
 		b: Schemas['ManagedBooking'];
 		/** La firma del link. */
@@ -45,6 +46,8 @@
 		payable?: boolean;
 		/** Il pagamento: di serie quello della prenotazione trattenuta, col codice. */
 		pay?: () => Promise<void>;
+		/** Dal portale (con l'accesso) i giorni si leggono dallo spazio, non dalla pagina pubblica. */
+		portal?: boolean;
 	} = $props();
 
 	const long = (iso: string) =>
@@ -137,14 +140,13 @@
 	{/if}
 	{#if moving}
 		<Field.FieldGroup class="rounded-md border p-3">
-			<Field.Field class="sm:w-48">
-				<Field.FieldLabel for="mb-day">{m.booking_day()}</Field.FieldLabel>
-				<DatePicker id="mb-day" bind:value={day} />
-			</Field.Field>
+			<!-- i giorni che si prenotano davvero: le date dell'evento in elenco, gli altri a calendario -->
+			<DayChoice space={b.space_id} open={!portal} bind:day />
 			<SlotPicker
 				space={b.code}
 				{day}
 				party={b.party_size}
+				priced={false}
 				endpoint={`/public/bookings/${encodeURIComponent(b.code)}/slots?${new URLSearchParams({ f })}`}
 				bind:picked
 			/>

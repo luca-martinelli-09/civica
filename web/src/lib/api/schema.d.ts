@@ -14167,6 +14167,11 @@ export interface components {
              * @description Turni di fila della prenotazione.
              */
             slots: number;
+            /**
+             * Format: uuid
+             * @description Lo spazio, per scegliere fra i suoi giorni prenotabili quando si cambia data.
+             */
+            space_id: string;
             space_name: string;
             /** Format: date-time */
             starts_at: string;

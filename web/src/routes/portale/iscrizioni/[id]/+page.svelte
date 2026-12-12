@@ -82,7 +82,7 @@
 			{ label: m.portal_enrollment_who(), value: `${person.first_name} ${person.last_name}` },
 			{ label: m.portal_enrollment_choices(), value: e.choices.join(' · ') },
 			{ label: m.portal_enrollment_since(), value: longDate(e.created_at) }
-		]}
+		].filter((i) => i.value)}
 	/>
 	<p class="text-sm text-muted-foreground">
 		{m.portal_enrollment_change_hint({ name: data.site.name })}

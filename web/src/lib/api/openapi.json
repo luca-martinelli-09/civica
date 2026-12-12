@@ -49316,6 +49316,7 @@
         "type": "object",
         "required": [
           "code",
+          "space_id",
           "space_name",
           "starts_at",
           "ends_at",
@@ -49415,6 +49416,11 @@
             "type": "integer",
             "format": "int32",
             "description": "Turni di fila della prenotazione."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Lo spazio, per scegliere fra i suoi giorni prenotabili quando si cambia data."
           },
           "space_name": {
             "type": "string"

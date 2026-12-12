@@ -35,6 +35,8 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		notes,
 		charges: mine,
 		payments: payments.filter((p) => p.allocations.some((a) => installments.has(a.installment_id))),
+		// tutti: annullando, l'incasso perde le ripartizioni sulla prenotazione ma resta da rimborsare
+		allPayments: payments,
 		credit,
 		family
 	};

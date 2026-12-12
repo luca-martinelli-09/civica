@@ -164,6 +164,8 @@ pub(crate) async fn signed(tenant: Uuid, code: &str, signature: &str) -> Result<
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ManagedBooking {
     pub code: String,
+    /// Lo spazio, per scegliere fra i suoi giorni prenotabili quando si cambia data.
+    pub space_id: Uuid,
     pub space_name: String,
     pub starts_at: DateTime<Utc>,
     pub ends_at: DateTime<Utc>,
@@ -289,6 +291,7 @@ pub(crate) async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBookin
         })
         .collect();
     Ok(ManagedBooking {
+        space_id: space,
         can_reschedule: valid
             && checked_in_at.is_none()
             && reschedule_until.is_some_and(|u| Utc::now() < u),

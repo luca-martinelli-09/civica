@@ -57,7 +57,17 @@
 	let reason = $state('');
 	let over = $state(false);
 	// annullando, il già pagato si rimborsa o va a credito (la finestra del rimborso dell'incasso)
-	const refundable = $derived(data.payments.filter((p) => p.available_cents > 0));
+	// annullando le ripartizioni si liberano: conta quanto ciascun incasso ha messo sulla prenotazione
+	const installmentIds = $derived(
+		new Set(data.charges.flatMap((c) => c.installments.map((i) => i.id)))
+	);
+	const onBooking = (p: Schemas['PersonPayment']) =>
+		p.allocations
+			.filter((a) => installmentIds.has(a.installment_id))
+			.reduce((s, a) => s + a.amount_cents, 0);
+	const refundable = $derived(
+		data.payments.filter((p) => p.status === 'succeeded' && onBooking(p) > 0)
+	);
 	let refundAfter = $state(true);
 	let actions = $state<PaymentActions>();
 	function ask(status: string) {
@@ -81,9 +91,11 @@
 			if (e instanceof ApiError && e.code === 'booking.over_capacity') over = true;
 			throw e;
 		}
-		const refund = closes && refundAfter ? refundable[0] : undefined;
+		const refund = closes && refundAfter ? refundable[0]?.id : undefined;
 		await invalidateAll();
-		if (refund) actions?.start('refund', refund);
+		// l'incasso com'è dopo l'annullo, con il disponibile da rimborsare
+		const fresh = data.allPayments.find((p) => p.id === refund);
+		if (fresh && fresh.available_cents > 0) actions?.start('refund', fresh);
 	}
 
 	type Row = { key: string; name: string; note: string };
@@ -197,7 +209,7 @@
 			<SwitchField
 				id="bm-refund"
 				label={m.booking_manage_refund_after({
-					amount: money(refundable.reduce((s, p) => s + p.available_cents, 0))
+					amount: money(refundable.reduce((s, p) => s + onBooking(p), 0))
 				})}
 				description={m.booking_manage_refund_after_hint()}
 				bind:checked={refundAfter}

@@ -24,14 +24,20 @@
 		<span class="text-sm first-letter:uppercase">{bookingWhen(b.starts_at, b.ends_at)}</span>
 		<span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 			{#if many}<span>{b.person_name}</span>·{/if}
-			<span>{m.portal_book_people({ count: b.party_size })}</span>·
-			{#if b.with_pass}
+			<span>{m.portal_book_people({ count: b.party_size })}</span>
+			{#if b.status === 'waitlist'}
+				<!-- in lista d'attesa non c'è ancora un prezzo: si paga solo prendendo il posto -->
+			{:else if b.with_pass}
+				·
 				<span>{m.booking_with_pass()}</span>
 			{:else if !b.amount_cents}
+				·
 				<span>{m.booking_free()}</span>
 			{:else if open && b.due_cents > 0}
+				·
 				<Chip tone="warning">{m.booking_to_pay({ amount: money(b.due_cents) })}</Chip>
 			{:else}
+				·
 				<span class="tabular-nums">{money(b.amount_cents)}</span>
 			{/if}
 		</span>

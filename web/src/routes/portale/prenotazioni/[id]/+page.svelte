@@ -258,6 +258,7 @@
 {#if d.manage && d.signature}
 	<PageSection title={m.booking_changes()}>
 		<BookingManage
+			portal
 			b={d.manage}
 			f={d.signature}
 			siteName={data.site.name}
