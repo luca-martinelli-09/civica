@@ -107,8 +107,14 @@
 	];
 	// i campi del registro che non dicono niente a chi legge
 	const hidden = ['charge_id', 'rate_applied', 'code', 'link_origin', 'space_id', 'booking_id'];
-	const format = (field: string, v: unknown) =>
-		field === 'answers' ? answersText(form, v) || '—' : undefined;
+	const format = (field: string, v: unknown) => {
+		if (field === 'answers') return answersText(form, v) || '—';
+		// una giornata intera: il giorno, non la mezzanotte
+		if (field === 'starts_at' && typeof v === 'string' && allDay(b.starts_at, b.ends_at))
+			return `${weekdayDate(v.endsWith('Z') ? v : `${v}Z`)} · ${m.booking_all_day()}`;
+		return undefined;
+	};
+	const allDayHidden = $derived(allDay(b.starts_at, b.ends_at) ? ['ends_at'] : []);
 </script>
 
 {#snippet rowName(r: Row)}<span class="font-medium">{r.name}</span>{/snippet}
@@ -254,4 +260,9 @@
 	</PageSection>
 {/if}
 
-<EnrollmentActivity items={data.activity} statusPrefix="booking_" {format} {hidden} />
+<EnrollmentActivity
+	items={data.activity}
+	statusPrefix="booking_"
+	{format}
+	hidden={[...hidden, ...allDayHidden]}
+/>

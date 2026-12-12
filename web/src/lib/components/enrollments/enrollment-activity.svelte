@@ -64,6 +64,12 @@
 				return dateTime(v.endsWith('Z') || v.includes('+') ? v : `${v}Z`);
 			return v;
 		}
+		if (Array.isArray(v)) {
+			if (v.length === 0) return '—';
+			// le liste di testi si leggono; le altre si contano
+			return v.every((x) => typeof x !== 'object') ? v.join(', ') : number(v.length, 0);
+		}
+		if (typeof v === 'object' && Object.keys(v as object).length === 0) return '—';
 		return JSON.stringify(v);
 	}
 </script>
