@@ -56,8 +56,10 @@ persona, Iscrivi e Prenota la propongono già scelta.
    scadenza (certificato medico), iscrizioni ferme per una firma o un pagamento. Vuota: «Non c'è
    niente da fare».
 3. **Iscrizioni**: una card per iscrizione in corso, con persona, attività, scelte (giorno, orario,
-   insegnante quando sono scelte dell'offerta), prossima lezione dal registro, stato e stato dei
-   pagamenti («Pagato», «Da pagare 120 €»). Vuota: «Iscrivi a un corso».
+   insegnante quando sono scelte dell'offerta), prossima lezione dal registro (due settimane),
+   stato e stato dei pagamenti («Pagato», «Da pagare 120 €», dagli addebiti con la stessa
+   offerta). Vuota: «Iscrivi a un corso». L'insegnante e l'orario fisso del corso non ci sono:
+   l'API del portale non li dà.
 4. **Prossime prenotazioni**: le prossime tre, con «Vedi tutte» e «Prenota».
 
 ```
@@ -131,8 +133,8 @@ Telefono: elenco                      Telefono: passo 4 di 4
 quando ce n'è più d'uno; sotto, «Le mie prenotazioni» con «Paga» e «Annulla». Una card apre
 `/portale/prenota?spazio=<codice>` (lo stesso link che la segreteria copia): la prenotazione in tre
 passi visibili uno sotto l'altro — **Quando** (giorno e orario), **Chi** (persona, tariffe o
-numero di persone, compagni, modulo), **Pagamento** (carnet, metodo) — e il riepilogo con il
-prezzo del turno scelto e il pulsante.
+numero di persone, compagni, modulo), **Pagamento** (carnet, metodo) — e il riepilogo (orario
+scelto e persone) col pulsante. Il prezzo si vede su ogni orario, nella scelta del turno.
 
 ```
 ┌──────────────────────────┐
@@ -145,9 +147,7 @@ prezzo del turno scelto e il pulsante.
 │ [ Luca Rossi          ▾] │
 │ 3 Pagamento              │
 │ (•) Online  ( ) In sede  │
-│ ┌ Riepilogo ────────────┐│
-│ │ sab 19 dic 10:00 12 € ││
-│ └───────────────────────┘│
+│ sab 19/12 10:00 Pers.: 2 │
 │ [   Prenota e paga     ] │
 └──────────────────────────┘
 ```
