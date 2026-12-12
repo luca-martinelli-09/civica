@@ -7,6 +7,7 @@
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
 	import { allDay, bookingStatus, payMethods } from '#lib/booking.js';
+	import { bookingTotal } from '#lib/booking-total.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -33,6 +34,7 @@
 	let count = $state(1);
 	let queued = $state(false);
 	let method = $state('online');
+	let amount = $state<number | null>(null);
 	let who = $state({ first: '', last: '', email: '' });
 	let answers = $state<Answers>({});
 	let attendees = $state<AttendeeInput[]>([]);
@@ -53,6 +55,7 @@
 	// il tariffario del turno (fascia, periodo o spazio); prima degli orari quello dello spazio
 	let dayPrices = $state<Schemas['PriceChoice'][]>([]);
 	const prices = $derived(dayPrices.length ? dayPrices : (chosen?.prices ?? []));
+	const free = $derived(bookingTotal(prices, tickets, amount) === 0);
 	const when = (b: Schemas['PublicBooking']) =>
 		allDay(b.starts_at, b.ends_at)
 			? new Date(b.starts_at).toLocaleDateString(getLocale(), {
@@ -198,11 +201,12 @@
 							waitlist={chosen?.waitlist ?? false}
 							open
 							bind:picked
+							bind:amount
 							bind:count
 							bind:queued
 						/>
 					{/if}
-					{#if !queued}
+					{#if !queued && !free}
 						<PayMethod
 							methods={chosen?.payment_methods ?? ['online']}
 							labels={payMethods}
@@ -237,11 +241,11 @@
 				<Button type="submit" class="w-full sm:w-auto sm:self-start" disabled={busy || !picked}>
 					{queued
 						? m.booking_join_waitlist()
-						: method === 'online'
+						: method === 'online' && !free
 							? m.booking_book()
 							: m.bookings_book()}
 				</Button>
-				{#if method === 'online' && !queued}
+				{#if method === 'online' && !queued && !free}
 					<p class="text-sm text-muted-foreground">{m.booking_hold_hint()}</p>
 				{/if}
 			</form>

@@ -26,7 +26,9 @@
 		count = $bindable(1),
 		queued = $bindable(false),
 		// eslint-disable-next-line no-useless-assignment -- valore iniziale del bindable, lo riempie l'effetto
-		prices = $bindable([])
+		prices = $bindable([]),
+		// eslint-disable-next-line no-useless-assignment -- valore iniziale del bindable, lo riempie l'effetto
+		amount = $bindable(null)
 	}: {
 		space: string;
 		day: string;
@@ -43,6 +45,8 @@
 		queued?: boolean;
 		/** Le tariffe a scelta del turno scelto, o del primo del giorno se non ne è scelto uno. */
 		prices?: Schemas['PriceChoice'][];
+		/** Il prezzo dei turni scelti per le persone indicate; `null` finché non se ne sceglie uno. */
+		amount?: number | null;
 	} = $props();
 
 	let slots = $state<Schemas['Slot'][]>([]);
@@ -86,6 +90,10 @@
 	$effect(() => {
 		const at = slots.find((x) => x.starts_at === picked) ?? slots.find((x) => x.free) ?? slots[0];
 		prices = at?.prices ?? [];
+	});
+	$effect(() => {
+		const at = slots.find((x) => x.starts_at === picked);
+		amount = at ? price(at, count) : null;
 	});
 	const time = (iso: string) =>
 		new Date(iso).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });

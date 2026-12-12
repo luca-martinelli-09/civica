@@ -16,6 +16,7 @@
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
 	import { allDay, bookingStatus, payMethods, spaceKinds } from '#lib/booking.js';
+	import { bookingTotal } from '#lib/booking-total.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -54,6 +55,7 @@
 	let count = $state(1);
 	let queued = $state(false);
 	let method = $state('online');
+	let amount = $state<number | null>(null);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 
@@ -72,6 +74,7 @@
 	// il tariffario del turno (fascia, periodo o spazio); prima degli orari quello dello spazio
 	let dayPrices = $state<Schemas['PriceChoice'][]>([]);
 	const prices = $derived(dayPrices.length ? dayPrices : (chosen?.prices ?? []));
+	const free = $derived(bookingTotal(prices, tickets, amount) === 0);
 
 	const when = (b: Schemas['Booking']) =>
 		new Date(b.starts_at).toLocaleString(getLocale(), {
@@ -175,6 +178,7 @@
 				max={chosen.max_slots ?? 1}
 				waitlist={chosen.waitlist ?? false}
 				bind:picked
+				bind:amount
 				bind:count
 				bind:queued
 			/>
@@ -268,7 +272,7 @@
 
 	<PageSection title={m.portal_book_payment()}>
 		<PassChoice person={who} {space} bind:pass />
-		{#if !queued}
+		{#if !queued && !free}
 			<PayMethod
 				methods={chosen.payment_methods ?? ['online']}
 				labels={payMethods}
@@ -287,11 +291,11 @@
 		<Button class="w-full sm:w-auto sm:self-start" disabled={busy || !picked} onclick={book}>
 			{queued
 				? m.booking_join_waitlist()
-				: method === 'online'
+				: method === 'online' && !free
 					? m.booking_book()
 					: m.bookings_book()}
 		</Button>
-		{#if method === 'online' && !queued}
+		{#if method === 'online' && !queued && !free}
 			<p class="text-sm text-muted-foreground">{m.booking_hold_hint()}</p>
 		{/if}
 	</PageSection>
