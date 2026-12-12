@@ -11,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { date, dateTime as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { scopeLabel } from './scopes.js';
+	import { AREAS, areaLabel, levelLabel } from '#lib/oauth-areas.js';
 	import type { PageProps } from './$types';
 
 	/** Chiavi dell'API pubblica per le integrazioni esterne. */
@@ -30,10 +30,11 @@
 	const columns: Column<K>[] = [
 		{ label: m.org_name(), cell: nameCell, primary: true },
 		{ label: m.apikey_col_key(), cell: prefixCell, from: 'lg' },
-		{ label: m.apikey_col_scopes(), cell: scopesCell },
+		{ label: m.apikey_col_scopes(), cell: levelsCell },
 		{ label: m.apikey_col_expires(), cell: expiresCell },
 		{ label: m.apikey_col_ips(), cell: ipsCell, from: 'lg' },
 		{ label: m.apikey_col_created(), cell: createdCell, from: 'lg' },
+		{ label: m.apikey_col_created_by(), cell: creatorCell, from: 'lg' },
 		{ label: m.apikey_col_used(), cell: usedCell, from: 'lg' },
 		{
 			label: m.set_col_status(),
@@ -51,11 +52,16 @@
 	</span>
 {/snippet}
 {#snippet prefixCell(k: K)}<span class="font-mono text-xs">{k.prefix}…</span>{/snippet}
-{#snippet scopesCell(k: K)}
+{#snippet levelsCell(k: K)}
 	<span class="flex flex-wrap gap-1">
-		{#each k.scopes as s (s)}<Badge variant="outline">{scopeLabel(s)}</Badge>{/each}
+		{#each AREAS.filter((a) => k.levels[a] && k.levels[a] !== 'none') as a (a)}
+			<Badge variant={k.levels[a] === 'write' ? 'secondary' : 'outline'}>
+				{areaLabel(a)} · {levelLabel(k.levels[a])}
+			</Badge>
+		{/each}
 	</span>
 {/snippet}
+{#snippet creatorCell(k: K)}{k.created_by ?? '—'}{/snippet}
 {#snippet expiresCell(k: K)}{k.expires_at ? date(k.expires_at) : m.apikey_never_expires()}{/snippet}
 {#snippet ipsCell(k: K)}
 	{#if k.allowed_ips.length}

@@ -143,7 +143,14 @@ pub async fn resolve_tenant(
     req.extensions_mut().insert(tenant);
     let ip = client_ip(&mut req);
     CLIENT_IP
-        .scope(ip, Box::pin(in_request(tenant_id, ip, next.run(req))))
+        .scope(
+            ip,
+            Box::pin(in_request(
+                tenant_id,
+                ip,
+                crate::actions::api_keys::through(req, next),
+            )),
+        )
         .await
 }
 

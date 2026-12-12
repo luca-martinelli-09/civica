@@ -52,7 +52,11 @@ export interface paths {
         /** Le chiavi dell'API. Permesso `api_key.manage`. */
         get: operations["api_keys.index"];
         put?: never;
-        /** Una nuova chiave con i suoi permessi. Permesso `api_key.manage`. */
+        /**
+         * Una nuova chiave coi suoi livelli per area: agisce come chi la crea, mai oltre i suoi permessi.
+         *     Permesso `api_key.manage`; con un'area in scrittura anche `role.manage` e una scadenza entro un
+         *     anno.
+         */
         post: operations["api_keys.store"];
         delete?: never;
         options?: never;
@@ -9948,6 +9952,8 @@ export interface components {
             allowed_ips: string[];
             /** Format: date-time */
             created_at: string;
+            /** @description Chi l'ha creata: la chiave agisce come il suo account. */
+            created_by?: string | null;
             description?: string | null;
             /** Format: date-time */
             expires_at?: string | null;
@@ -9955,12 +9961,15 @@ export interface components {
             id: string;
             /** Format: date-time */
             last_used_at?: string | null;
+            /** @description Il livello in ogni area (`actions::oauth::AREAS`). */
+            levels: {
+                [key: string]: components["schemas"]["AccessLevel"];
+            };
             name: string;
             /** @description L'inizio della chiave, per riconoscerla. */
             prefix: string;
             /** Format: date-time */
             revoked_at?: string | null;
-            scopes: string[];
         };
         ApiKeyInput: {
             /** @description Indirizzi IP (`203.0.113.7`) o reti CIDR (`203.0.113.0/24`) ammessi; vuoto = da ovunque. */
@@ -9968,12 +9977,24 @@ export interface components {
             description?: string | null;
             /**
              * Format: date-time
-             * @description Dopo questo istante la chiave non vale più; assente = non scade.
+             * @description Dopo questo istante la chiave non vale più; assente = non scade. Obbligatoria, entro un
+             *     anno, se un'area è in scrittura.
              */
             expires_at?: string | null;
+            /**
+             * @description Il livello in ogni area (`registry`, `membership`, `activities`, `bookings`, `accounting`,
+             *     `documents`, `exports`, `settings`); un'area assente è `none`. `/v1` vuole la lettura in
+             *     `activities`. Un'area in scrittura solo con `role.manage`.
+             */
+            levels: {
+                [key: string]: components["schemas"]["AccessLevel"];
+            };
             name: string;
-            /** @description `enrollments.read`, `offers.read`. */
-            scopes: string[];
+        };
+        ApiKeys: {
+            /** @description Chi guarda può creare chiavi con aree in scrittura (`role.manage`). */
+            can_write: boolean;
+            keys: components["schemas"]["ApiKey"][];
         };
         ApiOffer: {
             code: string;
@@ -17889,7 +17910,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiKey"][];
+                    "application/json": components["schemas"]["ApiKeys"];
                 };
             };
         };
@@ -17916,6 +17937,14 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

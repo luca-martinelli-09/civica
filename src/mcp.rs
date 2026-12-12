@@ -32,16 +32,22 @@ tokio::task_local! {
     static CALL: Call;
 }
 
-/// Richiesta interna fatta per un tool MCP.
+/// Richiesta interna fatta per un tool MCP, o con una chiave dell'API.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Call {
     pub account_id: Uuid,
     pub levels: Levels,
 }
 
-/// La chiamata MCP in corso, se la richiesta arriva da un tool.
+/// La chiamata MCP in corso, se la richiesta arriva da un tool o con una chiave dell'API
+/// (`actions::api_keys::through`).
 pub(crate) fn current() -> Option<Call> {
     CALL.try_with(|c| *c).ok()
+}
+
+/// `work` come richiesta di `call`: l'account e i livelli per area valgono in `CurrentAccount`.
+pub(crate) async fn as_call<F: Future>(call: Call, work: F) -> F::Output {
+    CALL.scope(call, work).await
 }
 
 /// Richieste al minuto per autorizzazione, come per le chiavi dell'API pubblica.
@@ -68,7 +74,7 @@ pub(crate) async fn no_stream() -> StatusCode {
     StatusCode::METHOD_NOT_ALLOWED
 }
 
-fn blocked(method: &Method, path: &str) -> bool {
+pub(crate) fn blocked(method: &Method, path: &str) -> bool {
     let under = |p: &str| path == p || path.starts_with(&format!("{p}/"));
     BLOCKED.iter().any(|p| under(p)) || (under("/me") && method != Method::GET)
 }

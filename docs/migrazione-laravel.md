@@ -1059,3 +1059,26 @@ dell'accesso scrive come operatore). Per aiutare un ente ora: un account che l'e
 - Migrazione `0025_chiavi_e_consensi_per_area` (0023 e 0024 sono di altri rami).
 - **Test**: `api_pubblica::scadenza_indirizzi_e_segreto_della_chiave`,
   `mcp::livelli_per_area_del_consenso`, unitari `actions::oauth` e `actions::api_keys`.
+
+## Chiavi dell'API con livelli per area e accesso all'API interna (12/12/2026)
+
+- **Livelli per area** sulle chiavi (`api_key.levels`), con le aree di MCP (`actions::oauth::AREAS`);
+  la pagina `/impostazioni/api/nuova` ha la tabella area × livello (componente
+  `area-levels.svelte`, lo stesso del consenso `/autorizza`), con i preset «Solo lettura» e
+  «Nessuno». L'elenco mostra i livelli e chi ha creato la chiave; `GET /api-keys` ora risponde
+  `{keys, can_write}`.
+- **API interna con la chiave** (`actions::api_keys::through`, dentro `resolve_tenant`): come
+  l'account che l'ha creata, sopra il livello della chiave; regole in `docs/mcp-aree.md`.
+- **Scrittura** solo da chi ha `role.manage`, con scadenza entro un anno.
+- `/v1` com'era per le chiavi di prima (decidono gli `scopes`); le nuove vogliono la lettura in
+  Iscrizioni e attività. Le chiavi di prima non si riscrivono: i loro livelli si calcolano alla
+  lettura (`key_levels`).
+- Migrazione `0026_chiavi_con_livelli_per_area`: `levels`, `scopes` anche vuoto, azione `api_key`
+  nel registro.
+- Spaziatura dei gruppi di caselle nei moduli: le liste dentro un `FieldSet` stanno in un
+  `data-slot="checkbox-group"` senza il vuoto del `FieldSet` fra una riga e l'altra (tessere,
+  kit in prestito, componenti aggiuntivi, accessori mancanti, rate da abbinare in Banca).
+- **Test**: `api_pubblica::la_chiave_apre_l_api_interna_area_per_area`,
+  `chiavi_in_scrittura_solo_agli_amministratori_e_con_scadenza`,
+  `la_chiave_sull_api_interna_ha_il_suo_limite`, e la chiave di prima su `/v1` in
+  `integrazione_legge_le_iscrizioni_con_la_chiave`.

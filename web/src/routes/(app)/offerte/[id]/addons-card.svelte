@@ -84,16 +84,18 @@
 <FormDialog bind:open title={m.addons_title()} onsubmit={save}>
 	<Field.FieldSet>
 		<Field.FieldLegend variant="label">{m.addons_pick()}</Field.FieldLegend>
-		{#each others as o (o.id)}
-			<Field.Field orientation="horizontal">
-				<Checkbox
-					id="addon-{o.id}"
-					checked={picked.includes(o.id)}
-					onCheckedChange={(v) =>
-						(picked = v ? [...picked, o.id] : picked.filter((x) => x !== o.id))}
-				/>
-				<Field.FieldLabel for="addon-{o.id}" class="font-normal">{o.name}</Field.FieldLabel>
-			</Field.Field>
-		{/each}
+		<div data-slot="checkbox-group" class="flex flex-col gap-3">
+			{#each others as o (o.id)}
+				<Field.Field orientation="horizontal">
+					<Checkbox
+						id="addon-{o.id}"
+						checked={picked.includes(o.id)}
+						onCheckedChange={(v) =>
+							(picked = v ? [...picked, o.id] : picked.filter((x) => x !== o.id))}
+					/>
+					<Field.FieldLabel for="addon-{o.id}" class="font-normal">{o.name}</Field.FieldLabel>
+				</Field.Field>
+			{/each}
+		</div>
 	</Field.FieldSet>
 </FormDialog>

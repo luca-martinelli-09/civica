@@ -151,22 +151,24 @@
 		{#if kind === 'installments' && person}
 			<Field.FieldSet>
 				<Field.FieldLegend variant="label">{m.payments_installments()}</Field.FieldLegend>
-				{#each installments as i (i.id)}
-					<Field.Field orientation="horizontal">
-						<Checkbox
-							id="assign-{i.id}"
-							checked={picked.includes(i.id)}
-							onCheckedChange={(v) =>
-								(picked = v ? [...picked, i.id] : picked.filter((p) => p !== i.id))}
-						/>
-						<Field.FieldLabel for="assign-{i.id}" class="flex-1 font-normal">
-							<span class="flex-1">{i.label} · {date(i.due_date)}</span>
-							<span class="tabular-nums">{money(i.left)}</span>
-						</Field.FieldLabel>
-					</Field.Field>
-				{:else}
-					<Field.FieldDescription>{m.bank_assign_no_installments()}</Field.FieldDescription>
-				{/each}
+				<div data-slot="checkbox-group" class="flex flex-col gap-3">
+					{#each installments as i (i.id)}
+						<Field.Field orientation="horizontal">
+							<Checkbox
+								id="assign-{i.id}"
+								checked={picked.includes(i.id)}
+								onCheckedChange={(v) =>
+									(picked = v ? [...picked, i.id] : picked.filter((p) => p !== i.id))}
+							/>
+							<Field.FieldLabel for="assign-{i.id}" class="flex-1 font-normal">
+								<span class="flex-1">{i.label} · {date(i.due_date)}</span>
+								<span class="tabular-nums">{money(i.left)}</span>
+							</Field.FieldLabel>
+						</Field.Field>
+					{:else}
+						<Field.FieldDescription>{m.bank_assign_no_installments()}</Field.FieldDescription>
+					{/each}
+				</div>
 			</Field.FieldSet>
 		{/if}
 
