@@ -4596,5 +4596,6 @@
 	"error_page_broken_hint": "Versuchen Sie es gleich noch einmal; wenn es wieder passiert, informieren Sie das Sekretariat.",
 	"error_page_home": "Zur Startseite",
 	"booking_place_left_one": "1 Platz frei",
-	"booking_waitlist_payment_hint": "Sie zahlen erst, wenn Sie den Platz erhalten."
+	"booking_waitlist_payment_hint": "Sie zahlen erst, wenn Sie den Platz erhalten.",
+	"portal_pay_all": "Alles bezahlen {amount}"
 }

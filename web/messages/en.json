@@ -4596,5 +4596,6 @@
 	"error_page_broken_hint": "Try again shortly; if it happens again, let the office know.",
 	"error_page_home": "Back to the start page",
 	"booking_place_left_one": "1 place left",
-	"booking_waitlist_payment_hint": "You only pay once you get the place."
+	"booking_waitlist_payment_hint": "You only pay once you get the place.",
+	"portal_pay_all": "Pay everything {amount}"
 }

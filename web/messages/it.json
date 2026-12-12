@@ -4596,5 +4596,6 @@
 	"error_page_broken_hint": "Riprova tra poco; se succede ancora, avvisa la segreteria.",
 	"error_page_home": "Torna alla pagina iniziale",
 	"booking_place_left_one": "1 posto libero",
-	"booking_waitlist_payment_hint": "Paghi solo quando ottieni il posto."
+	"booking_waitlist_payment_hint": "Paghi solo quando ottieni il posto.",
+	"portal_pay_all": "Paga tutto {amount}"
 }

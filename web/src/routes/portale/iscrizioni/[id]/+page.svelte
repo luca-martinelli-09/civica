@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today } from '#lib/format.js';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import { resolve } from '$app/paths';
 	import { ApiError } from '#lib/api.js';
@@ -26,6 +27,12 @@
 	const charges = $derived(data.detail.charges.filter((c) => c.offer_id === e.offer_id));
 	const open = $derived(dues([data.detail]).filter((i) => i.offer_id === e.offer_id));
 	const total = $derived(open.reduce((s, i) => s + i.left, 0));
+	// si paga ciò che è scaduto o scade oggi, se no la prossima rata; il resto a parte
+	const now = $derived.by(() => {
+		const due = open.filter((i) => i.due_date <= today());
+		return due.length ? due : open.slice(0, 1);
+	});
+	const nowTotal = $derived(now.reduce((s, i) => s + i.left, 0));
 	const installments = $derived(new Set(charges.flatMap((c) => c.installments.map((i) => i.id))));
 	const payments = $derived(
 		data.detail.payments.filter((p) =>
@@ -54,11 +61,11 @@
 
 	let error = $state<string | null>(null);
 	let busy = $state(false);
-	async function pay() {
+	async function pay(rows: typeof open) {
 		busy = true;
 		error = null;
 		try {
-			await checkout(open.map((i) => i.id));
+			await checkout(rows.map((i) => i.id));
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : m.error_internal();
 			busy = false;
@@ -127,9 +134,16 @@
 	{#if error}<ErrorAlert message={error} />{/if}
 	{#if open.length}
 		{#if person.can_pay}
-			<Button class="w-full sm:w-auto sm:self-start" disabled={busy} onclick={pay}>
-				{m.portal_pay_now({ amount: money(total) })}
-			</Button>
+			<div class="flex flex-col gap-2 sm:flex-row">
+				<Button disabled={busy} onclick={() => pay(now)}>
+					{m.portal_pay_now({ amount: money(nowTotal) })}
+				</Button>
+				{#if now.length < open.length}
+					<Button variant="outline" disabled={busy} onclick={() => pay(open)}>
+						{m.portal_pay_all({ amount: money(total) })}
+					</Button>
+				{/if}
+			</div>
 		{:else}
 			<p class="text-sm text-muted-foreground">{m.booking_pay_ask({ name: data.site.name })}</p>
 		{/if}

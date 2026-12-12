@@ -47754,7 +47754,7 @@
           "paid_cents": {
             "type": "integer",
             "format": "int64",
-            "description": "Già incassato (incassi non falliti né annullati)."
+            "description": "Già incassato (incassi riusciti, come la vista `installment_status`: un pagamento online\nlasciato a metà non conta)."
           },
           "seq": {
             "type": "integer",

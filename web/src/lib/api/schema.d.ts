@@ -13624,7 +13624,8 @@ export interface components {
             id: string;
             /**
              * Format: int64
-             * @description Già incassato (incassi non falliti né annullati).
+             * @description Già incassato (incassi riusciti, come la vista `installment_status`: un pagamento online
+             *     lasciato a metà non conta).
              */
             paid_cents: number;
             /** Format: int32 */

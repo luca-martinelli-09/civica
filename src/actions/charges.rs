@@ -415,7 +415,8 @@ pub struct Installment {
     pub seq: i16,
     pub due_date: NaiveDate,
     pub amount_cents: i64,
-    /// Già incassato (incassi non falliti né annullati).
+    /// Già incassato (incassi riusciti, come la vista `installment_status`: un pagamento online
+    /// lasciato a metà non conta).
     pub paid_cents: i64,
     pub cancelled: bool,
 }
@@ -465,12 +466,12 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppE
     .bind(locale).all()
     .await?;
     for c in &mut rows {
-        // SQL: l'incassato di ogni rata, solo dagli incassi né falliti né annullati
+        // SQL: l'incassato di ogni rata, solo dagli incassi riusciti
         c.installments = crate::sql::query(
             "select i.id, i.seq, i.due_date, i.amount_cents,
                     coalesce((select sum(pa.amount_cents) from payment_allocation pa
                               join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                              where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0)::bigint as paid_cents,
+                              where pa.installment_id = i.id and p.status = 'succeeded'), 0)::bigint as paid_cents,
                     i.cancelled_at is not null as cancelled
              from installment i where i.charge_id = $1 order by i.seq",
         )
