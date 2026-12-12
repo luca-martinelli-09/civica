@@ -57,6 +57,7 @@
 		menu,
 		details,
 		hasDetails,
+		detailsLabel = m.table_details(),
 		muted,
 		totalLabel = m.pay_total_row(),
 		showTotals = false,
@@ -80,6 +81,8 @@
 		/** Il dettaglio che si apre sotto la riga. */
 		details?: Snippet<[T]>;
 		hasDetails?: (r: T) => boolean;
+		/** Il nome del pulsante che apre il dettaglio (es. «Rate e incassi»). */
+		detailsLabel?: string;
 		/** Riga annullata o chiusa: in grigio. */
 		muted?: (r: T) => boolean;
 		totalLabel?: string;
@@ -191,11 +194,11 @@
 		size={compact ? 'icon-sm' : 'sm'}
 		class={compact ? '' : '-mx-2 self-start'}
 		aria-expanded={isOpen}
-		aria-label={compact ? m.pay_details() : undefined}
+		aria-label={compact ? detailsLabel : undefined}
 		onclick={() => toggleOpen(key(r))}
 	>
 		<ChevronRightIcon class={['transition-transform', isOpen && 'rotate-90']} />
-		{#if !compact}{m.pay_details()}{/if}
+		{#if !compact}{detailsLabel}{/if}
 	</Button>
 {/snippet}
 
@@ -216,7 +219,7 @@
 						</Table.Head>
 					{/if}
 					{#if details}<Table.Head class="w-8"
-							><span class="sr-only">{m.pay_details()}</span></Table.Head
+							><span class="sr-only">{detailsLabel}</span></Table.Head
 						>{/if}
 					{#each columns as c, i (i)}
 						<Table.Head class={cn(from(c.from), c.right && 'text-right')} aria-sort={ariaSort(c)}>

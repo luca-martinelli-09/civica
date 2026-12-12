@@ -210,6 +210,7 @@
 	{columns}
 	{menu}
 	{details}
+	detailsLabel={m.pay_details()}
 	{filtered}
 	defaultSort="nome"
 	onclear={() => clearFilters(fields, ['cerca', 'pagina'], { stato: 'tutti' })}

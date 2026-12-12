@@ -783,6 +783,7 @@
 				]}
 				menu={chargeMenu}
 				details={chargeDetails}
+				detailsLabel={m.pay_details()}
 				hasDetails={(r) => r.item.live.length > 1 || r.item.payments.length > 0}
 				total={totals.amount}
 				empty={{ title: m.money_no_charges() }}
