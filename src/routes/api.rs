@@ -12,18 +12,18 @@ use crate::http::handlers::{
     api_offers, asset_categories, asset_files, asset_labels, asset_loans, asset_maintenance,
     asset_options, asset_stocks, assets, bank_accounts, bank_transaction_assignments,
     bank_transaction_matches, bank_transactions, billing_documents, bodies, bookable_spaces,
-    bookings, branding, branding_logos, branding_signatures, cards, cash_account_openings,
-    cash_accounts, cash_closings, cash_entries, cash_transfers, charge_cancellations,
-    checkin_accesses, checkin_lists, checkin_scans, children, co_guardians, coming_of_age,
-    compensation_declarations, compensation_previews, compensations, conduct_acceptances,
-    conduct_codes, conduct_pending, config_exports, config_imports, config_schema, consent_kinds,
-    consistency_check_people, consistency_checks, contact_logs, contact_points, cost_centers,
-    custom_field_groups, custom_fields, deceased, document_files, document_requests,
-    document_template_versions, document_templates, document_types, documents, domains, donations,
-    due_installments, dunning_policies, duplicates, email_bounces, email_notices,
-    engagement_compensations, engagement_letters, engagements, enrollment_acceptances,
-    enrollment_activity, enrollment_approvals, enrollment_assignments, enrollment_choices,
-    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    booking_activity, bookings, branding, branding_logos, branding_signatures, cards,
+    cash_account_openings, cash_accounts, cash_closings, cash_entries, cash_transfers,
+    charge_cancellations, checkin_accesses, checkin_lists, checkin_scans, children, co_guardians,
+    coming_of_age, compensation_declarations, compensation_previews, compensations,
+    conduct_acceptances, conduct_codes, conduct_pending, config_exports, config_imports,
+    config_schema, consent_kinds, consistency_check_people, consistency_checks, contact_logs,
+    contact_points, cost_centers, custom_field_groups, custom_fields, deceased, document_files,
+    document_requests, document_template_versions, document_templates, document_types, documents,
+    domains, donations, due_installments, dunning_policies, duplicates, email_bounces,
+    email_notices, engagement_compensations, engagement_letters, engagements,
+    enrollment_acceptances, enrollment_activity, enrollment_approvals, enrollment_assignments,
+    enrollment_choices, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, enrollments, estimate_emails,
     estimates, expense_attachments, expense_claim_decisions, expense_claims, expenses, export_runs,
     export_templates, exports, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes,
@@ -631,6 +631,7 @@ fn routes_3() -> Api {
         .routes(routes!(bookings::reject))
         .routes(routes!(bookings::show, bookings::update))
         .routes(routes!(bookings::change_status))
+        .routes(routes!(booking_activity::index))
         .routes(routes!(space_bookings::export))
         .routes(routes!(price_lists::index, price_lists::store))
         .routes(routes!(inbound_hooks::index, inbound_hooks::store))

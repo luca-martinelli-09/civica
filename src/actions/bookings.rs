@@ -549,6 +549,8 @@ pub struct Booking {
     pub amount_cents: i64,
     /// La rata da pagare, per il pagamento online.
     pub installment_id: Option<Uuid>,
+    /// L'addebito di chi prenota (anche annullato), per i pagamenti nella pagina della prenotazione.
+    pub charge_id: Option<Uuid>,
     /// Tutte le quote pagate.
     pub paid: bool,
     /// Quanto resta da pagare dell'addebito di chi prenota (le quote degli altri si pagano a parte).
@@ -582,6 +584,7 @@ const BOOKINGS: &str = "select b.id, b.space_id, coalesce(s.name_i18n ->> $1, s.
             b.party_size, b.status, b.hold_expires_at,
             coalesce((select sum(c.list_amount_cents) from charge c where c.id in CHARGES_OF), 0)::bigint as amount_cents,
             (select i.id from installment i where i.charge_id = b.charge_id and i.cancelled_at is null order by i.seq limit 1) as installment_id,
+            b.charge_id,
             not exists (select 1 from charge c where c.id in CHARGES_OF and not PAID) as paid,
             coalesce((select sum(i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
                         join payment y on y.tenant_id = pa.tenant_id and y.id = pa.payment_id

@@ -247,6 +247,8 @@ pub enum AppError {
     ReceiptExists,
     #[error("spazio già occupato in quell'orario")]
     SpaceBusy,
+    #[error("i posti sono finiti: si supera la capienza solo confermandolo")]
+    OverCapacity,
     #[error("spazio non valido: {0}")]
     SpaceInvalid(String),
     #[error("l'insegnante ha già un'altra occorrenza in quell'orario")]
@@ -553,6 +555,7 @@ impl AppError {
             Self::PartyKindMismatch => "party.kind_mismatch",
             Self::ReceiptExists => "receipt.exists",
             Self::SpaceBusy => "space.busy",
+            Self::OverCapacity => "booking.over_capacity",
             Self::SpaceInvalid(_) => "space.invalid",
             Self::StaffBusy => "occurrence.staff_busy",
             Self::OccurrenceInvalid(_) => "occurrence.invalid",
@@ -743,6 +746,7 @@ impl AppError {
             | Self::ReceiptExists
             | Self::InvoiceIssued
             | Self::SpaceBusy
+            | Self::OverCapacity
             | Self::StaffBusy
             | Self::AssetOnLoan
             | Self::SentEmailStatus => StatusCode::CONFLICT,

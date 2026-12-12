@@ -21,6 +21,7 @@ pub mod bank_transactions;
 pub mod billing_documents;
 pub mod bodies;
 pub mod bookable_spaces;
+pub mod booking_activity;
 pub mod bookings;
 pub mod branding;
 pub mod branding_logos;

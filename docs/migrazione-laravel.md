@@ -1163,3 +1163,23 @@ singole» con l'elenco delle date; nelle pagine di prenotazione (pubblica, widge
 `DayChoice` mostra la data unica come un fatto, fino a dieci date come elenco coi posti
 («Completo» o lista d'attesa), oltre un calendario coi giorni prenotabili; il giorno intero non
 chiede l'orario (`SlotPicker`).
+
+## Stati liberi delle prenotazioni per la segreteria e pagina della prenotazione (12/12/2026)
+
+`POST /bookings/{id}/status` porta una prenotazione da qualunque stato a `confirmed`, `pending`,
+`no_show`, `waitlist`, `cancelled` o `rejected` (`booking_flow::set_status`). Chiudere (annullata,
+rifiutata, in lista d'attesa) passa da `close` (libera lo spazio, annulla gli addebiti); riaprire
+occupa di nuovo lo spazio e rifà l'addebito di chi prenota. Se i posti dello spazio condiviso non
+bastano risponde 409 `booking.over_capacity`; con `allow_over_capacity: true` va oltre
+(`Room::Force` in `place_with`, che salta anche i posti per tariffa). Lo spazio esclusivo già
+preso resta `space.busy` (vincolo di esclusione). `GET /bookings/{id}/activity` dà il registro
+(audit di `booking`, dei partecipanti e degli addebiti).
+
+Nel web la pagina della prenotazione ha lo stato e il menu per cambiarlo nella testata, i dati e
+le risposte con le etichette del modulo, i partecipanti in tabella, il pagamento, la modifica e
+il registro (`enrollment-activity.svelte` con `statusPrefix`, `format` e `hidden`).
+
+Nella prenotabilità dello spazio la sezione «Posti» sceglie fra risorsa esclusiva ed evento con
+posti (`shared_capacity` vuoto o no: nessuna colonna nuova), con capienza, persone per
+prenotazione, prenotazioni aperte per persona e lista d'attesa; nelle date singole i posti liberi
+di ogni data.

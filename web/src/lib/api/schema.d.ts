@@ -1076,6 +1076,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookings/{booking}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Registro delle modifiche di una prenotazione, le ultime 200 voci. Permesso `payment.record`. */
+        get: operations["booking_activity.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings/{booking}/cancel": {
         parameters: {
             query?: never;
@@ -1145,7 +1162,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** La segreteria cambia lo stato di una prenotazione. Permesso `payment.record`. */
+        /**
+         * La segreteria cambia lo stato di una prenotazione, anche riaprendo un'annullata. Permesso
+         *     `payment.record`.
+         */
         post: operations["bookings.change_status"];
         delete?: never;
         options?: never;
@@ -10720,6 +10740,11 @@ export interface components {
             answers: Record<string, never>;
             attendees: components["schemas"]["Attendee"][];
             /**
+             * Format: uuid
+             * @description L'addebito di chi prenota (anche annullato), per i pagamenti nella pagina della prenotazione.
+             */
+            charge_id?: string | null;
+            /**
              * Format: date-time
              * @description Quando è entrata col codice.
              */
@@ -17244,9 +17269,11 @@ export interface components {
             position: number;
         };
         StatusInput: {
+            /** @description Riaprendo una prenotazione si va oltre la capienza (dopo `booking.over_capacity`). */
+            allow_over_capacity?: boolean;
             /** @description Il motivo, per chi annulla o rifiuta. */
             reason?: string;
-            /** @description `confirmed`, `pending`, `no_show`, `cancelled` o `rejected`. */
+            /** @description `confirmed`, `pending`, `no_show`, `waitlist`, `cancelled` o `rejected`, da qualunque stato. */
             status: string;
         };
         StatusRule: {
@@ -20419,6 +20446,36 @@ export interface operations {
             };
         };
     };
+    "booking_activity.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityEntry"][];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "bookings.cancel": {
         parameters: {
             query?: never;
@@ -20565,7 +20622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `space.busy`: l'orario non è libero */
+            /** @description `space.busy`: l'orario non è libero; `booking.over_capacity`: i posti sono finiti, si rimanda con `allow_over_capacity` */
             409: {
                 headers: {
                     [name: string]: unknown;

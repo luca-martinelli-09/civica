@@ -1723,7 +1723,7 @@ async fn la_segreteria_sposta_cambia_stato_e_incassa(app: laravel::Application) 
     .await;
     assert_eq!(r.body["error"]["code"], "space.busy");
 
-    // stati: non si è presentata, poi sì; la lista d'attesa non si sceglie a mano
+    // stati: non si è presentata, poi in attesa, poi confermata (la segreteria va da ogni stato)
     let status = |to: &'static str| {
         let (ctx, c, id) = (&ctx, c.clone(), id.clone());
         async move {
@@ -1738,14 +1738,7 @@ async fn la_segreteria_sposta_cambia_stato_e_incassa(app: laravel::Application) 
         }
     };
     ok_204(status("no_show").await);
-    assert_eq!(
-        status("pending").await.body["error"]["code"],
-        "space.invalid"
-    );
-    assert_eq!(
-        status("waitlist").await.body["error"]["code"],
-        "space.invalid"
-    );
+    ok_204(status("pending").await);
     ok_204(status("confirmed").await);
 
     // segnata pagata in contanti dalla segreteria
@@ -3310,5 +3303,246 @@ async fn evento_a_date_singole(app: laravel::Application) {
     assert_eq!(
         (days[0]["slots"].as_i64(), days[0]["places_left"].as_i64()),
         (Some(1), Some(100))
+    );
+}
+
+/// Esclusiva o coi posti: l'evento prende prenotazioni finché non è pieno, la sala esclusiva una
+/// per turno; le prenotazioni aperte per persona valgono per chi prenota, non per la segreteria.
+#[laravel::test]
+async fn posti_dell_evento_sala_esclusiva_e_limite_per_persona(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, _) = structure(&ctx, &c).await;
+    let new_space = |code: &'static str| {
+        let (ctx, c, unit) = (&ctx, c.clone(), unit.clone());
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/spaces",
+                Some(json!({"section_id": unit, "code": code, "name": code})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let (event, room) = (new_space("concerto").await, new_space("sala").await);
+    let evenings: Value = ["mo", "tu", "we", "th", "fr", "sa", "su"]
+        .iter()
+        .map(|d| (d.to_string(), json!([["20:00", "22:00"]])))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    let settings = |shared: Value, max: Value| {
+        json!({"status": "published", "access": "public", "opening_hours": evenings, "shared_capacity": shared,
+               "booking_rules": {"slot_minutes": 120, "payment_methods": ["on_site"], "max_per_person": max}})
+    };
+    for (space, shared, max) in [
+        (&event, json!(3), json!(1)),
+        (&room, json!(null), json!(null)),
+    ] {
+        ok_204(
+            call(
+                &ctx,
+                &c,
+                "PUT",
+                &format!("/api/spaces/{space}/booking-settings"),
+                Some(settings(shared, max)),
+            )
+            .await,
+        );
+    }
+    let tomorrow = app::tenancy::today_offline() + chrono::Duration::days(1);
+    let start = |space: String| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "GET",
+                &format!("/api/spaces/{space}/slots?day={tomorrow}"),
+                None,
+            )
+            .await)[0]["starts_at"]
+                .clone()
+        }
+    };
+    let public = |space: &str, at: &Value, email: &str| {
+        let body = json!({"space_id": space, "starts_at": at, "payment_method": "on_site",
+            "first_name": "Lia", "last_name": "Neri", "email": email});
+        let (app, slug) = (ctx.app.clone(), ctx.a.clone());
+        async move {
+            send(
+                &app,
+                "POST",
+                &slug,
+                "/api/public/bookings",
+                None,
+                Some(body),
+            )
+            .await
+        }
+    };
+
+    // l'evento: tre posti, una prenotazione a testa per chi prenota da sé
+    let at = start(event.clone()).await;
+    assert_eq!(public(&event, &at, "a@example.org").await.status, 201);
+    let again = public(&event, &at, "a@example.org").await;
+    assert_eq!(
+        again.body["error"]["code"], "space.invalid",
+        "{}",
+        again.body
+    );
+    let ada = person(&ctx, &c, "Ada", "1990-01-01").await;
+    let staff =
+        json!({"space_id": event, "person_id": ada, "starts_at": at, "payment_method": "on_site"});
+    for _ in 0..2 {
+        ok(call(&ctx, &c, "POST", "/api/bookings", Some(staff.clone())).await);
+    }
+    assert_eq!(
+        public(&event, &at, "b@example.org").await.body["error"]["code"],
+        "space.busy",
+        "pieno"
+    );
+
+    // la sala esclusiva: una sola prenotazione per turno
+    let at = start(room.clone()).await;
+    assert_eq!(public(&room, &at, "c@example.org").await.status, 201);
+    assert_eq!(
+        public(&room, &at, "d@example.org").await.body["error"]["code"],
+        "space.busy"
+    );
+}
+
+/// La segreteria porta una prenotazione in qualunque stato, anche riaprendo un'annullata; oltre la
+/// capienza lo deve confermare; il registro tiene i passaggi.
+#[laravel::test]
+async fn stati_liberi_per_la_segreteria_e_oltre_la_capienza(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, _) = structure(&ctx, &c).await;
+    let space = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/spaces",
+        Some(json!({"section_id": unit, "code": "gita", "name": "Gita"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mornings: Value = ["mo", "tu", "we", "th", "fr", "sa", "su"]
+        .iter()
+        .map(|d| (d.to_string(), json!([["09:00", "12:00"]])))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    ok_204(
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            &format!("/api/spaces/{space}/booking-settings"),
+            Some(json!({"status": "published", "opening_hours": mornings, "shared_capacity": 1,
+                "booking_rules": {"slot_minutes": 180, "payment_methods": ["on_site"]},
+                "rates": [{"code": "posto", "label": "Posto", "pricing_mode": "per_person", "amount_cents": 500}]})),
+        )
+        .await,
+    );
+    let tomorrow = app::tenancy::today_offline() + chrono::Duration::days(1);
+    let at = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/spaces/{space}/slots?day={tomorrow}"),
+        None,
+    )
+    .await)[0]["starts_at"]
+        .clone();
+    let book = |name: &'static str| {
+        let (ctx, c, space, at) = (&ctx, c.clone(), space.clone(), at.clone());
+        async move {
+            let who = person(ctx, &c, name, "1990-01-01").await;
+            ok(call(ctx, &c, "POST", "/api/bookings",
+                Some(json!({"space_id": space, "person_id": who, "starts_at": at, "payment_method": "on_site"}))).await)
+        }
+    };
+    let status = |id: &Value, to: &str, over: bool| {
+        let (ctx, c) = (&ctx, c.clone());
+        let path = format!("/api/bookings/{}/status", id.as_str().unwrap());
+        let body = json!({"status": to, "allow_over_capacity": over});
+        async move { call(ctx, &c, "POST", &path, Some(body)).await }
+    };
+    let get = |id: &Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        let path = format!("/api/bookings/{}", id.as_str().unwrap());
+        async move { ok(call(ctx, &c, "GET", &path, None).await) }
+    };
+
+    let ada = book("Ada").await;
+    // non si è presentata, poi annullata: da ogni stato a ogni stato
+    ok_204(status(&ada["id"], "no_show", false).await);
+    ok_204(status(&ada["id"], "cancelled", false).await);
+    assert_eq!(
+        get(&ada["id"]).await["due_cents"],
+        0,
+        "addebito annullato"
+    );
+    let bea = book("Bea").await;
+    // riaprirla supera il posto che c'è: va confermato
+    let full = status(&ada["id"], "confirmed", false).await;
+    assert_eq!(
+        (full.status.as_u16(), full.body["error"]["code"].as_str()),
+        (409, Some("booking.over_capacity"))
+    );
+    assert_eq!(
+        get(&ada["id"]).await["status"],
+        "cancelled",
+        "niente a metà"
+    );
+    ok_204(status(&ada["id"], "confirmed", true).await);
+    let back = get(&ada["id"]).await;
+    assert_eq!(
+        (back["status"].as_str(), back["due_cents"].as_i64()),
+        (Some("confirmed"), Some(500)),
+        "riaperta e di nuovo da pagare"
+    );
+    // in lista d'attesa e di nuovo dentro, sempre oltre la capienza
+    ok_204(status(&bea["id"], "waitlist", false).await);
+    ok_204(status(&bea["id"], "pending", true).await);
+    assert_eq!(
+        status(&bea["id"], "held", false).await.body["error"]["code"],
+        "space.invalid"
+    );
+
+    let log = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/bookings/{}/activity", ada["id"].as_str().unwrap()),
+        None,
+    )
+    .await);
+    let seen: Vec<&str> = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["entity"] == "booking")
+        .flat_map(|e| e["changes"].as_array().unwrap())
+        .filter(|ch| ch["field"] == "status")
+        .filter_map(|ch| ch["after"].as_str())
+        .collect();
+    assert_eq!(
+        seen,
+        ["confirmed", "cancelled", "no_show", "confirmed"],
+        "{log}"
     );
 }

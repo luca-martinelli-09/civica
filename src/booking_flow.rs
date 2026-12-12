@@ -361,9 +361,24 @@ fn list_price(
     }
 }
 
+/// Cosa fare quando i posti dello spazio condiviso non bastano.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Room {
+    /// Rifiuta: `space.busy`.
+    Strict,
+    /// La segreteria: `booking.over_capacity`, da confermare.
+    Ask,
+    /// La segreteria ha confermato: si va oltre la capienza.
+    Force,
+}
+
 /// Occupa lo spazio per la prenotazione: tutto per sé, o nello spazio condiviso turno per turno
 /// finché ci sono posti (contati uno alla volta sotto il lucchetto dello spazio).
 async fn place(booking: Uuid) -> Result<(), AppError> {
+    place_with(booking, Room::Strict).await
+}
+
+async fn place_with(booking: Uuid, room: Room) -> Result<(), AppError> {
     let b = Booking::find_or_fail(booking).await?;
     let (space, party) = (b.space_id, b.party_size);
     let (starts_at, ends_at) = (to_utc(b.starts_at), to_utc(b.ends_at));
@@ -399,10 +414,15 @@ async fn place(booking: Uuid) -> Result<(), AppError> {
             .sum(Booking::party_size)
             .await?
             .unwrap_or(0);
-        if taken + i64::from(party) > i64::from(places) {
-            return Err(AppError::SpaceBusy);
+        let over = taken + i64::from(party) > i64::from(places);
+        match room {
+            Room::Strict if over => return Err(AppError::SpaceBusy),
+            Room::Ask if over => return Err(AppError::OverCapacity),
+            _ => {}
         }
-        tariff_room(booking, space, from, to).await?;
+        if room != Room::Force {
+            tariff_room(booking, space, from, to).await?;
+        }
         crate::actions::spaces::share(space, from, to).await?;
         from = to;
     }
@@ -571,7 +591,7 @@ pub(crate) async fn close(booking: Uuid, reason: &str, to: &str) -> Result<(), A
     let was = b.status.clone();
     let done = update!(Booking::query()
         .filter(Booking::id.eq(booking))
-        .filter(Booking::status.is_in(["held", "pending", "confirmed", "waitlist"])) {
+        .filter(Booking::status.is_in(["held", "pending", "confirmed", "waitlist", "no_show"])) {
         status: to,
         hold_expires_at: None,
         cancel_reason: reason,
@@ -745,34 +765,61 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     Ok(())
 }
 
-/// La segreteria cambia lo stato: conferma (anche chi è in lista d'attesa, o chi doveva pagare
-/// online e paga sul posto), rimette in attesa, segna che non si è presentato, annulla o rifiuta.
+/// Gli stati che tengono lo spazio occupato (`no_show` resta com'era: il turno è passato).
+const PLACED: [&str; 4] = ["held", "pending", "confirmed", "no_show"];
+/// Gli stati che la segreteria sceglie.
+const STAFF: [&str; 6] = [
+    "confirmed",
+    "pending",
+    "no_show",
+    "waitlist",
+    "cancelled",
+    "rejected",
+];
+
+/// La segreteria porta la prenotazione in qualunque stato, anche riaprendo un'annullata. Chiudere
+/// (annullata, rifiutata, in lista d'attesa) libera lo spazio e annulla gli addebiti; riaprire lo
+/// occupa di nuovo e rifà l'addebito. Se i posti non bastano risponde `booking.over_capacity`,
+/// a meno che `over` dica di andare oltre. Ogni passo resta nel registro (audit della tabella).
 pub(crate) async fn set_status(
     booking: Uuid,
     to: &str,
     reason: &str,
     account: Uuid,
+    over: bool,
 ) -> Result<(), AppError> {
+    if !STAFF.contains(&to) {
+        return Err(invalid("stato"));
+    }
     let b = locked(booking).await?;
-    let was = b.status.as_str();
-    let from: &[&str] = match (to, was) {
-        ("confirmed", "waitlist") => return promote(booking, true, Some(account)).await,
-        ("cancelled" | "rejected", _) => {
-            let reason = Some(reason.trim()).filter(|r| !r.is_empty());
-            let default = if to == "rejected" {
-                "Rifiutata"
-            } else {
-                "Annullata"
+    let was = b.status.clone();
+    if was == to {
+        return Ok(());
+    }
+    let reason = Some(reason.trim()).filter(|r| !r.is_empty());
+    let placed = PLACED.contains(&was.as_str());
+    if ["cancelled", "rejected", "waitlist"].contains(&to) {
+        if placed {
+            let default = match to {
+                "rejected" => "Rifiutata",
+                "waitlist" => "In lista d'attesa",
+                _ => "Annullata",
             };
-            return close(booking, reason.unwrap_or(default), to).await;
+            close(booking, reason.unwrap_or(default), to).await?;
+        } else {
+            update!(Booking::query().filter(Booking::id.eq(booking)) {
+                status: to,
+                hold_expires_at: None,
+                cancel_reason: reason,
+            })
+            .await?;
+            notify(booking, "booking").await?;
         }
-        ("confirmed", _) => &["held", "pending", "no_show"],
-        ("pending", _) => &["held", "confirmed"],
-        ("no_show", _) => &["pending", "confirmed"],
-        _ => return Err(invalid("stato")),
-    };
-    if !from.contains(&was) {
-        return Err(invalid(format!("da «{was}» non si passa a «{to}»")));
+        if to == "waitlist" {
+            update!(Booking::query().filter(Booking::id.eq(booking)) { cancel_reason: None::<String> })
+                .await?;
+        }
+        return Ok(());
     }
     // chi doveva pagare online e la segreteria tiene: non scade più, paga sul posto (la riga è
     // bloccata, lo stato letto è quello vero)
@@ -784,9 +831,19 @@ pub(crate) async fn set_status(
     update!(Booking::query().filter(Booking::id.eq(booking)) {
         status: to,
         hold_expires_at: None,
+        cancel_reason: None::<String>,
         payment_method,
     })
     .await?;
+    if !placed {
+        // riaperta (o dalla lista d'attesa): di nuovo nello spazio e da pagare
+        place_with(booking, if over { Room::Force } else { Room::Ask }).await?;
+        let amount = b.total_cents();
+        if amount > 0 {
+            let charge = bill(booking, b.person_id, amount, Some(account)).await?;
+            set_charge(booking, charge).await?;
+        }
+    }
     if to != "no_show" {
         notify(booking, "booking").await?;
     }
