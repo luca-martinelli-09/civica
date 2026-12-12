@@ -4198,5 +4198,10 @@
 	"portal_total": "Total",
 	"portal_total_hint": "Each item is a separate charge. Discounts and age-based fees are applied on confirmation: you will find the exact total in Payments.",
 	"portal_go_payments": "Go to payments",
-	"portal_enroll_nobody": "There is nobody you can enrol."
+	"portal_enroll_nobody": "There is nobody you can enrol.",
+	"portal_book_when": "1 · When",
+	"portal_book_who": "2 · Who",
+	"portal_book_payment": "3 · Payment",
+	"portal_book_people": "People: {count}",
+	"portal_book_pick_slot": "Pick a free time to book."
 }

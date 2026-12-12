@@ -21,6 +21,7 @@ export const load: PageLoad = async ({ fetch, parent, url }) => {
 		)
 	]);
 	return {
+		only,
 		spaces,
 		bookings: lists.flat().sort((a, b) => a.starts_at.localeCompare(b.starts_at))
 	};

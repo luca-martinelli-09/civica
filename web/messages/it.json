@@ -4198,5 +4198,10 @@
 	"portal_total": "Totale",
 	"portal_total_hint": "Ogni voce è un pagamento a sé. Sconti e quote per età si applicano alla conferma: il totale giusto lo trovi poi in Pagamenti.",
 	"portal_go_payments": "Vai ai pagamenti",
-	"portal_enroll_nobody": "Non c'è nessuno che puoi iscrivere."
+	"portal_enroll_nobody": "Non c'è nessuno che puoi iscrivere.",
+	"portal_book_when": "1 · Quando",
+	"portal_book_who": "2 · Chi",
+	"portal_book_payment": "3 · Pagamento",
+	"portal_book_people": "Persone: {count}",
+	"portal_book_pick_slot": "Scegli un orario libero per prenotare."
 }

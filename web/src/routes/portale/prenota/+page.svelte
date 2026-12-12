@@ -2,21 +2,28 @@
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { invalidateAll } from '$app/navigation';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import Chip from '#lib/components/app/chip.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import { cn } from '#lib/utils.js';
+	import { chosen as family } from '../famiglia.svelte.js';
 	import PassChoice from '#lib/components/booking/pass-choice.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
-	import { bookingStatus, payMethods } from '#lib/booking.js';
+	import { bookingStatus, payMethods, spaceKinds } from '#lib/booking.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import { dateTime } from '#lib/format.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -29,11 +36,19 @@
 	} from '#lib/participation.js';
 	import type { PageProps } from './$types';
 
-	/** Prenotazione di uno spazio dal portale: orario libero, prezzo, pagamento online. */
+	/**
+	 * Prenotazione dal portale: senza `?spazio=` gli spazi in card e le mie prenotazioni; con
+	 * `?spazio=` (anche il link che copia la segreteria) la prenotazione di quello spazio, a passi.
+	 */
 	let { data }: PageProps = $props();
+	const form = $derived(!!data.only && data.spaces.length > 0);
+	let kind = $state('');
+	const kinds = $derived([...new Set(data.spaces.map((s) => s.kind))]);
+	const listed = $derived(data.spaces.filter((s) => !kind || s.kind === kind));
 
 	const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv');
-	let space = $state('');
+	// svelte-ignore state_referenced_locally
+	let space = $state(data.spaces[0]?.id ?? '');
 	let day = $state(tomorrow);
 	let who = $state('');
 	let picked = $state<string | null>(null);
@@ -45,7 +60,7 @@
 
 	$effect(() => {
 		space ||= data.spaces[0]?.id ?? '';
-		who ||= data.family[0]?.id ?? '';
+		who ||= (data.family.find((p) => p.id === family.id) ?? data.family[0])?.id ?? '';
 	});
 	const chosen = $derived(data.spaces.find((s) => s.id === space));
 	// si parte dal minimo dello spazio; chi prenota lo cambia
@@ -106,7 +121,7 @@
 				} satisfies Schemas['BookingInput']
 			});
 			if (b.status === 'held' && b.installment_id) await payFor(b);
-			else await invalidateAll();
+			else await goto(resolve('/portale/prenota'), { invalidateAll: true });
 		} catch (e) {
 			error = failed(e);
 		} finally {
@@ -128,164 +143,208 @@
 	}
 </script>
 
-<svelte:head><title>{m.booking_title()}</title></svelte:head>
+<svelte:head><title>{m.booking_title()} · {data.site.name}</title></svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="type-page">{m.booking_title()}</h1>
-	<p class="text-muted-foreground">{m.booking_description()}</p>
-</header>
+{#if form && chosen}
+	<PageHeader
+		title={chosen.name}
+		description={[spaceKinds[chosen.kind]?.(), chosen.location].filter(Boolean).join(' · ')}
+		crumbs={[{ label: m.booking_title(), href: resolve('/portale/prenota') }]}
+	/>
+	{#if chosen.description}
+		<p class="text-sm whitespace-pre-line">{chosen.description}</p>
+	{/if}
 
-{#if data.spaces.length === 0}
-	<p class="text-muted-foreground">{m.booking_no_spaces()}</p>
-{:else}
-	<Card.Root>
-		<Card.Content class="flex flex-col gap-4">
-			<Field.FieldGroup>
-				<div class="grid gap-4 sm:grid-cols-2">
-					<Field.Field>
-						<Field.FieldLabel for="booking-space">{m.booking_space()}</Field.FieldLabel>
-						<Choice
-							id="booking-space"
-							items={data.spaces.map((s) => ({ value: s.id, label: s.name }))}
-							bind:value={space}
-						/>
-						{#if chosen?.access === 'members'}
-							<Field.FieldDescription>{m.events_access_members()}</Field.FieldDescription>
-						{/if}
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="booking-day">{m.booking_day()}</Field.FieldLabel>
-						<DatePicker id="booking-day" min={tomorrow} bind:value={day} />
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="booking-who">{m.booking_who()}</Field.FieldLabel>
-						<Choice
-							id="booking-who"
-							items={data.family.map((p) => ({
-								value: p.id,
-								label: `${p.first_name} ${p.last_name}`
-							}))}
-							bind:value={who}
-						/>
-					</Field.Field>
-					{#if !prices.length}
-						<Field.Field>
-							<Field.FieldLabel for="booking-party">{m.booking_party()}</Field.FieldLabel>
-							<Input
-								id="booking-party"
-								type="number"
-								min={chosen?.party_min ?? 1}
-								max={chosen?.party_max ?? undefined}
-								bind:value={party}
-							/>
-						</Field.Field>
-					{/if}
-				</div>
-			</Field.FieldGroup>
+	<PageSection title={m.portal_book_when()}>
+		{#snippet description()}{chosen?.access === 'members'
+				? m.events_access_members()
+				: ''}{/snippet}
+		<Field.Field class="sm:max-w-xs">
+			<Field.FieldLabel for="booking-day">{m.booking_day()}</Field.FieldLabel>
+			<DatePicker id="booking-day" min={tomorrow} bind:value={day} />
+		</Field.Field>
+		<SlotPicker
+			priced={!prices.length}
+			bind:prices={dayPrices}
+			{space}
+			{day}
+			{party}
+			max={chosen.max_slots ?? 1}
+			waitlist={chosen.waitlist ?? false}
+			bind:picked
+			bind:count
+			bind:queued
+		/>
+	</PageSection>
 
-			{#if chosen && prices.length}
-				<TicketLines
-					id="booking-tickets"
-					{prices}
-					min={chosen.party_min ?? 1}
-					max={chosen.party_max}
-					bind:tickets
-					bind:party
+	<PageSection title={m.portal_book_who()}>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="booking-who">{m.booking_who()}</Field.FieldLabel>
+				<Choice
+					id="booking-who"
+					items={data.family.map((p) => ({
+						value: p.id,
+						label: `${p.first_name} ${p.last_name}`
+					}))}
+					bind:value={who}
 				/>
+			</Field.Field>
+			{#if !prices.length}
+				<Field.Field>
+					<Field.FieldLabel for="booking-party">{m.booking_party()}</Field.FieldLabel>
+					<Input
+						id="booking-party"
+						type="number"
+						min={chosen.party_min ?? 1}
+						max={chosen.party_max ?? undefined}
+						bind:value={party}
+					/>
+				</Field.Field>
 			{/if}
-			<SlotPicker
-				priced={!prices.length}
-				bind:prices={dayPrices}
-				{space}
-				{day}
-				{party}
-				max={chosen?.max_slots ?? 1}
-				waitlist={chosen?.waitlist ?? false}
-				bind:picked
-				bind:count
-				bind:queued
+		</div>
+		{#if prices.length}
+			<TicketLines
+				id="booking-tickets"
+				{prices}
+				min={chosen.party_min ?? 1}
+				max={chosen.party_max}
+				bind:tickets
+				bind:party
 			/>
-			{#if !queued}
-				<PayMethod
-					methods={chosen?.payment_methods ?? ['online']}
-					labels={payMethods}
-					bind:value={method}
-				/>
-			{/if}
-			<PassChoice person={who} {space} bind:pass />
-			<Field.FieldSet>
-				<Field.FieldLegend variant="label">{m.booking_mates()}</Field.FieldLegend>
-				<Field.FieldDescription>{m.booking_mates_hint()}</Field.FieldDescription>
-				{#each mates as mate, i (i)}
-					<div class="grid grid-cols-[7rem_1fr_auto] gap-2">
-						<Input
-							type="number"
-							min="1"
-							required
-							aria-label={m.booking_mate_number()}
-							placeholder={m.booking_mate_number()}
-							bind:value={mate.number}
-						/>
-						<Input
-							required
-							aria-label={m.booking_mate_last()}
-							placeholder={m.booking_mate_last()}
-							bind:value={mate.last}
-						/>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.booking_mate_remove()}
-							onclick={() => mates.splice(i, 1)}
-						>
-							<XIcon />
-						</Button>
-					</div>
-				{/each}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="self-start"
-					onclick={() => mates.push({ number: null, last: '' })}
-				>
-					<PlusIcon data-icon="inline-start" />
-					{m.booking_mate_add()}
-				</Button>
-				{#if mates.length}
-					<label class="flex min-h-11 items-center gap-3 text-sm">
-						<Checkbox bind:checked={split} />
-						{m.booking_split()}
-					</label>
-				{/if}
-			</Field.FieldSet>
-			{#if chosen}
-				<FormFill id="booking-form" form={chosen.form} count={people} bind:answers bind:attendees />
-			{/if}
-			{#if error}<ErrorAlert message={error} />{/if}
-			<Button class="w-full sm:w-auto sm:self-start" disabled={busy || !picked} onclick={book}>
-				{queued
-					? m.booking_join_waitlist()
-					: method === 'online'
-						? m.booking_book()
-						: m.bookings_book()}
+		{/if}
+		<Field.FieldSet>
+			<Field.FieldLegend variant="label">{m.booking_mates()}</Field.FieldLegend>
+			<Field.FieldDescription>{m.booking_mates_hint()}</Field.FieldDescription>
+			{#each mates as mate, i (i)}
+				<div class="grid grid-cols-[7rem_1fr_auto] gap-2">
+					<Input
+						type="number"
+						min="1"
+						required
+						aria-label={m.booking_mate_number()}
+						placeholder={m.booking_mate_number()}
+						bind:value={mate.number}
+					/>
+					<Input
+						required
+						aria-label={m.booking_mate_last()}
+						placeholder={m.booking_mate_last()}
+						bind:value={mate.last}
+					/>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.booking_mate_remove()}
+						onclick={() => mates.splice(i, 1)}
+					>
+						<XIcon />
+					</Button>
+				</div>
+			{/each}
+			<Button
+				variant="outline"
+				size="sm"
+				class="self-start"
+				onclick={() => mates.push({ number: null, last: '' })}
+			>
+				<PlusIcon data-icon="inline-start" />
+				{m.booking_mate_add()}
 			</Button>
-			{#if method === 'online' && !queued}
-				<p class="text-sm text-muted-foreground">{m.booking_hold_hint()}</p>
+			{#if mates.length}
+				<label class="flex min-h-11 items-center gap-3 text-sm">
+					<Checkbox bind:checked={split} />
+					{m.booking_split()}
+				</label>
 			{/if}
-		</Card.Content>
-	</Card.Root>
-{/if}
+		</Field.FieldSet>
+		<FormFill id="booking-form" form={chosen.form} count={people} bind:answers bind:attendees />
+	</PageSection>
 
-<Card.Root>
-	<Card.Header><Card.Title><h2>{m.booking_mine()}</h2></Card.Title></Card.Header>
-	<Card.Content>
-		{#if data.bookings.length === 0}
-			<p class="text-sm text-muted-foreground">{m.booking_none()}</p>
+	<PageSection title={m.portal_book_payment()}>
+		<PassChoice person={who} {space} bind:pass />
+		{#if !queued}
+			<PayMethod
+				methods={chosen.payment_methods ?? ['online']}
+				labels={payMethods}
+				bind:value={method}
+			/>
+		{/if}
+		{#if picked}
+			<p class="flex flex-wrap justify-between gap-2 border-t pt-3 font-medium">
+				<span class="first-letter:uppercase">{dateTime(picked)}</span>
+				<span>{m.portal_book_people({ count: people })}</span>
+			</p>
 		{:else}
-			<ul class="flex flex-col divide-y">
+			<p class="text-sm text-muted-foreground">{m.portal_book_pick_slot()}</p>
+		{/if}
+		{#if error}<ErrorAlert message={error} />{/if}
+		<Button class="w-full sm:w-auto sm:self-start" disabled={busy || !picked} onclick={book}>
+			{queued
+				? m.booking_join_waitlist()
+				: method === 'online'
+					? m.booking_book()
+					: m.bookings_book()}
+		</Button>
+		{#if method === 'online' && !queued}
+			<p class="text-sm text-muted-foreground">{m.booking_hold_hint()}</p>
+		{/if}
+	</PageSection>
+{:else}
+	<PageHeader title={m.booking_title()} description={m.booking_description()} />
+
+	{#if data.spaces.length === 0}
+		<EmptyState title={m.booking_no_spaces()} />
+	{:else}
+		{#if kinds.length > 1}
+			<div role="group" aria-label={m.space_kind()} class="tabs-scroll flex gap-2">
+				{#each ['', ...kinds] as k (k)}
+					<button
+						type="button"
+						aria-pressed={kind === k}
+						class={cn(
+							'flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring',
+							kind === k
+								? 'border-primary bg-primary text-primary-foreground'
+								: 'bg-card hover:bg-muted'
+						)}
+						onclick={() => (kind = k)}
+					>
+						{k ? (spaceKinds[k]?.() ?? k) : m.portal_family_all()}
+					</button>
+				{/each}
+			</div>
+		{/if}
+		<ul class="grid gap-3 sm:grid-cols-2">
+			{#each listed as s (s.id)}
+				<li>
+					<a
+						href="{resolve('/portale/prenota')}?{new URLSearchParams({ spazio: s.code })}"
+						class="flex h-full items-center gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring"
+					>
+						<span class="flex min-w-0 flex-1 flex-col gap-1">
+							<span class="font-semibold">{s.name}</span>
+							<span class="text-sm text-muted-foreground">
+								{[spaceKinds[s.kind]?.(), s.location].filter(Boolean).join(' · ')}
+							</span>
+							{#if s.description}<span class="line-clamp-2 text-sm">{s.description}</span>{/if}
+						</span>
+						<ChevronRightIcon class="shrink-0 text-muted-foreground" aria-hidden="true" />
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	<PageSection title={m.booking_mine()} count={data.bookings.length}>
+		{#if error}<ErrorAlert message={error} />{/if}
+		{#if data.bookings.length === 0}
+			<EmptyState title={m.booking_none()} />
+		{:else}
+			<ul class="-my-2 flex flex-col divide-y">
 				{#each data.bookings as b (b.id)}
-					<li class="flex flex-wrap items-center gap-2 py-2 first:pt-0 last:pb-0">
-						<span class="flex flex-1 flex-col">
+					<li class="flex flex-wrap items-center gap-2 py-3">
+						<span class="flex min-w-0 flex-1 basis-48 flex-col">
 							<span class="font-medium">{b.space_name}</span>
 							<span class="text-sm text-muted-foreground first-letter:uppercase">
 								{when(b)} · {b.person_name} · {money(b.amount_cents)}
@@ -310,19 +369,22 @@
 								</span>
 							{/each}
 						</span>
-						<Badge variant={b.status === 'confirmed' ? 'secondary' : 'outline'}>
+						<Chip tone={b.status === 'confirmed' ? 'success' : 'muted'}>
 							{bookingStatus[b.status]?.() ?? b.status}
-						</Badge>
-						{#if b.status === 'held' && !b.paid && b.installment_id}
-							<Button size="sm" onclick={() => payFor(b)}
-								>{m.portal_pay_now({ amount: money(b.amount_cents) })}</Button
+						</Chip>
+						<span class="flex w-full gap-2 sm:w-auto">
+							{#if b.status === 'held' && !b.paid && b.installment_id}
+								<Button class="flex-1 sm:flex-none" onclick={() => payFor(b)}
+									>{m.portal_pay_now({ amount: money(b.amount_cents) })}</Button
+								>
+							{/if}
+							<Button variant="outline" class="flex-1 sm:flex-none" onclick={() => cancel(b)}
+								>{m.booking_cancel()}</Button
 							>
-						{/if}
-						<Button variant="ghost" size="sm" onclick={() => cancel(b)}>{m.booking_cancel()}</Button
-						>
+						</span>
 					</li>
 				{/each}
 			</ul>
 		{/if}
-	</Card.Content>
-</Card.Root>
+	</PageSection>
+{/if}

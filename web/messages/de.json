@@ -4198,5 +4198,10 @@
 	"portal_total": "Summe",
 	"portal_total_hint": "Jeder Posten ist eine eigene Zahlung. Rabatte und altersabhängige Beiträge werden bei der Bestätigung angewendet: den genauen Betrag finden Sie danach unter Zahlungen.",
 	"portal_go_payments": "Zu den Zahlungen",
-	"portal_enroll_nobody": "Es gibt niemanden, den Sie anmelden können."
+	"portal_enroll_nobody": "Es gibt niemanden, den Sie anmelden können.",
+	"portal_book_when": "1 · Wann",
+	"portal_book_who": "2 · Wer",
+	"portal_book_payment": "3 · Zahlung",
+	"portal_book_people": "Personen: {count}",
+	"portal_book_pick_slot": "Wählen Sie eine freie Zeit zum Buchen."
 }
