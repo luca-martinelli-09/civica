@@ -13,7 +13,8 @@
 	 * sono ospiti, familiari (`family`) o, con `members`, soci dell'ente col numero di tessera e il
 	 * cognome (per la quota divisa). Nome e cognome si chiedono solo se il modulo dello spazio li
 	 * vuole; i campi dell'ordine vengono in fondo. Senza soci né nomi da chiedere non mostra le
-	 * persone, solo i campi dell'ordine.
+	 * persone, solo i campi dell'ordine. Con `part` solo le persone (`people`) o solo i campi
+	 * dell'ordine (`order`), per metterli in due passi.
 	 */
 	let {
 		id,
@@ -22,11 +23,11 @@
 		booker = $bindable(),
 		bookerId = '',
 		editableBooker = false,
-		onbookeredit,
 		family = [],
 		members = false,
 		companions = $bindable([]),
-		answers = $bindable({})
+		answers = $bindable({}),
+		part = 'all'
 	}: {
 		id: string;
 		form: ParticipationForm;
@@ -37,12 +38,12 @@
 		bookerId?: string;
 		/** Nome e cognome della prima persona si possono cambiare (pagina pubblica). */
 		editableBooker?: boolean;
-		onbookeredit?: () => void;
 		family?: { id: string; first_name: string; last_name: string }[];
 		members?: boolean;
 		companions: Companion[];
 		/** Le risposte ai campi dell'ordine (non di una persona). */
 		answers: Answers;
+		part?: 'all' | 'people' | 'order';
 	} = $props();
 
 	$effect(() => {
@@ -83,7 +84,7 @@
 	>
 {/snippet}
 
-{#if listed}
+{#if listed && part !== 'order'}
 	<Field.FieldSet>
 		<Field.FieldLegend variant="label">{m.booking_people()}</Field.FieldLegend>
 		{#if members && party > 1}
@@ -101,23 +102,11 @@
 					<div class="grid gap-3 sm:grid-cols-2">
 						<Field.Field>
 							<Field.FieldLabel for="{id}-0-first">{m.pform_first_name()} *</Field.FieldLabel>
-							<Input
-								id="{id}-0-first"
-								required
-								autocomplete="off"
-								bind:value={booker.first}
-								oninput={onbookeredit}
-							/>
+							<Input id="{id}-0-first" required autocomplete="off" bind:value={booker.first} />
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="{id}-0-last">{m.pform_last_name()} *</Field.FieldLabel>
-							<Input
-								id="{id}-0-last"
-								required
-								autocomplete="off"
-								bind:value={booker.last}
-								oninput={onbookeredit}
-							/>
+							<Input id="{id}-0-last" required autocomplete="off" bind:value={booker.last} />
 						</Field.Field>
 					</div>
 				{/if}
@@ -193,6 +182,8 @@
 		</ol>
 	</Field.FieldSet>
 {/if}
-{#each order as f (f.key)}
-	<AnswerInput field={f} bind:answers id="{id}-{f.key}" />
-{/each}
+{#if part !== 'people'}
+	{#each order as f (f.key)}
+		<AnswerInput field={f} bind:answers id="{id}-{f.key}" />
+	{/each}
+{/if}

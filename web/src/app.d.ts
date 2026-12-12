@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** Il passo della prenotazione da cui si è arrivati (`booking-steps.svelte`). */
+			bookingFrom?: string;
+		}
 		// interface Platform {}
 	}
 }

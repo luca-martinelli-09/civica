@@ -15,7 +15,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import FormFill from '#lib/components/participation/form-fill.svelte';
@@ -124,11 +124,10 @@
 			{#if !prices.length}
 				<Field.Field>
 					<Field.FieldLabel for="desk-party">{m.booking_party()}</Field.FieldLabel>
-					<Input
+					<NumberField
 						id="desk-party"
-						type="number"
 						min={chosen?.party_min ?? 1}
-						max={chosen?.party_max ?? undefined}
+						max={chosen?.party_max}
 						bind:value={party}
 					/>
 				</Field.Field>

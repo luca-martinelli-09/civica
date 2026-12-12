@@ -5,6 +5,7 @@
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -88,10 +89,9 @@
 			{#if stock}
 				<Field.Field>
 					<Field.FieldLabel for="loan-qty">{m.events_quantity()}</Field.FieldLabel>
-					<Input
+					<NumberField
 						id="loan-qty"
-						type="number"
-						min="1"
+						min={1}
 						max={stock.quantity_available}
 						bind:value={form.quantity}
 					/>

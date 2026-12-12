@@ -9,6 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -172,9 +173,9 @@
 					<XIcon />
 				</Button>
 				<div class="col-span-2 grid grid-cols-3 gap-2">
-					<Input
-						type="number"
-						min="1"
+					<NumberField
+						class="w-full"
+						min={1}
 						aria-label={m.invoice_quantity()}
 						required
 						bind:value={line.quantity}

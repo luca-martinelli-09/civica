@@ -17,6 +17,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { date } from '#lib/format.js';
@@ -232,13 +233,13 @@
 		<SwitchField id="policy-advanced" label={m.due_advanced()} bind:checked={advanced} />
 		<Field.Field hidden={!advanced}>
 			<Field.FieldLabel for="policy-escalate">{m.due_escalate()}</Field.FieldLabel>
-			<Input id="policy-escalate" type="number" min="1" bind:value={form.escalate} />
+			<NumberField id="policy-escalate" min={1} bind:value={form.escalate} />
 			<Field.FieldDescription>{m.due_escalate_hint()}</Field.FieldDescription>
 		</Field.Field>
 		<div class="grid grid-cols-3 gap-3" hidden={!advanced}>
 			<Field.Field>
 				<Field.FieldLabel for="policy-fee-after">{m.due_late_fee_after()}</Field.FieldLabel>
-				<Input id="policy-fee-after" type="number" min="1" bind:value={form.feeAfter} />
+				<NumberField class="w-full" id="policy-fee-after" min={1} bind:value={form.feeAfter} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="policy-fee-amount">{m.due_late_fee_amount()}</Field.FieldLabel>

@@ -12,6 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import type { PageProps } from './$types';
@@ -152,12 +153,12 @@
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="line-{i}-count">{m.plans_count()}</Field.FieldLabel>
-							<Input id="line-{i}-count" type="number" min="1" max="60" bind:value={l.count} />
+							<NumberField id="line-{i}-count" min={1} max={60} bind:value={l.count} />
 						</Field.Field>
 					{:else if l.kind === 'after_enrollment'}
 						<Field.Field>
 							<Field.FieldLabel for="line-{i}-days">{m.plans_days()}</Field.FieldLabel>
-							<Input id="line-{i}-days" type="number" min="0" bind:value={l.days} />
+							<NumberField id="line-{i}-days" min={0} bind:value={l.days} />
 						</Field.Field>
 					{:else}
 						<Field.Field>

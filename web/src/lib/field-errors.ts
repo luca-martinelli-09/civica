@@ -12,11 +12,27 @@ export function formError(e: unknown, form: HTMLFormElement): string {
 	if (!(e instanceof ApiError)) return e instanceof UserError ? e.message : m.error_internal();
 	if (!e.fields) return e.detail ? `${e.message} ${e.detail}` : e.message;
 
+	const { marked, unmatched } = markFields(
+		form,
+		Object.entries(e.fields).map(([field, code]) => [field, translateErrorCode(code)])
+	);
+	marked[0]?.focus();
+	// un errore del dominio senza il suo campo nel modulo resta un messaggio in cima, com'era
+	if (marked.length === 0) return unmatched.join(' ');
+	return [m.error_fields_summary(), ...unmatched].join(' ');
+}
+
+/**
+ * Mette sotto i controlli di `root` i testi `[campo, testo]` (il campo come in `formError`, anche
+ * l'`id` del controllo), senza toccare il focus: i controlli segnati nell'ordine della pagina e i
+ * testi che non hanno trovato il loro controllo. Non toglie gli errori di prima
+ * (`clearFieldErrors`).
+ */
+export function markFields(root: HTMLElement, errors: [string, string][]) {
 	const marked: HTMLElement[] = [];
 	const unmatched: string[] = [];
-	for (const [field, code] of Object.entries(e.fields)) {
-		const text = translateErrorCode(code);
-		const control = findControl(form, field);
+	for (const [field, text] of errors) {
+		const control = findControl(root, field);
 		if (!control) {
 			unmatched.push(text);
 			continue;
@@ -34,13 +50,10 @@ export function formError(e: unknown, form: HTMLFormElement): string {
 	}
 	// il primo nell'ordine della pagina, non in quello dell'API
 	marked.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-	marked[0]?.focus();
-	// un errore del dominio senza il suo campo nel modulo resta un messaggio in cima, com'era
-	if (marked.length === 0) return unmatched.join(' ');
-	return [m.error_fields_summary(), ...unmatched].join(' ');
+	return { marked, unmatched };
 }
 
-export function clearFieldErrors(form: HTMLFormElement) {
+export function clearFieldErrors(form: HTMLElement) {
 	form.querySelectorAll('[data-field-error]').forEach((n) => n.remove());
 	form.querySelectorAll<HTMLElement>('[data-field-marked]').forEach((c) => {
 		const before = c.dataset.fieldMarked;
@@ -51,7 +64,7 @@ export function clearFieldErrors(form: HTMLFormElement) {
 	});
 }
 
-function findControl(form: HTMLFormElement, field: string): HTMLElement | null {
+function findControl(form: HTMLElement, field: string): HTMLElement | null {
 	const name = CSS.escape(field);
 	const tail = `-${field.replaceAll('_', '-')}`;
 	return (

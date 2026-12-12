@@ -20,6 +20,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { payMethods, spaceKinds, spaceStatusItems, placesLeft } from '#lib/booking.js';
 	import { emptyForm, withKeys } from '#lib/participation.js';
@@ -443,19 +444,18 @@
 			{#if capacityMode === 'seats'}
 				<Field.Field>
 					<Field.FieldLabel for="bk-shared">{m.booking_capacity()}</Field.FieldLabel>
-					<Input id="bk-shared" type="number" min="1" required bind:value={shared} />
+					<NumberField id="bk-shared" min={1} required bind:value={shared} />
 				</Field.Field>
 			{/if}
 			<Field.Field>
 				<Field.FieldLabel for="bk-min">{m.booking_settings_party_min()}</Field.FieldLabel>
-				<Input id="bk-min" type="number" min="1" bind:value={party.min} />
+				<NumberField id="bk-min" min={1} bind:value={party.min} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="bk-max">{m.booking_settings_party_max()}</Field.FieldLabel>
-				<Input
+				<NumberField
 					id="bk-max"
-					type="number"
-					min="1"
+					min={1}
 					placeholder={m.booking_settings_no_limit()}
 					bind:value={party.max}
 				/>
@@ -464,13 +464,11 @@
 				<Field.FieldLabel for="bk-per-person"
 					>{m.booking_settings_per_person_max()}</Field.FieldLabel
 				>
-				<Input
+				<NumberField
 					id="bk-per-person"
-					type="number"
-					min="1"
+					min={1}
 					placeholder={m.booking_settings_no_limit()}
-					value={rules.max_per_person ?? ''}
-					oninput={(e) => (rules.max_per_person = Number(e.currentTarget.value) || null)}
+					bind:value={rules.max_per_person}
 				/>
 			</Field.Field>
 		</div>
@@ -539,9 +537,8 @@
 							/>
 						{/if}
 						{#if capacityMode === 'seats'}
-							<Input
-								type="number"
-								min="1"
+							<NumberField
+								min={1}
 								class="w-24"
 								aria-label={m.booking_dates_places()}
 								placeholder={shared ? String(shared) : ''}
@@ -689,7 +686,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="bk-run">{m.booking_settings_max_slots()}</Field.FieldLabel>
-				<Input id="bk-run" type="number" min="1" bind:value={rules.max_slots} />
+				<NumberField id="bk-run" min={1} bind:value={rules.max_slots} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="bk-hold">{m.booking_settings_hold()}</Field.FieldLabel>
@@ -697,7 +694,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="bk-advance">{m.booking_settings_advance()}</Field.FieldLabel>
-				<Input id="bk-advance" type="number" min="1" bind:value={rules.advance_days} />
+				<NumberField id="bk-advance" min={1} bind:value={rules.advance_days} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="bk-min-advance">{m.booking_settings_min_advance()}</Field.FieldLabel>
