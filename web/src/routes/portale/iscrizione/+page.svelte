@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { longDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -29,7 +30,11 @@
 
 <svelte:head><title>{m.portal_enroll_title()} · {data.site.name}</title></svelte:head>
 
-<PageHeader title={m.portal_enroll_title()} description={m.portal_enroll_description()} />
+<PageHeader title={m.portal_enroll_title()} description={m.portal_enroll_description()}>
+	<Button variant="outline" href={resolve('/portale/iscrizioni')}
+		>{m.portal_enrollments_title()}</Button
+	>
+</PageHeader>
 
 {#if data.offers.length === 0}
 	<EmptyState title={m.portal_no_offers()} />

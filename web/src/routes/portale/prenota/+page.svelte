@@ -2,9 +2,8 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import Chip from '#lib/components/app/chip.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -15,7 +14,8 @@
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
-	import { allDay, bookingStatus, payMethods, spaceKinds } from '#lib/booking.js';
+	import { bookingOpen, bookingStatus, payMethods, spaceKinds } from '#lib/booking.js';
+	import BookingCard from '../booking-card.svelte';
 	import { bookingTotal } from '#lib/booking-total.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -26,20 +26,13 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { dateTime } from '#lib/format.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
 	import FormFill from '#lib/components/participation/form-fill.svelte';
-	import {
-		answersText,
-		attendeesFor,
-		type Answers,
-		type AttendeeInput
-	} from '#lib/participation.js';
+	import { attendeesFor, type Answers, type AttendeeInput } from '#lib/participation.js';
 	import type { PageProps } from './$types';
 
 	/**
-	 * Prenotazione dal portale: senza `?spazio=` gli spazi in card e le mie prenotazioni; con
+	 * Prenotazione dal portale: senza `?spazio=` gli spazi in card e le prossime prenotazioni; con
 	 * `?spazio=` (anche il link che copia la segreteria) la prenotazione di quello spazio, a passi.
 	 */
 	let { data }: PageProps = $props();
@@ -76,13 +69,6 @@
 	const prices = $derived(dayPrices.length ? dayPrices : (chosen?.prices ?? []));
 	const free = $derived(bookingTotal(prices, tickets, amount) === 0);
 
-	const when = (b: Schemas['Booking']) =>
-		new Date(b.starts_at).toLocaleString(getLocale(), {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'short',
-			...(allDay(b.starts_at, b.ends_at) ? {} : { hour: '2-digit', minute: '2-digit' })
-		});
 	// altri giocatori col numero di tessera; con la quota divisa ognuno paga la sua
 	type Mate = { number: number | null; last: string };
 	let mates = $state<Mate[]>([]);
@@ -91,7 +77,7 @@
 	let answers = $state<Answers>({});
 	let attendees = $state<AttendeeInput[]>([]);
 	const people = $derived(Math.max(party, mates.length + 1));
-	const formOf = (id: string) => data.spaces.find((s) => s.id === id)?.form;
+	const upcoming = $derived(data.bookings.filter((b) => bookingOpen(b.status)));
 	const failed = (e: unknown) =>
 		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
 
@@ -127,26 +113,13 @@
 			});
 			if (b.status === 'held' && b.installment_id) await payFor(b);
 			else {
-				await goto(resolve('/portale/prenota'), { invalidateAll: true });
+				await goto(resolve('/portale/prenotazioni/[id]', { id: b.id }), { invalidateAll: true });
 				toast(m.booking_done({ status: bookingStatus[b.status]?.() ?? b.status }));
 			}
 		} catch (e) {
 			error = failed(e);
 		} finally {
 			busy = false;
-		}
-	}
-
-	async function cancel(b: Schemas['Booking']) {
-		error = null;
-		try {
-			await api(`/bookings/${b.id}/cancel`, {
-				method: 'POST',
-				body: { reason: m.booking_cancel_by_family() } satisfies Schemas['CancelInput']
-			});
-			await invalidateAll();
-		} catch (e) {
-			error = failed(e);
 		}
 	}
 </script>
@@ -345,57 +318,18 @@
 		</ul>
 	{/if}
 
-	<PageSection title={m.booking_mine()} count={data.bookings.length}>
-		{#if error}<ErrorAlert message={error} />{/if}
-		{#if data.bookings.length === 0}
+	<PageSection title={m.booking_mine()} count={upcoming.length}>
+		{#snippet action()}
+			<Button variant="outline" size="sm" href={resolve('/portale/prenotazioni')}
+				>{m.portal_all_bookings_link()}</Button
+			>
+		{/snippet}
+		{#if upcoming.length === 0}
 			<EmptyState title={m.booking_none()} />
 		{:else}
-			<ul class="-my-2 flex flex-col divide-y">
-				{#each data.bookings as b (b.id)}
-					<li class="flex flex-wrap items-center gap-2 py-3">
-						<span class="flex min-w-0 flex-1 basis-48 flex-col">
-							<span class="font-medium">{b.space_name}</span>
-							<span class="text-sm text-muted-foreground first-letter:uppercase">
-								{[
-									when(b),
-									b.person_name,
-									b.amount_cents ? money(b.amount_cents) : m.booking_free()
-								].join(' · ')}
-							</span>
-							{#if answersText(formOf(b.space_id), b.answers)}
-								<span class="text-xs text-muted-foreground"
-									>{answersText(formOf(b.space_id), b.answers)}</span
-								>
-							{/if}
-							{#each b.attendees as a, i (i)}
-								<span class="text-xs text-muted-foreground">
-									{a.first_name}
-									{a.last_name}{answersText(formOf(b.space_id), a.answers)
-										? ` · ${answersText(formOf(b.space_id), a.answers)}`
-										: ''}
-								</span>
-							{/each}
-							{#each b.participants as p (p.person_id)}
-								<span class="text-xs text-muted-foreground">
-									{p.name}{p.share_cents ? ` · ${money(p.share_cents)}` : ''} ·
-									{p.paid ? m.booking_share_paid() : m.booking_share_due()}
-								</span>
-							{/each}
-						</span>
-						<Chip tone={b.status === 'confirmed' ? 'success' : 'muted'}>
-							{bookingStatus[b.status]?.() ?? b.status}
-						</Chip>
-						<span class="flex w-full gap-2 sm:w-auto">
-							{#if b.status === 'held' && !b.paid && b.installment_id}
-								<Button class="flex-1 sm:flex-none" onclick={() => payFor(b)}
-									>{m.portal_pay_now({ amount: money(b.amount_cents) })}</Button
-								>
-							{/if}
-							<Button variant="outline" class="flex-1 sm:flex-none" onclick={() => cancel(b)}
-								>{m.booking_cancel()}</Button
-							>
-						</span>
-					</li>
+			<ul class="grid gap-3 sm:grid-cols-2">
+				{#each upcoming.slice(0, 4) as b (b.id)}
+					<li><BookingCard {b} many={data.family.length > 1} /></li>
 				{/each}
 			</ul>
 		{/if}

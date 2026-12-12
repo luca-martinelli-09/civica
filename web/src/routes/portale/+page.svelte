@@ -3,18 +3,18 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import { bookingStatus } from '#lib/booking.js';
+	import { bookingOpen } from '#lib/booking.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { date, dateTime, today } from '#lib/format.js';
+	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
-	import { enrollmentStatus } from '../(app)/offerte/status.js';
+	import BookingCard from './booking-card.svelte';
+	import EnrollmentCard from './enrollment-card.svelte';
 	import { shown } from './famiglia.svelte.js';
 	import { checkout, dues } from './rate.js';
 	import type { PageProps } from './$types';
@@ -76,7 +76,7 @@
 		);
 	const bookings = $derived(
 		data.bookings
-			.filter((b) => ids.has(b.person_id) && b.status !== 'cancelled')
+			.filter((b) => ids.has(b.person_id) && bookingOpen(b.status))
 			.sort((a, b) => a.starts_at.localeCompare(b.starts_at))
 	);
 
@@ -206,50 +206,24 @@
 	{:else}
 		<ul class="grid gap-3 sm:grid-cols-2">
 			{#each enrollments as e (e.id)}
-				{@const due = left(e)}
-				{@const lesson = next(e)}
 				<li>
-					<a
-						href={person(e.person.id)}
-						class="flex h-full flex-col gap-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10 outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring"
-					>
-						<span class="flex items-start gap-3">
-							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="font-semibold">{e.offer_name}</span>
-								{#if e.choices.length}
-									<span class="text-sm text-muted-foreground">{e.choices.join(' · ')}</span>
-								{/if}
-							</span>
-							{#if many}
-								<span class="flex items-center gap-1.5 text-sm">
-									<PersonAvatar person={e.person} size={24} />{e.person.first_name}
-								</span>
-							{/if}
-						</span>
-						{#if lesson}
-							<span class="text-sm first-letter:uppercase"
-								>{m.portal_next_lesson({ when: dateTime(lesson.starts_at) })}</span
-							>
-						{/if}
-						<span class="mt-auto flex flex-wrap gap-1.5">
-							{#if e.status !== 'active'}
-								<Chip tone="muted">{enrollmentStatus[e.status]?.() ?? e.status}</Chip>
-							{/if}
-							{#if due.length}
-								<Chip tone={due.some((i) => i.overdue) ? 'danger' : 'warning'}>
-									{m.portal_left_to_pay({ amount: money(due.reduce((s, i) => s + i.left, 0)) })}
-								</Chip>
-							{:else if charged(e)}
-								<Chip tone="success">{m.portal_paid()}</Chip>
-							{/if}
-						</span>
-					</a>
+					<EnrollmentCard
+						{e}
+						person={e.person}
+						due={left(e)}
+						charged={charged(e)}
+						lesson={next(e)}
+						{many}
+					/>
 				</li>
 			{/each}
 		</ul>
-		<Button variant="outline" class="self-start" href={resolve('/portale/iscrizione')}
-			>{m.portal_enroll_cta()}</Button
-		>
+		<div class="flex flex-col gap-2 sm:flex-row">
+			<Button variant="outline" href={resolve('/portale/iscrizioni')}
+				>{m.portal_enrollments_all()}</Button
+			>
+			<Button variant="ghost" href={resolve('/portale/iscrizione')}>{m.portal_enroll_cta()}</Button>
+		</div>
 	{/if}
 </section>
 
@@ -259,29 +233,21 @@
 		>
 	{/snippet}
 	{#if bookings.length === 0}
-		<EmptyState title={m.booking_none()} />
+		<EmptyState title={m.booking_none()}>
+			{#snippet action()}
+				<Button variant="outline" href={resolve('/portale/prenotazioni')}
+					>{m.portal_bookings_title()}</Button
+				>
+			{/snippet}
+		</EmptyState>
 	{:else}
-		<ul class="-my-2 flex flex-col divide-y">
-			{#each bookings.slice(0, 3) as b (b.id)}
-				<li class="flex flex-wrap items-center gap-2 py-2">
-					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="font-medium">{b.space_name}</span>
-						<span class="text-sm text-muted-foreground"
-							>{dateTime(b.starts_at)}{many ? ` · ${b.person_name}` : ''}</span
-						>
-					</span>
-					<Chip tone={b.status === 'confirmed' ? 'success' : 'muted'}
-						>{bookingStatus[b.status]?.() ?? b.status}</Chip
-					>
-				</li>
-			{/each}
+		<ul class="grid gap-3 sm:grid-cols-2">
+			{#each bookings.slice(0, 4) as b (b.id)}<li><BookingCard {b} {many} /></li>{/each}
 		</ul>
-		{#if bookings.length > 3}
-			<Button variant="ghost" class="self-start" href={resolve('/portale/prenota')}>
-				{m.portal_all_bookings({ count: bookings.length })}
-				<ChevronRightIcon data-icon="inline-end" />
-			</Button>
-		{/if}
+		<Button variant="ghost" class="self-start" href={resolve('/portale/prenotazioni')}>
+			{m.portal_all_bookings_link()}
+			<ChevronRightIcon data-icon="inline-end" />
+		</Button>
 	{/if}
 </PageSection>
 
