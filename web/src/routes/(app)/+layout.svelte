@@ -5,7 +5,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { searchDialog } from '#lib/search-dialog.svelte.js';
 	import AppSidebar from '#lib/components/app/app-sidebar.svelte';
-	import SectionTabs from '#lib/components/app/section-tabs.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { applyAccountLanguage } from '#lib/language.js';
@@ -69,7 +68,6 @@
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
-			<SectionTabs hidden={data.me.hidden_modules} />
 			{@render children()}
 		</div>
 	</Sidebar.Inset>

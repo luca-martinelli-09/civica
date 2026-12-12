@@ -24,9 +24,10 @@
 	} = $props();
 </script>
 
+<!-- la testata fuori dal contenitore stretto, perché la sua fascia sticky prenda tutta la larghezza -->
+<PageHeader {title} {description} {crumbs} {current} narrow>
+	{#if header}{@render header()}{/if}
+</PageHeader>
 <div class="mx-auto flex w-full max-w-230 flex-col gap-6">
-	<PageHeader {title} {description} {crumbs} {current}>
-		{#if header}{@render header()}{/if}
-	</PageHeader>
 	{@render children()}
 </div>
