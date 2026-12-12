@@ -255,7 +255,7 @@ Tabelle: `option_list`, `option_item`, `custom_field_group`, `custom_field_def`,
 | Documenti, comunicazioni, report (B13–B15) | `document_template`, `issued_document`, `document_ack`, `request_type`, `request`, `message_template`, `message` multicanale, `push_subscription`, `segment`, `announcement`, `saved_view`, `export_template` | §5.2, §5.14 |
 | Automazioni e webhook (B18, analisi §19) | `domain_event`, `webhook_subscription`, `webhook_delivery` | §5.15 |
 | Provider di pagamento (analisi §10.4) | `payment_method_setting`, `integration_setting`; `payment.provider` da `check (provider in ('stripe'))` a valore validato contro il registro dei provider del backend, più `manual` per gli incassi della segreteria; `platform.stripe_account` → `platform.provider_account` | §5.1, §5.2, §5.7 |
-| Piattaforma SaaS (§13) | `platform.plan`, `platform.subscription`, `platform.operator`, `platform.impersonation`, `platform.tenant_key`, `platform.feature_flag`, `platform.network`, `platform.network_member`, `platform.integration_default` | §5.1 |
+| Piattaforma SaaS (§13) | `platform.plan`, `platform.subscription`, `platform.operator`, `platform.tenant_key`, `platform.feature_flag`, `platform.network`, `platform.network_member`, `platform.integration_default` | §5.1 |
 
 Dati che **non** richiedono tabelle nuove: scheda sanitaria, dati scolastici, taglie e simili (campi personalizzati B3 con classificazione privacy); trasparenza (vista su cariche, compensi e contributi pubblici); tessera digitale (dati del socio e del periodo con codice di verifica); kit consegnato con l'iscrizione (`asset_loan` di tipo dotazione, §5.10).
 
@@ -422,14 +422,15 @@ Regole del cestino:
 | `subscription.current_period_start` / `_end` | `date` | Periodo pagato |
 | `subscription.provider_ref` | `text` | Riferimento dell'abbonamento presso il provider |
 
-**`platform.operator`**, **`platform.impersonation`** · `nuova` — Operatori della piattaforma e accessi di supporto.
+**`platform.operator`** · `nuova` — Operatori della piattaforma (console).
 
 | Campo | Tipo | Descrizione |
 |---|---|---|
 | `operator.id`, `email`, `password_hash`, `totp_secret_enc` | `uuid`, `text`, `text`, `bytea` | Operatore con 2FA obbligatoria |
-| `impersonation.operator_id`, `tenant_id` | `uuid` | Chi accede a quale ente |
-| `impersonation.reason`, `requested_by` | `text` | Motivo e richiesta dell'ente |
-| `impersonation.started_at`, `ended_at` | `timestamp` | Durata |
+
+L'accesso di supporto (l'operatore che entra in un ente come un suo account, tabella
+`platform.support_access`) è stato tolto il 12/12/2026 (migrazione `0024`). Per aiutare un ente:
+un account che l'ente stesso crea per chi lo assiste (con il ruolo che serve, da togliere alla fine), oppure, se l'ente è rimasto senza amministratori, il recupero dell'accesso. `audit_log.operator_id` e l'azione `impersonate` restano per le righe passate.
 
 **`platform.access_recovery_request`** · `nuova` — Richiesta di recupero dell'accesso di un ente rimasto senza amministratori. Fuori dalla RLS perché chi la presenta non può entrare nell'ente.
 
@@ -839,7 +840,7 @@ Lo spostamento avviene in una funzione `SECURITY DEFINER` (le tabelle in sola ag
 
 **`auth_token`** · `0003` — Token monouso legati a un account: `account_id uuid`, `purpose text` (`password_reset` 1 ora, `magic_link` 15 minuti, `invite` 7 giorni), `token_hash bytea` (unico, solo hash), `expires_at`, `used_at timestamp`. Un nuovo token dello stesso tipo invalida i precedenti; oltre 3 richieste in 15 minuti per account non partono altre email. Il link con il token sta nel `payload` del messaggio (chiave `secret_link`) solo finché il worker non lo invia.
 
-**`login_attempt`** · `0003` — Accessi falliti per email (minuscolo), `at`, `ip`: dopo 5 in 15 minuti l'accesso con quell'email si sospende (`auth.too_many_attempts`); un accesso riuscito o una nuova password li azzerano.
+**`login_attempt`** · `0003` — Accessi falliti per email (minuscolo), `at`, `ip`: dopo 5 in 15 minuti dallo stesso IP, o 50 da tutti, l'accesso con quell'email si sospende (`auth.too_many_attempts`); un accesso riuscito azzera quelli del suo IP, una nuova password tutti.
 
 **`recovery_code`** · `0004` — Codici di recupero della verifica in due passaggi: `account_id`, `code_hash bytea` (SHA-256 del codice normalizzato), `used_at`. Dieci per account, mostrati una sola volta; rigenerarli invalida i precedenti.
 

@@ -152,7 +152,6 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 			{ route: '/(app)/impostazioni/informative', label: m.nav_notices },
 			{ route: '/(app)/impostazioni/entrate', label: m.nav_revenue },
 			{ route: '/(app)/impostazioni/ruoli', label: m.nav_roles },
-			{ route: '/(app)/impostazioni/supporto', label: m.nav_support },
 			{ route: '/(app)/impostazioni/configurazione', label: m.nav_config, advanced: true },
 			{ route: '/(app)/impostazioni/import', label: m.nav_import, advanced: true },
 			{ route: '/(app)/impostazioni/domini', label: m.nav_domains, advanced: true },

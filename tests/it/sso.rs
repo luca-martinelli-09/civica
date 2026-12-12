@@ -77,19 +77,22 @@ async fn accesso_con_fornitore_esterno(app: laravel::Application) {
     let (callback, target) = sign_in(&ctx, &ctx.a, "anna%40example.org").await;
     assert!(
         target.starts_with(&format!(
-            "http://{}.localhost/api/auth/handoff?token=",
+            "http://{}.localhost/passaggio?next=/persone#token=",
             ctx.a
         )),
         "{target}"
     );
-    assert!(target.ends_with("next=/persone"));
+    let token = target.split_once("#token=").unwrap().1;
     let res = ctx
         .app
         .clone()
         .oneshot(
-            Request::get(path(&target))
+            Request::post("/api/auth/handoff/redeem")
                 .header(header::HOST, format!("{}.localhost", ctx.a))
-                .body(Body::empty())
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({ "token": token }).to_string(),
+                ))
                 .unwrap(),
         )
         .await
@@ -117,7 +120,7 @@ async fn accesso_con_fornitore_esterno(app: laravel::Application) {
             .unwrap(),
     )
     .await;
-    assert!(again.is_empty() || !again.contains("handoff"), "{again}");
+    assert!(again.is_empty() || !again.contains("token="), "{again}");
 
     // un'email senza account nell'ente torna alla pagina di accesso con l'errore
     let (_, target) = sign_in(&ctx, &ctx.a, "nessuno%40example.org").await;

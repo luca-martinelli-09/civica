@@ -63,6 +63,8 @@ pub enum AppError {
     GuardianshipExists,
     #[error("dal portale si aggiungono solo figli minorenni")]
     FamilyNotMinor,
+    #[error("troppi figli aggiunti dal portale: il resto lo collega la segreteria")]
+    FamilyTooManyChildren,
     #[error("questo spazio non è prenotabile da questa persona")]
     SpaceNotAllowed(String),
     #[error("widget non valido")]
@@ -201,6 +203,8 @@ pub enum AppError {
     MembershipInvalid,
     #[error("la quota ha un incasso: annullalo prima di eliminarla")]
     MembershipFeePaid,
+    #[error("addebito non collegabile: di un altro soggetto, annullato o già di un'altra quota")]
+    MembershipChargeUnavailable,
     #[error("offerta non valida: {0}")]
     OfferInvalid(String),
     #[error("una scelta tolta è usata da qualche iscrizione")]
@@ -441,6 +445,7 @@ impl AppError {
             Self::CountryInvalid => "person.country_invalid",
             Self::GuardianshipSelf => "guardianship.self",
             Self::FamilyNotMinor => "family.not_minor",
+            Self::FamilyTooManyChildren => "family.too_many_children",
             Self::SpaceNotAllowed(_) => "space.not_allowed",
             Self::WidgetInvalid(_) => "widget.invalid",
             Self::FileInvalid(_) => "document.file_invalid",
@@ -514,6 +519,7 @@ impl AppError {
             Self::ConfigFormatObsolete => "config.format_obsolete",
             Self::MembershipInvalid => "membership.invalid",
             Self::MembershipFeePaid => "membership.fee_paid",
+            Self::MembershipChargeUnavailable => "membership.charge_unavailable",
             Self::AlreadyMember => "membership.already_member",
             Self::MemberNumberTaken => "membership.number_taken",
             Self::ResolutionRequired => "membership.resolution_required",
@@ -629,6 +635,7 @@ impl AppError {
             | Self::CountryInvalid
             | Self::GuardianshipSelf
             | Self::FamilyNotMinor
+            | Self::FamilyTooManyChildren
             | Self::FileInvalid(_)
             | Self::ImageInvalid
             | Self::CodeInvalid
@@ -704,6 +711,7 @@ impl AppError {
             | Self::ConfigFormatObsolete
             | Self::MembershipInvalid
             | Self::MembershipFeePaid
+            | Self::MembershipChargeUnavailable
             | Self::ResolutionRequired
             | Self::EntityMembersNotAdmitted
             | Self::RepresentativeRequired

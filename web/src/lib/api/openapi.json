@@ -1775,46 +1775,6 @@
       }
     },
     "/auth/handoff": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina.",
-        "operationId": "handoffs.redeem",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "next",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "303": {
-            "description": "Sessione aperta, reindirizzamento alla pagina"
-          },
-          "400": {
-            "description": "`auth.token_invalid`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
       "post": {
         "tags": [
           "auth"
@@ -1858,6 +1818,81 @@
             "session": []
           }
         ]
+      }
+    },
+    "/auth/handoff/check": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Arrivo sul dominio: di chi è il token, senza usarlo. La pagina d'arrivo lo mostra e chiede la\nconferma, così un collegamento di passaggio mandato da altri non fa entrare a sua insaputa.",
+        "operationId": "handoffs.check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`auth.token_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/handoff/redeem": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Arrivo sul dominio, dopo la conferma: scambia il token con una sessione di questo dominio.",
+        "operationId": "handoffs.redeem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Accesso riuscito, cookie di sessione impostato"
+          },
+          "400": {
+            "description": "`auth.token_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/auth/invitation/accept": {
@@ -1946,7 +1981,7 @@
             }
           },
           "429": {
-            "description": "`auth.too_many_attempts`: troppi accessi falliti con questa email, riprovare tra 15 minuti",
+            "description": "`auth.too_many_attempts`: troppi accessi falliti con questa email (da questo indirizzo, o in tutto), riprovare tra 15 minuti",
             "content": {
               "application/json": {
                 "schema": {
@@ -2405,40 +2440,6 @@
           },
           "404": {
             "description": "`not_found`: fornitore non attivo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/support": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "L'ingresso di un accesso di supporto sul dominio dell'ente: apre la sessione dell'operatore come\nl'account scelto, fino alla fine dell'accesso, una volta sola.",
-        "operationId": "support_accesses.claim",
-        "parameters": [
-          {
-            "name": "h",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "303": {
-            "description": "Al back-office"
-          },
-          "400": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -16714,6 +16715,262 @@
         ]
       }
     },
+    "/memberships/{membership}/periods/{period}/charge": {
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Collega al periodo un addebito del socio che c'è già. Il periodo compreso in un corso perde\nl'iscrizione: la quota ora è quell'addebito. `membership.charge_unavailable` se l'addebito è di\nun altro soggetto, annullato o già di un altro periodo. Permesso `membership.admit`.",
+        "operationId": "membership_period_charges.update",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargeLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Period"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`membership.charge_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Crea l'addebito «Quota associativa AAAA» (l'anno in cui il periodo finisce) per un periodo che\nnon ne ha uno e lo collega; con `paid_on` registra subito l'incasso, con la ricevuta. Il periodo\ncompreso in un corso perde l'iscrizione. Permessi `membership.admit` e `payment.record`.",
+        "operationId": "membership_period_charges.store",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodFeeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`payment.invalid` (con `detail`), `membership.invalid` (ha già un addebito)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Scollega l'addebito dal periodo: l'addebito e i suoi incassi restano come sono, il periodo resta\ncoperto. Permesso `membership.admit`.",
+        "operationId": "membership_period_charges.destroy",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Scollegato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/memberships/{membership}/periods/{period}/charge-candidates": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Gli addebiti del socio che si possono collegare al periodo: non annullati e non già di un altro\nperiodo; prima le quote associative dell'anno del periodo, poi i più recenti. Permesso `membership.admit`.",
+        "operationId": "membership_period_charges.candidates",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChargeCandidate"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/memberships/{membership}/status": {
       "put": {
         "tags": [
@@ -26416,41 +26673,6 @@
         }
       }
     },
-    "/platform/tenants/{tenant}/accounts": {
-      "get": {
-        "tags": [
-          "platform"
-        ],
-        "summary": "Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza.",
-        "operationId": "platform_tenant_accounts.index",
-        "parameters": [
-          {
-            "name": "tenant",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TenantAccount"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/platform/tenants/{tenant}/recovery": {
       "post": {
         "tags": [
@@ -26548,58 +26770,6 @@
         }
       }
     },
-    "/platform/tenants/{tenant}/support": {
-      "post": {
-        "tags": [
-          "platform"
-        ],
-        "summary": "Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile\nall'ente.",
-        "operationId": "support_accesses.store",
-        "parameters": [
-          {
-            "name": "tenant",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SupportInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SupportLink"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/portal/asset-categories": {
       "get": {
         "tags": [
@@ -26663,7 +26833,7 @@
         "tags": [
           "portal"
         ],
-        "summary": "Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i\npermessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo\ncollega la segreteria. Basta l'accesso.",
+        "summary": "Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i\npermessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo\ncollega la segreteria. Basta l'accesso, fino a 10 figli con la tutela in corso\n(`family.too_many_children`).",
         "operationId": "children.store",
         "requestBody": {
           "content": {
@@ -26687,7 +26857,7 @@
             }
           },
           "400": {
-            "description": "`family.not_minor`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`",
+            "description": "`family.not_minor`, `family.too_many_children`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`",
             "content": {
               "application/json": {
                 "schema": {
@@ -33375,35 +33545,6 @@
         ]
       }
     },
-    "/support-accesses": {
-      "get": {
-        "tags": [
-          "platform"
-        ],
-        "summary": "Gli accessi di supporto all'ente, con motivo e scritture fatte. Permesso `role.manage`.",
-        "operationId": "support_accesses.index",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SupportAccess"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
     "/tags": {
       "get": {
         "tags": [
@@ -39422,6 +39563,64 @@
           }
         }
       },
+      "ChargeCandidate": {
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "amount_cents",
+          "paid_cents",
+          "is_fee",
+          "same_year"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Importo con le rettifiche."
+          },
+          "description": {
+            "type": "string"
+          },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Scadenza della prima rata."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_fee": {
+            "type": "boolean",
+            "description": "È una quota associativa (natura `membership_fee` o prezzo di un tipo di tessera)."
+          },
+          "paid_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Incassato, esclusi gli incassi falliti o annullati."
+          },
+          "same_year": {
+            "type": "boolean",
+            "description": "Porta l'anno del periodo (nella descrizione o come anno fiscale)."
+          }
+        }
+      },
+      "ChargeLink": {
+        "type": "object",
+        "required": [
+          "charge_id"
+        ],
+        "properties": {
+          "charge_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Check": {
         "type": "object",
         "required": [
@@ -44451,7 +44650,19 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "Da aprire entro 60 secondi: apre la sessione sul dominio di arrivo."
+            "description": "Da aprire entro 60 secondi: la pagina d'arrivo chiede la conferma e apre la sessione."
+          }
+        }
+      },
+      "HandoffAccount": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "L'account con cui si entrerà: la pagina lo mostra prima di chiedere la conferma."
           }
         }
       },
@@ -47008,13 +47219,6 @@
               "$ref": "#/components/schemas/MyRole"
             },
             "description": "Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi)."
-          },
-          "support_operator": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "L'operatore della piattaforma che sta usando questa sessione per assistenza."
           },
           "tenant_locale": {
             "type": "string",
@@ -52298,6 +52502,51 @@
           }
         }
       },
+      "PeriodFeeInput": {
+        "type": "object",
+        "required": [
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Importo della quota, maggiore di 0."
+          },
+          "issue_receipt": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `other`."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paid_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Giorno dell'incasso registrato subito; assente = la quota resta da pagare, con scadenza oggi."
+          },
+          "payer_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente."
+          }
+        }
+      },
       "Person": {
         "type": "object",
         "required": [
@@ -53121,8 +53370,7 @@
           "slug",
           "name",
           "status",
-          "created_at",
-          "support_accesses"
+          "created_at"
         ],
         "properties": {
           "created_at": {
@@ -53142,10 +53390,6 @@
           "status": {
             "type": "string",
             "description": "`active` o `inactive` (sola lettura)."
-          },
-          "support_accesses": {
-            "type": "integer",
-            "format": "int64"
           }
         }
       },
@@ -57406,93 +57650,6 @@
           }
         }
       },
-      "SupportAccess": {
-        "type": "object",
-        "required": [
-          "id",
-          "operator_name",
-          "account_email",
-          "reason",
-          "started_at",
-          "ends_at",
-          "changes"
-        ],
-        "properties": {
-          "account_email": {
-            "type": "string"
-          },
-          "changes": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Scritture fatte durante l'accesso, dall'audit."
-          },
-          "claimed_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "ends_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "operator_name": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "started_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "SupportInput": {
-        "type": "object",
-        "required": [
-          "account_id",
-          "reason",
-          "minutes"
-        ],
-        "properties": {
-          "account_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "minutes": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Durata, da 5 a 60 minuti."
-          },
-          "reason": {
-            "type": "string",
-            "description": "Perché si entra (almeno 10 caratteri): l'ente lo legge."
-          }
-        }
-      },
-      "SupportLink": {
-        "type": "object",
-        "required": [
-          "url",
-          "ends_at"
-        ],
-        "properties": {
-          "ends_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "url": {
-            "type": "string",
-            "description": "Il link d'ingresso nell'ente: vale una volta."
-          }
-        }
-      },
       "Suspended": {
         "type": "object",
         "required": [
@@ -58361,33 +58518,6 @@
           "version": {
             "type": "integer",
             "format": "int32"
-          }
-        }
-      },
-      "TenantAccount": {
-        "type": "object",
-        "required": [
-          "id",
-          "email",
-          "name",
-          "roles"
-        ],
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         }
       },

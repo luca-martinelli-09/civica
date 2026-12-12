@@ -12,10 +12,6 @@ use crate::auth::{Checked, CurrentAccount, check_password, hash_password};
 use crate::error::{AppError, ErrorBody};
 use crate::tenancy::Tenant;
 
-/// Dopo `MAX_FAILURES` accessi falliti per la stessa email, stop per `LOCKOUT_MINUTES`.
-const MAX_FAILURES: u64 = 5;
-const LOCKOUT_MINUTES: i32 = 15;
-
 #[laravel::input]
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
@@ -30,7 +26,7 @@ pub struct LoginRequest {
               (status = 202, body = SecondStep, description = "Password giusta: serve il codice della verifica in due passaggi"),
               (status = 401, body = ErrorBody, description = "`auth.invalid_credentials`"),
               (status = 404, body = ErrorBody, description = "`tenant.not_found`"),
-              (status = 429, body = ErrorBody, description = "`auth.too_many_attempts`: troppi accessi falliti con questa email, riprovare tra 15 minuti")))]
+              (status = 429, body = ErrorBody, description = "`auth.too_many_attempts`: troppi accessi falliti con questa email (da questo indirizzo, o in tutto), riprovare tra 15 minuti")))]
 pub async fn store(
     tenant: Tenant,
     auth: Auth<crate::models::Account>,
@@ -39,15 +35,7 @@ pub async fn store(
     Json(req): Json<LoginRequest>,
 ) -> laravel::Result<LoginOutcome> {
     let email = req.email.trim().to_lowercase();
-    let minutes = LOCKOUT_MINUTES;
-    let failures = db::table("login_attempt")
-        .filter(
-            col("email").eq(&email)
-                & db::raw!("at > now() - make_interval(mins => {minutes}::int)"),
-        )
-        .count()
-        .await?;
-    if failures >= MAX_FAILURES {
+    if crate::auth::login_locked(&email).await? {
         return Err(AppError::TooManyAttempts.into());
     }
 
@@ -88,10 +76,7 @@ pub async fn store(
         let challenge = crate::actions::two_factor::start_challenge(account_id).await?;
         return Ok(LoginOutcome::SecondStep(SecondStep { challenge }));
     }
-    db::table("login_attempt")
-        .filter(col("email").eq(&email))
-        .delete()
-        .await?;
+    crate::auth::clear_login_failures(&email).await?;
     crate::auth::log_in(&auth, account_id).await?;
     Ok(LoginOutcome::Session(jar))
 }

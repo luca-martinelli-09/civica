@@ -18,6 +18,15 @@ pub(crate) fn safe_next(next: Option<&str>) -> String {
     }
 }
 
+/// La pagina d'arrivo di un passaggio fra domini (`/passaggio`), che chiede la conferma prima di
+/// entrare. Il token sta dopo `#`: il browser non lo manda al server, né nei log né nel `Referer`.
+pub(crate) fn handoff_url(origin: &str, token: &str, next: Option<&str>) -> String {
+    format!(
+        "{origin}/passaggio?next={}#token={token}",
+        url_escape(&safe_next(next))
+    )
+}
+
 pub(crate) fn url_escape(s: &str) -> String {
     s.bytes()
         .map(|b| match b {

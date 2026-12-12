@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::domains::{HANDOFF_SECONDS, url_escape};
+use crate::actions::domains::{HANDOFF_SECONDS, handoff_url};
 use crate::auth::{new_token, token_hash};
 use crate::error::AppError;
 
@@ -298,11 +298,7 @@ pub async fn login_from_provider(
                     expires_at: db::raw!("now() + make_interval(secs => {seconds}::float8)"),
                 })
                 .await?;
-            format!(
-                "{}/api/auth/handoff?token={token}&next={}",
-                pending.return_origin,
-                url_escape(&pending.next_path)
-            )
+            handoff_url(&pending.return_origin, &token, Some(&pending.next_path))
         };
         Ok(url)
     })

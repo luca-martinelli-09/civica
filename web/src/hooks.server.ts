@@ -65,9 +65,12 @@ const handleWidgets: Handle = async ({ event, resolve }) => {
 	} catch {
 		// senza risposta dall'API il widget resta incorniciabile solo dal sito stesso
 	}
+	// la CSP di SvelteKit (nella build) resta: cambia solo chi può incorniciare
+	const ancestors = `frame-ancestors 'self' ${origins.join(' ')}`.trim();
+	const csp = response.headers.get('content-security-policy');
 	response.headers.set(
 		'content-security-policy',
-		`frame-ancestors 'self' ${origins.join(' ')}`.trim()
+		csp ? csp.replace(/frame-ancestors [^;]*/, ancestors) : ancestors
 	);
 	return response;
 };

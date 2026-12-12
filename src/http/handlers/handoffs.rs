@@ -1,10 +1,8 @@
 //! Passaggio fra domini dello stesso ente senza rifare l'accesso (token di passaggio monouso,
 //! decisione D1).
 
-use crate::http::Query;
 use crate::http::Valid;
-use axum::http::header;
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
 use laravel::http::Json;
 use laravel::model::{create, update};
@@ -13,10 +11,12 @@ use laravel::time::{Dates as _, ToSpan as _};
 use serde::Serialize;
 
 use crate::AppState;
-use crate::actions::domains::{HANDOFF_SECONDS, safe_next, url_escape};
+use crate::actions::domains::{HANDOFF_SECONDS, handoff_url};
 use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
+use crate::http::handlers::magic_links::TokenRequest;
 use crate::models::{AuthToken, TenantDomain};
+use crate::sql::Fetch as _;
 use crate::tenancy::{Tenant, host_name, slug_from_host};
 
 #[laravel::input]
@@ -31,7 +31,7 @@ pub struct HandoffRequest {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Handoff {
-    /// Da aprire entro 60 secondi: apre la sessione sul dominio di arrivo.
+    /// Da aprire entro 60 secondi: la pagina d'arrivo chiede la conferma e apre la sessione.
     pub url: String,
 }
 
@@ -73,33 +73,54 @@ pub async fn store(
         .rsplit_once(':')
         .map(|(_, p)| format!(":{p}"))
         .unwrap_or_default();
-    let next = safe_next(req.next.as_deref());
-    let url = format!(
-        "{scheme}://{host}{port}/api/auth/handoff?token={token}&next={}",
-        url_escape(&next)
+    let url = handoff_url(
+        &format!("{scheme}://{host}{port}"),
+        &token,
+        req.next.as_deref(),
     );
     Ok(Json(Handoff { url }))
 }
 
-#[laravel::query]
-#[derive(utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct HandoffRedeem {
-    pub token: String,
-    pub next: Option<String>,
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct HandoffAccount {
+    /// L'account con cui si entrerà: la pagina lo mostra prima di chiedere la conferma.
+    pub email: String,
 }
 
-/// Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina.
-#[utoipa::path(get, path = "/auth/handoff", tag = "auth", params(HandoffRedeem),
-    responses((status = 303, description = "Sessione aperta, reindirizzamento alla pagina"),
+/// Arrivo sul dominio: di chi è il token, senza usarlo. La pagina d'arrivo lo mostra e chiede la
+/// conferma, così un collegamento di passaggio mandato da altri non fa entrare a sua insaputa.
+#[utoipa::path(post, path = "/auth/handoff/check", tag = "auth", request_body = TokenRequest,
+    responses((status = 200, body = HandoffAccount),
+              (status = 400, body = ErrorBody, description = "`auth.token_invalid`")))]
+pub async fn check(
+    _tenant: Tenant,
+    Valid(req): Valid<TokenRequest>,
+) -> laravel::Result<Json<HandoffAccount>> {
+    // SQL: token usabile col suo account attivo, scadenza confrontata con l'ora del database
+    let email: String = crate::sql::query(
+        "select a.email from auth_token t
+         join account a on a.tenant_id = t.tenant_id and a.id = t.account_id
+         where t.token_hash = $1 and t.purpose = 'handoff' and t.used_at is null
+           and t.expires_at > now() and a.status = 'active'",
+    )
+    .bind(token_hash(&req.token))
+    .scalar_optional()
+    .await?
+    .ok_or(AppError::TokenInvalid)?;
+    Ok(Json(HandoffAccount { email }))
+}
+
+/// Arrivo sul dominio, dopo la conferma: scambia il token con una sessione di questo dominio.
+#[utoipa::path(post, path = "/auth/handoff/redeem", tag = "auth", request_body = TokenRequest,
+    responses((status = 204, description = "Accesso riuscito, cookie di sessione impostato"),
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`")))]
 pub async fn redeem(
     _tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
-    Query(q): Query<HandoffRedeem>,
-) -> laravel::Result<Response> {
-    let hash = token_hash(&q.token);
+    Valid(req): Valid<TokenRequest>,
+) -> laravel::Result<(CookieJar, StatusCode)> {
+    let hash = token_hash(&req.token);
     let handoff = || {
         AuthToken::query()
             .filter(AuthToken::token_hash.eq(&hash))
@@ -122,11 +143,5 @@ pub async fn redeem(
         .await?
         .ok_or(AppError::TokenInvalid)?;
     crate::auth::log_in(&auth, account_id).await?;
-    let mut response = (jar, Redirect::to(&safe_next(q.next.as_deref()))).into_response();
-    // il token nell'indirizzo non deve finire nei log di altri siti
-    response.headers_mut().insert(
-        header::REFERRER_POLICY,
-        "no-referrer".parse().expect("valore fisso"),
-    );
-    Ok(response)
+    Ok((jar, StatusCode::NO_CONTENT))
 }

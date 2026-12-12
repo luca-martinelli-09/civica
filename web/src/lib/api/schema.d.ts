@@ -492,11 +492,47 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina. */
-        get: operations["handoffs.redeem"];
+        get?: never;
         put?: never;
         /** Passaggio a un altro dominio dello stesso ente senza rifare l'accesso: token monouso di 60 secondi. */
         post: operations["handoffs.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/handoff/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Arrivo sul dominio: di chi è il token, senza usarlo. La pagina d'arrivo lo mostra e chiede la
+         *     conferma, così un collegamento di passaggio mandato da altri non fa entrare a sua insaputa.
+         */
+        post: operations["handoffs.check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/handoff/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Arrivo sul dominio, dopo la conferma: scambia il token con una sessione di questo dominio. */
+        post: operations["handoffs.redeem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -750,26 +786,6 @@ export interface paths {
         };
         /** Comincia l'accesso: porta alla pagina del fornitore. */
         get: operations["sso_logins.start"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/support": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * L'ingresso di un accesso di supporto sul dominio dell'ente: apre la sessione dell'operatore come
-         *     l'account scelto, fino alla fine dell'accesso, una volta sola.
-         */
-        get: operations["support_accesses.claim"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4421,6 +4437,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/memberships/{membership}/periods/{period}/charge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Collega al periodo un addebito del socio che c'è già. Il periodo compreso in un corso perde
+         *     l'iscrizione: la quota ora è quell'addebito. `membership.charge_unavailable` se l'addebito è di
+         *     un altro soggetto, annullato o già di un altro periodo. Permesso `membership.admit`.
+         */
+        put: operations["membership_period_charges.update"];
+        /**
+         * Crea l'addebito «Quota associativa AAAA» (l'anno in cui il periodo finisce) per un periodo che
+         *     non ne ha uno e lo collega; con `paid_on` registra subito l'incasso, con la ricevuta. Il periodo
+         *     compreso in un corso perde l'iscrizione. Permessi `membership.admit` e `payment.record`.
+         */
+        post: operations["membership_period_charges.store"];
+        /**
+         * Scollega l'addebito dal periodo: l'addebito e i suoi incassi restano come sono, il periodo resta
+         *     coperto. Permesso `membership.admit`.
+         */
+        delete: operations["membership_period_charges.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memberships/{membership}/periods/{period}/charge-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gli addebiti del socio che si possono collegare al periodo: non annullati e non già di un altro
+         *     periodo; prima le quote associative dell'anno del periodo, poi i più recenti. Permesso `membership.admit`.
+         */
+        get: operations["membership_period_charges.candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/memberships/{membership}/status": {
         parameters: {
             query?: never;
@@ -6911,23 +6977,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/tenants/{tenant}/accounts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza. */
-        get: operations["platform_tenant_accounts.index"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/platform/tenants/{tenant}/recovery": {
         parameters: {
             query?: never;
@@ -6956,26 +7005,6 @@ export interface paths {
         put?: never;
         /** Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura. */
         post: operations["platform_tenants.update_status"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/platform/tenants/{tenant}/support": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile
-         *     all'ente.
-         */
-        post: operations["support_accesses.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7028,7 +7057,8 @@ export interface paths {
         /**
          * Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i
          *     permessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo
-         *     collega la segreteria. Basta l'accesso.
+         *     collega la segreteria. Basta l'accesso, fino a 10 figli con la tutela in corso
+         *     (`family.too_many_children`).
          */
         post: operations["children.store"];
         delete?: never;
@@ -9056,23 +9086,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/support-accesses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Gli accessi di supporto all'ente, con motivo e scritture fatte. Permesso `role.manage`. */
-        get: operations["support_accesses.index"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tags": {
         parameters: {
             query?: never;
@@ -11017,6 +11030,34 @@ export interface components {
         ChargeCancellationInput: {
             reason: string;
         };
+        ChargeCandidate: {
+            /**
+             * Format: int64
+             * @description Importo con le rettifiche.
+             */
+            amount_cents: number;
+            description: string;
+            /**
+             * Format: date
+             * @description Scadenza della prima rata.
+             */
+            due_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description È una quota associativa (natura `membership_fee` o prezzo di un tipo di tessera). */
+            is_fee: boolean;
+            /**
+             * Format: int64
+             * @description Incassato, esclusi gli incassi falliti o annullati.
+             */
+            paid_cents: number;
+            /** @description Porta l'anno del periodo (nella descrizione o come anno fiscale). */
+            same_year: boolean;
+        };
+        ChargeLink: {
+            /** Format: uuid */
+            charge_id: string;
+        };
         Check: {
             active: boolean;
             code: string;
@@ -12694,8 +12735,12 @@ export interface components {
             rows: number;
         };
         Handoff: {
-            /** @description Da aprire entro 60 secondi: apre la sessione sul dominio di arrivo. */
+            /** @description Da aprire entro 60 secondi: la pagina d'arrivo chiede la conferma e apre la sessione. */
             url: string;
+        };
+        HandoffAccount: {
+            /** @description L'account con cui si entrerà: la pagina lo mostra prima di chiedere la conferma. */
+            email: string;
         };
         HandoffRequest: {
             /** @description Dominio di arrivo: il sottodominio dell'ente o un suo dominio attivo. */
@@ -13517,8 +13562,6 @@ export interface components {
             read_only: boolean;
             /** @description Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi). */
             roles: components["schemas"]["MyRole"][];
-            /** @description L'operatore della piattaforma che sta usando questa sessione per assistenza. */
-            support_operator?: string | null;
             /** @description Lingua predefinita dell'ente, per chi non ne ha scelta una. */
             tenant_locale: string;
             tenant_slug: string;
@@ -15307,6 +15350,27 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        PeriodFeeInput: {
+            /**
+             * Format: int64
+             * @description Importo della quota, maggiore di 0.
+             */
+            amount_cents: number;
+            issue_receipt?: boolean;
+            /** @description Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `other`. */
+            method?: string | null;
+            note?: string | null;
+            /**
+             * Format: date
+             * @description Giorno dell'incasso registrato subito; assente = la quota resta da pagare, con scadenza oggi.
+             */
+            paid_on?: string | null;
+            /**
+             * Format: uuid
+             * @description Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente.
+             */
+            payer_person_id?: string | null;
+        };
         Person: {
             /** @description Stato dell'account di accesso, se la persona ne ha uno (`invited`, `active`, `disabled`). */
             account_status?: string | null;
@@ -15571,8 +15635,6 @@ export interface components {
             slug: string;
             /** @description `active` o `inactive` (sola lettura). */
             status: string;
-            /** Format: int64 */
-            support_accesses: number;
         };
         PolicyInput: {
             /** @description `{ reminders: [{days_before}], notices: [{days_after}], escalate_after_days }`; null = eredita. */
@@ -16964,41 +17026,6 @@ export interface components {
             person_id: string;
             person_name: string;
         };
-        SupportAccess: {
-            account_email: string;
-            /**
-             * Format: int64
-             * @description Scritture fatte durante l'accesso, dall'audit.
-             */
-            changes: number;
-            /** Format: date-time */
-            claimed_at?: string | null;
-            /** Format: date-time */
-            ends_at: string;
-            /** Format: uuid */
-            id: string;
-            operator_name: string;
-            reason: string;
-            /** Format: date-time */
-            started_at: string;
-        };
-        SupportInput: {
-            /** Format: uuid */
-            account_id: string;
-            /**
-             * Format: int32
-             * @description Durata, da 5 a 60 minuti.
-             */
-            minutes: number;
-            /** @description Perché si entra (almeno 10 caratteri): l'ente lo legge. */
-            reason: string;
-        };
-        SupportLink: {
-            /** Format: date-time */
-            ends_at: string;
-            /** @description Il link d'ingresso nell'ente: vale una volta. */
-            url: string;
-        };
         Suspended: {
             effect: string;
             /** @description Rate toccate (spostate o annullate). */
@@ -17272,13 +17299,6 @@ export interface components {
             subject?: string | null;
             /** Format: int32 */
             version: number;
-        };
-        TenantAccount: {
-            email: string;
-            /** Format: uuid */
-            id: string;
-            name: string;
-            roles: string[];
         };
         TenantLanguage: {
             default_locale: string;
@@ -18852,36 +18872,6 @@ export interface operations {
             };
         };
     };
-    "handoffs.redeem": {
-        parameters: {
-            query: {
-                token: string;
-                next?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Sessione aperta, reindirizzamento alla pagina */
-            303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description `auth.token_invalid` */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     "handoffs.store": {
         parameters: {
             query?: never;
@@ -18905,6 +18895,69 @@ export interface operations {
             };
             /** @description `not_found`: dominio non dell'ente */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "handoffs.check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffAccount"];
+                };
+            };
+            /** @description `auth.token_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "handoffs.redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Accesso riuscito, cookie di sessione impostato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `auth.token_invalid` */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18992,7 +19045,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `auth.too_many_attempts`: troppi accessi falliti con questa email, riprovare tra 15 minuti */
+            /** @description `auth.too_many_attempts`: troppi accessi falliti con questa email (da questo indirizzo, o in tutto), riprovare tra 15 minuti */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19372,34 +19425,6 @@ export interface operations {
             };
             /** @description `not_found`: fornitore non attivo */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "support_accesses.claim": {
-        parameters: {
-            query: {
-                h: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Al back-office */
-            303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27665,6 +27690,155 @@ export interface operations {
             };
         };
     };
+    "membership_period_charges.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargeLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Period"];
+                };
+            };
+            /** @description `membership.charge_unavailable` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_charges.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodFeeInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeSaved"];
+                };
+            };
+            /** @description `payment.invalid` (con `detail`), `membership.invalid` (ha già un addebito) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_charges.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scollegato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_charges.candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeCandidate"][];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "memberships.set_status": {
         parameters: {
             query?: never;
@@ -33372,27 +33546,6 @@ export interface operations {
             };
         };
     };
-    "platform_tenant_accounts.index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tenant: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TenantAccount"][];
-                };
-            };
-        };
-    };
     "access_recoveries.store": {
         parameters: {
             query?: never;
@@ -33446,39 +33599,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "support_accesses.store": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tenant: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupportInput"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupportLink"];
-                };
             };
             400: {
                 headers: {
@@ -33549,7 +33669,7 @@ export interface operations {
                     "application/json": components["schemas"]["Created"];
                 };
             };
-            /** @description `family.not_minor`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch` */
+            /** @description `family.not_minor`, `family.too_many_children`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -37835,25 +37955,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "support_accesses.index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupportAccess"][];
                 };
             };
         };
