@@ -22,7 +22,7 @@
 	import { attendeesFor, type Answers, type AttendeeInput } from '#lib/participation.js';
 
 	/** Prenotazione allo sportello: spazio, giorno, tariffe o persone, orario, chi prenota, gli altri
-	 * giocatori e la quota divisa, il modulo. */
+	 * partecipanti e la quota divisa, il modulo. */
 	let {
 		spaces,
 		day = $bindable(new Date().toLocaleDateString('sv')),

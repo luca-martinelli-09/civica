@@ -47,7 +47,9 @@
 						<span class="font-medium">{r.beneficiary}</span>
 						<span class="font-medium tabular-nums">{money(r.deductible_cents)}</span>
 					</span>
-					<span class="text-sm text-muted-foreground">{r.rule_name} · {r.legal_ref}</span>
+					<span class="text-sm text-muted-foreground"
+						>{[r.rule_name, r.legal_ref].filter(Boolean).join(' · ')}</span
+					>
 					<span class="text-sm text-muted-foreground">
 						{m.tax_summary_receipts({ list: r.receipts.join(', ') })}
 					</span>
