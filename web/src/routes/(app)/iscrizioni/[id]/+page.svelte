@@ -15,7 +15,6 @@
 	import EnrollmentActivity from '#lib/components/enrollments/enrollment-activity.svelte';
 	import EnrollmentActions from '#lib/components/enrollments/enrollment-actions.svelte';
 	import {
-		attendanceLabel,
 		channelLabels,
 		lessonText,
 		missingLabels
@@ -27,6 +26,7 @@
 	import { daysOf } from '#lib/weekdays.js';
 	import AssignmentDialog from '../../offerte/[id]/assignment-dialog.svelte';
 	import { enrollmentStatus } from '../../offerte/status.js';
+	import AttendanceTab from './attendance-tab.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -141,7 +141,9 @@
 			? [{ label: missing.signature, met: false, action: () => primary?.onselect() }]
 			: [])
 	]);
-	const presences = $derived(d.attendance.reduce((n, a) => n + a.count, 0));
+	// le lezioni e le presenze: la scheda Presenze le ricarica dopo ogni modifica
+	let attendance = $derived(data.attendance);
+	const presences = $derived(attendance.lessons.filter((l) => l.status).length);
 
 	// le sezioni della pagina (`?sezione=`), come la scheda persona; una sconosciuta apre la panoramica
 	const tabs = $derived<PartyTab[]>([
@@ -325,18 +327,7 @@
 			]}
 		/>
 	{:else if tab === 'presenze'}
-		<PageSection title={m.enrolled_attendance_title()} count={presences || undefined}>
-			{#if presences}
-				<DescList
-					items={d.attendance.map((a) => ({
-						label: attendanceLabel(a.status, a.label),
-						value: a.count
-					}))}
-				/>
-			{:else}
-				<EmptyState title={m.enrolled_no_attendance()} />
-			{/if}
-		</PageSection>
+		<AttendanceTab enrollment={e.id} bind:data={attendance} />
 	{:else}
 		<!-- 1/3 lo stato, 2/3 il registro delle modifiche -->
 		<div class="grid items-start gap-4 lg:grid-cols-3">

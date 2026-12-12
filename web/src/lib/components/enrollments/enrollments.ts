@@ -33,19 +33,6 @@ export const channelLabels = (): Record<string, string> => ({
 	import: m.enrollments_channel_import()
 });
 
-/** Lo stato di una presenza: l'etichetta del tipo di offerta, se c'è, o quella dei predefiniti. */
-export const attendanceLabel = (status: string, label?: string | null): string =>
-	label ??
-	(
-		{
-			present: m.attendance_present,
-			absent: m.attendance_absent,
-			justified: m.attendance_justified,
-			late: m.attendance_late
-		} as Record<string, (() => string) | undefined>
-	)[status]?.() ??
-	status;
-
 export const missingLabels = (): Record<string, string> => ({
 	certificate: m.enrolled_missing_certificate(),
 	consents: m.enrolled_missing_consents(),

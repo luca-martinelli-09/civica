@@ -15,6 +15,13 @@
 		>
 			<CheckIcon class="size-4" aria-hidden="true" />
 			{t.text}
+			{#if t.action}
+				<button
+					type="button"
+					class="pointer-events-auto -my-1 ml-1 min-h-8 rounded px-2 font-medium underline underline-offset-4 hover:bg-background/15 focus-visible:ring-2 focus-visible:ring-background focus-visible:outline-none"
+					onclick={t.action.run}>{t.action.label}</button
+				>
+			{/if}
 		</p>
 	{/each}
 </div>
