@@ -1,12 +1,11 @@
 <script lang="ts">
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
-	import FormActions from '#lib/components/app/form-actions.svelte';
+	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -41,29 +40,15 @@
 	const toggle = (p: string, on: boolean) =>
 		(form.permissions = on ? [...form.permissions, p] : form.permissions.filter((x) => x !== p));
 
-	let saving = $state(false);
-	let saved = $state(false);
-	let error = $state<string | null>(null);
-	async function save(event: SubmitEvent) {
-		event.preventDefault();
-		saving = true;
-		saved = false;
-		error = null;
+	async function save() {
 		const body = { ...form, permissions: form.permissions.filter(allowed) };
-		try {
-			if (role) {
-				await api(`/roles/${role.id}`, { method: 'PUT', body });
-				await invalidateAll();
-				saved = true;
-			} else {
-				const made = await api<Schemas['RoleSaved']>('/roles', { method: 'POST', body });
-				await goto(resolve('/(app)/impostazioni/ruoli/[id]', { id: made.id }));
-			}
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		} finally {
-			saving = false;
-		}
+		if (role) return api(`/roles/${role.id}`, { method: 'PUT', body });
+		const made = await api<Schemas['RoleSaved']>('/roles', { method: 'POST', body });
+		// il ruolo nuovo apre la sua pagina, al posto del modulo vuoto
+		await goto(resolve('/(app)/impostazioni/ruoli/[id]', { id: made.id }), {
+			replaceState: true,
+			invalidateAll: true
+		});
 	}
 
 	const crumbs = [
@@ -105,9 +90,11 @@
 	{crumbs}
 >
 	{#if !system}
-		<form class="flex flex-col gap-6" onsubmit={save}>
-			{#if error}<ErrorAlert message={error} />{/if}
-
+		<FormPage
+			cancelHref={role ? undefined : resolve('/(app)/impostazioni/ruoli')}
+			value={form}
+			onsubmit={save}
+		>
 			<FormSection title={m.role_identity()}>
 				<Field.Field>
 					<Field.FieldLabel for="role-name">{m.org_name()}</Field.FieldLabel>
@@ -174,13 +161,7 @@
 					</Field.FieldSet>
 				{/each}
 			</FormSection>
-
-			<FormActions pending={saving} cancelHref={resolve('/(app)/impostazioni/ruoli')}>
-				{#snippet extra()}
-					{#if saved}<span class="text-sm text-muted-foreground">{m.role_saved()}</span>{/if}
-				{/snippet}
-			</FormActions>
-		</form>
+		</FormPage>
 	{/if}
 
 	{#if data.detail}

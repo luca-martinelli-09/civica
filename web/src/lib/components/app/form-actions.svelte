@@ -6,16 +6,19 @@
 
 	/**
 	 * La barra di Annulla e Salva in fondo a ogni modulo, sempre nello stesso posto: fissa in
-	 * basso mentre si scorre, allineata a destra.
+	 * basso mentre si scorre, allineata a destra. `clean`: un modulo di modifica ancora com'è
+	 * salvato, i due pulsanti spenti finché non si cambia qualcosa.
 	 */
 	let {
 		pending = false,
+		clean = false,
 		submitLabel = m.save(),
 		cancelHref,
 		oncancel,
 		extra
 	}: {
 		pending?: boolean;
+		clean?: boolean;
 		submitLabel?: string;
 		cancelHref?: string;
 		oncancel?: () => void;
@@ -29,13 +32,14 @@
 >
 	{#if extra}<div class="flex items-center gap-2">{@render extra()}</div>{/if}
 	<div class="ml-auto flex items-center gap-2">
+		{#if clean}<span class="text-sm text-muted-foreground">{m.unsaved_none()}</span>{/if}
 		{#if cancelHref}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- chi chiama passa un indirizzo da resolve() -->
-			<Button variant="ghost" href={cancelHref}>{m.cancel()}</Button>
+			<Button variant="ghost" href={cancelHref} onclick={oncancel}>{m.cancel()}</Button>
 		{:else if oncancel}
-			<Button variant="ghost" onclick={oncancel}>{m.cancel()}</Button>
+			<Button variant="ghost" disabled={clean || pending} onclick={oncancel}>{m.cancel()}</Button>
 		{/if}
-		<Button type="submit" disabled={pending}>
+		<Button type="submit" disabled={pending || clean}>
 			{#if pending}<Spinner data-icon="inline-start" />{/if}
 			{pending ? m.saving() : submitLabel}
 		</Button>

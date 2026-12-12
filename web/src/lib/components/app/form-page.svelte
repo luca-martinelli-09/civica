@@ -1,25 +1,36 @@
 <script lang="ts">
 	import { changesForm, clearFieldErrors, formError } from '#lib/field-errors.js';
-	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onMount, tick, type Snippet } from 'svelte';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
 	import { toast } from '#lib/toast.svelte.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormActions from '#lib/components/app/form-actions.svelte';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import type { Crumb } from '#lib/components/app/crumbs.svelte';
+	import { changed, snapshot } from '#lib/dirty.js';
+	import { redrawForm } from '#lib/form-view.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
 	 * Modulo su una pagina sua, uguale ovunque: centrato e largo al massimo 920px, percorso e
 	 * titolo in testa, sezioni in card (`FormSection`) e la barra Annulla/Salva fissa in fondo.
-	 * Errori tradotti, attesa, e salvato torna a `doneHref`, se c'è (altrimenti ci pensa `onsubmit`).
+	 * Errori tradotti, attesa, toast, e la guardia delle modifiche non salvate.
+	 *
+	 * Modifica (senza `cancelHref`): salvato si resta sulla pagina, ridisegnata dai dati ricaricati;
+	 * Annulla torna all'ultima versione salvata; senza modifiche i due pulsanti sono spenti.
+	 * Creazione (con `cancelHref`): Annulla torna lì; `onsubmit` va alla pagina del nuovo oggetto
+	 * (`replaceState`, perché Indietro non riporti al modulo vuoto) oppure, se non ne ha una, ci
+	 * pensa `doneHref`.
 	 */
 	let {
 		submitLabel = m.save(),
 		doneMessage = m.saved(),
 		cancelHref,
 		doneHref,
+		value,
+		redraw = true,
 		onsubmit,
 		title,
 		description,
@@ -32,8 +43,17 @@
 		submitLabel?: string;
 		/** Conferma mostrata a cosa fatta, con lo stesso verbo del pulsante. */
 		doneMessage?: string;
-		cancelHref: string;
+		/** Solo nella creazione: dove porta Annulla. */
+		cancelHref?: string;
+		/** Solo nella creazione di un oggetto senza una pagina sua: dove andare dopo. */
 		doneHref?: string;
+		/** Lo stato del modulo, per sapere se ci sono modifiche (`lib/dirty.ts`). */
+		value?: unknown;
+		/**
+		 * Salvato, la pagina si ridisegna dai dati ricaricati. `false` per una pagina che dopo il
+		 * salvataggio ha ancora qualcosa da mostrare (un dialogo): si ricaricano solo i dati.
+		 */
+		redraw?: boolean;
 		onsubmit: () => Promise<unknown>;
 		/** Testata: titolo e percorso (gli antenati; la pagina corrente è `current` o il titolo). */
 		title?: string;
@@ -48,25 +68,49 @@
 	} = $props();
 
 	let pending = $state(false);
+	let leaving = $state(false);
 	let error = $state<string | null>(null);
-	// modifiche non salvate: uscendo dalla pagina si chiede prima
-	let dirty = $state(false);
+	// la fotografia dei valori salvati, presa dopo che la pagina ha sistemato il suo stato
+	let saved = $state<string | null>(null);
+	// senza `value` contano i tasti e i clic dentro il modulo
+	let touched = $state(false);
+	let alive = true;
+	onMount(() => {
+		tick().then(() => (saved = snapshot(value)));
+		return () => (alive = false);
+	});
+	const dirty = $derived(value === undefined ? touched : changed(saved, value));
+	const editing = $derived(!cancelHref);
+
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		const form = event.currentTarget as HTMLFormElement;
 		clearFieldErrors(form);
 		pending = true;
 		error = null;
-		// onsubmit può già cambiare pagina: le modifiche si danno per salvate, e tornano in sospeso se fallisce
-		const was = dirty;
-		dirty = false;
+		const from = page.url.href;
 		try {
+			// onsubmit può già cambiare pagina: intanto la guardia tace (`pending`)
 			await onsubmit();
 			toast(doneMessage);
+			// se onsubmit ha già cambiato pagina (o la mostra diversa), il modulo non c'è più
+			await tick();
+			if (!alive) return;
+			leaving = true;
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- doneHref arriva da resolve()
-			if (doneHref) await goto(doneHref, { invalidateAll: true });
+			if (doneHref) return await goto(doneHref, { invalidateAll: true });
+			// restando sulla pagina (o passando dal modulo nuovo a quello dell'oggetto) si riparte dal salvato
+			if (page.url.href === from) {
+				await invalidateAll();
+				if (!redraw) {
+					saved = snapshot(value);
+					leaving = false;
+					return;
+				}
+			}
+			redrawForm();
 		} catch (e) {
-			dirty = was;
+			leaving = false;
 			error = formError(e, form);
 		} finally {
 			pending = false;
@@ -80,13 +124,20 @@
 	<form
 		class="flex flex-col gap-6"
 		onsubmit={submit}
-		oninput={() => (dirty = true)}
-		onchange={() => (dirty = true)}
-		onclick={(e) => changesForm(e) && (dirty = true)}
+		oninput={() => (touched = true)}
+		onchange={() => (touched = true)}
+		onclick={(e) => changesForm(e) && (touched = true)}
 	>
 		{#if error}<ErrorAlert message={error} />{/if}
 		{@render children()}
-		<FormActions {pending} {submitLabel} {cancelHref} {extra} />
+		<FormActions
+			{pending}
+			{submitLabel}
+			{cancelHref}
+			{extra}
+			clean={editing && value !== undefined && !dirty}
+			oncancel={() => (editing ? redrawForm() : (leaving = true))}
+		/>
 	</form>
 {/snippet}
 
@@ -96,4 +147,4 @@
 	<div class="mx-auto flex w-full max-w-230 flex-col gap-6">{@render form()}</div>
 {/if}
 
-<UnsavedGuard bind:dirty />
+<UnsavedGuard dirty={dirty && !pending && !leaving} />
