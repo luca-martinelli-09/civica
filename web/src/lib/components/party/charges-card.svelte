@@ -9,6 +9,9 @@
 	import { resolve } from '$app/paths';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
+	import ChargeAmountDialog, {
+		type AmountKind
+	} from '#lib/components/accounting/charge-amount-dialog.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
@@ -96,7 +99,7 @@
 	const due = $derived(open.reduce((s, i) => s + i.left, 0));
 	const overdue = $derived(open.filter((i) => i.due_date < today).reduce((s, i) => s + i.left, 0));
 
-	type Status = 'due' | 'partial' | 'paid' | 'overdue' | 'cancelled';
+	type Status = 'due' | 'partial' | 'paid' | 'overdue' | 'cancelled' | 'free';
 	type Row = {
 		charge: Schemas['Charge'];
 		live: Schemas['Installment'][];
@@ -129,13 +132,15 @@
 				.filter((p) => p.share > 0);
 			const status: Status = c.cancelled
 				? 'cancelled'
-				: pending.length === 0
-					? 'paid'
-					: pending.some((i) => i.due_date < today)
-						? 'overdue'
-						: paid > 0
-							? 'partial'
-							: 'due';
+				: c.free
+					? 'free'
+					: pending.length === 0
+						? 'paid'
+						: pending.some((i) => i.due_date < today)
+							? 'overdue'
+							: paid > 0
+								? 'partial'
+								: 'due';
 			return {
 				charge: c,
 				live,
@@ -215,10 +220,11 @@
 		partial: m.pay_status_partial,
 		paid: m.pay_status_paid,
 		overdue: m.pay_status_overdue,
-		cancelled: m.pay_status_cancelled
+		cancelled: m.pay_status_cancelled,
+		free: m.booking_free
 	};
 	const statusVariant = (s: Status): State['variant'] =>
-		s === 'overdue' ? 'destructive' : s === 'paid' ? 'secondary' : 'outline';
+		s === 'overdue' ? 'destructive' : s === 'paid' || s === 'free' ? 'secondary' : 'outline';
 	const sources: Record<string, () => string> = {
 		enrollment: m.pay_source_enrollment,
 		booking: m.pay_source_booking,
@@ -414,7 +420,15 @@
 
 	let dialog = $state(false);
 	let picked = $state<string[]>([]);
-	let form = $state({ payer: '', method: 'cash', euros: 0, on: today, note: '', receipt: true });
+	let form = $state({
+		payer: '',
+		method: 'cash',
+		euros: 0,
+		on: today,
+		note: '',
+		receipt: true,
+		email: true
+	});
 
 	// erogazione liberale della persona: ricevuta a parte, detraibile se tracciabile
 	let donateOpen = $state(false);
@@ -446,6 +460,16 @@
 	// addebito a mano, fuori da un'offerta (un libro, un rimborso spese): poi si incassa come gli altri
 	let chargeOpen = $state(false);
 	const startCharge = () => (chargeOpen = true);
+
+	// il dovuto cambiato a mano: importo nuovo, sconto o gratis, col motivo
+	let amountOf = $state<Row | null>(null);
+	let amountKind = $state<AmountKind>('modification');
+	let amountOpen = $state(false);
+	const changeAmount = (r: Row, kind: AmountKind) => (
+		(amountOf = r),
+		(amountKind = kind),
+		(amountOpen = true)
+	);
 
 	// annullo di un addebito a mano senza incassi
 	let cancelling = $state<Schemas['Charge'] | null>(null);
@@ -524,7 +548,8 @@
 			euros: 0,
 			on: today,
 			note: '',
-			receipt: true
+			receipt: true,
+			email: true
 		};
 		form.euros = pickedLeft / 100;
 		dialog = true;
@@ -542,7 +567,7 @@
 	const entityPays = $derived(organization && form.payer === person);
 
 	// pagamento online: nasce in attesa, il link va a chi paga
-	let link = $state<Schemas['Checkout'] | null>(null);
+	let link = $state<(Schemas['Checkout'] & { emailed: boolean }) | null>(null);
 	const save = () =>
 		form.method === 'online'
 			? api<Schemas['Checkout']>('/payments/online', {
@@ -550,9 +575,10 @@
 					body: {
 						payer_person_id: form.payer,
 						installment_ids: picked,
-						provider: 'auto'
+						provider: 'auto',
+						send_email: form.email
 					} satisfies Schemas['CheckoutInput']
-				}).then((c) => (link = c))
+				}).then((c) => (link = { ...c, emailed: form.email }))
 			: api('/payments', {
 					method: 'POST',
 					body: {
@@ -626,6 +652,17 @@
 				{/if}
 				{#if r.status !== 'cancelled'}
 					<DropdownMenu.Separator />
+					<DropdownMenu.Item onSelect={() => changeAmount(r, 'modification')}>
+						{m.charge_amount_change()}
+					</DropdownMenu.Item>
+					{#if r.amount > 0}
+						<DropdownMenu.Item onSelect={() => changeAmount(r, 'discount')}>
+							{m.charge_amount_discount()}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item onSelect={() => changeAmount(r, 'write_off')}>
+							{m.charge_amount_free()}
+						</DropdownMenu.Item>
+					{/if}
 					{#if blocked}
 						<BlockedItem label={m.charge_cancel()} reason={blocked} />
 					{:else}
@@ -721,7 +758,11 @@
 
 	{#if link}
 		<Alert.Root>
-			<Alert.Title>{m.online_link({ amount: money(link.amount_cents) })}</Alert.Title>
+			<Alert.Title
+				>{link.emailed
+					? m.online_link_emailed({ amount: money(link.amount_cents) })
+					: m.online_link({ amount: money(link.amount_cents) })}</Alert.Title
+			>
 			<Alert.Description>
 				<Button
 					variant="link"
@@ -876,6 +917,12 @@
 {/if}
 
 <ChargeDialog bind:open={chargeOpen} {person} {organization} />
+<ChargeAmountDialog
+	bind:open={amountOpen}
+	charge={amountOf?.charge ?? null}
+	amount={amountOf?.amount ?? 0}
+	kind={amountKind}
+/>
 
 <FormDialog
 	bind:open={cancelOpen}
@@ -1006,6 +1053,14 @@
 		</Field.Field>
 		{#if form.method === 'voucher'}
 			<Field.FieldDescription>{m.payments_voucher_hint()}</Field.FieldDescription>
+		{/if}
+		{#if form.method === 'online'}
+			<Field.Field orientation="horizontal">
+				<Checkbox id="pay-email" bind:checked={form.email} />
+				<Field.FieldLabel for="pay-email" class="font-normal"
+					>{m.online_link_email()}</Field.FieldLabel
+				>
+			</Field.Field>
 		{/if}
 		<Field.Field orientation="horizontal">
 			<Checkbox id="pay-receipt" disabled={form.method === 'voucher'} bind:checked={form.receipt} />

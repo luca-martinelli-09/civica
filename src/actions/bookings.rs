@@ -584,7 +584,7 @@ pub struct Booking {
 const BOOKINGS: &str = "select b.id, b.space_id, coalesce(s.name_i18n ->> $1, s.name_i18n ->> 'it') as space_name,
             b.person_id, concat_ws(' ', p.first_name, p.last_name) as person_name, b.starts_at, b.ends_at,
             b.party_size, b.status, b.hold_expires_at,
-            coalesce((select sum(c.list_amount_cents) from charge c where c.id in CHARGES_OF), 0)::bigint as amount_cents,
+            coalesce((select sum(TOTAL) from charge c where c.id in CHARGES_OF), 0)::bigint as amount_cents,
             (select i.id from installment i where i.charge_id = b.charge_id and i.cancelled_at is null order by i.seq limit 1) as installment_id,
             b.charge_id,
             not exists (select 1 from charge c where c.id in CHARGES_OF and not PAID) as paid,
@@ -594,7 +594,7 @@ const BOOKINGS: &str = "select b.id, b.space_id, coalesce(s.name_i18n ->> $1, s.
                       from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
                       where i.charge_id = b.charge_id and i.cancelled_at is null and c.cancelled_at is null), 0)::bigint as due_cents,
             coalesce((select jsonb_agg(jsonb_build_object('person_id', x.id, 'name', concat_ws(' ', x.first_name, x.last_name),
-                        'share_cents', c.list_amount_cents, 'paid', c.id is null or PAID) order by x.last_name)
+                        'share_cents', TOTAL, 'paid', c.id is null or PAID) order by x.last_name)
                       from booking_participant bp join person x on x.tenant_id = bp.tenant_id and x.id = bp.person_id
                       left join charge c on c.tenant_id = bp.tenant_id and c.id = bp.share_charge_id
                       where bp.booking_id = b.id), '[]') as participants,
@@ -610,6 +610,7 @@ pub(crate) fn bookings_sql() -> String {
     BOOKINGS
         .replace("CHARGES_OF", crate::booking_shares::CHARGES_OF)
         .replace("PAID", crate::booking_shares::PAID)
+        .replace("TOTAL", crate::booking_shares::TOTAL)
 }
 
 /// Lo spazio prenotato: nome, persone ammesse, entità, modulo e chi prenota.

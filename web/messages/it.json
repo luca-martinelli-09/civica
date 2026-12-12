@@ -4501,5 +4501,21 @@
 	"se_preview": "Anteprima",
 	"se_preview_hidden": "Il testo di questa email contiene un link personale e resta solo nell'email.",
 	"se_preview_missing": "L'anteprima non si compone più.",
-	"se_preview_note": "Senza link personali né allegati."
+	"se_preview_note": "Senza link personali né allegati.",
+	"charge_amount_change": "Cambia importo",
+	"charge_amount_discount": "Sconto",
+	"charge_amount_free": "Gratis",
+	"charge_amount_free_hint": "L'addebito va a zero e risulta «Gratis»: la prenotazione o l'iscrizione resta com'è.",
+	"charge_amount_hint": "Le rate seguono il nuovo importo. Se un incasso ha già la ricevuta, si corregge con una nota di credito.",
+	"charge_amount_new": "Nuovo importo (€)",
+	"charge_amount_discount_by": "Sconto in",
+	"charge_amount_percent": "Percentuale (%)",
+	"charge_amount_euros": "Euro (€)",
+	"charge_amount_from_to": "Da {from} a {to}",
+	"online_link_email": "Manda il link per email a chi paga",
+	"online_link_emailed": "Link di pagamento per {amount} mandato per email a chi paga:",
+	"error_charge_documented": "Un incasso di questo addebito ha già la ricevuta o la fattura: l'importo si corregge con una nota di credito.",
+	"error_charge_paid_beyond": "Il nuovo importo è sotto quanto già pagato: prima rimborsa o storna l'incasso con una nota di credito.",
+	"activity_entity_charge_adjustment": "Rettifica dell'addebito",
+	"activity_f_reason": "Motivo"
 }

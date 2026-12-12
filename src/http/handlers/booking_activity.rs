@@ -1,5 +1,6 @@
 //! Registro delle modifiche di una prenotazione: la prenotazione stessa, i suoi partecipanti e
-//! gli addebiti, dalla più recente, campo per campo come nella scheda della persona.
+//! gli addebiti con le loro rettifiche (sconti, cambi d'importo, gratis, col motivo), dalla più
+//! recente, campo per campo come nella scheda della persona.
 
 use chrono::{DateTime, Utc};
 use laravel::http::Json;
@@ -55,6 +56,9 @@ pub async fn index(
                 or (l.entity = 'booking_participant' and $1::text in (l.after ->> 'booking_id', l.before ->> 'booking_id'))
                 or (l.entity = 'charge' and l.entity_id::text in (
                       select coalesce(x.after ->> 'charge_id', x.before ->> 'charge_id') from audit_log x
+                      where x.entity = 'booking' and x.entity_id = $1))
+                or (l.entity = 'charge_adjustment' and coalesce(l.after ->> 'charge_id', l.before ->> 'charge_id') in (
+                      select coalesce(x.after ->> 'charge_id', x.before ->> 'charge_id') from audit_log x
                       where x.entity = 'booking' and x.entity_id = $1)))
          order by l.id desc
          limit $2",
@@ -67,7 +71,7 @@ pub async fn index(
     let mut items: Vec<ActivityEntry> = rows
         .into_iter()
         .map(|r| ActivityEntry {
-            category: if r.entity == "charge" {
+            category: if r.entity.starts_with("charge") {
                 ActivityCategory::Payments
             } else {
                 ActivityCategory::Activities

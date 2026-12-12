@@ -777,6 +777,53 @@ const STAFF: [&str; 6] = [
     "rejected",
 ];
 
+/// Riapre l'addebito di chi prenota annullato con la prenotazione: torna il dovuto tolto
+/// dall'annullo (una rettifica `cancellation` al contrario e una rata con la scadenza dell'ultima),
+/// con sconti e cambi d'importo di prima. Non lo riapre (`false`) se è annullato a mano o se il
+/// denaro che lo pagava, liberato dall'annullo, è stato rimborsato o messo a credito: lì la
+/// prenotazione riaperta ha un addebito nuovo. Le quote degli altri partecipanti e l'ingresso del
+/// carnet non tornano.
+async fn reactivate(charge: Uuid, account: Uuid) -> Result<bool, AppError> {
+    // SQL: lucchetto sull'addebito; le ripartizioni tolte dall'annullo si leggono dall'audit
+    // (`payment_allocation` non ricorda le righe cancellate), coi rimborsi dei loro incassi
+    let row: Option<(bool, i64, NaiveDate, bool)> = crate::sql::query(
+        "select c.cancelled_at is not null,
+                -coalesce((select sum(a.amount_cents) from charge_adjustment a
+                           where a.charge_id = c.id and a.kind = 'cancellation'), 0)::bigint,
+                coalesce((select i.due_date from installment i where i.charge_id = c.id order by i.seq desc limit 1),
+                         (now() at time zone 'Europe/Rome')::date),
+                exists (select 1 from audit_log l
+                        join installment i on i.id = (l.before ->> 'installment_id')::uuid and i.charge_id = c.id
+                        join refund r on r.payment_id = (l.before ->> 'payment_id')::uuid
+                        where l.entity = 'payment_allocation' and l.action = 'delete')
+         from charge c where c.id = $1 for update",
+    )
+    .bind(charge)
+    .optional()
+    .await?;
+    let Some((false, removed, due, false)) = row else {
+        return Ok(false);
+    };
+    if removed > 0 {
+        create!(models::ChargeAdjustment {
+            charge_id: charge,
+            kind: "cancellation",
+            amount_cents: removed,
+            reason: "Prenotazione riaperta",
+            created_by_account_id: account,
+        })
+        .await?;
+        create!(models::Installment {
+            charge_id: charge,
+            seq: crate::actions::transfers::next_seq(charge).await?,
+            due_date: crate::support::time::from_naive(due),
+            amount_cents: removed,
+        })
+        .await?;
+    }
+    Ok(true)
+}
+
 /// La segreteria porta la prenotazione in qualunque stato, anche riaprendo un'annullata. Chiudere
 /// (annullata, rifiutata, in lista d'attesa) libera lo spazio e annulla gli addebiti; riaprire lo
 /// occupa di nuovo e rifà l'addebito. Se i posti non bastano risponde `booking.over_capacity`,
@@ -839,7 +886,11 @@ pub(crate) async fn set_status(
         // riaperta (o dalla lista d'attesa): di nuovo nello spazio e da pagare
         place_with(booking, if over { Room::Force } else { Room::Ask }).await?;
         let amount = b.total_cents();
-        if amount > 0 {
+        let revived = match b.charge_id {
+            Some(charge) => reactivate(charge, account).await?,
+            None => false,
+        };
+        if amount > 0 && !revived {
             let charge = bill(booking, b.person_id, amount, Some(account)).await?;
             set_charge(booking, charge).await?;
         }

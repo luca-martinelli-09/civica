@@ -19,10 +19,18 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
-	 * Le note degli operatori su una persona o un'organizzazione, le fissate in cima (l'API le dà già
-	 * in quest'ordine). Le modifica, le fissa o le toglie l'autore o un amministratore (`can_edit`).
+	 * Le note degli operatori su una persona, un'organizzazione o una prenotazione, le fissate in cima
+	 * (l'API le dà già in quest'ordine). Le modifica, le fissa o le toglie l'autore o un
+	 * amministratore (`can_edit`).
 	 */
-	let { partyId, notes }: { partyId: string; notes: Schemas['NoteItem'][] } = $props();
+	let {
+		path,
+		notes
+	}: {
+		/** Dove si leggono e si aggiungono: `/parties/{id}/notes` o `/bookings/{id}/notes`. */
+		path: string;
+		notes: Schemas['NoteItem'][];
+	} = $props();
 	type N = Schemas['NoteItem'];
 
 	const myRoles = $derived((page.data.me?.roles ?? []) as Schemas['MyRole'][]);
@@ -56,7 +64,7 @@
 	const save = () =>
 		editing
 			? api(`/notes/${editing.id}`, { method: 'PUT', body: input({ body, pinned, visibility }) })
-			: api(`/parties/${partyId}/notes`, {
+			: api(path, {
 					method: 'POST',
 					body: input({ body, pinned, visibility })
 				});

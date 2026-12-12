@@ -303,7 +303,7 @@
 				<div class="grid lg:col-span-2">
 					<ContactsCard party={{ kind: 'organization', id, name: o.name }} logs={data.logs} />
 				</div>
-				<NotesCard partyId={id} notes={data.notes} />
+				<NotesCard path={`/parties/${id}/notes`} notes={data.notes} />
 			</div>
 			{#if data.practices.length > 0}
 				<PageSection bare title={m.orgs_practices()} count={data.practices.length}>

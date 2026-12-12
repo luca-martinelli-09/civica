@@ -552,7 +552,7 @@
 						logs={data.logs}
 					/>
 				</div>
-				<NotesCard partyId={p.id} notes={data.notes} />
+				<NotesCard path={`/parties/${p.id}/notes`} notes={data.notes} />
 			</div>
 		{:else if tab === 'registro'}
 			<ActivityCard party={p.id} />

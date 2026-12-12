@@ -245,6 +245,14 @@ pub enum AppError {
     InvoiceInvalid(String),
     #[error("fattura già emessa: si corregge con una nota di credito")]
     InvoiceIssued,
+    #[error(
+        "c'è già una ricevuta o una fattura sugli incassi dell'addebito: si corregge con una nota di credito"
+    )]
+    ChargeDocumented,
+    #[error(
+        "il nuovo importo è sotto quanto già pagato: si rimborsa o si storna con una nota di credito"
+    )]
+    ChargePaidBeyond,
     #[error("il soggetto non è del tipo richiesto")]
     PartyKindMismatch,
     #[error("l'incasso ha già la sua ricevuta")]
@@ -577,6 +585,8 @@ impl AppError {
             Self::PaymentInvalid(_) => "payment.invalid",
             Self::InvoiceInvalid(_) => "invoice.invalid",
             Self::InvoiceIssued => "invoice.issued",
+            Self::ChargeDocumented => "charge.documented",
+            Self::ChargePaidBeyond => "charge.paid_beyond",
             Self::PartyKindMismatch => "party.kind_mismatch",
             Self::ReceiptExists => "receipt.exists",
             Self::SpaceBusy => "space.busy",
@@ -787,6 +797,8 @@ impl AppError {
             | Self::PriceInUse
             | Self::ReceiptExists
             | Self::InvoiceIssued
+            | Self::ChargeDocumented
+            | Self::ChargePaidBeyond
             | Self::SpaceBusy
             | Self::OverCapacity
             | Self::StaffBusy

@@ -223,6 +223,17 @@ booking-body =
 
     { $tenant }
 
+payment-link-subject = Pay { $amount } online · { $tenant }
+payment-link-body =
+    Hello { $name },
+
+    you can pay { $amount } online for { $description } from this link:
+
+    { $link }
+
+    The link is valid for a limited time; if you have already paid, please ignore this message.
+
+    { $tenant }
 booking-place-free-subject = A place is free · { $space } · { $tenant }
 booking-place-free-body =
     Hello { $name },
@@ -273,6 +284,8 @@ notice-booking-name = Booking
 notice-booking-description = To whoever books: received, to pay, waitlisted, confirmed, refused or cancelled, depending on the status.
 notice-booking-place-free-name = Booking place free
 notice-booking-place-free-description = To whoever is on the waiting list: a place is free, first come first served.
+notice-payment-link-name = Online payment link
+notice-payment-link-description = To whoever pays, when the office sends it: the link to pay the chosen instalments online.
 
 email-arg-total = the total to pay
 email-arg-how = how to pay, from the entity's text in Organisation
