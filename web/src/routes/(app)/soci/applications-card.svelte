@@ -177,6 +177,9 @@
 			{columns}
 			{menu}
 		/>
+	{:else}
+		<!-- senza una riga la sezione sembrerebbe il titolo del libro soci che segue -->
+		<p class="text-sm text-muted-foreground">{m.apps_none()}</p>
 	{/if}
 </PageSection>
 

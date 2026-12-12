@@ -22,8 +22,8 @@
 			<Chip tone={bookingTone(b.status)}>{bookingStatus[b.status]?.() ?? b.status}</Chip>
 		</span>
 		<span class="text-sm first-letter:uppercase">{bookingWhen(b.starts_at, b.ends_at)}</span>
+		{#if many}<span class="truncate text-sm text-muted-foreground">{b.person_name}</span>{/if}
 		<span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-			{#if many}<span>{b.person_name}</span>·{/if}
 			<span>{m.portal_book_people({ count: b.party_size })}</span>
 			{#if b.status === 'waitlist'}
 				<!-- in lista d'attesa non c'è ancora un prezzo: si paga solo prendendo il posto -->

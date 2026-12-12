@@ -4657,5 +4657,6 @@
 	"att_none_filtered": "Keine Stunden mit diesen Filtern",
 	"sidebar_toggle": "Menü ein- oder ausblenden",
 	"calendar_label": "Kalender",
-	"error_booking_member_not_found": "Wir finden kein Mitglied mit dieser Ausweisnummer und diesem Nachnamen: Bitte prüfen Sie die Angaben oder geben Sie die Person als Gast an."
+	"error_booking_member_not_found": "Wir finden kein Mitglied mit dieser Ausweisnummer und diesem Nachnamen: Bitte prüfen Sie die Angaben oder geben Sie die Person als Gast an.",
+	"apps_none": "Keine Anträge zu entscheiden."
 }

@@ -4,8 +4,8 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 export const DAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'] as const;
 
 /** Nome breve del giorno nella lingua corrente (0 = lunedì). */
-export const dayName = (i: number) =>
-	new Intl.DateTimeFormat(getLocale(), { weekday: 'short' }).format(new Date(2024, 0, 1 + i));
+export const dayName = (i: number, weekday: 'short' | 'long' = 'short') =>
+	new Intl.DateTimeFormat(getLocale(), { weekday }).format(new Date(2024, 0, 1 + i));
 
 /** Ricorrenza settimanale nei giorni scelti; nessun giorno = una volta sola. */
 export const weekly = (days: string[]) =>

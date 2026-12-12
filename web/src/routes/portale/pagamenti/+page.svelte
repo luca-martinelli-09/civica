@@ -142,7 +142,7 @@
 						<span class="flex flex-col">
 							<span class="font-medium tabular-nums">{money(p.amount_cents)}</span>
 							<span class="text-sm text-muted-foreground">
-								{date(p.day)}{many ? ` · ${p.names.join(', ')}` : ''}
+								{date(p.day)}{many ? ` · ${p.payer_name ?? p.names.join(', ')}` : ''}
 								{#if p.status !== 'succeeded'}· {m.portal_not_paid()}{/if}
 							</span>
 						</span>

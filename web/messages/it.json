@@ -4657,5 +4657,6 @@
 	"att_none_filtered": "Nessuna lezione con questi filtri",
 	"sidebar_toggle": "Mostra o nascondi il menu",
 	"calendar_label": "Calendario",
-	"error_booking_member_not_found": "Non troviamo un socio con quel numero di tessera e cognome: controllali, oppure indica la persona come ospite."
+	"error_booking_member_not_found": "Non troviamo un socio con quel numero di tessera e cognome: controllali, oppure indica la persona come ospite.",
+	"apps_none": "Nessuna domanda da decidere."
 }

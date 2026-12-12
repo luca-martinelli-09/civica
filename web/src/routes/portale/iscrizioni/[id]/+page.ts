@@ -21,6 +21,9 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 	return {
 		detail,
 		enrollment,
-		lessons: lessons.filter((l) => l.offer_name === enrollment.offer_name)
+		// il registro arriva dal più recente: qui servono le prossime, la prima in alto
+		lessons: lessons
+			.filter((l) => l.offer_name === enrollment.offer_name)
+			.sort((a, b) => a.starts_at.localeCompare(b.starts_at))
 	};
 };

@@ -227,7 +227,11 @@
 								<Button
 									variant="ghost"
 									size="sm"
-									class={cn('-mx-2 h-7 gap-1 px-2', c.right && 'flex-row-reverse')}
+									class={cn(
+										'-mx-2 h-7 gap-1 px-2 text-xs font-semibold text-muted-foreground hover:text-foreground',
+										c.sort === sortKey && 'text-foreground',
+										c.right && 'flex-row-reverse'
+									)}
 									onclick={() => sortOn(c)}
 								>
 									{c.label}

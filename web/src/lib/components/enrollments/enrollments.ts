@@ -61,7 +61,8 @@ export function lessonText(r: Lesson): string {
 			: '';
 		return `${day} ${time(r.lesson_at)}${minutes}`;
 	}
-	return r.weekdays.map((d) => dayName(d - 1)).join(', ');
+	// senza l'orario restano i giorni: per esteso, «mar» da solo non si legge
+	return r.weekdays.map((d) => dayName(d - 1, 'long')).join(', ');
 }
 
 import BabyIcon from '@lucide/svelte/icons/baby';

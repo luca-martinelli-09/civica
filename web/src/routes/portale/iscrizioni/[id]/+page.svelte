@@ -10,7 +10,8 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { date, dateTime, longDate } from '#lib/format.js';
+	import { date, longDate } from '#lib/format.js';
+	import { bookingWhen } from '#lib/booking.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { enrollmentStatus } from '../../../(app)/offerte/status.js';
@@ -194,7 +195,7 @@
 		<ul class="-my-2 flex flex-col divide-y">
 			{#each data.lessons as l (l.id)}
 				<li class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-					<span class="first-letter:uppercase">{dateTime(l.starts_at)}</span>
+					<span class="first-letter:uppercase">{bookingWhen(l.starts_at, l.ends_at)}</span>
 					{#if l.notified}<Chip tone="muted">{m.register_notified()}</Chip>
 					{:else if l.state_label}<Chip tone="muted">{l.state_label}</Chip>{/if}
 				</li>

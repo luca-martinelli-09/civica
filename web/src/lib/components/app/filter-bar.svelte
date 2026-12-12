@@ -353,8 +353,9 @@
 {/snippet}
 
 <!-- subito sotto la testata della pagina sta più vicino al titolo -->
-<div class="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center [header+&]:-mt-3">
-	<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+<!-- sul telefono il gruppo si scioglie: «Filtro» e le azioni stanno sulla stessa riga -->
+<div class="flex flex-wrap items-center gap-2 [header+&]:-mt-3">
+	<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:contents">
 		{#if search}
 			<InputGroup.Root class="w-full md:w-60">
 				<InputGroup.Addon><SearchIcon /></InputGroup.Addon>
