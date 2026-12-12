@@ -33,7 +33,9 @@
 	} = $props();
 
 	// il portale ha la sua impaginazione: lì la testata resta nel flusso
-	const sticky = $derived(page.route.id?.startsWith('/(app)') ?? false);
+	const sticky = $derived(
+		['/(app)', '/console/(area)'].some((r) => page.route.id?.startsWith(r) ?? false)
+	);
 	let el = $state<HTMLElement>();
 	let stuck = $state(false);
 
