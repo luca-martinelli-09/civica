@@ -1233,7 +1233,7 @@ Dati demo disponibili in un ente di prova separato, mai mescolati ai dati reali.
 | Registro dei trattamenti | Come titolare (art. 30.1) e come responsabile (art. 30.2) |
 | **DPIA** | Probabilmente necessaria: dati sanitari (certificati) e di minori su larga scala. Da fare prima del lancio |
 | Data breach | Procedura di notifica agli enti senza ingiustificato ritardo |
-| Accesso del supporto | Impersonazione solo su richiesta dell'ente, a tempo, registrata nell'audit e visibile all'ente |
+| Accesso del supporto | Nessuno: gli operatori della piattaforma non entrano negli enti (l'accesso di supporto è stato tolto il 12/12/2026). Per aiutare un ente: un account che l'ente stesso crea per chi lo assiste (con il ruolo che serve, da togliere alla fine), oppure, se l'ente è rimasto senza amministratori, il recupero dell'accesso |
 | Fine contratto | Export completo (CSV/JSON + PDF dei libri), poi cancellazione entro N giorni, salvo obblighi di conservazione dell'ente (che riceve i dati) |
 | Diritti degli interessati | Strumenti per l'ente: export dei dati di una persona, rettifica, anonimizzazione compatibile con gli obblighi contabili |
 | Termini di servizio | Limiti di responsabilità, SLA, chiarezza che la correttezza fiscale resta in capo all'ente e al suo consulente |
@@ -1242,7 +1242,7 @@ Dati demo disponibili in un ente di prova separato, mai mescolati ai dati reali.
 
 Ruolo **operatore di piattaforma**, separato dai ruoli degli enti (§4):
 - elenco enti, piano, stato abbonamento, utilizzo (tesserati attivi, storage, email inviate);
-- impersonazione controllata (§13.8);
+- recupero dell'accesso di un ente senza amministratori (niente ingresso negli enti, §13.8);
 - verifica delle richieste di recupero dell'accesso degli enti rimasti senza amministratori (§13.3);
 - comunicazioni di servizio a tutti gli enti (manutenzioni, novità normative);
 - metriche di attivazione e abbandono;

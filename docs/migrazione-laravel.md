@@ -642,13 +642,12 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   mano.
 - Accesso e piattaforma (gruppo 7): accesso con password, uscita e `/me`, verifica in due
   passaggi, passkey, reimpostazione della password, link di accesso e inviti, console della
-  piattaforma e accessi di supporto, recupero dell'accesso, SSO, OAuth, attivazione self-service,
+  piattaforma, recupero dell'accesso, SSO, OAuth, attivazione self-service,
   reti di enti, portale, API pubblica. Risorse: `sessions` (store, destroy), `me` (show),
   `two_factor` (show, setup, enable, disable, verify), `two_factor_recovery_codes`, `passkeys`
   (index, start, store, destroy), `passkey_logins` (start, store), `password_resets` (store,
   confirm), `magic_links` (store, confirm), `account_invitations` (store, accept),
-  `platform_sessions`, `platform_tenants` (index, update_status), `platform_tenant_accounts`,
-  `support_accesses` (index, store, claim), `login_failures`, `access_recoveries` (index, store,
+  `platform_sessions`, `platform_tenants` (index, update_status), `login_failures`, `access_recoveries` (index, store,
   complete), `public_access_recoveries` (show, object), `sso_providers`, `sso_logins` (start,
   callback), `sso_dev` (show, authorize), `oauth` (metadati, register, token, revoke),
   `oauth_authorizations`, `oauth_grants`, `signups`, `networks`, `network_invitations`,
@@ -1033,3 +1032,15 @@ Progetto in `docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`, sche
 - **Test**: `organizzazioni::cestino_e_ripristino`, `organizzazioni::doppioni_e_unione` (un
   riferimento in ogni tabella spostata; l'elenco delle colonne è fisso nel test, una tabella nuova
   verso `organization` lo fa fallire finché non si aggiunge).
+
+## Via l'accesso di supporto (12/12/2026)
+
+Tolto del tutto l'ingresso di un operatore della piattaforma in un ente come un suo account: la
+finestra «entra come» della console (con `platform_tenant_accounts`), `support_accesses` (store,
+`/auth/support`, index), la pagina Impostazioni › Accessi di supporto, il segno `support` nella
+sessione (che saltava la verifica in due passaggi e vietava l'autorizzazione OAuth),
+`/me.support_operator` col suo avviso, il conteggio nella console e la riga nell'esportazione
+dell'ente. La migrazione `0024_via_gli_accessi_di_supporto` toglie `platform.support_access`
+(il numero `0023` è lasciato a un altro ramo in corso). Restano `audit_log.operator_id`, l'azione
+`impersonate` (righe storiche) e l'argomento `operator` di `tenancy::act_as`/`run_by` (il recupero
+dell'accesso scrive come operatore). Per aiutare un ente ora: un account che l'ente stesso crea per chi lo assiste (con il ruolo che serve, da togliere alla fine), oppure, se l'ente è rimasto senza amministratori, il recupero dell'accesso.
