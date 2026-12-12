@@ -233,6 +233,7 @@ pub mod platform_two_factor;
 pub mod portal_absences;
 pub mod portal_asset_categories;
 pub mod portal_asset_loans;
+pub mod portal_bookings;
 pub mod portal_cards;
 pub mod portal_conduct;
 pub mod portal_document_files;

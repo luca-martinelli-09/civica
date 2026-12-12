@@ -23,9 +23,14 @@
 			href: resolve('/portale/iscrizione'),
 			label: m.portal_enroll,
 			icon: ClipboardPenIcon,
-			also: []
+			also: [resolve('/portale/iscrizioni')]
 		},
-		{ href: resolve('/portale/prenota'), label: m.booking_nav, icon: CalendarPlusIcon, also: [] },
+		{
+			href: resolve('/portale/prenota'),
+			label: m.booking_nav,
+			icon: CalendarPlusIcon,
+			also: [resolve('/portale/prenotazioni')]
+		},
 		{
 			href: resolve('/portale/pagamenti'),
 			label: m.portal_nav_payments,
@@ -44,7 +49,7 @@
 		if (i.href === resolve('/portale')) return path === i.href || path === `${i.href}/`;
 		return [i.href, ...i.also].some((h) => path === h || path.startsWith(`${h}/`));
 	};
-	// il selettore solo dove la scelta conta: home e pagamenti filtrano, iscrizione e prenotazione
+	// il selettore solo dove la scelta conta: home, pagamenti, prenotazioni e iscrizioni filtrano, iscrizione e prenotazione
 	// di un'attività o di uno spazio propongono la persona
 	const switchable = $derived.by(() => {
 		const path = page.url.pathname.replace(/\/$/, '');
@@ -52,6 +57,8 @@
 			data.family.length > 1 &&
 			(path === '/portale' ||
 				path === '/portale/pagamenti' ||
+				path === '/portale/prenotazioni' ||
+				path === '/portale/iscrizioni' ||
 				path.startsWith('/portale/iscrizione/') ||
 				(path === '/portale/prenota' && page.url.searchParams.has('spazio')))
 		);

@@ -176,7 +176,9 @@
 		</ul>
 		<div class="flex flex-col gap-2 sm:flex-row">
 			<Button href={resolve('/portale/pagamenti')}>{m.portal_go_payments()}</Button>
-			<Button variant="outline" href={resolve('/portale')}>{m.portal_back()}</Button>
+			<Button variant="outline" href={resolve('/portale/iscrizioni')}
+				>{m.portal_enrollments_title()}</Button
+			>
 		</div>
 	</PageSection>
 {:else}

@@ -210,7 +210,7 @@ fn qr(code: &str) -> Option<String> {
     })
 }
 
-async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError> {
+pub(crate) async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError> {
     type Row = (
         String,
         String,

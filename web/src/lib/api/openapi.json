@@ -28544,6 +28544,53 @@
         ]
       }
     },
+    "/portal/bookings/{booking}": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Una prenotazione di chi accede o di un minore della sua famiglia; le altre sono 404 (anche per\nla segreteria: nel portale il confine è la famiglia). Basta l'accesso.",
+        "operationId": "portal_bookings.show",
+        "parameters": [
+          {
+            "name": "booking",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalBooking"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/children": {
       "post": {
         "tags": [
@@ -56216,6 +56263,56 @@
           "person_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "PortalBooking": {
+        "type": "object",
+        "required": [
+          "booking",
+          "space_code",
+          "form",
+          "pay_online"
+        ],
+        "properties": {
+          "booking": {
+            "$ref": "#/components/schemas/Booking"
+          },
+          "form": {
+            "$ref": "#/components/schemas/ParticipationForm",
+            "description": "Il modulo dello spazio, per le etichette delle risposte."
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dove si trova lo spazio, come l'ha scritto la segreteria."
+          },
+          "manage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagedBooking",
+                "description": "Stato, regole e azioni come nella pagina del link; assente per le prenotazioni senza codice."
+              }
+            ]
+          },
+          "pay_online": {
+            "type": "boolean",
+            "description": "Lo spazio ammette il pagamento online: il dovuto si paga dal portale."
+          },
+          "signature": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Firma del link della prenotazione: le azioni usano `/public/bookings/{code}/…?f=`."
+          },
+          "space_code": {
+            "type": "string"
           }
         }
       },

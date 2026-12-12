@@ -74,16 +74,24 @@
 		{#if d.enrollments.length === 0}
 			<p class="text-sm text-muted-foreground">{m.portal_no_enrollments()}</p>
 		{:else}
-			<ul class="flex flex-col gap-3">
+			<ul class="flex flex-col gap-1">
 				{#each d.enrollments as e (e.id)}
-					<li class="flex items-start justify-between gap-2">
-						<span>
-							<span class="block font-medium">{e.offer_name}</span>
-							{#if e.choices.length}
-								<span class="text-sm text-muted-foreground">{e.choices.join(' · ')}</span>
-							{/if}
-						</span>
-						<Badge variant="outline">{enrollmentStatus[e.status]?.() ?? e.status}</Badge>
+					<li>
+						<a
+							href={resolve('/portale/iscrizioni/[id]', { id: e.id })}
+							class="-mx-2 flex min-h-11 items-start justify-between gap-2 rounded-md px-2 py-1 outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
+						>
+							<span>
+								<span class="block font-medium">{e.offer_name}</span>
+								{#if e.choices.length}
+									<span class="text-sm text-muted-foreground">{e.choices.join(' · ')}</span>
+								{/if}
+							</span>
+							<span class="flex items-center gap-1">
+								<Badge variant="outline">{enrollmentStatus[e.status]?.() ?? e.status}</Badge>
+								<ChevronRightIcon class="size-4 text-muted-foreground" aria-hidden="true" />
+							</span>
+						</a>
 					</li>
 				{/each}
 			</ul>

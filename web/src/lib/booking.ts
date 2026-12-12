@@ -1,4 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 /** Gli stati di una prenotazione. */
 export const bookingStatus: Record<string, () => string> = {
@@ -65,3 +66,43 @@ export const allDay = (starts: string, ends: string) => {
 	const midnight = (d: Date) => d.getHours() === 0 && d.getMinutes() === 0;
 	return midnight(a) && midnight(b) && b.getTime() - a.getTime() >= 23 * 3_600_000;
 };
+
+/** Cosa vuol dire lo stato per chi ha prenotato. */
+export const bookingStatusHint: Record<string, () => string> = {
+	held: m.booking_hint_held,
+	pending: m.booking_hint_pending,
+	confirmed: m.booking_hint_confirmed,
+	waitlist: m.booking_hint_waitlist,
+	rejected: m.booking_hint_rejected,
+	cancelled: m.booking_hint_cancelled,
+	no_show: m.booking_hint_no_show
+};
+
+/** Gli stati in cui la prenotazione vale ancora (o aspetta il posto). */
+export const bookingOpen = (status: string) =>
+	['held', 'pending', 'confirmed', 'waitlist'].includes(status);
+
+/** «lunedì 15 dicembre, 17:00–18:30» o «… · Tutto il giorno»; l'anno solo se non è questo. */
+export function bookingWhen(starts: string, ends: string) {
+	const a = new Date(starts);
+	const day = a.toLocaleDateString(getLocale(), {
+		weekday: 'long',
+		day: 'numeric',
+		month: 'long',
+		...(a.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
+	});
+	if (allDay(starts, ends)) return `${day} · ${m.booking_all_day()}`;
+	const t = (iso: string) =>
+		new Date(iso).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
+	return `${day}, ${t(starts)}–${t(ends)}`;
+}
+
+/** Il colore dello stato: confermata verde, da pagare in evidenza, chiuse spente. */
+export const bookingTone = (status: string) =>
+	status === 'confirmed'
+		? ('success' as const)
+		: status === 'held'
+			? ('warning' as const)
+			: status === 'rejected'
+				? ('danger' as const)
+				: ('muted' as const);

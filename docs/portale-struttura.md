@@ -28,8 +28,8 @@ Cinque voci, le stesse ovunque:
 | Voce | Pagina | Cosa |
 |---|---|---|
 | Home | `/portale` | Da fare, iscrizioni attive, prossime prenotazioni |
-| Iscrivi | `/portale/iscrizione` | Le attività aperte, poi l'iscrizione a passi |
-| Prenota | `/portale/prenota` | Gli spazi prenotabili, le mie prenotazioni |
+| Iscrivi | `/portale/iscrizione` | Le attività aperte, poi l'iscrizione a passi; «Le mie iscrizioni» (`/portale/iscrizioni`) |
+| Prenota | `/portale/prenota` | Gli spazi prenotabili, le prossime prenotazioni; «Le mie prenotazioni» (`/portale/prenotazioni`) |
 | Pagamenti | `/portale/pagamenti` | Da pagare, ricevute per anno, detrazioni 730 |
 | Profilo | `/portale/profilo` | Famiglia, richieste, prestiti, incarichi, preferenze, esci |
 
@@ -130,11 +130,41 @@ Telefono: elenco                      Telefono: passo 4 di 4
 ### Prenota
 
 `/portale/prenota`: gli spazi come card (nome, tipo, luogo, descrizione), con il filtro per tipo
-quando ce n'è più d'uno; sotto, «Le mie prenotazioni» con «Paga» e «Annulla». Una card apre
+quando ce n'è più d'uno; sotto, le prossime prenotazioni come card che aprono il dettaglio, e il
+collegamento a «Le mie prenotazioni». Una card apre
 `/portale/prenota?spazio=<codice>` (lo stesso link che la segreteria copia): la prenotazione in tre
 passi visibili uno sotto l'altro — **Quando** (giorno e orario), **Chi** (persona, tariffe o
 numero di persone, compagni, modulo), **Pagamento** (carnet, metodo) — e il riepilogo (orario
-scelto e persone) col pulsante. Il prezzo si vede su ogni orario, nella scelta del turno.
+scelto e persone) col pulsante. Il prezzo si vede su ogni orario, nella scelta del turno. Dopo
+«Prenota» si apre il dettaglio della prenotazione (o il pagamento, se è trattenuta).
+
+### Le mie prenotazioni e il dettaglio
+
+`/portale/prenotazioni`: card in tre gruppi — **In programma** (valide e non finite, dalla più
+vicina), **Passate**, **Annullate e rifiutate** (dalla più recente) — con stato, spazio, giorno e
+orario o «Tutto il giorno», persone, e «Gratis», «Con il carnet», «Da pagare …» o l'importo. Il
+selettore della famiglia filtra. Vuota: «Nessuna prenotazione in programma» con «Prenota uno spazio».
+
+`/portale/prenotazioni/[id]`: lo stato con cosa vuol dire, quando, dove (con «Indicazioni» sulla
+mappa), per chi, persone, codice; «Aggiungi al calendario» (file .ics fatto nel browser); il QR
+dell'ingresso; tariffe, risposte al modulo con le etichette, partecipanti e quote dei compagni;
+il pagamento (importo, pagato, da pagare, incassi con la ricevuta da scaricare, «Paga ora» se lo
+spazio ammette l'online); **Cambi e annullamento** con le regole dello spazio (fino a quando si
+annulla o si cambia data), «Cambia data», «Prendi il posto» dalla lista d'attesa e «Annulla la
+prenotazione», che chiede conferma dicendo cosa succede (il posto si libera, il già pagato si
+rimborsa o resta a credito, il dovuto non lo è più, l'ingresso del carnet torna, le quote degli
+altri si annullano). Oltre il limite il pulsante resta spento con la data e chi contattare. Le
+azioni sono quelle della pagina del link dell'email (`/prenotazione/[codice]`), dallo stesso
+componente.
+
+### Le mie iscrizioni e il dettaglio
+
+`/portale/iscrizioni`: card **In corso** e **Concluse** (ritirate, trasferite, respinte), con
+scelte, stato e «Da pagare …» o «Pagato». `/portale/iscrizioni/[id]`: lo stato con cosa vuol dire,
+per chi, scelte, data; le rate con scadenza e stato, «Paga ora» per quelle aperte, gli incassi con
+la ricevuta; le lezioni dei prossimi 30 giorni col collegamento al registro. Ritiro e cambi di
+scelta restano alla segreteria, e la pagina lo dice. L'avviso d'assenza dal registro ora chiede
+conferma (dal portale non si ritira).
 
 ```
 ┌──────────────────────────┐
