@@ -1447,7 +1447,7 @@
 	"card_unknown": "Unbekannter Mitgliedsausweis",
 	"portal_enroll": "Anmelden",
 	"portal_enroll_title": "Neue Anmeldung",
-	"portal_enroll_description": "Wählen Sie, wen Sie anmelden, und für jede Person die Aktivität und die Optionen.",
+	"portal_enroll_description": "Wählen Sie die Aktivität, dann wen Sie anmelden, und für jede Person die Optionen.",
 	"portal_enroll_who": "Wen Sie anmelden",
 	"portal_enroll_offer": "Aktivität",
 	"portal_enroll_sign": "Mit der Bestätigung melden Sie die gewählten Personen an und unterschreiben für die Kinder als Elternteil.",

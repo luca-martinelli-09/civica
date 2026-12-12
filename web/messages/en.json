@@ -1447,7 +1447,7 @@
 	"card_unknown": "Unknown card",
 	"portal_enroll": "Enrol",
 	"portal_enroll_title": "New enrolment",
-	"portal_enroll_description": "Pick who to enrol and, for each, the activity and its options.",
+	"portal_enroll_description": "Pick the activity, then who to enrol and, for each, the options.",
 	"portal_enroll_who": "Who to enrol",
 	"portal_enroll_offer": "Activity",
 	"portal_enroll_sign": "By confirming you enrol the chosen people and, for your children, sign as parent.",
