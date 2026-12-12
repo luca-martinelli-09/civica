@@ -258,28 +258,79 @@ async fn passaggio_fra_domini_dello_stesso_ente(app: laravel::Application) {
     assert_eq!(handoff.status, StatusCode::OK, "{:?}", handoff.body);
     let url = handoff.body["url"].as_str().unwrap().to_owned();
     assert!(
-        url.starts_with(&format!("http://{full}:5173/api/auth/handoff?token=")),
+        url.starts_with(&format!(
+            "http://{full}:5173/passaggio?next=/persone%3Fq%3Da%20b#token="
+        )),
         "{url}"
     );
-    let path = &url[url.find("/api/").unwrap()..];
+    let token = json!({ "token": url.split_once("#token=").unwrap().1 });
+
+    // aprire un indirizzo col token non fa entrare: serve la conferma della pagina d'arrivo
+    let get = send(
+        &ctx.app,
+        "GET",
+        &host,
+        &format!(
+            "/api/auth/handoff?token={}",
+            token["token"].as_str().unwrap()
+        ),
+        None,
+        None,
+    )
+    .await;
+    assert!(get.session_cookie.is_none(), "{:?}", get.status);
+
+    // la pagina mostra con chi si entra, senza usare il token
+    let check = post(
+        &ctx,
+        &host,
+        "/api/auth/handoff/check",
+        None,
+        Some(token.clone()),
+    )
+    .await;
+    assert_eq!(check.body["email"], "anna@example.org", "{:?}", check.body);
 
     // il token non vale su un altro ente
-    let wrong = send(&ctx.app, "GET", &ctx.b, path, None, None).await;
+    let wrong = post(
+        &ctx,
+        &ctx.b,
+        "/api/auth/handoff/redeem",
+        None,
+        Some(token.clone()),
+    )
+    .await;
     assert_eq!(wrong.body["error"]["code"], "auth.token_invalid");
 
-    let redeem = send(&ctx.app, "GET", &host, path, None, None).await;
-    assert_eq!(redeem.status, StatusCode::SEE_OTHER);
+    let redeem = post(
+        &ctx,
+        &host,
+        "/api/auth/handoff/redeem",
+        None,
+        Some(token.clone()),
+    )
+    .await;
+    assert_eq!(redeem.status, StatusCode::NO_CONTENT, "{:?}", redeem.body);
     let cookie = redeem
         .session_cookie
         .expect("sessione sul dominio di arrivo");
     let me = send(&ctx.app, "GET", &host, "/api/me", Some(&cookie), None).await;
     assert_eq!(me.body["email"], "anna@example.org");
 
-    let again = send(&ctx.app, "GET", &host, path, None, None).await;
+    let again = post(
+        &ctx,
+        &host,
+        "/api/auth/handoff/redeem",
+        None,
+        Some(token.clone()),
+    )
+    .await;
     assert_eq!(
         again.body["error"]["code"], "auth.token_invalid",
         "il token vale una volta"
     );
+    let check = post(&ctx, &host, "/api/auth/handoff/check", None, Some(token)).await;
+    assert_eq!(check.body["error"]["code"], "auth.token_invalid");
 }
 
 /// Sui domini propri il back-office è spento finché l'ente non lo consente; la pagina d'arrivo

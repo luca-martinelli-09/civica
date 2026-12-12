@@ -492,11 +492,47 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina. */
-        get: operations["handoffs.redeem"];
+        get?: never;
         put?: never;
         /** Passaggio a un altro dominio dello stesso ente senza rifare l'accesso: token monouso di 60 secondi. */
         post: operations["handoffs.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/handoff/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Arrivo sul dominio: di chi è il token, senza usarlo. La pagina d'arrivo lo mostra e chiede la
+         *     conferma, così un collegamento di passaggio mandato da altri non fa entrare a sua insaputa.
+         */
+        post: operations["handoffs.check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/handoff/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Arrivo sul dominio, dopo la conferma: scambia il token con una sessione di questo dominio. */
+        post: operations["handoffs.redeem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12630,8 +12666,12 @@ export interface components {
             rows: number;
         };
         Handoff: {
-            /** @description Da aprire entro 60 secondi: apre la sessione sul dominio di arrivo. */
+            /** @description Da aprire entro 60 secondi: la pagina d'arrivo chiede la conferma e apre la sessione. */
             url: string;
+        };
+        HandoffAccount: {
+            /** @description L'account con cui si entrerà: la pagina lo mostra prima di chiedere la conferma. */
+            email: string;
         };
         HandoffRequest: {
             /** @description Dominio di arrivo: il sottodominio dell'ente o un suo dominio attivo. */
@@ -18779,36 +18819,6 @@ export interface operations {
             };
         };
     };
-    "handoffs.redeem": {
-        parameters: {
-            query: {
-                token: string;
-                next?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Sessione aperta, reindirizzamento alla pagina */
-            303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description `auth.token_invalid` */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     "handoffs.store": {
         parameters: {
             query?: never;
@@ -18832,6 +18842,69 @@ export interface operations {
             };
             /** @description `not_found`: dominio non dell'ente */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "handoffs.check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffAccount"];
+                };
+            };
+            /** @description `auth.token_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "handoffs.redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Accesso riuscito, cookie di sessione impostato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `auth.token_invalid` */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

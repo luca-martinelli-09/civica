@@ -791,7 +791,9 @@ fn routes_5() -> Api {
         .routes(routes!(domains::verify))
         .routes(routes!(domains::destroy, domains::update))
         .routes(routes!(site::show))
-        .routes(routes!(handoffs::store, handoffs::redeem))
+        .routes(routes!(handoffs::store))
+        .routes(routes!(handoffs::check))
+        .routes(routes!(handoffs::redeem))
 }
 
 /// Rotte fuori dalla risoluzione dell'ente: webhook dei provider, SSO e console della piattaforma.
