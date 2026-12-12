@@ -179,6 +179,8 @@ pub struct Slot {
     /// Le tariffe a scelta del tariffario di questo turno (della fascia, del periodo o dello
     /// spazio); vuoto = tariffa automatica.
     pub prices: Vec<crate::actions::price_lists::PriceChoice>,
+    /// Il turno è tutto il giorno (una data senza orario).
+    pub all_day: bool,
 }
 
 /// Un orario: inizio in ora locale, inizio e fine, libero da altro, posti rimasti se condiviso.
@@ -200,8 +202,20 @@ pub(crate) async fn day_slots(
     step: i64,
 ) -> Result<Vec<DaySlot>, AppError> {
     let plan = crate::space_periods::day_plan(space, day, step).await?;
+    slots_in(space, day, &plan).await
+}
+
+/// Gli orari di un giorno dalle sue fasce già lette.
+async fn slots_in(
+    space: Uuid,
+    day: NaiveDate,
+    plan: &[crate::space_periods::Band],
+) -> Result<Vec<DaySlot>, AppError> {
+    if plan.is_empty() {
+        return Ok(vec![]);
+    }
     let (mut starts, mut minutes, mut caps) = (vec![], vec![], vec![]);
-    for band in &plan {
+    for band in plan {
         for at in band.starts(day) {
             starts.push(at);
             minutes.push(band.minutes as i32);
@@ -332,9 +346,79 @@ pub(crate) async fn slots_of(
                 prices: items
                     .map(|items| crate::actions::price_lists::choices(items, public, &taken))
                     .unwrap_or_default(),
+                all_day: crate::space_periods::band_at(&plan, local).is_some_and(|b| b.all_day),
             }
         })
         .collect())
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct DaysQuery {
+    /// Dal giorno (predefinito oggi).
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub from: Option<laravel::time::civil::Date>,
+    /// Al giorno (predefinito fin dove si prenota).
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub to: Option<laravel::time::civil::Date>,
+}
+
+/// Un giorno con orari che si prenotano adesso.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct SpaceDay {
+    pub day: NaiveDate,
+    /// Gli orari prenotabili del giorno, liberi o pieni.
+    pub slots: i32,
+    /// Quelli ancora liberi.
+    pub free: i32,
+    /// Spazio condiviso: i posti rimasti nell'orario più libero.
+    pub places_left: Option<i32>,
+    /// Un turno solo, di tutto il giorno (una data senza orario).
+    pub all_day: bool,
+}
+
+/// I giorni fra `from` e `to` con almeno un orario che si prenota adesso, al più un anno dentro
+/// l'anticipo massimo delle regole: per scegliere la data da un elenco o da un calendario.
+pub(crate) async fn days_of(
+    space: Uuid,
+    q: &DaysQuery,
+    office: bool,
+) -> Result<Vec<SpaceDay>, AppError> {
+    let rules = rules_of(space).await?;
+    let today = crate::tenancy::today().await?;
+    let from = q.from.map(to_naive).unwrap_or(today).max(today);
+    let last = today + Duration::days(rules.advance_days.clamp(0, 366));
+    let to = q.to.map(to_naive).unwrap_or(last).min(last);
+    let schedule = crate::space_periods::Schedule::load(space, rules.slot_minutes).await?;
+    let mut out = vec![];
+    for day in from.iter_days().take_while(|d| *d <= to) {
+        let plan = schedule.day(day);
+        let open: Vec<DaySlot> = slots_in(space, day, &plan)
+            .await?
+            .into_iter()
+            .filter(|s| rules.bookable_at(s.1, s.2, office))
+            .collect();
+        if open.is_empty() {
+            continue;
+        }
+        let free: Vec<&DaySlot> = open
+            .iter()
+            .filter(|s| s.3 && s.4.is_none_or(|l| l > 0))
+            .collect();
+        out.push(SpaceDay {
+            day,
+            slots: open.len() as i32,
+            free: free.len() as i32,
+            places_left: free
+                .iter()
+                .filter_map(|s| s.4)
+                .max()
+                .or(open[0].4.map(|_| 0)),
+            all_day: plan.len() == 1 && plan[0].all_day,
+        });
+    }
+    Ok(out)
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]

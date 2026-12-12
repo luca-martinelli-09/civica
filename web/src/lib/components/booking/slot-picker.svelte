@@ -10,7 +10,8 @@
 	 * calcolato dal server. Con `max` > 1 si prendono più turni di fila: il primo tocco sceglie
 	 * l'inizio, il secondo (su un turno successivo, libero e attaccato) allunga fino a lì. Con
 	 * `waitlist` un orario pieno si sceglie per mettersi in lista d'attesa (`queued`). `open` legge
-	 * gli orari dalla pagina pubblica, senza accesso.
+	 * gli orari dalla pagina pubblica, senza accesso. Un giorno di un turno solo, di tutto il giorno
+	 * (una data senza orario), non si sceglie: è già scelto.
 	 */
 	let {
 		space,
@@ -64,6 +65,13 @@
 		api<Schemas['Slot'][]>(`${base}${base.includes('?') ? '&' : '?'}day=${d}&party=${p}`)
 			.then((r) => {
 				slots = r;
+				if (r.length === 1 && r[0].all_day) {
+					const whole = r[0];
+					picked = whole.free || queueable(whole) ? whole.starts_at : null;
+					count = 1;
+					queued = !whole.free && picked !== null;
+					return;
+				}
 				const at = r.findIndex((x) => x.starts_at === picked);
 				const run = at < 0 ? [] : r.slice(at, at + count);
 				const still = run.length === count && (queued || run.every((x) => x.free));
@@ -84,6 +92,7 @@
 	const price = (s: Schemas['Slot'], n = 1) => s.run_cents[n - 1] ?? s.amount_cents;
 	const queueable = (s: Schemas['Slot']) =>
 		waitlist && !s.free && new Date(s.starts_at).getTime() > Date.now();
+	const whole = $derived(slots.length === 1 && slots[0].all_day ? slots[0] : null);
 	const start = $derived(slots.findIndex((s) => s.starts_at === picked));
 	const chosen = $derived(start < 0 ? [] : slots.slice(start, start + count));
 
@@ -107,6 +116,25 @@
 
 {#if slots.length === 0}
 	<p class="text-sm text-muted-foreground">{m.booking_closed()}</p>
+{:else if whole}
+	<p class="text-sm" aria-live="polite">
+		{[
+			m.booking_all_day(),
+			whole.free
+				? priced && price(whole)
+					? money(price(whole))
+					: ''
+				: queueable(whole)
+					? m.booking_slot_waitlist()
+					: m.booking_full(),
+			whole.free && whole.places_left != null
+				? m.booking_places_left({ count: whole.places_left })
+				: ''
+		]
+			.filter(Boolean)
+			.join(' · ')}
+	</p>
+	{#if queued}<p class="text-sm">{m.booking_waitlist_hint()}</p>{/if}
 {:else}
 	<fieldset class="flex flex-col gap-2">
 		<legend class="mb-2 text-sm font-medium">{m.booking_slots()}</legend>

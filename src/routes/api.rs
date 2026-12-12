@@ -325,6 +325,7 @@ fn event_routes() -> Api {
     Api::new()
         .routes(routes!(public_bookable_spaces::index))
         .routes(routes!(public_space_slots::index))
+        .routes(routes!(public_space_slots::days))
         .routes(routes!(public_bookings::store))
         .routes(routes!(public_booking_payments::store))
         .routes(routes!(public_bookings::show))
@@ -621,6 +622,7 @@ fn routes_3() -> Api {
             space_booking_settings::update
         ))
         .routes(routes!(space_slots::index))
+        .routes(routes!(space_slots::days))
         .routes(routes!(bookable_spaces::index))
         .routes(routes!(bookings::store, bookings::index))
         .routes(routes!(bookings::paged))

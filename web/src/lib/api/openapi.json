@@ -30903,6 +30903,77 @@
         }
       }
     },
+    "/public/spaces/{space}/days": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "I giorni con orari che si prenotano adesso in uno spazio aperto a tutti, coi posti rimasti:\nper scegliere la data da un elenco o da un calendario. Senza accesso.",
+        "operationId": "public_space_slots.days",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Dal giorno (predefinito oggi).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Al giorno (predefinito fin dove si prenota).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpaceDay"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/public/spaces/{space}/slots": {
       "get": {
         "tags": [
@@ -33360,6 +33431,72 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/spaces/{space}/days": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "I giorni con orari che si prenotano adesso, coi posti rimasti: per scegliere la data da un\nelenco o da un calendario. Basta l'accesso.",
+        "operationId": "space_slots.days",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Dal giorno (predefinito oggi).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Al giorno (predefinito fin dove si prenota).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpaceDay"
+                  }
                 }
               }
             }
@@ -57749,9 +57886,14 @@
           "free",
           "amount_cents",
           "run_cents",
-          "prices"
+          "prices",
+          "all_day"
         ],
         "properties": {
+          "all_day": {
+            "type": "boolean",
+            "description": "Il turno è tutto il giorno (una data senza orario)."
+          },
           "amount_cents": {
             "type": "integer",
             "format": "int64",
@@ -57855,6 +57997,44 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "SpaceDay": {
+        "type": "object",
+        "description": "Un giorno con orari che si prenotano adesso.",
+        "required": [
+          "day",
+          "slots",
+          "free",
+          "all_day"
+        ],
+        "properties": {
+          "all_day": {
+            "type": "boolean",
+            "description": "Un turno solo, di tutto il giorno (una data senza orario)."
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "free": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Quelli ancora liberi."
+          },
+          "places_left": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Spazio condiviso: i posti rimasti nell'orario più libero."
+          },
+          "slots": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Gli orari prenotabili del giorno, liberi o pieni."
           }
         }
       },

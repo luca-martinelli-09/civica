@@ -1142,3 +1142,24 @@ ruoli fra le impostazioni).
   codici di recupero da copiare o scaricare; oppure il codice), con i testi `twofa_*` già esistenti.
 - **Test**: `console_due_passaggi::*`; gli helper di `console.rs` (`operator_session`,
   `operator_cookie`) attivano la verifica dall'API.
+
+## Date singole degli spazi e scelta del giorno (12/12/2026)
+
+Uno spazio (di solito un evento) si prenota in date precise: ogni data è un periodo di apertura di
+un giorno (`space_period`, codice `data-aaaa-mm-gg`, stessa fascia in ogni giorno della
+settimana) e l'orario normale resta vuoto, così gli altri giorni sono chiusi. Nessuna migrazione.
+Una fascia può essere `{"all_day": true}`: un turno solo dalla mezzanotte alla mezzanotte
+italiana (23 o 25 ore nei giorni del cambio d'ora, `space_periods::day_minutes`); da sola nel
+suo giorno, con la sua capienza se lo spazio è condiviso. Prenotazioni, posti, lista d'attesa e
+tariffe restano quelli dei turni.
+
+`space_periods::Schedule` legge spazio, periodi e festività una volta e dà le fasce di ogni
+giorno; `day_plan` lo usa per un giorno solo. `GET /spaces/{id}/days` e `/public/spaces/{id}/days`
+(`actions::bookings::days_of`) danno i giorni con orari che si prenotano adesso (anticipo minimo e
+massimo, al più un anno), coi turni, quelli liberi, i posti rimasti e se il giorno è intero.
+
+Nel web: in «Prenotabilità» dello spazio la scelta «Orario settimanale e periodi» / «Date
+singole» con l'elenco delle date; nelle pagine di prenotazione (pubblica, widget, portale)
+`DayChoice` mostra la data unica come un fatto, fino a dieci date come elenco coi posti
+(«Completo» o lista d'attesa), oltre un calendario coi giorni prenotabili; il giorno intero non
+chiede l'orario (`SlotPicker`).

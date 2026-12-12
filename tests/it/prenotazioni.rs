@@ -3152,3 +3152,163 @@ async fn tag_e_giorni_delle_tariffe_come_array_jsonb(app: laravel::Application) 
     );
     assert_eq!(by("altro").await.as_array().unwrap().len(), 0);
 }
+
+/// Evento a date singole: un giorno intero e una sera con l'orario, i giorni prenotabili coi
+/// posti rimasti, il giorno intero che copre il giorno italiano, il pieno, la lista d'attesa, il
+/// giorno chiuso rifiutato e l'evento a una data sola.
+#[laravel::test]
+async fn evento_a_date_singole(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, _) = structure(&ctx, &c).await;
+    let space = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/spaces",
+        Some(json!({"section_id": unit, "code": "sagra", "name": "Sagra"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let today = app::tenancy::today_offline();
+    let day = |n: i64| today + chrono::Duration::days(n);
+    // una data: la stessa fascia in ogni giorno della settimana, solo in quel giorno
+    let date = |n: i64, band: Value| {
+        let hours: serde_json::Map<_, _> = ["mo", "tu", "we", "th", "fr", "sa", "su"]
+            .iter()
+            .map(|d| (d.to_string(), json!([band.clone()])))
+            .collect();
+        json!({"code": format!("data-{}", day(n)), "name": day(n).to_string(), "kind": "open",
+               "starts_on": day(n), "ends_on": day(n), "hours": hours})
+    };
+    let path = format!("/api/spaces/{space}/booking-settings");
+    let mut settings = json!({"status": "published", "kind": "event", "access": "public",
+        "opening_hours": {}, "shared_capacity": 100,
+        "booking_rules": {"advance_days": 60, "payment_methods": ["on_site"], "waitlist": true},
+        "periods": [date(5, json!({"all_day": true, "capacity": 2})),
+                    date(9, json!({"from": "20:30", "to": "22:30", "minutes": 120}))]});
+    ok_204(call(&ctx, &c, "PUT", &path, Some(settings.clone())).await);
+    let mut mixed = settings.clone();
+    mixed["periods"][0]["hours"]["mo"] =
+        json!([{"all_day": true}, {"from": "20:00", "to": "21:00"}]);
+    assert_eq!(
+        call(&ctx, &c, "PUT", &path, Some(mixed)).await.body["error"]["code"],
+        "space.invalid",
+        "il giorno intero sta da solo"
+    );
+
+    let public = |method: &'static str, path: String, body: Option<Value>| {
+        let (app, slug) = (ctx.app.clone(), ctx.a.clone());
+        async move { send(&app, method, &slug, &path, None, body).await }
+    };
+    let days = public("GET", format!("/api/public/spaces/{space}/days"), None)
+        .await
+        .body;
+    assert_eq!(days.as_array().unwrap().len(), 2, "{days}");
+    assert_eq!(days[0]["day"], json!(day(5)));
+    assert_eq!(
+        (
+            days[0]["all_day"].as_bool(),
+            days[0]["free"].as_i64(),
+            days[0]["places_left"].as_i64()
+        ),
+        (Some(true), Some(1), Some(2))
+    );
+    assert_eq!(
+        (days[1]["day"].clone(), days[1]["all_day"].as_bool()),
+        (json!(day(9)), Some(false))
+    );
+    let window = public(
+        "GET",
+        format!(
+            "/api/public/spaces/{space}/days?from={}&to={}",
+            day(6),
+            day(8)
+        ),
+        None,
+    )
+    .await
+    .body;
+    assert_eq!(window, json!([]), "fra le date niente");
+
+    // il giorno intero va dalla mezzanotte alla mezzanotte italiana
+    let slots = public(
+        "GET",
+        format!("/api/public/spaces/{space}/slots?day={}", day(5)),
+        None,
+    )
+    .await
+    .body;
+    assert_eq!(slots.as_array().unwrap().len(), 1, "{slots}");
+    assert_eq!(slots[0]["all_day"], json!(true));
+    let rome = |v: &Value| {
+        chrono::DateTime::parse_from_rfc3339(v.as_str().unwrap())
+            .unwrap()
+            .with_timezone(&chrono_tz::Europe::Rome)
+            .naive_local()
+    };
+    let midnight = |n: i64| day(n).and_time(chrono::NaiveTime::MIN);
+    assert_eq!(
+        (rome(&slots[0]["starts_at"]), rome(&slots[0]["ends_at"])),
+        (midnight(5), midnight(6))
+    );
+
+    let book = |at: Value, party: i32, waitlist: bool| {
+        let space = space.clone();
+        public(
+            "POST",
+            "/api/public/bookings".into(),
+            Some(
+                json!({"space_id": space, "starts_at": at, "party_size": party,
+                "waitlist": waitlist, "payment_method": "on_site",
+                "first_name": "Lia", "last_name": "Neri", "email": "lia@example.org"}),
+            ),
+        )
+    };
+    let made = book(slots[0]["starts_at"].clone(), 2, false).await;
+    assert_eq!(made.status, 201, "{}", made.body);
+    assert_eq!(rome(&made.body["ends_at"]), midnight(6));
+    let days = public("GET", format!("/api/public/spaces/{space}/days"), None)
+        .await
+        .body;
+    assert_eq!(
+        (days[0]["free"].as_i64(), days[0]["places_left"].as_i64()),
+        (Some(0), Some(0)),
+        "pieno"
+    );
+    assert_eq!(
+        book(slots[0]["starts_at"].clone(), 1, false).await.body["error"]["code"],
+        "space.busy"
+    );
+    let queued = book(slots[0]["starts_at"].clone(), 1, true).await;
+    assert_eq!(queued.body["status"], "waitlist", "{}", queued.body);
+
+    // un giorno senza data non si prenota
+    let closed = chrono::TimeZone::from_local_datetime(&chrono_tz::Europe::Rome, &midnight(6))
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let refused = book(json!(closed), 1, false).await;
+    assert_eq!(
+        refused.body["error"]["code"], "space.invalid",
+        "{}",
+        refused.body
+    );
+
+    // l'evento a una data sola
+    settings["periods"] = json!([date(
+        9,
+        json!({"from": "20:30", "to": "22:30", "minutes": 120})
+    )]);
+    ok_204(call(&ctx, &c, "PUT", &path, Some(settings)).await);
+    let days = ok(call(&ctx, &c, "GET", &format!("/api/spaces/{space}/days"), None).await);
+    assert_eq!(days.as_array().unwrap().len(), 1, "{days}");
+    assert_eq!(
+        (days[0]["slots"].as_i64(), days[0]["places_left"].as_i64()),
+        (Some(1), Some(100))
+    );
+}

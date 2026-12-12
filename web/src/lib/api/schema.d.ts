@@ -8278,6 +8278,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/spaces/{space}/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I giorni con orari che si prenotano adesso in uno spazio aperto a tutti, coi posti rimasti:
+         *     per scegliere la data da un elenco o da un calendario. Senza accesso.
+         */
+        get: operations["public_space_slots.days"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/spaces/{space}/slots": {
         parameters: {
             query?: never;
@@ -8996,6 +9016,26 @@ export interface paths {
          *     Permesso `structure.manage`.
          */
         post: operations["space_closures.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I giorni con orari che si prenotano adesso, coi posti rimasti: per scegliere la data da un
+         *     elenco o da un calendario. Basta l'accesso.
+         */
+        get: operations["space_slots.days"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -17028,6 +17068,8 @@ export interface components {
             starts_at: string;
         };
         Slot: {
+            /** @description Il turno è tutto il giorno (una data senza orario). */
+            all_day: boolean;
             /**
              * Format: int64
              * @description Prezzo per una persona (o per l'orario) secondo la tariffa della fascia.
@@ -17068,6 +17110,28 @@ export interface components {
             /** Format: uuid */
             section_id: string;
             tags: string[];
+        };
+        /** @description Un giorno con orari che si prenotano adesso. */
+        SpaceDay: {
+            /** @description Un turno solo, di tutto il giorno (una data senza orario). */
+            all_day: boolean;
+            /** Format: date */
+            day: string;
+            /**
+             * Format: int32
+             * @description Quelli ancora liberi.
+             */
+            free: number;
+            /**
+             * Format: int32
+             * @description Spazio condiviso: i posti rimasti nell'orario più libero.
+             */
+            places_left?: number | null;
+            /**
+             * Format: int32
+             * @description Gli orari prenotabili del giorno, liberi o pieni.
+             */
+            slots: number;
         };
         SpaceInput: {
             active?: boolean;
@@ -36625,6 +36689,40 @@ export interface operations {
             };
         };
     };
+    "public_space_slots.days": {
+        parameters: {
+            query?: {
+                /** @description Dal giorno (predefinito oggi). */
+                from?: string | null;
+                /** @description Al giorno (predefinito fin dove si prenota). */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                space: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceDay"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "public_space_slots.index": {
         parameters: {
             query: {
@@ -38168,6 +38266,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "space_slots.days": {
+        parameters: {
+            query?: {
+                /** @description Dal giorno (predefinito oggi). */
+                from?: string | null;
+                /** @description Al giorno (predefinito fin dove si prenota). */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                space: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceDay"][];
                 };
             };
         };

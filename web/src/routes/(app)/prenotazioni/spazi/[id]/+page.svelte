@@ -6,6 +6,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import SortableList from '#lib/components/app/sortable-list.svelte';
@@ -133,6 +134,80 @@
 	let holidays = $state(s.closed_on_holidays ?? false);
 	let perPerson = $state(s.codes_per_person ?? false);
 
+	// le date singole sono periodi di apertura di un giorno col codice `data-…`, nella stessa fascia
+	// per ogni giorno della settimana: tutto il giorno (`all_day`) o con l'orario
+	type DateBand = {
+		from?: string;
+		to?: string;
+		minutes?: number;
+		all_day?: boolean;
+		capacity?: number;
+	};
+	type DateRow = {
+		day: string;
+		allDay: boolean;
+		from: string;
+		to: string;
+		capacity: number | null;
+	};
+	const isDate = (p: Schemas['SpacePeriod']) => p.kind === 'open' && p.code.startsWith('data-');
+	let dates = $state<DateRow[]>(
+		periods.filter(isDate).flatMap((p) =>
+			(Object.values(p.hours as Record<string, DateBand[]>)[0] ?? []).map((b) => ({
+				day: p.starts_on,
+				allDay: !!b.all_day,
+				from: b.from ?? '20:00',
+				to: b.to ?? '22:00',
+				capacity: b.capacity ?? null
+			}))
+		)
+	);
+	const noHours = !Object.keys(hours).length;
+	let mode = $state<'weekly' | 'dates'>(
+		noHours && (dates.length > 0 || (!periods.length && s.kind === 'event')) ? 'dates' : 'weekly'
+	);
+	function addDate() {
+		const last = dates.at(-1)?.day;
+		const base = Date.parse(`${last ?? new Date().toLocaleDateString('sv')}T12:00:00`);
+		dates.push({
+			day: new Date(base + (last ? 7 : 1) * 86_400_000).toLocaleDateString('sv'),
+			allDay: true,
+			from: '20:00',
+			to: '22:00',
+			capacity: null
+		});
+	}
+	const span = (from: string, to: string) => {
+		const at = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+		return at(to) - at(from);
+	};
+	/** Le date come periodi, una per giorno con le sue fasce in ordine. */
+	function datePeriods(): Schemas['SpacePeriod'][] {
+		const days = [...new Set(dates.map((d) => d.day))].sort();
+		return days
+			.map((day) => [day, dates.filter((d) => d.day === day)] as const)
+			.map(([day, rows]) => {
+				const bands = rows
+					.map((r): DateBand => ({
+						...(r.allDay
+							? { all_day: true }
+							: { from: r.from, to: r.to, minutes: span(r.from, r.to) }),
+						...(r.capacity ? { capacity: r.capacity } : {})
+					}))
+					.sort((a, b) => (a.from ?? '').localeCompare(b.from ?? ''));
+				return {
+					code: `data-${day}`,
+					name: day,
+					kind: 'open',
+					starts_on: day,
+					ends_on: day,
+					yearly: false,
+					hours: Object.fromEntries(KEYS.map((k) => [k, bands])) as Schemas['SpacePeriod']['hours'],
+					price_list: null
+				};
+			});
+	}
+
 	let periodOpen = $state(false);
 	let periodKind = $state<'open' | 'closed'>('open');
 	let periodAt = $state<number | null>(null);
@@ -179,11 +254,13 @@
 					.filter(Boolean),
 				party_min: party.min || null,
 				party_max: party.max || null,
-				opening_hours: Object.fromEntries(
-					KEYS.flatMap((k, i) =>
-						days[i].open ? [[k, days[i].bands.map((b) => [b.from, b.to])]] : []
-					)
-				) as Schemas['BookingSettings']['opening_hours'],
+				opening_hours: (mode === 'dates'
+					? {}
+					: Object.fromEntries(
+							KEYS.flatMap((k, i) =>
+								days[i].open ? [[k, days[i].bands.map((b) => [b.from, b.to])]] : []
+							)
+						)) as Schemas['BookingSettings']['opening_hours'],
 				booking_rules: rules,
 				rates: rates.map((r) => ({
 					code: slug(r.label) || 'tariffa',
@@ -204,7 +281,8 @@
 					: (access.other ?? null)) as Schemas['BookingSettings']['condition'],
 				shared_capacity: shared || null,
 				price_list: priceList || null,
-				periods,
+				periods:
+					mode === 'dates' ? [...periods.filter((p) => !isDate(p)), ...datePeriods()] : periods,
 				closed_on_holidays: holidays,
 				codes_per_person: perPerson
 			} satisfies Schemas['BookingSettings']
@@ -339,95 +417,188 @@
 		</div>
 	</FormSection>
 
-	<FormSection
-		title={m.booking_settings_hours()}
-		description={m.booking_section_hours_hint()}
-		columns={1}
-	>
-		<div class="flex flex-col divide-y">
-			{#each days as d, i (i)}
-				<div class="grid grid-cols-[8.5rem_1fr] items-start gap-x-4 py-1.5">
-					<label class="flex h-9 items-center gap-2.5 text-sm font-medium">
-						<Checkbox bind:checked={d.open} />
-						{dayLong(i)}
-					</label>
-					{#if d.open}
-						<div class="flex flex-col gap-1.5">
-							{#each d.bands as b, j (j)}
-								<div class="flex items-center gap-2">
-									<Input
-										type="time"
-										class="w-28"
-										aria-label={`${dayLong(i)} ${m.spaces_close_from()}`}
-										required
-										bind:value={b.from}
-									/>
-									<span class="text-muted-foreground" aria-hidden="true">–</span>
-									<Input
-										type="time"
-										class="w-28"
-										aria-label={`${dayLong(i)} ${m.spaces_close_to()}`}
-										required
-										bind:value={b.to}
-									/>
-									{#if j > 0}
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={m.booking_settings_band_remove()}
-											onclick={() => d.bands.splice(j, 1)}
-										>
-											<XIcon />
-										</Button>
-									{:else}
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={m.booking_settings_band_add()}
-											title={m.booking_settings_band_add()}
-											onclick={() => d.bands.push({ from: '', to: '' })}
-										>
-											<PlusIcon />
-										</Button>
-									{/if}
-								</div>
-							{/each}
-						</div>
-					{:else}
-						<span class="flex h-9 items-center text-sm text-muted-foreground">
-							{m.booking_closed_day()}
-						</span>
-					{/if}
-				</div>
-			{/each}
-		</div>
-		<Field.FieldGroup>
-			<SwitchField id="bk-holidays" label={m.booking_settings_holidays()} bind:checked={holidays} />
-		</Field.FieldGroup>
+	<FormSection title={m.booking_schedule()} columns={1}>
+		<Field.Field class="md:max-w-sm">
+			<Field.FieldLabel for="bk-schedule">{m.booking_schedule()}</Field.FieldLabel>
+			<Choice
+				id="bk-schedule"
+				items={[
+					{ value: 'weekly', label: m.booking_schedule_weekly() },
+					{ value: 'dates', label: m.booking_schedule_dates() }
+				]}
+				bind:value={mode}
+			/>
+		</Field.Field>
 	</FormSection>
 
-	<FormSection title={m.period_title()} description={m.period_hint()} columns={1}>
-		{#snippet action()}
-			<Button variant="outline" size="sm" onclick={() => editPeriod(null, 'open')}>
-				<PlusIcon data-icon="inline-start" />
-				{m.period_add_open()}
-			</Button>
-			<Button variant="outline" size="sm" onclick={() => editPeriod(null, 'closed')}>
-				<PlusIcon data-icon="inline-start" />
-				{m.period_add_closed()}
-			</Button>
-		{/snippet}
-		{#if periods.length}
-			<DataTable
-				rows={periods}
-				key={(p) => p.code}
-				name={(p) => p.name}
-				label={m.period_title()}
-				columns={periodColumns}
-				menu={periodMenu}
-			/>
-		{/if}
-	</FormSection>
+	{#if mode === 'dates'}
+		<FormSection
+			title={m.booking_schedule_dates()}
+			description={m.booking_schedule_dates_hint()}
+			columns={1}
+		>
+			{#snippet action()}
+				<Button variant="outline" size="sm" onclick={addDate}>
+					<PlusIcon data-icon="inline-start" />
+					{m.booking_dates_add()}
+				</Button>
+			{/snippet}
+			{#if dates.length === 0}
+				<p class="text-sm text-muted-foreground">{m.booking_dates_empty()}</p>
+			{/if}
+			<div class="flex flex-col divide-y">
+				{#each dates as d, i (i)}
+					<div class="flex flex-wrap items-center gap-2 py-2">
+						<DatePicker class="w-44" aria-label={m.booking_date()} required bind:value={d.day} />
+						<label class="flex h-9 items-center gap-2 text-sm">
+							<Checkbox bind:checked={d.allDay} />
+							{m.booking_all_day()}
+						</label>
+						{#if !d.allDay}
+							<Input
+								type="time"
+								class="w-28"
+								aria-label={m.spaces_close_from()}
+								required
+								bind:value={d.from}
+							/>
+							<span class="text-muted-foreground" aria-hidden="true">–</span>
+							<Input
+								type="time"
+								class="w-28"
+								aria-label={m.spaces_close_to()}
+								required
+								bind:value={d.to}
+							/>
+						{/if}
+						{#if shared}
+							<Input
+								type="number"
+								min="1"
+								class="w-24"
+								aria-label={m.booking_dates_places()}
+								placeholder={String(shared)}
+								bind:value={d.capacity}
+							/>
+						{/if}
+						<Button
+							variant="ghost"
+							size="icon"
+							class="ms-auto"
+							aria-label={m.booking_dates_remove()}
+							onclick={() => dates.splice(i, 1)}
+						>
+							<Trash2Icon />
+						</Button>
+					</div>
+				{/each}
+			</div>
+			{#if shared}
+				<p class="text-sm text-muted-foreground">{m.booking_dates_places_hint()}</p>
+			{/if}
+			<Field.FieldGroup>
+				<SwitchField
+					id="bk-holidays"
+					label={m.booking_settings_holidays()}
+					bind:checked={holidays}
+				/>
+			</Field.FieldGroup>
+		</FormSection>
+	{:else}
+		<FormSection
+			title={m.booking_settings_hours()}
+			description={m.booking_section_hours_hint()}
+			columns={1}
+		>
+			<div class="flex flex-col divide-y">
+				{#each days as d, i (i)}
+					<div class="grid grid-cols-[8.5rem_1fr] items-start gap-x-4 py-1.5">
+						<label class="flex h-9 items-center gap-2.5 text-sm font-medium">
+							<Checkbox bind:checked={d.open} />
+							{dayLong(i)}
+						</label>
+						{#if d.open}
+							<div class="flex flex-col gap-1.5">
+								{#each d.bands as b, j (j)}
+									<div class="flex items-center gap-2">
+										<Input
+											type="time"
+											class="w-28"
+											aria-label={`${dayLong(i)} ${m.spaces_close_from()}`}
+											required
+											bind:value={b.from}
+										/>
+										<span class="text-muted-foreground" aria-hidden="true">–</span>
+										<Input
+											type="time"
+											class="w-28"
+											aria-label={`${dayLong(i)} ${m.spaces_close_to()}`}
+											required
+											bind:value={b.to}
+										/>
+										{#if j > 0}
+											<Button
+												variant="ghost"
+												size="icon"
+												aria-label={m.booking_settings_band_remove()}
+												onclick={() => d.bands.splice(j, 1)}
+											>
+												<XIcon />
+											</Button>
+										{:else}
+											<Button
+												variant="ghost"
+												size="icon"
+												aria-label={m.booking_settings_band_add()}
+												title={m.booking_settings_band_add()}
+												onclick={() => d.bands.push({ from: '', to: '' })}
+											>
+												<PlusIcon />
+											</Button>
+										{/if}
+									</div>
+								{/each}
+							</div>
+						{:else}
+							<span class="flex h-9 items-center text-sm text-muted-foreground">
+								{m.booking_closed_day()}
+							</span>
+						{/if}
+					</div>
+				{/each}
+			</div>
+			<Field.FieldGroup>
+				<SwitchField
+					id="bk-holidays"
+					label={m.booking_settings_holidays()}
+					bind:checked={holidays}
+				/>
+			</Field.FieldGroup>
+		</FormSection>
+
+		<FormSection title={m.period_title()} description={m.period_hint()} columns={1}>
+			{#snippet action()}
+				<Button variant="outline" size="sm" onclick={() => editPeriod(null, 'open')}>
+					<PlusIcon data-icon="inline-start" />
+					{m.period_add_open()}
+				</Button>
+				<Button variant="outline" size="sm" onclick={() => editPeriod(null, 'closed')}>
+					<PlusIcon data-icon="inline-start" />
+					{m.period_add_closed()}
+				</Button>
+			{/snippet}
+			{#if periods.length}
+				<DataTable
+					rows={periods}
+					key={(p) => p.code}
+					name={(p) => p.name}
+					label={m.period_title()}
+					columns={periodColumns}
+					menu={periodMenu}
+				/>
+			{/if}
+		</FormSection>
+	{/if}
 
 	<FormSection
 		title={m.booking_section_rules()}
