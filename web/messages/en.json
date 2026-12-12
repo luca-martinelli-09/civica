@@ -4501,5 +4501,21 @@
 	"se_preview": "Preview",
 	"se_preview_hidden": "This email's text contains a personal link and stays only in the email.",
 	"se_preview_missing": "The preview can no longer be built.",
-	"se_preview_note": "Without personal links or attachments."
+	"se_preview_note": "Without personal links or attachments.",
+	"charge_amount_change": "Change amount",
+	"charge_amount_discount": "Discount",
+	"charge_amount_free": "Free of charge",
+	"charge_amount_free_hint": "The charge goes to zero and shows as “Free”: the booking or enrolment stays as it is.",
+	"charge_amount_hint": "The instalments follow the new amount. If a payment already has its receipt, correct it with a credit note.",
+	"charge_amount_new": "New amount (€)",
+	"charge_amount_discount_by": "Discount in",
+	"charge_amount_percent": "Percentage (%)",
+	"charge_amount_euros": "Euros (€)",
+	"charge_amount_from_to": "From {from} to {to}",
+	"online_link_email": "Email the link to whoever pays",
+	"online_link_emailed": "Payment link for {amount} emailed to whoever pays:",
+	"error_charge_documented": "A payment of this charge already has its receipt or invoice: correct the amount with a credit note.",
+	"error_charge_paid_beyond": "The new amount is below what has already been paid: first refund the payment or reverse it with a credit note.",
+	"activity_entity_charge_adjustment": "Charge adjustment",
+	"activity_f_reason": "Reason"
 }

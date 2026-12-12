@@ -4501,5 +4501,21 @@
 	"se_preview": "Vorschau",
 	"se_preview_hidden": "Der Text dieser E-Mail enthält einen persönlichen Link und bleibt nur in der E-Mail.",
 	"se_preview_missing": "Die Vorschau lässt sich nicht mehr erstellen.",
-	"se_preview_note": "Ohne persönliche Links und Anhänge."
+	"se_preview_note": "Ohne persönliche Links und Anhänge.",
+	"charge_amount_change": "Betrag ändern",
+	"charge_amount_discount": "Rabatt",
+	"charge_amount_free": "Kostenlos",
+	"charge_amount_free_hint": "Die Forderung wird auf null gesetzt und als „Kostenlos“ angezeigt: Buchung oder Anmeldung bleiben, wie sie sind.",
+	"charge_amount_hint": "Die Raten folgen dem neuen Betrag. Hat eine Zahlung bereits ihre Quittung, wird per Gutschrift korrigiert.",
+	"charge_amount_new": "Neuer Betrag (€)",
+	"charge_amount_discount_by": "Rabatt in",
+	"charge_amount_percent": "Prozent (%)",
+	"charge_amount_euros": "Euro (€)",
+	"charge_amount_from_to": "Von {from} auf {to}",
+	"online_link_email": "Link per E-Mail an die zahlende Person senden",
+	"online_link_emailed": "Zahlungslink über {amount} per E-Mail an die zahlende Person gesendet:",
+	"error_charge_documented": "Eine Zahlung dieser Forderung hat bereits Quittung oder Rechnung: Der Betrag wird per Gutschrift korrigiert.",
+	"error_charge_paid_beyond": "Der neue Betrag liegt unter dem bereits Gezahlten: Zuerst die Zahlung erstatten oder per Gutschrift stornieren.",
+	"activity_entity_charge_adjustment": "Korrektur der Forderung",
+	"activity_f_reason": "Grund"
 }

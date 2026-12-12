@@ -2,11 +2,13 @@ import { api, type Schemas } from '#lib/api.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
-	const [booking, spaces, activity] = await Promise.all([
+	const [booking, spaces, activity, notes] = await Promise.all([
 		api<Schemas['Booking']>(`/bookings/${params.id}`, { fetch }),
 		api<Schemas['BookableSpace'][]>('/bookable-spaces', { fetch }),
 		// il registro è della segreteria: chi non lo vede ha la pagina senza
-		api<Schemas['ActivityEntry'][]>(`/bookings/${params.id}/activity`, { fetch }).catch(() => [])
+		api<Schemas['ActivityEntry'][]>(`/bookings/${params.id}/activity`, { fetch }).catch(() => []),
+		// le note sono degli operatori che vedono le persone: chi no, ha la pagina senza
+		api<Schemas['NoteItem'][]>(`/bookings/${params.id}/notes`, { fetch }).catch(() => null)
 	]);
 	// i pagamenti come nella scheda della persona, solo per l'addebito della prenotazione
 	const person = <T>(path: string) => api<T>(`/persons/${booking.person_id}${path}`, { fetch });
@@ -30,6 +32,7 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		booking,
 		space: spaces.find((s) => s.id === booking.space_id),
 		activity,
+		notes,
 		charges: mine,
 		payments: payments.filter((p) => p.allocations.some((a) => installments.has(a.installment_id))),
 		credit,

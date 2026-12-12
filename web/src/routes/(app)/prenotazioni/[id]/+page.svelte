@@ -11,6 +11,7 @@
 	import EnrollmentActivity from '#lib/components/enrollments/enrollment-activity.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import ChargesCard from '#lib/components/party/charges-card.svelte';
+	import NotesCard from '#lib/components/party/notes-card.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -28,7 +29,7 @@
 	/**
 	 * La pagina di una prenotazione per la segreteria: in testata lo stato e il menu per cambiarlo
 	 * (in qualunque stato, anche riaprendo un'annullata; oltre la capienza lo si conferma), sotto i
-	 * dati, il pagamento, i partecipanti, la modifica e il registro delle modifiche.
+	 * dati, il pagamento, le note, i partecipanti, la modifica e il registro delle modifiche.
 	 */
 	let { data }: PageProps = $props();
 
@@ -107,8 +108,16 @@
 	];
 	// i campi del registro che non dicono niente a chi legge
 	const hidden = ['charge_id', 'rate_applied', 'code', 'link_origin', 'space_id', 'booking_id'];
+	// il tipo delle rettifiche dell'addebito (importo, sconto, gratis, annullo)
+	const kinds: Record<string, () => string> = {
+		modification: m.charge_amount_change,
+		discount: m.charge_amount_discount,
+		write_off: m.charge_amount_free,
+		cancellation: m.pay_status_cancelled
+	};
 	const format = (field: string, v: unknown) => {
 		if (field === 'answers') return answersText(form, v) || '—';
+		if (field === 'kind' && typeof v === 'string' && kinds[v]) return kinds[v]();
 		// una giornata intera: il giorno, non la mezzanotte
 		if (field === 'starts_at' && typeof v === 'string' && allDay(b.starts_at, b.ends_at))
 			return `${weekdayDate(v.endsWith('Z') ? v : `${v}Z`)} · ${m.booking_all_day()}`;
@@ -247,6 +256,10 @@
 	/>
 {/if}
 <PaymentActions bind:this={actions} />
+
+{#if data.notes}
+	<NotesCard path={`/bookings/${b.id}/notes`} notes={data.notes} />
+{/if}
 
 {#if people.length}
 	<PageSection title={m.booking_people()} count={people.length} bare>
