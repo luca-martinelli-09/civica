@@ -53,11 +53,11 @@ autorizzazioni, input, upload, token pubblici, segreti nel repository e intestaz
 | Giustificativi delle spese senza controllo del tipo né limite di dimensione | bassa | corretto (`1f08887`) |
 | Limite per IP su una rotta inesistente; check-in senza limite | info | corretto (`1f08887`) |
 | Chiave d'esempio accettata in produzione | info | corretto (`1f08887`) |
-| Nessuna Content-Security-Policy sulle pagine | bassa | da decidere: va provata con paraglide e gli script inline |
-| Blocco del login per sola email: chi conosce un indirizzo può tenere bloccato l'utente | bassa | da decidere: contare per email e IP, o un ritardo crescente |
-| `GET /auth/handoff?token=` fa entrare chi apre il link (login CSRF) | bassa | da decidere: pagina di conferma o POST |
-| `POST /portal/children` senza limite di numero | bassa | da decidere |
-| Funzioni `SECURITY DEFINER` eseguibili da `PUBLIC` (RLS comunque attiva) | info | serve una migrazione: `revoke execute … from public` |
+| Nessuna Content-Security-Policy sulle pagine | bassa | corretto (`9407bdb`): nonce di SvelteKit, stili `unsafe-inline`; solo nella build, da provare nel browser |
+| Blocco del login per sola email: chi conosce un indirizzo può tenere bloccato l'utente | bassa | corretto (`dbcaa22`): 5 per email e IP, 50 per email in 15 minuti |
+| `GET /auth/handoff?token=` fa entrare chi apre il link (login CSRF) | bassa | corretto (`f9b43d0`): pagina `/passaggio` con conferma, `POST /auth/handoff/redeem` |
+| `POST /portal/children` senza limite di numero | bassa | corretto (`2817951`): 10 figli per account, 20 richieste l'ora per IP |
+| Funzioni `SECURITY DEFINER` eseguibili da `PUBLIC` (RLS comunque attiva) | info | corretto (`3e2df39`): migrazione `0022` |
 | Ricerca enti della console senza escape di `%`/`_` | info | da correggere |
 | Rigenerazione della sessione al login e `SameSite` del cookie | da verificare | il codice del framework non è sull'host |
 
