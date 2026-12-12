@@ -114,7 +114,8 @@ pub async fn resolve_tenant(
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())
         .unwrap_or_default();
-    // Prima il sottodominio della piattaforma, poi i domini propri attivi (analisi §13.13).
+    // Prima il sottodominio della piattaforma, poi i domini propri attivi (analisi §13.13). Un ente
+    // archiviato dalla console non si apre più: 404 come uno che non c'è.
     let slug = slug_from_host(host, &state.base_domain);
     use crate::sql::Fetch as _;
     // SQL: l'ente dal sottodominio o dal dominio proprio attivo (join a sinistra, ordine sul
@@ -124,7 +125,7 @@ pub async fn resolve_tenant(
                 coalesce(d.allow_backoffice, true) as backoffice, t.status = 'inactive' as read_only
          from platform.tenant t
          left join platform.tenant_domain d on d.tenant_id = t.id and d.host = $2 and d.status = 'active'
-         where t.slug = $1 or d.host is not null
+         where (t.slug = $1 or d.host is not null) and t.status <> 'archived'
          order by t.slug = $1 desc
          limit 1",
     )

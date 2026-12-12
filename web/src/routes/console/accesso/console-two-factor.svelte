@@ -1,18 +1,25 @@
 <script lang="ts">
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import AuthCard from '#lib/components/auth/auth-card.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import RecoveryCodesList from '../recovery-codes-list.svelte';
 
 	/** Verifica in due passaggi dell'operatore: attivazione (QR, codice, codici di recupero) o codice. */
-	let { stage, ondone }: { stage: 'setup' | 'challenge'; ondone: () => void } = $props();
+	let {
+		stage,
+		ondone,
+		onback
+	}: { stage: 'setup' | 'challenge'; ondone: () => void; onback: () => void } = $props();
 
 	let setup = $state<Schemas['TwoFactorSetup'] | null>(null);
 	let recoveryCodes = $state<string[] | null>(null);
 	let code = $state('');
+	let pending = $state(false);
 	let error = $state<string | null>(null);
 	const fail = (e: unknown) => (error = e instanceof ApiError ? e.message : m.error_internal());
 
@@ -26,6 +33,7 @@
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		error = null;
+		pending = true;
 		try {
 			const body = { code } satisfies Schemas['CodeRequest'];
 			if (stage === 'setup') {
@@ -40,44 +48,25 @@
 			}
 		} catch (err) {
 			fail(err);
+		} finally {
+			pending = false;
 		}
-	}
-
-	function download() {
-		const blob = new Blob([(recoveryCodes ?? []).join('\n') + '\n'], { type: 'text/plain' });
-		const link = document.createElement('a');
-		link.href = URL.createObjectURL(blob);
-		link.download = 'codici-di-recupero-console.txt';
-		link.click();
-		URL.revokeObjectURL(link.href);
 	}
 </script>
 
-<Card.Root class="mx-auto w-full max-w-sm">
-	<Card.Header>
-		<Card.Title><h1>{m.twofa_code_title()}</h1></Card.Title>
-		<Card.Description>
-			{stage === 'setup' ? m.twofa_scan() : m.twofa_code_description()}
-		</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
-		{#if error}<ErrorAlert message={error} />{/if}
-		{#if recoveryCodes}
-			<p class="text-sm">{m.twofa_recovery_description()}</p>
-			<ul class="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
-				{#each recoveryCodes as recovery (recovery)}<li>{recovery}</li>{/each}
-			</ul>
-			<div class="flex flex-wrap gap-2">
-				<Button
-					variant="outline"
-					onclick={() => navigator.clipboard.writeText((recoveryCodes ?? []).join('\n'))}
-				>
-					{m.twofa_recovery_copy()}
-				</Button>
-				<Button variant="outline" onclick={download}>{m.twofa_recovery_download()}</Button>
-				<Button onclick={ondone}>{m.twofa_recovery_done()}</Button>
-			</div>
-		{:else}
+{#if recoveryCodes}
+	<AuthCard title={m.twofa_recovery_title()} description={m.twofa_recovery_description()}>
+		<RecoveryCodesList codes={recoveryCodes} />
+		{#snippet footer()}
+			<Button class="w-full" onclick={ondone}>{m.twofa_recovery_done()}</Button>
+		{/snippet}
+	</AuthCard>
+{:else}
+	<AuthCard
+		title={m.twofa_code_title()}
+		description={stage === 'setup' ? m.twofa_scan() : m.twofa_code_description()}
+	>
+		<div class="flex flex-col gap-4">
 			{#if setup}
 				<div class="mx-auto w-48 rounded-md bg-white p-2 [&_svg]:h-auto [&_svg]:w-full">
 					<!-- SVG generato dal nostro backend dall'indirizzo otpauth: nessun contenuto esterno -->
@@ -88,13 +77,28 @@
 					{m.twofa_manual()} <code class="break-all">{setup.secret}</code>
 				</p>
 			{/if}
-			<form class="flex flex-col gap-4" onsubmit={submit}>
-				<Field.Field>
-					<Field.FieldLabel for="op-code">{m.twofa_code_label()}</Field.FieldLabel>
-					<Input id="op-code" autocomplete="one-time-code" required bind:value={code} />
-				</Field.Field>
-				<Button type="submit">{stage === 'setup' ? m.twofa_enable() : m.twofa_verify()}</Button>
+			<form id="op-code-form" onsubmit={submit}>
+				<Field.FieldGroup>
+					{#if error}<ErrorAlert message={error} />{/if}
+					<Field.Field data-invalid={error ? true : undefined}>
+						<Field.FieldLabel for="op-code">{m.twofa_code_label()}</Field.FieldLabel>
+						<Input
+							id="op-code"
+							autocomplete="one-time-code"
+							required
+							bind:value={code}
+							aria-invalid={error ? true : undefined}
+						/>
+					</Field.Field>
+				</Field.FieldGroup>
 			</form>
-		{/if}
-	</Card.Content>
-</Card.Root>
+		</div>
+		{#snippet footer()}
+			<Button type="submit" form="op-code-form" class="w-full" disabled={pending}>
+				{#if pending}<Spinner data-icon="inline-start" />{/if}
+				{stage === 'setup' ? m.twofa_enable() : m.twofa_verify()}
+			</Button>
+			<Button variant="link" onclick={onback}>{m.back_to_login()}</Button>
+		{/snippet}
+	</AuthCard>
+{/if}

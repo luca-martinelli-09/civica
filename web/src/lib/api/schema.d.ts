@@ -6902,6 +6902,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/invitation/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accetta l'invito scegliendo la password (link valido una volta, 48 ore): si apre la sessione
+         *     che attiva la verifica in due passaggi.
+         */
+        post: operations["platform_operators.accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/login": {
         parameters: {
             query?: never;
@@ -6973,6 +6993,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/operator-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le azioni degli operatori, dalle più recenti, a pagine e coi filtri. */
+        get: operations["operator_actions.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/operators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gli operatori (non gli eliminati), per nome. */
+        get: operations["platform_operators.index"];
+        put?: never;
+        /**
+         * Invita un operatore: riceve per email il link (48 ore) per scegliere la password; al primo
+         *     accesso attiva la verifica in due passaggi.
+         */
+        post: operations["platform_operators.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/operators/{operator}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambia nome ed email di un operatore. */
+        put: operations["platform_operators.update"];
+        post?: never;
+        /** Elimina un operatore (non sé stesso): non entra più, l'email si libera, nome e storico restano. */
+        delete: operations["platform_operators.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/operators/{operator}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manda un nuovo invito a chi non ha ancora scelto la password. */
+        post: operations["platform_operators.resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/operators/{operator}/reset-2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Toglie la verifica in due passaggi a un altro operatore (telefono e codici persi) e ne chiude le
+         *     sessioni: al prossimo accesso la riattiva.
+         */
+        post: operations["platform_operators.reset_two_factor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/operators/{operator}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disattiva (chiudendo le sue sessioni) o riattiva un operatore; non sé stesso. */
+        post: operations["platform_operators.update_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il profilo dell'operatore, con le sessioni ancora aperte. */
+        get: operations["platform_profile.show"];
+        /** Cambia nome ed email dell'operatore. */
+        put: operations["platform_profile.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/profile/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cambia la password con quella attuale; le altre sessioni si chiudono. */
+        post: operations["platform_profile.password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/profile/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Nuovi codici di recupero, con un codice dell'app: i vecchi non valgono più. Mostrati una volta. */
+        post: operations["platform_profile.recovery_codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/profile/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Chiude tutte le altre sessioni dell'operatore. */
+        delete: operations["platform_profile.destroy_other_sessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/profile/sessions/{session}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Chiude una sessione dell'operatore (non questa: per questa c'è «Esci»). */
+        delete: operations["platform_profile.destroy_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/recoveries": {
         parameters: {
             query?: never;
@@ -7031,10 +7247,74 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gli enti della piattaforma, dai più recenti, al massimo 100. */
+        /** Gli enti della piattaforma, a pagine, dai più recenti. */
         get: operations["platform_tenants.index"];
         put?: never;
+        /** Crea un ente col suo primo amministratore, che riceve l'invito dell'ente (link di 7 giorni). */
+        post: operations["platform_tenants.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/tenants/{tenant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** La scheda dell'ente: dati, numeri, amministratori e le azioni degli operatori. */
+        get: operations["platform_tenants.show"];
+        /** Cambia il nome dell'ente (l'indirizzo resta: è il dominio di accesso e delle passkey). */
+        put: operations["platform_tenants.update"];
         post?: never;
+        /**
+         * Elimina per sempre un ente archiviato, con la sua esportazione già scaricata: tutte le righe,
+         *     i file e l'esportazione stessa. Nel registro restano nome, indirizzo e righe tolte.
+         */
+        delete: operations["platform_tenant_archives.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/tenants/{tenant}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archivia l'ente: non si apre più, i dati restano per 30 giorni. */
+        post: operations["platform_tenant_archives.archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/tenants/{tenant}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scarica l'esportazione dell'ente archiviato (un archivio ZIP che `tenant-restore` sa
+         *     ripristinare); scaricata, l'ente si può eliminare.
+         */
+        get: operations["platform_tenant_archives.download"];
+        put?: never;
+        /**
+         * Prepara l'esportazione di un ente archiviato: tutte le sue righe e i suoi file in un archivio,
+         *     da scaricare prima di eliminarlo. Ne sostituisce una precedente.
+         */
+        post: operations["platform_tenant_archives.export"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7058,6 +7338,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/tenants/{tenant}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ripristina un ente archiviato da meno di 30 giorni: torna attivo. L'esportazione fatta da
+         *     archiviato si toglie (un'altra archiviazione ne vorrà una nuova).
+         */
+        post: operations["platform_tenant_archives.restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/tenants/{tenant}/status": {
         parameters: {
             query?: never;
@@ -7067,7 +7367,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura. */
+        /**
+         * Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura. Non un archiviato,
+         *     che prima si ripristina.
+         */
         post: operations["platform_tenants.update_status"];
         delete?: never;
         options?: never;
@@ -11764,6 +12067,14 @@ export interface components {
             /** @description La chiave intera: si mostra solo ora, poi resta solo il suo hash. */
             token: string;
         };
+        CreatedOperator: {
+            /** Format: uuid */
+            id: string;
+        };
+        CreatedTenant: {
+            /** Format: uuid */
+            id: string;
+        };
         CreatedWebhook: {
             /** Format: uuid */
             id: string;
@@ -14263,6 +14574,19 @@ export interface components {
             /** @description L'oggetto, per i modelli email. */
             subject?: string | null;
         };
+        NewTenantInput: {
+            email: string;
+            /** @description Il primo amministratore, che riceve l'invito per scegliere la password. */
+            first_name: string;
+            last_name: string;
+            /** @description `asd`, `ssd`, `aps`, `odv`, `ets`, `other`. */
+            legal_form: string;
+            name: string;
+            /** @description L'indirizzo: `<slug>.<dominio della piattaforma>`; non si cambia più. */
+            slug: string;
+            /** @description Codice fiscale dell'entità giuridica (11 cifre). */
+            tax_code: string;
+        };
         NewVersion: {
             /** @description A cosa serve, in breve. */
             description?: string | null;
@@ -14787,6 +15111,52 @@ export interface components {
             /** Format: date */
             opening_on: string;
         };
+        OperatorAction: {
+            /** @description `tenant.create`, `tenant.archive`, `operator.invite`, `profile.password`… */
+            action: string;
+            /** Format: date-time */
+            at: string;
+            /** @description I dettagli dell'azione (prima e dopo, indirizzo…), senza segreti. */
+            details: unknown;
+            /** Format: uuid */
+            id: string;
+            ip?: string | null;
+            /** Format: uuid */
+            operator_id: string;
+            operator_name: string;
+            /** Format: uuid */
+            target_id?: string | null;
+            /** @description Il nome dell'oggetto, se c'è ancora (ente o operatore). */
+            target_name?: string | null;
+            /** @description `tenant`, `operator`, `access_recovery`, `session`. */
+            target_type?: string | null;
+        };
+        OperatorActionPage: {
+            /** @description Le azioni presenti nel registro, per il filtro. */
+            actions: string[];
+            items: components["schemas"]["OperatorAction"][];
+            /** @description Gli operatori, per il filtro (anche gli eliminati, che restano nello storico). */
+            operators: components["schemas"]["FilterChoice"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
+        OperatorInput: {
+            email: string;
+            name: string;
+        };
+        OperatorInvitationAccept: {
+            /** @description Almeno 12 caratteri. */
+            password: string;
+            /** @description Il token del link dell'invito. */
+            token: string;
+        };
         OperatorLogin: {
             email: string;
             password: string;
@@ -14796,8 +15166,40 @@ export interface components {
             /** @description Solo con `active` la console si apre; prima i passaggi della verifica in due passaggi. */
             stage: components["schemas"]["OperatorStage"];
         };
+        OperatorProfile: {
+            email: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_login_at?: string | null;
+            name: string;
+            /**
+             * Format: int32
+             * @description Codici di recupero ancora da usare.
+             */
+            recovery_codes_left: number;
+            sessions: components["schemas"]["OperatorSessionRow"][];
+            two_factor: boolean;
+        };
+        OperatorSessionRow: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description La sessione di questa richiesta. */
+            current: boolean;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            ip?: string | null;
+            /** @description `setup`, `challenge`, `active`. */
+            stage: string;
+            user_agent?: string | null;
+        };
         /** @enum {string} */
         OperatorStage: "setup" | "challenge" | "active";
+        OperatorStatusInput: {
+            active: boolean;
+        };
         OptionItem: {
             active?: boolean;
             code: string;
@@ -15284,6 +15686,31 @@ export interface components {
              */
             total: number;
         };
+        Page_PlatformTenant: {
+            items: {
+                /** @description Archiviato da più di 30 giorni: non si ripristina più, si elimina. */
+                archive_expired: boolean;
+                /** Format: date-time */
+                archived_at?: string | null;
+                /** Format: date-time */
+                created_at: string;
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+                /** @description `active`, `inactive` (sola lettura) o `archived` (non si apre più). */
+                status: string;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         /** @description Un periodo coperto con la sua quota: l'addebito e l'ultimo incasso valido, se ci sono. */
         PaidPeriod: {
             /**
@@ -15423,6 +15850,11 @@ export interface components {
             /** Format: date-time */
             last_used_at?: string | null;
             name: string;
+        };
+        PasswordChange: {
+            current_password: string;
+            /** @description Almeno 12 caratteri. */
+            password: string;
         };
         PayeeAccount: {
             /** @description Inserito da chi accede: lui non può verificarlo. */
@@ -15818,14 +16250,34 @@ export interface components {
              */
             share_bp: number;
         };
+        PlatformOperator: {
+            /** Format: date-time */
+            created_at: string;
+            email: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_login_at?: string | null;
+            /** @description È l'operatore della richiesta. */
+            me: boolean;
+            name: string;
+            /** @description `invited` (non ha ancora scelto la password), `active`, `inactive`. */
+            status: string;
+            /** @description Ha attivato la verifica in due passaggi. */
+            two_factor: boolean;
+        };
         PlatformTenant: {
+            /** @description Archiviato da più di 30 giorni: non si ripristina più, si elimina. */
+            archive_expired: boolean;
+            /** Format: date-time */
+            archived_at?: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
             id: string;
             name: string;
             slug: string;
-            /** @description `active` o `inactive` (sola lettura). */
+            /** @description `active`, `inactive` (sola lettura) o `archived` (non si apre più). */
             status: string;
         };
         PolicyInput: {
@@ -17581,6 +18033,40 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description Un amministratore dell'ente (ruolo di sistema). */
+        TenantAdmin: {
+            email: string;
+            /** Format: date-time */
+            last_login_at?: string | null;
+            name: string;
+            /** @description `invited`, `active`, `disabled`. */
+            status: string;
+        };
+        TenantDeletion: {
+            /** @description L'indirizzo dell'ente, scritto per conferma. */
+            slug: string;
+        };
+        /** @description La scheda di un ente nella console. */
+        TenantDetail: components["schemas"]["PlatformTenant"] & {
+            /**
+             * Format: int64
+             * @description Gli account attivi.
+             */
+            accounts: number;
+            /** @description Le ultime azioni degli operatori sull'ente (stato, archiviazione…), dalle più recenti. */
+            actions: components["schemas"]["OperatorAction"][];
+            admins: components["schemas"]["TenantAdmin"][];
+            dpa_version?: string | null;
+            /** Format: date-time */
+            export_downloaded_at?: string | null;
+            /** Format: date-time */
+            exported_at?: string | null;
+            legal_form?: string | null;
+            legal_name?: string | null;
+            /** Format: int64 */
+            persons: number;
+            tax_code?: string | null;
+        };
         TenantLanguage: {
             default_locale: string;
             supported: string[];
@@ -17591,6 +18077,10 @@ export interface components {
         TenantStatusInput: {
             /** @description `active` o `inactive` (sola lettura). */
             status: string;
+        };
+        TenantUpdate: {
+            /** @description Il nome dell'ente, come lo vedono le famiglie. */
+            name: string;
         };
         TermInput: {
             plural: string;
@@ -33750,6 +34240,47 @@ export interface operations {
             };
         };
     };
+    "platform_operators.accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorInvitationAccept"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorMe"];
+                };
+            };
+            /** @description `auth.token_invalid`, `auth.password_too_short` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `rate_limited` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "platform_sessions.store": {
         parameters: {
             query?: never;
@@ -33864,6 +34395,527 @@ export interface operations {
             };
         };
     };
+    "operator_actions.index": {
+        parameters: {
+            query?: {
+                /** @description L'operatore che ha agito. */
+                operator?: string | null;
+                /** @description Il tipo di azione, o la sua famiglia (`tenant` per tutte le `tenant.*`). */
+                action?: string | null;
+                /** @description `tenant`, `operator`, `access_recovery`, `session`. */
+                target_type?: string | null;
+                target_id?: string | null;
+                /** @description Dal giorno (italiano). */
+                from?: string | null;
+                /** @description Fino al giorno (italiano). */
+                to?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorActionPage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_operators.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformOperator"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_operators.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedOperator"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.email_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_operators.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.email_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_operators.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.self` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_operators.resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `console.invalid`: ha già la password */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_operators.reset_two_factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.self` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_operators.update_status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operator: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorStatusInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.self` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_profile.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorProfile"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_profile.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.email_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_profile.password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `console.wrong_password`, `auth.password_too_short` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.too_many_attempts` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_profile.recovery_codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description `auth.invalid_code` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.too_many_attempts` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_profile.destroy_other_sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_profile.destroy_session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.self` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "access_recoveries.index": {
         parameters: {
             query?: never;
@@ -33962,6 +35014,14 @@ export interface operations {
             query?: {
                 /** @description Cerca nel nome o nell'indirizzo dell'ente. */
                 q?: string | null;
+                /** @description `active`, `inactive`, `archived`. */
+                status?: string | null;
+                /** @description `created_at` (predefinito, decrescente) o `name`, con `-` davanti per il decrescente. */
+                sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -33974,10 +35034,279 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlatformTenant"][];
+                    "application/json": components["schemas"]["Page_PlatformTenant"];
+                };
+            };
+            /** @description `request.invalid`: un filtro o un ordine che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_tenants.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTenantInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedTenant"];
+                };
+            };
+            /** @description `signup.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `signup.slug_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_tenants.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_tenants.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantUpdate"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_tenant_archives.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantDeletion"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `console.slug_mismatch` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.not_archived`, `console.export_required` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_tenant_archives.archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.archived` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_tenant_archives.download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            /** @description `not_found`: nessuna esportazione */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_tenant_archives.export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.not_archived` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34020,6 +35349,42 @@ export interface operations {
             };
         };
     };
+    "platform_tenant_archives.restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.not_archived`, `console.archive_expired` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "platform_tenants.update_status": {
         parameters: {
             query?: never;
@@ -34042,6 +35407,15 @@ export interface operations {
                 content?: never;
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `console.archived` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -26556,6 +26556,57 @@
         }
       }
     },
+    "/platform/invitation/accept": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Accetta l'invito scegliendo la password (link valido una volta, 48 ore): si apre la sessione\nche attiva la verifica in due passaggi.",
+        "operationId": "platform_operators.accept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorInvitationAccept"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorMe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`auth.token_invalid`, `auth.password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/login": {
       "post": {
         "tags": [
@@ -26695,6 +26746,719 @@
         }
       }
     },
+    "/platform/operator-actions": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Le azioni degli operatori, dalle più recenti, a pagine e coi filtri.",
+        "operationId": "operator_actions.index",
+        "parameters": [
+          {
+            "name": "operator",
+            "in": "query",
+            "description": "L'operatore che ha agito.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "description": "Il tipo di azione, o la sua famiglia (`tenant` per tutte le `tenant.*`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "target_type",
+            "in": "query",
+            "description": "`tenant`, `operator`, `access_recovery`, `session`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Dal giorno (italiano).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Fino al giorno (italiano).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorActionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/operators": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Gli operatori (non gli eliminati), per nome.",
+        "operationId": "platform_operators.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformOperator"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Invita un operatore: riceve per email il link (48 ore) per scegliere la password; al primo\naccesso attiva la verifica in due passaggi.",
+        "operationId": "platform_operators.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedOperator"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/operators/{operator}": {
+      "put": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Cambia nome ed email di un operatore.",
+        "operationId": "platform_operators.update",
+        "parameters": [
+          {
+            "name": "operator",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Elimina un operatore (non sé stesso): non entra più, l'email si libera, nome e storico restano.",
+        "operationId": "platform_operators.destroy",
+        "parameters": [
+          {
+            "name": "operator",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.self`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/operators/{operator}/invitation": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Manda un nuovo invito a chi non ha ancora scelto la password.",
+        "operationId": "platform_operators.resend",
+        "parameters": [
+          {
+            "name": "operator",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`console.invalid`: ha già la password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/operators/{operator}/reset-2fa": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Toglie la verifica in due passaggi a un altro operatore (telefono e codici persi) e ne chiude le\nsessioni: al prossimo accesso la riattiva.",
+        "operationId": "platform_operators.reset_two_factor",
+        "parameters": [
+          {
+            "name": "operator",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.self`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/operators/{operator}/status": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Disattiva (chiudendo le sue sessioni) o riattiva un operatore; non sé stesso.",
+        "operationId": "platform_operators.update_status",
+        "parameters": [
+          {
+            "name": "operator",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorStatusInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.self`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/profile": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Il profilo dell'operatore, con le sessioni ancora aperte.",
+        "operationId": "platform_profile.show",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Cambia nome ed email dell'operatore.",
+        "operationId": "platform_profile.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/profile/password": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Cambia la password con quella attuale; le altre sessioni si chiudono.",
+        "operationId": "platform_profile.password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`console.wrong_password`, `auth.password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`auth.too_many_attempts`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/profile/recovery-codes": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Nuovi codici di recupero, con un codice dell'app: i vecchi non valgono più. Mostrati una volta.",
+        "operationId": "platform_profile.recovery_codes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`auth.invalid_code`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`auth.too_many_attempts`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/profile/sessions": {
+      "delete": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Chiude tutte le altre sessioni dell'operatore.",
+        "operationId": "platform_profile.destroy_other_sessions",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/profile/sessions/{session}": {
+      "delete": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Chiude una sessione dell'operatore (non questa: per questa c'è «Esci»).",
+        "operationId": "platform_profile.destroy_session",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.self`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/recoveries": {
       "get": {
         "tags": [
@@ -26820,7 +27584,7 @@
         "tags": [
           "platform"
         ],
-        "summary": "Gli enti della piattaforma, dai più recenti, al massimo 100.",
+        "summary": "Gli enti della piattaforma, a pagine, dai più recenti.",
         "operationId": "platform_tenants.index",
         "parameters": [
           {
@@ -26834,6 +27598,52 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`active`, `inactive`, `archived`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`created_at` (predefinito, decrescente) o `name`, con `-` davanti per il decrescente.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -26842,16 +27652,365 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PlatformTenant"
-                  }
+                  "$ref": "#/components/schemas/Page_PlatformTenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro o un ordine che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
           },
           "401": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Crea un ente col suo primo amministratore, che riceve l'invito dell'ente (link di 7 giorni).",
+        "operationId": "platform_tenants.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTenantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedTenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`signup.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`signup.slug_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/tenants/{tenant}": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "La scheda dell'ente: dati, numeri, amministratori e le azioni degli operatori.",
+        "operationId": "platform_tenants.show",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Cambia il nome dell'ente (l'indirizzo resta: è il dominio di accesso e delle passkey).",
+        "operationId": "platform_tenants.update",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Elimina per sempre un ente archiviato, con la sua esportazione già scaricata: tutte le righe,\ni file e l'esportazione stessa. Nel registro restano nome, indirizzo e righe tolte.",
+        "operationId": "platform_tenant_archives.destroy",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantDeletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`console.slug_mismatch`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.not_archived`, `console.export_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/tenants/{tenant}/archive": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Archivia l'ente: non si apre più, i dati restano per 30 giorni.",
+        "operationId": "platform_tenant_archives.archive",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.archived`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/tenants/{tenant}/export": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Scarica l'esportazione dell'ente archiviato (un archivio ZIP che `tenant-restore` sa\nripristinare); scaricata, l'ente si può eliminare.",
+        "operationId": "platform_tenant_archives.download",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: nessuna esportazione",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Prepara l'esportazione di un ente archiviato: tutte le sue righe e i suoi file in un archivio,\nda scaricare prima di eliminarlo. Ne sostituisce una precedente.",
+        "operationId": "platform_tenant_archives.export",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.not_archived`",
             "content": {
               "application/json": {
                 "schema": {
@@ -26915,12 +28074,57 @@
         }
       }
     },
+    "/platform/tenants/{tenant}/restore": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Ripristina un ente archiviato da meno di 30 giorni: torna attivo. L'esportazione fatta da\narchiviato si toglie (un'altra archiviazione ne vorrà una nuova).",
+        "operationId": "platform_tenant_archives.restore",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.not_archived`, `console.archive_expired`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/tenants/{tenant}/status": {
       "post": {
         "tags": [
           "platform"
         ],
-        "summary": "Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura.",
+        "summary": "Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura. Non un archiviato,\nche prima si ripristina.",
         "operationId": "platform_tenants.update_status",
         "parameters": [
           {
@@ -26949,6 +28153,16 @@
           },
           "400": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`console.archived`",
             "content": {
               "application/json": {
                 "schema": {
@@ -41726,6 +42940,30 @@
           }
         }
       },
+      "CreatedOperator": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreatedTenant": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "CreatedWebhook": {
         "type": "object",
         "required": [
@@ -49252,6 +50490,45 @@
           }
         }
       },
+      "NewTenantInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "slug",
+          "legal_form",
+          "tax_code",
+          "first_name",
+          "last_name",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Il primo amministratore, che riceve l'invito per scegliere la password."
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "legal_form": {
+            "type": "string",
+            "description": "`asd`, `ssd`, `aps`, `odv`, `ets`, `other`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "L'indirizzo: `<slug>.<dominio della piattaforma>`; non si cambia più."
+          },
+          "tax_code": {
+            "type": "string",
+            "description": "Codice fiscale dell'entità giuridica (11 cifre)."
+          }
+        }
+      },
       "NewVersion": {
         "type": "object",
         "required": [
@@ -50879,6 +52156,148 @@
           }
         }
       },
+      "OperatorAction": {
+        "type": "object",
+        "required": [
+          "id",
+          "operator_id",
+          "operator_name",
+          "action",
+          "details",
+          "at"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`tenant.create`, `tenant.archive`, `operator.invite`, `profile.password`…"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "details": {
+            "description": "I dettagli dell'azione (prima e dopo, indirizzo…), senza segreti."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operator_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operator_name": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "target_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il nome dell'oggetto, se c'è ancora (ente o operatore)."
+          },
+          "target_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`tenant`, `operator`, `access_recovery`, `session`."
+          }
+        }
+      },
+      "OperatorActionPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "operators",
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Le azioni presenti nel registro, per il filtro."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperatorAction"
+            }
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterChoice"
+            },
+            "description": "Gli operatori, per il filtro (anche gli eliminati, che restano nello storico)."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "OperatorInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "OperatorInvitationAccept": {
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "Almeno 12 caratteri."
+          },
+          "token": {
+            "type": "string",
+            "description": "Il token del link dell'invito."
+          }
+        }
+      },
       "OperatorLogin": {
         "type": "object",
         "required": [
@@ -50910,6 +52329,94 @@
           }
         }
       },
+      "OperatorProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "two_factor",
+          "recovery_codes_left",
+          "sessions"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_login_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "recovery_codes_left": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Codici di recupero ancora da usare."
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperatorSessionRow"
+            }
+          },
+          "two_factor": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OperatorSessionRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "stage",
+          "current",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "La sessione di questa richiesta."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "description": "`setup`, `challenge`, `active`."
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "OperatorStage": {
         "type": "string",
         "enum": [
@@ -50917,6 +52424,17 @@
           "challenge",
           "active"
         ]
+      },
+      "OperatorStatusInput": {
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        }
       },
       "OptionItem": {
         "type": "object",
@@ -52397,6 +53915,77 @@
           }
         }
       },
+      "Page_PlatformTenant": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "slug",
+                "name",
+                "status",
+                "created_at",
+                "archive_expired"
+              ],
+              "properties": {
+                "archive_expired": {
+                  "type": "boolean",
+                  "description": "Archiviato da più di 30 giorni: non si ripristina più, si elimina."
+                },
+                "archived_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "`active`, `inactive` (sola lettura) o `archived` (non si apre più)."
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
       "PaidPeriod": {
         "type": "object",
         "description": "Un periodo coperto con la sua quota: l'addebito e l'ultimo incasso valido, se ci sono.",
@@ -52765,6 +54354,22 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "PasswordChange": {
+        "type": "object",
+        "required": [
+          "current_password",
+          "password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "Almeno 12 caratteri."
           }
         }
       },
@@ -53980,6 +55585,53 @@
           }
         }
       },
+      "PlatformOperator": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "status",
+          "two_factor",
+          "me",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_login_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "me": {
+            "type": "boolean",
+            "description": "È l'operatore della richiesta."
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`invited` (non ha ancora scelto la password), `active`, `inactive`."
+          },
+          "two_factor": {
+            "type": "boolean",
+            "description": "Ha attivato la verifica in due passaggi."
+          }
+        }
+      },
       "PlatformTenant": {
         "type": "object",
         "required": [
@@ -53987,9 +55639,21 @@
           "slug",
           "name",
           "status",
-          "created_at"
+          "created_at",
+          "archive_expired"
         ],
         "properties": {
+          "archive_expired": {
+            "type": "boolean",
+            "description": "Archiviato da più di 30 giorni: non si ripristina più, si elimina."
+          },
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -54006,7 +55670,7 @@
           },
           "status": {
             "type": "string",
-            "description": "`active` o `inactive` (sola lettura)."
+            "description": "`active`, `inactive` (sola lettura) o `archived` (non si apre più)."
           }
         }
       },
@@ -59398,6 +61062,125 @@
           }
         }
       },
+      "TenantAdmin": {
+        "type": "object",
+        "description": "Un amministratore dell'ente (ruolo di sistema).",
+        "required": [
+          "name",
+          "email",
+          "status"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "last_login_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`invited`, `active`, `disabled`."
+          }
+        }
+      },
+      "TenantDeletion": {
+        "type": "object",
+        "required": [
+          "slug"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "L'indirizzo dell'ente, scritto per conferma."
+          }
+        }
+      },
+      "TenantDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PlatformTenant"
+          },
+          {
+            "type": "object",
+            "required": [
+              "persons",
+              "accounts",
+              "admins",
+              "actions"
+            ],
+            "properties": {
+              "accounts": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Gli account attivi."
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OperatorAction"
+                },
+                "description": "Le ultime azioni degli operatori sull'ente (stato, archiviazione…), dalle più recenti."
+              },
+              "admins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TenantAdmin"
+                }
+              },
+              "dpa_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "export_downloaded_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "exported_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "legal_form": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "legal_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "persons": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "tax_code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "La scheda di un ente nella console."
+      },
       "TenantLanguage": {
         "type": "object",
         "required": [
@@ -59436,6 +61219,18 @@
           "status": {
             "type": "string",
             "description": "`active` o `inactive` (sola lettura)."
+          }
+        }
+      },
+      "TenantUpdate": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Il nome dell'ente, come lo vedono le famiglie."
           }
         }
       },

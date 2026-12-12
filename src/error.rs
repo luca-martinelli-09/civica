@@ -289,6 +289,22 @@ pub enum AppError {
     SignupInvalid(String),
     #[error("indirizzo già in uso")]
     SlugTaken,
+    #[error("l'operatore non può farlo su sé stesso")]
+    ConsoleSelf,
+    #[error("l'ente non è archiviato")]
+    ConsoleNotArchived,
+    #[error("l'ente è archiviato")]
+    ConsoleArchived,
+    #[error("l'ente è archiviato da più di 30 giorni")]
+    ConsoleArchiveExpired,
+    #[error("serve l'esportazione scaricata")]
+    ConsoleExportRequired,
+    #[error("l'indirizzo scritto non è quello dell'ente")]
+    ConsoleSlugMismatch,
+    #[error("email già di un altro operatore")]
+    ConsoleEmailTaken,
+    #[error("password attuale sbagliata")]
+    ConsoleWrongPassword,
     #[error("recupero dell'accesso non valido: {0}")]
     RecoveryInvalid(String),
     #[error("recupero dell'accesso in attesa")]
@@ -574,6 +590,14 @@ impl AppError {
             Self::TenantReadOnly => "tenant.read_only",
             Self::SignupInvalid(_) => "signup.invalid",
             Self::SlugTaken => "signup.slug_taken",
+            Self::ConsoleSelf => "console.self",
+            Self::ConsoleNotArchived => "console.not_archived",
+            Self::ConsoleArchived => "console.archived",
+            Self::ConsoleArchiveExpired => "console.archive_expired",
+            Self::ConsoleExportRequired => "console.export_required",
+            Self::ConsoleSlugMismatch => "console.slug_mismatch",
+            Self::ConsoleEmailTaken => "console.email_taken",
+            Self::ConsoleWrongPassword => "console.wrong_password",
             Self::RecoveryInvalid(_) => "recovery.invalid",
             Self::RecoveryWaiting => "recovery.waiting",
             Self::RecoveryObjected => "recovery.objected",
@@ -620,6 +644,12 @@ impl AppError {
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::TenantReadOnly => StatusCode::FORBIDDEN,
             Self::SlugTaken
+            | Self::ConsoleSelf
+            | Self::ConsoleNotArchived
+            | Self::ConsoleArchived
+            | Self::ConsoleArchiveExpired
+            | Self::ConsoleExportRequired
+            | Self::ConsoleEmailTaken
             | Self::RecoveryWaiting
             | Self::RecoveryObjected
             | Self::ImportUndoBlocked(_) => StatusCode::CONFLICT,
@@ -782,6 +812,7 @@ impl AppError {
             | Self::ConsentDeclarationRequired => StatusCode::BAD_REQUEST,
             Self::AlreadyMember | Self::MemberNumberTaken => StatusCode::CONFLICT,
             Self::CheckBlocked(_) => StatusCode::CONFLICT,
+            Self::ConsoleSlugMismatch | Self::ConsoleWrongPassword => StatusCode::BAD_REQUEST,
             Self::TokenInvalid | Self::PasswordTooShort | Self::PersonWithoutEmail => {
                 StatusCode::BAD_REQUEST
             }
@@ -823,6 +854,10 @@ const FIELDS: &[(&str, &str)] = &[
     ("person.phone_invalid", "phone"),
     ("person.email_invalid", "email"),
     ("auth.password_too_short", "password"),
+    ("console.slug_mismatch", "slug"),
+    ("console.email_taken", "email"),
+    ("console.wrong_password", "current_password"),
+    ("signup.slug_taken", "slug"),
     ("domain.invalid", "host"),
     ("domain.taken", "host"),
     ("structure.code_invalid", "code"),

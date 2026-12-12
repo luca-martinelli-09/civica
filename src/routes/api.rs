@@ -41,7 +41,7 @@ use crate::http::handlers::{
     offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrences, offer_options,
     offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
     offer_teachers, offer_type_requirements, offer_types, offers, office_role_grants, offices,
-    online_payments, option_lists, organization_charges, organization_duplicates,
+    online_payments, operator_actions, option_lists, organization_charges, organization_duplicates,
     organization_estimates, organization_invoices, organization_photos, organization_relations,
     organizations, parties, party_activity, party_estimates, party_invoices, passkey_logins,
     passkeys, password_resets, payee_accounts, payment_receipts, payment_refunds, payment_voids,
@@ -51,11 +51,12 @@ use crate::http::handlers::{
     person_exports, person_imports, person_issued_documents, person_labels, person_passes,
     person_payee_accounts, person_payments, person_photos, person_register, person_relations,
     person_relationships, person_standing_groups, person_tax_summary, persons, places,
-    platform_sessions, platform_tenants, platform_two_factor, portal_absences,
-    portal_asset_categories, portal_asset_loans, portal_cards, portal_conduct,
-    portal_document_files, portal_document_requests, portal_engagements, portal_enrollments,
-    portal_family, portal_fiscal_documents, portal_loan_requests, portal_offer_notices,
-    portal_offers, portal_payments, portal_people, portal_person_documents, portal_person_photos,
+    platform_operators, platform_profile, platform_sessions, platform_tenant_archives,
+    platform_tenants, platform_two_factor, portal_absences, portal_asset_categories,
+    portal_asset_loans, portal_cards, portal_conduct, portal_document_files,
+    portal_document_requests, portal_engagements, portal_enrollments, portal_family,
+    portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
+    portal_payments, portal_people, portal_person_documents, portal_person_photos,
     portal_recoveries, portal_register, portal_safeguarding_reports, portal_tax_summary,
     practice_types, practices, price_lists, price_rules, profiles, project_images, project_tasks,
     projects, public_access_recoveries, public_bookable_spaces, public_booking_payments,
@@ -823,8 +824,37 @@ fn platform_routes() -> Api {
         .routes(routes!(platform_two_factor::setup))
         .routes(routes!(platform_two_factor::confirm))
         .routes(routes!(platform_two_factor::verify))
-        .routes(routes!(platform_tenants::index))
+        .routes(routes!(platform_tenants::index, platform_tenants::store))
+        .routes(routes!(
+            platform_tenants::show,
+            platform_tenants::update,
+            platform_tenant_archives::destroy
+        ))
         .routes(routes!(platform_tenants::update_status))
+        .routes(routes!(platform_tenant_archives::archive))
+        .routes(routes!(platform_tenant_archives::restore))
+        .routes(routes!(
+            platform_tenant_archives::export,
+            platform_tenant_archives::download
+        ))
+        .routes(routes!(
+            platform_operators::index,
+            platform_operators::store
+        ))
+        .routes(routes!(
+            platform_operators::update,
+            platform_operators::destroy
+        ))
+        .routes(routes!(platform_operators::update_status))
+        .routes(routes!(platform_operators::reset_two_factor))
+        .routes(routes!(platform_operators::resend))
+        .routes(routes!(platform_operators::accept))
+        .routes(routes!(platform_profile::show, platform_profile::update))
+        .routes(routes!(platform_profile::password))
+        .routes(routes!(platform_profile::recovery_codes))
+        .routes(routes!(platform_profile::destroy_session))
+        .routes(routes!(platform_profile::destroy_other_sessions))
+        .routes(routes!(operator_actions::index))
         .routes(routes!(login_failures::index))
         .routes(routes!(signups::store))
         .routes(routes!(access_recoveries::store))

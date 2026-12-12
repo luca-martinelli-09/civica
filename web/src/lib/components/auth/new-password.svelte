@@ -16,9 +16,15 @@
 		title,
 		description,
 		submitLabel,
+		minLength = 10,
+		hint = m.new_password_hint(),
 		ondone
 	}: {
-		endpoint: '/auth/password-reset/confirm' | '/auth/invitation/accept';
+		endpoint:
+			'/auth/password-reset/confirm' | '/auth/invitation/accept' | '/platform/invitation/accept';
+		/** I caratteri minimi (12 per gli operatori della console). */
+		minLength?: number;
+		hint?: string;
 		title: string;
 		description: string;
 		submitLabel: string;
@@ -61,13 +67,13 @@
 					id="password"
 					type="password"
 					autocomplete="new-password"
-					minlength={10}
+					minlength={minLength}
 					maxlength={200}
 					required
 					bind:value={password}
 					aria-describedby="password-hint"
 				/>
-				<Field.FieldDescription id="password-hint">{m.new_password_hint()}</Field.FieldDescription>
+				<Field.FieldDescription id="password-hint">{hint}</Field.FieldDescription>
 			</Field.Field>
 			<Field.Field data-invalid={mismatch ? true : undefined}>
 				<Field.FieldLabel for="repeat">{m.new_password_repeat()}</Field.FieldLabel>

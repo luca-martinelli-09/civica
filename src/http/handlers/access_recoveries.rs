@@ -28,7 +28,7 @@ fn invalid(why: impl Into<String>) -> AppError {
 }
 
 /// L'indirizzo dell'ente sul suo dominio, con la porta della console in sviluppo.
-fn origin(state: &AppState, headers: &HeaderMap, slug: &str) -> String {
+pub(crate) fn origin(state: &AppState, headers: &HeaderMap, slug: &str) -> String {
     let scheme = if state.secure_cookies {
         "https"
     } else {
@@ -171,6 +171,13 @@ pub async fn store(
             after: json!({ "new_admin": email }),
         })
         .await?;
+    crate::actions::console::record(
+        &operator,
+        "access_recovery.open",
+        Some(("tenant", id)),
+        json!({ "recovery": row.id, "new_admin": email, "wait_days": wait }),
+    )
+    .await?;
     Ok(Created(row))
 }).await
 }
@@ -278,6 +285,13 @@ pub async fn complete(
         .filter(col("id").eq(id))
         .update(values! { completed_at: db::raw!("now()"), completed_by_operator_id: operator.id })
         .await?;
+    crate::actions::console::record(
+        &operator,
+        "access_recovery.complete",
+        Some(("tenant", tenant_id)),
+        json!({ "recovery": id, "new_admin": email }),
+    )
+    .await?;
     Ok(NoContent)
 }).await
 }

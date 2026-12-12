@@ -308,3 +308,14 @@ document-email-body = { $body }
 notice-document-email-name = Invio di un documento
 notice-document-email-description = Al destinatario di una fattura, una nota di credito o un preventivo, col PDF allegato: oggetto e testo li scrive chi invia.
 email-arg-body = il testo scritto da chi invia
+
+operator-invite-subject = Sei invitato nella console della piattaforma
+operator-invite-body =
+    Ciao { $name },
+
+    sei stato invitato come operatore della console. Per entrare scegli una password entro { $hours } ore:
+
+    { $link }
+
+    Al primo accesso attiverai la verifica in due passaggi con un'app di autenticazione.
+    Se non sai di cosa si tratta, ignora questa email.
