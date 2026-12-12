@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { placesLeft } from '#lib/booking.js';
 	import { parseDate, type DateValue } from '@internationalized/date';
 	import { api, type Schemas } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -50,7 +51,7 @@
 				: m.booking_full()
 			: [
 					d.all_day ? m.booking_all_day() : '',
-					d.places_left != null ? m.booking_places_left({ count: d.places_left }) : ''
+					d.places_left != null ? placesLeft(d.places_left) : ''
 				]
 					.filter(Boolean)
 					.join(' · ');

@@ -44,7 +44,7 @@
 		d.pay_online &&
 			open &&
 			b.status !== 'waitlist' &&
-			b.due_cents > 0 &&
+			data.owed > 0 &&
 			!!b.installment_id &&
 			!!data.person?.can_pay
 	);
@@ -197,7 +197,9 @@
 {/if}
 
 <PageSection title={m.booking_manage_payment()}>
-	{#if b.with_pass}
+	{#if b.status === 'waitlist'}
+		<p class="text-sm">{m.booking_waitlist_payment_hint()}</p>
+	{:else if b.with_pass}
 		<p class="text-sm">{m.booking_paid_with_pass()}</p>
 	{:else if !b.amount_cents}
 		<p class="text-sm">{m.booking_free_hint()}</p>
@@ -208,8 +210,8 @@
 				...(open || data.paid > 0
 					? [{ label: m.booking_paid_amount(), value: money(data.paid) }]
 					: []),
-				...(open && b.due_cents > 0
-					? [{ label: m.booking_due_amount(), value: money(b.due_cents) }]
+				...(open && data.owed > 0
+					? [{ label: m.booking_due_amount(), value: money(data.owed) }]
 					: [])
 			]}
 		/>
@@ -219,7 +221,7 @@
 					{m.booking_closed_paid({ name: data.site.name })}
 				</p>
 			{/if}
-		{:else if b.due_cents > 0 && !payable && b.status !== 'waitlist'}
+		{:else if data.owed > 0 && !payable && b.status !== 'waitlist'}
 			<p class="text-sm text-muted-foreground">
 				{d.pay_online ? m.booking_pay_ask({ name: data.site.name }) : m.booking_pay_on_site_hint()}
 			</p>
@@ -260,7 +262,7 @@
 			f={d.signature}
 			siteName={data.site.name}
 			{paidCents}
-			dueCents={open ? b.due_cents : 0}
+			dueCents={open ? data.owed : 0}
 			withPass={b.with_pass}
 			shares={b.participants.length > 0}
 			{payable}
@@ -272,6 +274,6 @@
 	</PageSection>
 {:else if payable}
 	<Button class="w-full sm:w-auto sm:self-start" onclick={pay}>
-		{m.portal_pay_now({ amount: money(b.due_cents) })}
+		{m.portal_pay_now({ amount: money(data.owed) })}
 	</Button>
 {/if}

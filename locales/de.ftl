@@ -208,7 +208,7 @@ booking-body =
     Hallo { $name },
 
     { $status ->
-        [held] wir halten { $space } am { $when } für Sie frei. Um die Buchung zu bestätigen, bezahlen Sie { $amount } über den Link unten: Ohne rechtzeitige Zahlung wird die Zeit wieder frei.
+        [held] wir halten { $space } am { $when } für Sie frei. Um die Buchung zu bestätigen, bezahlen Sie { $amount } über den Link unten: Ohne rechtzeitige Zahlung wird der Platz wieder frei.
         [pending] wir haben Ihre Buchung von { $space } am { $when } erhalten: Das Sekretariat bestätigt sie, wir schreiben Ihnen sofort.
         [waitlist] { $space } am { $when } ist voll: Sie stehen auf der Warteliste. Wird ein Platz frei, schreiben wir Ihnen.
         [rejected] die Buchung von { $space } am { $when } wurde nicht angenommen: { $reason }

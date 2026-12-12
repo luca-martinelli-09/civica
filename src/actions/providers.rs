@@ -55,6 +55,18 @@ pub(crate) async fn start(
     if installment_ids.is_empty() {
         return Err(invalid("rate"));
     }
+    // un pagamento online lasciato a metà (si è tornati indietro dal provider) lascia il posto al
+    // nuovo: se poi arrivasse lo stesso, lo tratta l'esito in ritardo (la parte in più a credito)
+    // SQL: `exists` sulle ripartizioni delle rate
+    crate::sql::query(
+        "update payment p set status = 'cancelled'
+         where p.status = 'pending' and p.provider is not null
+           and exists (select 1 from payment_allocation pa
+                       where pa.tenant_id = p.tenant_id and pa.payment_id = p.id and pa.installment_id = any($1))",
+    )
+    .bind(installment_ids)
+    .exec()
+    .await?;
     // SQL: lucchetto sulle rate (`for update of i`) col residuo dagli incassi validi
     let open: Vec<(Uuid, i64, Uuid)> = crate::sql::query(
         "select i.id,

@@ -1291,6 +1291,33 @@ async fn turni_di_fila_e_prenotazione_senza_accesso(app: laravel::Application) {
         checkout.body
     );
 
+    // chi torna indietro dalla pagina del provider può ripartire: l'incasso lasciato a metà si
+    // annulla e il nuovo chiede di nuovo l'intero
+    let again = public(
+        "POST",
+        "/api/public/booking-payments".into(),
+        Some(json!({"code": code})),
+    )
+    .await;
+    assert_eq!(
+        (again.status.as_u16(), again.body["amount_cents"].as_i64()),
+        (201, Some(2000)),
+        "{}",
+        again.body
+    );
+    let first = checkout.body["provider_ref"].as_str().unwrap().to_owned();
+    let first_payment = tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        Payment::query()
+            .filter(Payment::provider_ref.eq(first.as_str()))
+            .first()
+            .await
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(first_payment.status, "cancelled");
+    let checkout = again;
+
     // pagina di pagamento aperta e abbandonata: il posto torna libero, non dopo un giorno
     let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     tenancy::run(tenant, async || {

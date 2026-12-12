@@ -19,8 +19,11 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		: null;
 	const charge = money?.charges.find((c) => c.id === b.charge_id);
 	const installments = new Set(charge?.installments.map((i) => i.id) ?? []);
-	const payments = (money?.payments ?? []).filter((p) =>
-		p.allocations.some((a) => installments.has(a.installment_id))
+	// i pagamenti online lasciati a metà e poi annullati non dicono niente a chi ha prenotato
+	const payments = (money?.payments ?? []).filter(
+		(p) =>
+			!['cancelled', 'failed'].includes(p.status) &&
+			p.allocations.some((a) => installments.has(a.installment_id))
 	);
 	// il già incassato sulle rate dell'addebito di chi ha prenotato (le quote degli altri a parte)
 	const paid = payments
@@ -28,5 +31,10 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		.flatMap((p) => p.allocations)
 		.filter((a) => installments.has(a.installment_id))
 		.reduce((s, a) => s + a.amount_cents, 0);
-	return { detail, person, payments, paid };
+	// il dovuto per chi prenota: un pagamento online lasciato a metà non conta come pagato
+	const total = (charge?.installments ?? [])
+		.filter((i) => !i.cancelled)
+		.reduce((s, i) => s + i.amount_cents, 0);
+	const owed = charge && !charge.cancelled ? Math.max(0, total - paid) : b.due_cents;
+	return { detail, person, payments, paid, owed };
 };

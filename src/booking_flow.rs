@@ -468,21 +468,34 @@ async fn bill(
     account: Option<Uuid>,
 ) -> Result<Uuid, AppError> {
     // SQL: nome dal jsonb i18n e natura dell'entrata dalla tariffa o dal tariffario scritti nel jsonb
-    let (name, entity, section, local, nature): (String, Uuid, Uuid, NaiveDateTime, String) =
-        crate::sql::query(
+    let (name, entity, section, local, nature, all_day): (
+        String,
+        Uuid,
+        Uuid,
+        NaiveDateTime,
+        String,
+        bool,
+    ) = crate::sql::query(
             "select coalesce(s.name_i18n ->> 'it', s.code), u.legal_entity_id, u.id,
                     (b.starts_at at time zone 'UTC') at time zone 'Europe/Rome',
                     coalesce((select r.revenue_nature_code from space_rate r
                               where r.space_id = b.space_id and r.code = b.rate_applied ->> 'code' and r.retired_at is null),
                              (select l.revenue_nature_code from price_list l where l.code = b.rate_applied ->> 'price_list'),
-                             'specific_consideration')
+                             'specific_consideration'),
+                    b.ends_at - b.starts_at >= interval '23 hours'
              from booking b join space s on s.tenant_id = b.tenant_id and s.id = b.space_id
              join section u on u.tenant_id = s.tenant_id and u.id = s.section_id
              where b.id = $1",
         )
         .bind(booking).one()
         .await?;
-    let description = format!("Prenotazione {name} {}", local.format("%d/%m/%Y %H:%M"));
+    // una giornata intera è il giorno, non la mezzanotte
+    let when = local.format(if all_day {
+        "%d/%m/%Y"
+    } else {
+        "%d/%m/%Y %H:%M"
+    });
+    let description = format!("Prenotazione {name} {when}");
     crate::booking_shares::charge(
         "booking",
         entity,

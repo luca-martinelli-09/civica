@@ -21,7 +21,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { payMethods, spaceKinds, spaceStatusItems } from '#lib/booking.js';
+	import { payMethods, spaceKinds, spaceStatusItems, placesLeft } from '#lib/booking.js';
 	import { emptyForm, withKeys } from '#lib/participation.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -554,7 +554,7 @@
 								{b.free === 0
 									? m.booking_full()
 									: b.places_left != null
-										? m.booking_places_left({ count: b.places_left })
+										? placesLeft(b.places_left)
 										: ''}
 							</span>
 						{/if}

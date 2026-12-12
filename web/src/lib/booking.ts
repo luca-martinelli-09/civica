@@ -106,3 +106,7 @@ export const bookingTone = (status: string) =>
 			: status === 'rejected'
 				? ('danger' as const)
 				: ('muted' as const);
+
+/** I posti liberi, al singolare quando ne resta uno. */
+export const placesLeft = (count: number) =>
+	count === 1 ? m.booking_place_left_one() : m.booking_places_left({ count });

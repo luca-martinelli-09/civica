@@ -208,7 +208,7 @@ booking-body =
     Ciao { $name },
 
     { $status ->
-        [held] abbiamo tenuto per te { $space } il { $when }. Per confermare la prenotazione paga { $amount } dal link qui sotto: se non paghi in tempo, l'orario torna libero.
+        [held] abbiamo tenuto per te { $space } il { $when }. Per confermare la prenotazione paga { $amount } dal link qui sotto: se non paghi in tempo, il posto torna libero.
         [pending] abbiamo ricevuto la tua prenotazione di { $space } il { $when }: la segreteria la conferma e ti scriviamo appena lo fa.
         [waitlist] { $space } il { $when } è pieno: sei in lista d'attesa. Se si libera un posto ti scriviamo.
         [rejected] la prenotazione di { $space } il { $when } non è stata accettata: { $reason }

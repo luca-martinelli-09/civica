@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { placesLeft } from '#lib/booking.js';
 	import { api, type Schemas } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -140,9 +141,7 @@
 				: queueable(whole)
 					? m.booking_slot_waitlist()
 					: m.booking_full(),
-			whole.free && whole.places_left != null
-				? m.booking_places_left({ count: whole.places_left })
-				: ''
+			whole.free && whole.places_left != null ? placesLeft(whole.places_left) : ''
 		]
 			.filter(Boolean)
 			.join(' · ')}
@@ -177,7 +176,7 @@
 								: m.booking_taken()}
 					</span>
 					{#if s.free && s.places_left != null}
-						<span class="text-xs">{m.booking_places_left({ count: s.places_left })}</span>
+						<span class="text-xs">{placesLeft(s.places_left)}</span>
 					{/if}
 				</Button>
 			{/each}

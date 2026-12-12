@@ -208,7 +208,7 @@ booking-body =
     Hello { $name },
 
     { $status ->
-        [held] we are holding { $space } for you on { $when }. To confirm the booking pay { $amount } from the link below: if you don't pay in time, the slot becomes free again.
+        [held] we are holding { $space } for you on { $when }. To confirm the booking pay { $amount } from the link below: if you don't pay in time, the place becomes free again.
         [pending] we received your booking of { $space } on { $when }: the office will confirm it and we'll write to you as soon as they do.
         [waitlist] { $space } on { $when } is full: you are on the waiting list. We'll write to you if a place becomes free.
         [rejected] the booking of { $space } on { $when } was not accepted: { $reason }
