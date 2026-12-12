@@ -9,6 +9,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
+	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 
@@ -23,12 +24,14 @@
 		name: string;
 		min_age: number | string;
 		guardian_consent_under: number | string;
+		guardian_consent_rule: string;
 		active: boolean;
 	}>({
 		code: '',
 		name: '',
 		min_age: '',
 		guardian_consent_under: '',
+		guardian_consent_rule: 'one',
 		active: true
 	});
 
@@ -46,6 +49,7 @@
 					name: '',
 					min_age: '',
 					guardian_consent_under: '',
+					guardian_consent_rule: 'one',
 					active: true
 				};
 		open = true;
@@ -140,6 +144,18 @@
 			</Field.Field>
 		</div>
 		<Field.FieldDescription>{m.reltype_requirements_hint()}</Field.FieldDescription>
+		<Field.Field>
+			<Field.FieldLabel for="rt-rule">{m.reltype_consent_rule()}</Field.FieldLabel>
+			<Choice
+				id="rt-rule"
+				items={[
+					{ value: 'one', label: m.signature_rule_one() },
+					{ value: 'one_with_declaration', label: m.signature_rule_one_with_declaration() },
+					{ value: 'both', label: m.signature_rule_both() }
+				]}
+				bind:value={form.guardian_consent_rule}
+			/>
+		</Field.Field>
 		<SwitchField id="rt-active" label={m.org_active()} bind:checked={form.active} />
 	</Field.FieldGroup>
 </FormDialog>

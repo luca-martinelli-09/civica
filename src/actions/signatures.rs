@@ -1,5 +1,5 @@
-//! Firme dei tutori (analisi §13.3.1) su iscrizioni e documenti emessi a un minore: per ogni tipo
-//! di offerta, offerta o modello di documento l'ente sceglie se basta un tutore, uno con la
+//! Firme dei tutori (analisi §13.3.1) su iscrizioni, documenti emessi e domande di ammissione di un
+//! minore: per ogni tipo di offerta, offerta, modello di documento o tipo di tessera l'ente sceglie se basta un tutore, uno con la
 //! dichiarazione che l'altro è d'accordo, o servono entrambi. Firmano i tutori con tutela in corso
 //! e `can_sign`; ogni firma si registra per tutore, solo in aggiunta.
 
@@ -37,7 +37,7 @@ pub(crate) fn complete(rule: &str, guardians: &[Uuid], signed: &[(Uuid, bool)]) 
     }
 }
 
-/// Registra la firma di un tutore su un'iscrizione o un documento; una seconda firma dello stesso
+/// Registra la firma di un tutore su un'iscrizione, un documento o una domanda di ammissione; una seconda firma dello stesso
 /// tutore non cambia nulla.
 pub(crate) async fn record(
     subject_table: &str,
@@ -71,7 +71,8 @@ pub struct Signature {
     pub signed_at: DateTime<Utc>,
 }
 
-/// Firme dei tutori su un documento emesso, con i tutori che possono ancora firmare.
+/// Firme dei tutori su un documento emesso o una domanda di ammissione, con i tutori che possono
+/// ancora firmare.
 #[derive(Serialize, Default, utoipa::ToSchema)]
 pub struct DocumentSignatures {
     /// Regola del modello; assente se il documento non chiede firme o la persona non è minorenne.
@@ -88,8 +89,9 @@ pub struct GuardianRef {
     pub name: String,
 }
 
-pub(crate) async fn of_document(
-    document: Uuid,
+pub(crate) async fn of_subject(
+    subject_table: &str,
+    subject: Uuid,
     ward: Uuid,
     rule: Option<String>,
 ) -> Result<DocumentSignatures, AppError> {
@@ -100,8 +102,8 @@ pub(crate) async fn of_document(
         });
     };
     let signed: Vec<Signature> = GuardianSignature::query()
-        .filter(GuardianSignature::subject_table.eq("issued_document"))
-        .filter(GuardianSignature::subject_id.eq(document))
+        .filter(GuardianSignature::subject_table.eq(subject_table))
+        .filter(GuardianSignature::subject_id.eq(subject))
         .with(GuardianSignature::guardian)
         .order_by(GuardianSignature::signed_at)
         .get()

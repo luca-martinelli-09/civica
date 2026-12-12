@@ -16,6 +16,9 @@ pub struct RelationshipType {
     pub min_age: Option<i16>,
     /// Sotto questa età serve l'autorizzazione di un tutore che può firmare.
     pub guardian_consent_under: Option<i16>,
+    /// `one`, `one_with_declaration`, `both`: quanti tutori devono autorizzare.
+    #[default]
+    pub guardian_consent_rule: String,
     #[default]
     pub active: bool,
 }

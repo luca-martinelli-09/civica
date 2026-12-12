@@ -12,7 +12,9 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::enrollments::SignatureInput;
 use crate::actions::memberships::{Admittee, NewMembership, admittee, insert_membership};
+use crate::actions::signatures::{self, DocumentSignatures};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::memberships::Saved;
@@ -47,6 +49,12 @@ pub struct Application {
     pub decided_on: Option<NaiveDate>,
     pub decision_ref: Option<String>,
     pub rejection_reason: Option<String>,
+    /// Regola delle firme del tipo di tessera, se chi chiede è minorenne.
+    #[serde(skip)]
+    pub signature_rule: Option<String>,
+    /// Firme dei tutori di un minore: senza quelle che il tipo chiede la domanda non si approva.
+    #[sqlx(skip)]
+    pub signatures: DocumentSignatures,
 }
 
 #[laravel::input]
@@ -59,6 +67,9 @@ pub struct ApplicationInput {
     pub representative_person_id: Option<Uuid>,
     pub membership_type_id: Uuid,
     pub category: String,
+    /// Per un minore: i tutori che firmano la domanda (la regola è del tipo di tessera).
+    #[serde(default)]
+    pub signatures: Vec<SignatureInput>,
 }
 
 #[laravel::query]
@@ -74,7 +85,8 @@ const APPLICATION_SELECT: &str = "select a.id, a.legal_entity_id, a.party_id, a.
         coalesce(nullif(concat_ws(' ', p.first_name, p.last_name), ''), o.name) as name, p.first_name, p.last_name,
         a.representative_person_id, nullif(concat_ws(' ', r.first_name, r.last_name), '') as representative_name,
         a.membership_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
-        t.admission_mode, a.category, a.submitted_at, a.status, a.decided_on, a.decision_ref, a.rejection_reason
+        t.admission_mode, a.category, a.submitted_at, a.status, a.decided_on, a.decision_ref, a.rejection_reason,
+        case when p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years' then t.guardian_signature_rule end as signature_rule
      from membership_application a
      left join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
      left join organization o on o.tenant_id = a.tenant_id and o.id = a.organization_id
@@ -97,15 +109,25 @@ pub async fn index(
     .bind(q.status)
     .all()
     .await?;
+    let mut rows: Vec<Application> = rows;
+    for a in &mut rows {
+        if let Some(ward) = a.person_id {
+            let rule = a.signature_rule.take();
+            a.signatures =
+                signatures::of_subject("membership_application", a.id, ward, rule).await?;
+        } else {
+            a.signatures.complete = true;
+        }
+    }
     Ok(Json(rows))
 }
 
-/// Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5).
-/// Permesso `person.write`.
+/// Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5), con le firme
+/// dei tutori di un minore che sono presenti; le altre si aggiungono dopo. Permesso `person.write`.
 #[utoipa::path(post, path = "/membership-applications", tag = "members", request_body = ApplicationInput,
     security(("session" = [])),
     responses((status = 201, body = Saved),
-              (status = 400, body = ErrorBody, description = "`membership.invalid`"),
+              (status = 400, body = ErrorBody, description = "`membership.invalid`, `enrollment.signature_not_allowed`"),
               (status = 409, body = ErrorBody, description = "`membership.already_member`")))]
 pub async fn store(
     current: CurrentAccount,
@@ -139,7 +161,61 @@ pub async fn store(
         submitted_by_account_id: current.id,
     })
     .await?;
+    if !a.signatures.is_empty() {
+        // firmano solo i tutori di una persona
+        let ward = who.person_id.ok_or(AppError::MembershipInvalid)?;
+        for sig in &a.signatures {
+            signatures::record("membership_application", application.id, ward, sig, "desk").await?;
+        }
+    }
     Ok(Created(Saved { id: application.id }))
+}
+
+/// Firma di un tutore su una domanda in attesa di un minore; restituisce le firme raccolte.
+/// Permesso `person.write`.
+#[utoipa::path(post, path = "/membership-applications/{membership_application}/signatures", tag = "members",
+    params(("membership_application" = Uuid, Path)), request_body = SignatureInput, security(("session" = [])),
+    responses((status = 200, body = DocumentSignatures),
+              (status = 400, body = ErrorBody, description = "`enrollment.signature_not_allowed`: non è un tutore che può firmare"),
+              (status = 404, body = ErrorBody, description = "`not_found`: domanda inesistente, già decisa o di un ente")))]
+pub async fn sign(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(sig): Valid<SignatureInput>,
+) -> laravel::Result<Json<DocumentSignatures>> {
+    current.require(PERSON_WRITE).await?;
+    let (application, type_id, _) = pending(id).await?;
+    let ward = application.person_id.ok_or(AppError::NotFound)?;
+    signatures::record("membership_application", id, ward, &sig, "desk").await?;
+    Ok(Json(collected(id, ward, type_id).await?))
+}
+
+/// Firme di una domanda, con la regola del tipo di tessera se chi chiede è minorenne.
+async fn collected(id: Uuid, ward: Uuid, type_id: Uuid) -> Result<DocumentSignatures, AppError> {
+    // SQL: la regola vale solo per un minorenne (età dal database, come per i documenti)
+    let rule: Option<String> = crate::sql::query(
+        "select t.guardian_signature_rule from membership_type t, person p
+         where t.id = $1 and p.id = $2 and p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'",
+    )
+    .bind(type_id)
+    .bind(ward)
+    .scalar_optional()
+    .await?;
+    signatures::of_subject("membership_application", id, ward, rule).await
+}
+
+/// Una domanda si approva solo con le firme dei tutori che il tipo di tessera chiede.
+async fn require_signatures(
+    application: &MembershipApplication,
+    type_id: Uuid,
+) -> Result<(), AppError> {
+    let Some(ward) = application.person_id else {
+        return Ok(());
+    };
+    match collected(application.id, ward, type_id).await?.complete {
+        true => Ok(()),
+        false => Err(AppError::SignaturesMissing),
+    }
 }
 
 #[laravel::input]
@@ -178,7 +254,7 @@ pub(crate) async fn pending(id: Uuid) -> Result<(MembershipApplication, Uuid, St
 #[utoipa::path(post, path = "/membership-applications/{membership_application}/decision", tag = "members",
     params(("membership_application" = Uuid, Path)), request_body = Decision, security(("session" = [])),
     responses((status = 200, body = Saved, description = "Socio creato (o domanda respinta: id della domanda)"),
-              (status = 400, body = ErrorBody, description = "`membership.resolution_required`, `membership.invalid`"),
+              (status = 400, body = ErrorBody, description = "`membership.resolution_required`, `membership.invalid`, `membership.signatures_missing`"),
               (status = 404, body = ErrorBody, description = "`not_found`: domanda inesistente o già decisa")))]
 pub async fn decide(
     current: CurrentAccount,
@@ -211,6 +287,7 @@ pub async fn decide(
     if mode == "board_resolution" && reference.is_none() {
         return Err(AppError::ResolutionRequired.into());
     }
+    require_signatures(&application, type_id).await?;
     update!(application {
         status: "approved",
         decided_on: d.decided_on,
@@ -250,7 +327,7 @@ pub struct Payment {
 #[utoipa::path(post, path = "/membership-applications/{membership_application}/payment", tag = "members",
     params(("membership_application" = Uuid, Path)), request_body = Payment, security(("session" = [])),
     responses((status = 200, body = Saved, description = "Socio creato"),
-              (status = 400, body = ErrorBody, description = "`membership.invalid`: il tipo non ammette al pagamento")))]
+              (status = 400, body = ErrorBody, description = "`membership.invalid`: il tipo non ammette al pagamento; `membership.signatures_missing`")))]
 pub async fn pay(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
@@ -261,6 +338,7 @@ pub async fn pay(
     if mode != "on_payment_with_ratification" {
         return Err(AppError::MembershipInvalid.into());
     }
+    require_signatures(&application, type_id).await?;
     update!(application {
         status: "approved",
         decided_on: p.paid_on,

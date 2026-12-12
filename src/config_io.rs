@@ -401,7 +401,13 @@ const SECTIONS: &[Section] = &[
         name: "relationship_types",
         kind: Kind::Plain(plain(
             "relationship_type",
-            &["name_i18n", "min_age", "guardian_consent_under", "active"],
+            &[
+                "name_i18n",
+                "min_age",
+                "guardian_consent_under",
+                "guardian_consent_rule",
+                "active",
+            ],
         )),
     },
     Section {
@@ -673,7 +679,8 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
                             'name', t.name_i18n, 'period_kind', t.period_kind, 'duration', make_interval(months => t.duration_months),
                             'fixed_start', t.fixed_start, 'rollover_day', t.rollover_day, 'categories', t.categories,
                             'category_names', t.category_names, 'minor_categories', t.minor_categories, 'adult_category', t.adult_category,
-                            'admission_mode', t.admission_mode, 'active', t.active, 'fee_cents', t.fee_cents) order by t.code), '[]')
+                            'admission_mode', t.admission_mode, 'active', t.active, 'fee_cents', t.fee_cents,
+                            'guardian_signature_rule', t.guardian_signature_rule) order by t.code), '[]')
                             from membership_type t where t.legal_entity_id = e.id),
                         'membership_status_rules', (select coalesce(jsonb_agg(jsonb_build_object(
                             'membership_type', (select x.code from membership_type x where x.id = r.membership_type_id),
@@ -1171,6 +1178,7 @@ async fn import_rows(
                             "admission_mode",
                             "active",
                             "fee_cents",
+                            "guardian_signature_rule",
                         ],
                         &[],
                         t,

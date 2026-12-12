@@ -42,6 +42,9 @@ pub struct MembershipType {
     pub fee_cents: Option<i64>,
     /// L'entità del tipo ammette altri enti come soci (col rappresentante).
     pub admits_entity_members: bool,
+    /// Firme dei tutori sulla domanda di un minore: `one` (basta un tutore),
+    /// `one_with_declaration` (uno che dichiara l'accordo dell'altro), `both`.
+    pub guardian_signature_rule: String,
 }
 
 #[laravel::input]
@@ -65,6 +68,9 @@ pub struct MembershipTypeInput {
     pub active: bool,
     #[serde(default)]
     pub fee_cents: Option<i64>,
+    /// Assente = `one`.
+    #[serde(default)]
+    pub guardian_signature_rule: Option<String>,
 }
 
 /// Categoria di un tipo di tessera: il codice resta sui soci, il nome si mostra.
@@ -81,7 +87,8 @@ const TYPE_COLUMNS: &str = "id, legal_entity_id, code,
     fixed_start, rollover_day,
     (select coalesce(jsonb_agg(jsonb_build_object('code', c, 'name', coalesce(category_names ->> c, c)) order by o), '[]')
        from jsonb_array_elements_text(categories) with ordinality u(c, o)) as categories, minor_categories, adult_category, admission_mode, active, fee_cents,
-    (select e.admits_entity_members from legal_entity e where e.id = membership_type.legal_entity_id) as admits_entity_members";
+    (select e.admits_entity_members from legal_entity e where e.id = membership_type.legal_entity_id) as admits_entity_members,
+    guardian_signature_rule";
 
 /// Tipi di tessera di tutte le entità. Permesso `person.read`.
 #[utoipa::path(get, path = "/membership-types", tag = "members", security(("session" = [])),
@@ -107,7 +114,9 @@ fn check_type(t: &MembershipTypeInput) -> Result<(String, Vec<String>, Value), A
     if t.name.trim().is_empty() {
         return Err(AppError::NameRequired);
     }
-    if !(1..=120).contains(&t.duration_months) {
+    let rule = t.guardian_signature_rule.as_deref().unwrap_or("one");
+    if !(1..=120).contains(&t.duration_months) || !crate::actions::signatures::RULES.contains(&rule)
+    {
         return Err(AppError::MembershipInvalid);
     }
     let mut codes: Vec<String> = Vec::new();
@@ -142,9 +151,9 @@ async fn save_type(
         None => {
             "insert into membership_type (legal_entity_id, code, name_i18n, period_kind, duration_months, fixed_start,
                     rollover_day, categories, admission_mode, active, minor_categories, adult_category, fee_cents,
-                    category_names)
+                    category_names, guardian_signature_rule)
              values ($2, $3, jsonb_build_object($4::text, $5::text), $6, $7, $8, $9, $10, $11, $12,
-                     $13, $14, $15, $16)
+                     $13, $14, $15, $16, $17)
              returning id"
         }
         Some(_) => {
@@ -152,7 +161,7 @@ async fn save_type(
                     name_i18n = name_i18n || jsonb_build_object($4::text, $5::text), period_kind = $6,
                     duration_months = $7, fixed_start = $8, rollover_day = $9,
                     categories = $10, admission_mode = $11, active = $12, minor_categories = $13, adult_category = $14,
-                    fee_cents = $15, category_names = $16
+                    fee_cents = $15, category_names = $16, guardian_signature_rule = $17
              where id = $1 returning id"
         }
     };
@@ -174,6 +183,7 @@ async fn save_type(
         .bind(t.adult_category.as_deref().filter(|c| !c.is_empty()))
         .bind(t.fee_cents)
         .bind(names)
+        .bind(t.guardian_signature_rule.as_deref().unwrap_or("one"))
         .scalar_optional()
         .await
         .map_err(conflict)?

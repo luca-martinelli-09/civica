@@ -7,7 +7,9 @@
 	import AdmitteeFields from '#lib/components/membership/admittee-fields.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -79,6 +81,25 @@
 		});
 	};
 
+	// firma di un tutore di un minore: con «uno con dichiarazione» e più tutori la si chiede subito
+	let signing = $state<{ app: Schemas['Application']; guardian: Schemas['GuardianRef'] } | null>(
+		null
+	);
+	let signOpen = $state(false);
+	let declaration = $state(false);
+	const needsDeclaration = $derived(
+		signing?.app.signatures.rule === 'one_with_declaration' &&
+			signing.app.signatures.missing.length + signing.app.signatures.signed.length > 1
+	);
+	const sign = () =>
+		api(`/membership-applications/${signing!.app.id}/signatures`, {
+			method: 'POST',
+			body: {
+				guardian_id: signing!.guardian.id,
+				declaration: needsDeclaration && declaration
+			} satisfies Schemas['SignatureInput']
+		});
+
 	const titles = {
 		approve: m.apps_approve_title,
 		reject: m.apps_reject_title,
@@ -88,7 +109,8 @@
 		{ label: m.apps_col_applicant(), cell: nameCell, primary: true },
 		{ label: m.members_type(), cell: typeCell, has: (a) => !!a.type_name },
 		{ label: m.members_category(), cell: categoryCell, from: 'lg' },
-		{ label: m.apps_col_submitted(), cell: submittedCell, from: 'lg' }
+		{ label: m.apps_col_submitted(), cell: submittedCell, from: 'lg' },
+		{ label: m.issued_signatures(), cell: signCell, has: (a) => !!a.signatures.rule }
 	];
 </script>
 
@@ -98,6 +120,35 @@
 	{categoryName(types, a.category, a.membership_type_id)}
 {/snippet}
 {#snippet submittedCell(a: Schemas['Application'])}{date(a.submitted_at)}{/snippet}
+{#snippet signCell(a: Schemas['Application'])}
+	{#if a.signatures.rule}
+		<span class="flex flex-wrap items-center gap-2 text-xs">
+			<Badge variant={a.signatures.complete ? 'secondary' : 'outline'}>
+				{a.signatures.complete ? m.issued_signed() : m.issued_unsigned()}
+			</Badge>
+			{#each a.signatures.signed as s (s.guardian_id)}
+				<span class="text-muted-foreground">✓ {s.name}</span>
+			{/each}
+			{#if !a.signatures.complete}
+				{#each a.signatures.missing as g (g.id)}
+					<Button
+						size="sm"
+						variant="outline"
+						onclick={() => (
+							(signing = { app: a, guardian: g }),
+							(declaration = false),
+							(signOpen = true)
+						)}
+					>
+						{m.issued_sign({ name: g.name })}
+					</Button>
+				{:else}
+					<span class="text-muted-foreground">{m.signatures_none()}</span>
+				{/each}
+			{/if}
+		</span>
+	{/if}
+{/snippet}
 {#snippet menu(a: Schemas['Application'])}
 	<RowMenu
 		name={name(a)}
@@ -190,4 +241,21 @@
 			</Field.Field>
 		{/if}
 	</Field.FieldGroup>
+</FormDialog>
+
+<FormDialog
+	bind:open={signOpen}
+	title={signing ? m.issued_sign_title({ name: signing.guardian.name }) : ''}
+	submitLabel={m.issued_sign_submit()}
+	onsubmit={sign}
+>
+	<p class="text-sm">{signing ? name(signing.app) : ''}</p>
+	{#if needsDeclaration}
+		<Field.Field orientation="horizontal">
+			<Checkbox id="app-sign-declaration" bind:checked={declaration} />
+			<Field.FieldLabel for="app-sign-declaration" class="font-normal">
+				{m.signatures_declaration()}
+			</Field.FieldLabel>
+		</Field.Field>
+	{/if}
 </FormDialog>
