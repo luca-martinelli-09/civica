@@ -341,9 +341,6 @@
 		]}
 	/>
 {/snippet}
-{#snippet addAction()}
-	<Button size="sm" variant="outline" onclick={openFee}>{m.members_add_period()}</Button>
-{/snippet}
 
 {#snippet represent()}
 	{#if member.organization_id && onMemberPage}
@@ -473,7 +470,7 @@
 				{menu}
 				showTotals
 				totalLabel={m.ms_total_paid()}
-				empty={{ title: m.ms_no_fees(), action: ended ? undefined : addAction }}
+				empty={{ title: m.ms_no_fees() }}
 			/>
 		</PageSection>
 
