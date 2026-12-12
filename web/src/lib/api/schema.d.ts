@@ -8693,6 +8693,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sent-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le email dell'ente, dalle più recenti, a pagine e coi filtri. Permesso `email_log.manage`. */
+        get: operations["sent_emails.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sent-emails/{message}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un'email del registro. Permesso `email_log.manage`. */
+        get: operations["sent_emails.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sent-emails/{message}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Annulla un'email in coda; i suoi segreti (link, allegato) escono dal registro.
+         *     Permesso `email_log.manage`.
+         */
+        post: operations["sent_email_cancellations.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sent-emails/{message}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rinvia un'email a uno o più indirizzi. Permesso `email_log.manage` (e `payment.record` per i
+         *     documenti).
+         */
+        post: operations["sent_email_resends.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sent-emails/{message}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rimette in coda un'email fallita, con lo stesso contenuto (i link dell'email restano quelli).
+         *     Permesso `email_log.manage`.
+         */
+        post: operations["sent_email_retries.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/site": {
         parameters: {
             query?: never;
@@ -9590,7 +9684,8 @@ export interface paths {
         put?: never;
         /**
          * Rimbalzi e segnalazioni di spam dal provider delle email (`EMAIL_WEBHOOK_SECRET` nell'intestazione
-         *     `X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche.
+         *     `X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche. Un
+         *     rimbalzo segna anche il messaggio che non è arrivato.
          */
         post: operations["email_bounces.store"];
         delete?: never;
@@ -10745,9 +10840,16 @@ export interface components {
             email: string;
             /** @description `permanent`, `temporary`, `complaint`. */
             kind: string;
+            /** @description L'identificativo del messaggio dato dal provider all'invio, se lo rimanda. */
+            provider_ref?: string | null;
             reason?: string | null;
         };
         BounceOutcome: {
+            /**
+             * @description Un rimbalzo ha trovato il messaggio (dal riferimento del provider o l'ultimo inviato
+             *     all'indirizzo negli ultimi tre giorni), segnato `bounced` nel registro dell'ente.
+             */
+            message_marked: boolean;
             /** @description L'indirizzo non riceve più nulla. */
             suppressed: boolean;
         };
@@ -16391,6 +16493,18 @@ export interface components {
             /** Format: date-time */
             starts_at: string;
         };
+        ResendInput: {
+            /** @description Gli indirizzi a cui rinviare: lo stesso, un altro o più di uno (al massimo 10). */
+            recipients: string[];
+        };
+        /** @description Un rinvio fatto. */
+        ResentEmail: {
+            /** Format: uuid */
+            id: string;
+            recipient: string;
+            /** @description `queued`, o `skipped` se l'indirizzo non riceve email. */
+            status: string;
+        };
         ResolvedTerm: {
             origin?: null | components["schemas"]["Origin"];
             /** @description L'etichetta è impostata proprio in questo ambito (si può ripristinare quella ereditata). */
@@ -16679,6 +16793,78 @@ export interface components {
         SectionText: {
             html: string;
             name: string;
+        };
+        /** @description Un'email del registro, con l'anteprima e i rinvii. */
+        SentEmail: components["schemas"]["SentEmailRow"] & {
+            /** Format: date-time */
+            cancelled_at?: string | null;
+            error?: string | null;
+            /** Format: date-time */
+            last_attempt_at?: string | null;
+            locale: string;
+            /**
+             * @description L'email in HTML senza segreti (link, allegato); assente per quelle d'accesso e coi link
+             *     segreti, che restano solo nell'email.
+             */
+            preview?: string | null;
+            /**
+             * @description `copy` (una copia del testo), `document` (si rifà l'invio col PDF), `none` (un link che
+             *     valeva una volta, o un riepilogo di quel giorno).
+             */
+            resend: string;
+            /** @description I rinvii fatti da questa email. */
+            resends: components["schemas"]["SentEmailRow"][];
+            /** @description Chi ha chiesto a mano l'ultimo tentativo o il rinvio. */
+            sent_by?: string | null;
+            /** @description Perché non è partita (`skipped`): `suppressed`, `deceased`, `opt_out`. */
+            skip_reason?: string | null;
+            /** Format: uuid */
+            source_id?: string | null;
+            /** @description Da dove nasce: `booking`, `enrollment`, `fiscal_document`, `estimate`. */
+            source_type?: string | null;
+        };
+        /** @description Un tipo d'email presente nel registro, per il filtro. */
+        SentEmailKind: {
+            code: string;
+            name: string;
+        };
+        SentEmailPage: {
+            items: components["schemas"]["SentEmailRow"][];
+            /** @description I tipi presenti nel registro. */
+            kinds: components["schemas"]["SentEmailKind"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
+        /** @description Una email del registro. */
+        SentEmailRow: {
+            /** Format: int32 */
+            attempts: number;
+            /** Format: uuid */
+            id: string;
+            /** @description Il tipo come lo legge l'ente. */
+            kind: string;
+            /** Format: uuid */
+            person_id?: string | null;
+            person_name?: string | null;
+            /** Format: date-time */
+            queued_at: string;
+            recipient: string;
+            /** Format: uuid */
+            resent_from_id?: string | null;
+            /** Format: date-time */
+            sent_at?: string | null;
+            /** @description `queued`, `sent`, `failed`, `bounced`, `cancelled`, `skipped`. */
+            status: string;
+            subject?: string | null;
+            /** @description Il tipo, codice della notifica (`booking`, `document-email`…). */
+            template: string;
         };
         Session: {
             /** Format: int64 */
@@ -37180,6 +37366,210 @@ export interface operations {
                 };
             };
             /** @description `structure.code_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sent_emails.index": {
+        parameters: {
+            query?: {
+                /** @description `queued`, `sent`, `failed`, `bounced`, `cancelled`, `skipped`. */
+                status?: string | null;
+                /** @description Il tipo (`booking`, `document-email`…). */
+                template?: string | null;
+                /** @description Testo cercato in destinatario, oggetto e nome della persona. */
+                q?: string | null;
+                /** @description Accodate dal giorno. */
+                from?: string | null;
+                /** @description Accodate fino al giorno. */
+                to?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentEmailPage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sent_emails.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentEmail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sent_email_cancellations.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `sent_email.status`: non è più in coda */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sent_email_resends.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResentEmail"][];
+                };
+            };
+            /** @description `sent_email.not_resendable`, `contact.email_invalid`, `request.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `sent_email.status`: ancora in coda, annullata o non partita */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sent_email_retries.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `sent_email.not_resendable`: il link segreto non c'è più */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `sent_email.status`: non è fallita */
             409: {
                 headers: {
                     [name: string]: unknown;

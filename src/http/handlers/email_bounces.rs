@@ -18,16 +18,23 @@ pub struct BounceEvent {
     /// `permanent`, `temporary`, `complaint`.
     pub kind: String,
     pub reason: Option<String>,
+    /// L'identificativo del messaggio dato dal provider all'invio, se lo rimanda.
+    #[serde(default)]
+    pub provider_ref: Option<String>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct BounceOutcome {
     /// L'indirizzo non riceve più nulla.
     pub suppressed: bool,
+    /// Un rimbalzo ha trovato il messaggio (dal riferimento del provider o l'ultimo inviato
+    /// all'indirizzo negli ultimi tre giorni), segnato `bounced` nel registro dell'ente.
+    pub message_marked: bool,
 }
 
 /// Rimbalzi e segnalazioni di spam dal provider delle email (`EMAIL_WEBHOOK_SECRET` nell'intestazione
-/// `X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche.
+/// `X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche. Un
+/// rimbalzo segna anche il messaggio che non è arrivato.
 #[utoipa::path(post, path = "/webhooks/email", tag = "public", request_body = BounceEvent,
     responses((status = 200, body = BounceOutcome), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn store(
@@ -61,5 +68,15 @@ pub async fn store(
     .bind(&e.kind)
     .bind(&e.reason).scalar_one()
     .await?;
-    Ok(Json(BounceOutcome { suppressed }))
+    let message_marked = e.kind != "complaint"
+        && crate::actions::sent_emails::mark_bounced(
+            &e.email,
+            e.provider_ref.as_deref().filter(|r| !r.is_empty()),
+            &format!("{}: {}", e.kind, e.reason.as_deref().unwrap_or("")),
+        )
+        .await?;
+    Ok(Json(BounceOutcome {
+        suppressed,
+        message_marked,
+    }))
 }

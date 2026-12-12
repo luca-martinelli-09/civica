@@ -196,7 +196,11 @@ async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application
     assert_eq!(messages("auth-password-reset").await.len(), 1);
 }
 
-async fn send_hook(ctx: &crate::common::Ctx, secret: &str, body: Value) -> crate::common::Resp {
+pub(crate) async fn send_hook(
+    ctx: &crate::common::Ctx,
+    secret: &str,
+    body: Value,
+) -> crate::common::Resp {
     use axum::body::Body;
     use axum::http::{Request, header};
     use http_body_util::BodyExt;

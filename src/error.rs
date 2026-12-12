@@ -255,6 +255,10 @@ pub enum AppError {
     AssetInvalid(String),
     #[error("il bene è già in consegna")]
     AssetOnLoan,
+    #[error("l'email non è nello stato giusto per questa azione")]
+    SentEmailStatus,
+    #[error("l'email non si può rinviare: il suo contenuto valeva una volta sola")]
+    SentEmailNotResendable,
     #[error("dati degli organi non validi: {0}")]
     GovernanceInvalid(String),
     #[error("dati dello staff non validi: {0}")]
@@ -551,6 +555,8 @@ impl AppError {
             Self::OccurrenceInvalid(_) => "occurrence.invalid",
             Self::AssetInvalid(_) => "asset.invalid",
             Self::AssetOnLoan => "asset.on_loan",
+            Self::SentEmailStatus => "sent_email.status",
+            Self::SentEmailNotResendable => "sent_email.not_resendable",
             Self::GovernanceInvalid(_) => "governance.invalid",
             Self::StaffInvalid(_) => "staff.invalid",
             Self::SafeguardingInvalid(_) => "safeguarding.invalid",
@@ -734,8 +740,10 @@ impl AppError {
             | Self::InvoiceIssued
             | Self::SpaceBusy
             | Self::StaffBusy
-            | Self::AssetOnLoan => StatusCode::CONFLICT,
+            | Self::AssetOnLoan
+            | Self::SentEmailStatus => StatusCode::CONFLICT,
             Self::NoticeInvalid
+            | Self::SentEmailNotResendable
             | Self::ConsentKindInvalid
             | Self::BulkInvalid
             | Self::PriceInvalid(_)
