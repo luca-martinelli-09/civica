@@ -6845,6 +6845,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/2fa/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Conferma la verifica col primo codice dell'app: la sessione diventa `active` e restituisce i
+         *     codici di recupero, mostrati una volta sola.
+         */
+        post: operations["platform_two_factor.confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il segreto da registrare nell'app (sessione `setup`): lo stesso finché non è confermato. */
+        get: operations["platform_two_factor.setup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/2fa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Secondo passaggio dell'accesso (sessione `challenge`): con il codice dell'app o un codice di
+         *     recupero la sessione diventa `active`.
+         */
+        post: operations["platform_two_factor.verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/login": {
         parameters: {
             query?: never;
@@ -6854,7 +6911,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accesso di un operatore della piattaforma. */
+        /**
+         * Accesso di un operatore della piattaforma: la password giusta apre una sessione ristretta
+         *     (`setup` o `challenge`), da completare con la verifica in due passaggi.
+         */
         post: operations["platform_sessions.store"];
         delete?: never;
         options?: never;
@@ -6903,7 +6963,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** L'operatore della sessione. */
+        /** L'operatore della sessione, con lo stadio della verifica in due passaggi. */
         get: operations["platform_sessions.show"];
         put?: never;
         post?: never;
@@ -14733,7 +14793,11 @@ export interface components {
         };
         OperatorMe: {
             name: string;
+            /** @description Solo con `active` la console si apre; prima i passaggi della verifica in due passaggi. */
+            stage: components["schemas"]["OperatorStage"];
         };
+        /** @enum {string} */
+        OperatorStage: "setup" | "challenge" | "active";
         OptionItem: {
             active?: boolean;
             code: string;
@@ -33538,6 +33602,149 @@ export interface operations {
             };
         };
     };
+    "platform_two_factor.confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description `auth.invalid_code` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.two_factor_already_enabled` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.too_many_attempts` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_two_factor.setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorSetup"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.two_factor_already_enabled` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "platform_two_factor.verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatorMe"];
+                };
+            };
+            /** @description `auth.invalid_code`, `auth.token_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.too_many_attempts` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "platform_sessions.store": {
         parameters: {
             query?: never;
@@ -33560,6 +33767,15 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.too_many_attempts` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -222,6 +222,7 @@ pub mod persons;
 pub mod places;
 pub mod platform_sessions;
 pub mod platform_tenants;
+pub mod platform_two_factor;
 pub mod portal_absences;
 pub mod portal_asset_categories;
 pub mod portal_asset_loans;

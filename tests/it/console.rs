@@ -70,31 +70,116 @@ async fn ente_disattivato_in_sola_lettura_e_riattivato(app: laravel::Application
     ok(call(&ctx, &c, "POST", "/api/persons", Some(person())).await);
 }
 
-/// Accede alla console e restituisce il cookie `psid`.
+/// Una richiesta alla console: stato, corpo e il nuovo cookie `psid`, se la risposta ne dà uno.
+pub(crate) async fn console_call(
+    ctx: &crate::common::Ctx,
+    method: &str,
+    path: &str,
+    psid: Option<&str>,
+    body: Option<serde_json::Value>,
+) -> (u16, serde_json::Value, Option<String>) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let mut req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::HOST, format!("{}.localhost:5173", ctx.a));
+    if let Some(c) = psid {
+        req = req.header(header::COOKIE, c);
+    }
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    let res = ctx.app.clone().oneshot(req).await.unwrap();
+    let status = res.status().as_u16();
+    let cookie = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|v| v.starts_with("psid=") && !v.starts_with("psid=;"))
+        .map(|v| v.split(';').next().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body = serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
+    (status, body, cookie)
+}
+
+/// Il codice dell'app a `offset` intervalli da adesso.
+pub(crate) fn totp_code(secret_base32: &str, offset: i64) -> String {
+    let secret = totp_rs::Secret::Encoded(secret_base32.to_owned())
+        .to_bytes()
+        .unwrap();
+    let totp =
+        totp_rs::TOTP::new(totp_rs::Algorithm::SHA1, 6, 1, 30, secret, None, "x".into()).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    totp.generate((now + offset * 30) as u64)
+}
+
+/// Un nuovo operatore, senza verifica in due passaggi; restituisce l'email.
+pub(crate) async fn new_operator(ctx: &crate::common::Ctx, password: &str) -> String {
+    let email = format!("op-{}@piattaforma.example", uuid::Uuid::new_v4().simple());
+    sqlx::query("insert into platform.operator (email, name, password_hash) values ($1, 'Olga Supporto', $2)")
+        .bind(&email)
+        .bind(app::auth::hash_password(password).await.unwrap())
+        .execute(&ctx.owner)
+        .await
+        .unwrap();
+    email
+}
+
+/// Accede alla console di un operatore nuovo attivando la verifica in due passaggi; restituisce
+/// il cookie `psid` della sessione completa e il segreto.
+pub(crate) async fn operator_session(
+    ctx: &crate::common::Ctx,
+    email: &str,
+    password: &str,
+) -> (String, String) {
+    let (status, body, setup) = console_call(
+        ctx,
+        "POST",
+        "/api/platform/login",
+        None,
+        Some(json!({"email": email, "password": password})),
+    )
+    .await;
+    assert_eq!(
+        (status, body["stage"].as_str()),
+        (200, Some("setup")),
+        "{body}"
+    );
+    let setup = setup.expect("cookie della console");
+    let (status, body, _) =
+        console_call(ctx, "GET", "/api/platform/2fa/setup", Some(&setup), None).await;
+    assert_eq!(status, 200, "{body}");
+    let secret = body["secret"].as_str().unwrap().to_owned();
+    let (status, body, active) = console_call(
+        ctx,
+        "POST",
+        "/api/platform/2fa/confirm",
+        Some(&setup),
+        Some(json!({"code": totp_code(&secret, 0)})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    (active.expect("cookie della sessione completa"), secret)
+}
+
+/// Accede alla console (con la verifica in due passaggi) e restituisce il cookie `psid`.
 pub(crate) async fn operator_cookie(
     ctx: &crate::common::Ctx,
     email: &str,
     password: &str,
 ) -> String {
-    use axum::body::Body;
-    use axum::http::{Request, header};
-    use tower::ServiceExt;
-    let req = Request::post("/api/platform/login")
-        .header(header::HOST, format!("{}.localhost:5173", ctx.a))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({"email": email, "password": password}).to_string(),
-        ))
-        .unwrap();
-    let res = ctx.app.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), 200);
-    res.headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .find(|v| v.starts_with("psid="))
-        .map(|v| v.split(';').next().unwrap().to_owned())
-        .expect("cookie della console")
+    operator_session(ctx, email, password).await.0
 }
 
 /// Un accesso fallito dall'indirizzo dato.

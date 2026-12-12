@@ -51,11 +51,11 @@ use crate::http::handlers::{
     person_exports, person_imports, person_issued_documents, person_labels, person_passes,
     person_payee_accounts, person_payments, person_photos, person_register, person_relations,
     person_relationships, person_standing_groups, person_tax_summary, persons, places,
-    platform_sessions, platform_tenants, portal_absences, portal_asset_categories,
-    portal_asset_loans, portal_cards, portal_conduct, portal_document_files,
-    portal_document_requests, portal_engagements, portal_enrollments, portal_family,
-    portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
-    portal_payments, portal_people, portal_person_documents, portal_person_photos,
+    platform_sessions, platform_tenants, platform_two_factor, portal_absences,
+    portal_asset_categories, portal_asset_loans, portal_cards, portal_conduct,
+    portal_document_files, portal_document_requests, portal_engagements, portal_enrollments,
+    portal_family, portal_fiscal_documents, portal_loan_requests, portal_offer_notices,
+    portal_offers, portal_payments, portal_people, portal_person_documents, portal_person_photos,
     portal_recoveries, portal_register, portal_safeguarding_reports, portal_tax_summary,
     practice_types, practices, price_lists, price_rules, profiles, project_images, project_tasks,
     projects, public_access_recoveries, public_bookable_spaces, public_booking_payments,
@@ -820,6 +820,9 @@ fn platform_routes() -> Api {
         .routes(routes!(platform_sessions::store))
         .routes(routes!(platform_sessions::show))
         .routes(routes!(platform_sessions::destroy))
+        .routes(routes!(platform_two_factor::setup))
+        .routes(routes!(platform_two_factor::confirm))
+        .routes(routes!(platform_two_factor::verify))
         .routes(routes!(platform_tenants::index))
         .routes(routes!(platform_tenants::update_status))
         .routes(routes!(login_failures::index))

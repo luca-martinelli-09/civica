@@ -1,4 +1,7 @@
 //! Accesso degli operatori della piattaforma alla console (cookie `psid`, solo su `/api/platform`).
+//! La password apre una sessione ristretta: `setup` se l'operatore non ha ancora la verifica in due
+//! passaggi (può solo attivarla), `challenge` se ce l'ha (deve dare il codice). Solo dopo la sessione
+//! è `active` (`platform_two_factor`).
 
 use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
@@ -10,13 +13,78 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{OPERATOR_COOKIE as COOKIE, Operator, new_token, token_hash};
+use crate::auth::{OPERATOR_COOKIE as COOKIE, OperatorSession, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 
 /// Tentativi di accesso per email di operatore in 15 minuti.
 const OPERATOR_ATTEMPTS: i32 = 10;
 const OPERATOR_WINDOW_SECS: i32 = 900;
-const SESSION_HOURS: i64 = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OperatorStage {
+    /// Deve attivare la verifica in due passaggi: può solo prepararla e confermarla.
+    Setup,
+    /// Deve dare il codice dell'app o un codice di recupero.
+    Challenge,
+    Active,
+}
+
+impl OperatorStage {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Setup => "setup",
+            Self::Challenge => "challenge",
+            Self::Active => "active",
+        }
+    }
+
+    /// Durata della sessione: 8 ore, pochi minuti per i passaggi della verifica.
+    fn minutes(self) -> i64 {
+        match self {
+            Self::Setup => 15,
+            Self::Challenge => 5,
+            Self::Active => 8 * 60,
+        }
+    }
+}
+
+/// Un tentativo di accesso (password o codice) per l'email dell'operatore; troppi sono un errore.
+pub(crate) async fn count_attempt(email: &str) -> Result<(), AppError> {
+    // un operatore apre ogni ente: pochi tentativi per email, oltre al limite per IP (guard.rs)
+    let key = format!("operator-login|{}", email.trim().to_lowercase());
+    if crate::guard::hit(&key, OPERATOR_WINDOW_SECS).await? > OPERATOR_ATTEMPTS {
+        return Err(AppError::TooManyAttempts);
+    }
+    Ok(())
+}
+
+/// Una nuova sessione della console nello stadio dato, col suo cookie.
+pub(crate) async fn open_session(
+    state: &AppState,
+    jar: CookieJar,
+    operator_id: Uuid,
+    stage: OperatorStage,
+) -> laravel::Result<CookieJar> {
+    let token = new_token();
+    let minutes = stage.minutes();
+    db::table("platform.operator_session")
+        .insert(values! {
+            operator_id: operator_id,
+            token_hash: token_hash(&token),
+            stage: stage.as_str(),
+            expires_at: db::raw!("now() + make_interval(mins => {minutes}::int)"),
+        })
+        .await?;
+    let cookie = Cookie::build((COOKIE, token))
+        .http_only(true)
+        .secure(state.secure_cookies)
+        .same_site(SameSite::Strict)
+        .path("/api/platform")
+        .max_age(time::Duration::minutes(minutes))
+        .build();
+    Ok(jar.add(cookie))
+}
 
 #[laravel::input]
 #[validate(anyone)]
@@ -29,31 +97,37 @@ pub struct OperatorLogin {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct OperatorMe {
     pub name: String,
+    /// Solo con `active` la console si apre; prima i passaggi della verifica in due passaggi.
+    pub stage: OperatorStage,
 }
 
-/// Accesso di un operatore della piattaforma.
+/// Accesso di un operatore della piattaforma: la password giusta apre una sessione ristretta
+/// (`setup` o `challenge`), da completare con la verifica in due passaggi.
 #[utoipa::path(post, path = "/platform/login", tag = "platform", request_body = OperatorLogin,
-    responses((status = 200, body = OperatorMe), (status = 401, body = ErrorBody)))]
+    responses((status = 200, body = OperatorMe), (status = 401, body = ErrorBody),
+              (status = 429, body = ErrorBody, description = "`auth.too_many_attempts`")))]
 pub async fn store(
     state: Inject<AppState>,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Json(l): Json<OperatorLogin>,
 ) -> laravel::Result<(CookieJar, Json<OperatorMe>)> {
-    // un operatore apre ogni ente: pochi tentativi per email, oltre al limite per IP (guard.rs)
-    let key = format!("operator-login|{}", l.email.trim().to_lowercase());
-    if crate::guard::hit(&key, OPERATOR_WINDOW_SECS).await? > OPERATOR_ATTEMPTS {
-        return Err(AppError::TooManyAttempts.into());
-    }
+    count_attempt(&l.email).await?;
     let email = &l.email;
-    let row: Option<(Uuid, String, String)> = db::table("platform.operator")
-        .select(["id", "name", "password_hash"])
+    let row: Option<(Uuid, String, String, bool)> = db::table("platform.operator")
+        .select((
+            "id",
+            "name",
+            "password_hash",
+            db::raw!("totp_confirmed_at is not null").alias("two_factor"),
+        ))
         .filter(db::raw!("email = lower(trim({email}))") & col("active").eq(true))
         .first()
         .await?;
-    let hash = row.as_ref().map(|(_, _, hash)| hash.as_str());
+    let hash = row.as_ref().map(|(_, _, hash, _)| hash.as_str());
     let checked = crate::auth::check_password(&l.password, hash).await;
-    let Some((id, name, _)) = row.filter(|_| checked != crate::auth::Checked::Wrong) else {
+    let Some((id, name, _, two_factor)) = row.filter(|_| checked != crate::auth::Checked::Wrong)
+    else {
         return Err(AppError::InvalidCredentials.into());
     };
     if checked == crate::auth::Checked::Rehash {
@@ -62,31 +136,27 @@ pub async fn store(
             .update(values! { password_hash: crate::auth::hash_password(&l.password).await? })
             .await?;
     }
-    let token = new_token();
-    let hours = SESSION_HOURS;
-    db::table("platform.operator_session")
-        .insert(values! {
-            operator_id: id,
-            token_hash: token_hash(&token),
-            expires_at: db::raw!("now() + make_interval(hours => {hours}::int)"),
-        })
-        .await?;
-    let cookie = Cookie::build((COOKIE, token))
-        .http_only(true)
-        .secure(state.secure_cookies)
-        .same_site(SameSite::Strict)
-        .path("/api/platform")
-        .max_age(time::Duration::hours(SESSION_HOURS))
-        .build();
-    Ok((jar.add(cookie), Json(OperatorMe { name })))
+    let stage = if two_factor {
+        OperatorStage::Challenge
+    } else {
+        OperatorStage::Setup
+    };
+    let jar = open_session(&state, jar, id, stage).await?;
+    Ok((jar, Json(OperatorMe { name, stage })))
 }
 
-/// L'operatore della sessione.
+/// L'operatore della sessione, con lo stadio della verifica in due passaggi.
 #[utoipa::path(get, path = "/platform/me", tag = "platform",
     responses((status = 200, body = OperatorMe), (status = 401, body = ErrorBody)))]
-pub async fn show(operator: Operator) -> Json<OperatorMe> {
+pub async fn show(session: OperatorSession) -> Json<OperatorMe> {
+    let stage = match session.stage.as_str() {
+        "active" => OperatorStage::Active,
+        "challenge" => OperatorStage::Challenge,
+        _ => OperatorStage::Setup,
+    };
     Json(OperatorMe {
-        name: operator.name,
+        name: session.name,
+        stage,
     })
 }
 

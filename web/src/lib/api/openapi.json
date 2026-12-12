@@ -26383,12 +26383,185 @@
         ]
       }
     },
+    "/platform/2fa/confirm": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Conferma la verifica col primo codice dell'app: la sessione diventa `active` e restituisce i\ncodici di recupero, mostrati una volta sola.",
+        "operationId": "platform_two_factor.confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`auth.invalid_code`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`auth.two_factor_already_enabled`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`auth.too_many_attempts`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/2fa/setup": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Il segreto da registrare nell'app (sessione `setup`): lo stesso finché non è confermato.",
+        "operationId": "platform_two_factor.setup",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSetup"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`auth.two_factor_already_enabled`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/2fa/verify": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Secondo passaggio dell'accesso (sessione `challenge`): con il codice dell'app o un codice di\nrecupero la sessione diventa `active`.",
+        "operationId": "platform_two_factor.verify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorMe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`auth.invalid_code`, `auth.token_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`auth.too_many_attempts`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/login": {
       "post": {
         "tags": [
           "platform"
         ],
-        "summary": "Accesso di un operatore della piattaforma.",
+        "summary": "Accesso di un operatore della piattaforma: la password giusta apre una sessione ristretta\n(`setup` o `challenge`), da completare con la verifica in due passaggi.",
         "operationId": "platform_sessions.store",
         "requestBody": {
           "content": {
@@ -26413,6 +26586,16 @@
           },
           "401": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`auth.too_many_attempts`",
             "content": {
               "application/json": {
                 "schema": {
@@ -26486,7 +26669,7 @@
         "tags": [
           "platform"
         ],
-        "summary": "L'operatore della sessione.",
+        "summary": "L'operatore della sessione, con lo stadio della verifica in due passaggi.",
         "operationId": "platform_sessions.show",
         "responses": {
           "200": {
@@ -50714,13 +50897,26 @@
       "OperatorMe": {
         "type": "object",
         "required": [
-          "name"
+          "name",
+          "stage"
         ],
         "properties": {
           "name": {
             "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/OperatorStage",
+            "description": "Solo con `active` la console si apre; prima i passaggi della verifica in due passaggi."
           }
         }
+      },
+      "OperatorStage": {
+        "type": "string",
+        "enum": [
+          "setup",
+          "challenge",
+          "active"
+        ]
       },
       "OptionItem": {
         "type": "object",

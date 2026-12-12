@@ -14,9 +14,12 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import ConsoleTwoFactor from './console-two-factor.svelte';
 
 	/** Console della piattaforma: enti e stato, accessi falliti, recuperi dell'accesso. */
-	let operator = $state<Schemas['OperatorMe'] | null>(null);
+	let session = $state<Schemas['OperatorMe'] | null>(null);
+	/** La console si apre solo dopo la verifica in due passaggi. */
+	const operator = $derived(session?.stage === 'active' ? session : null);
 	let checked = $state(false);
 	let error = $state<string | null>(null);
 	const fail = (e: unknown) =>
@@ -26,8 +29,8 @@
 				: m.error_internal());
 	$effect(() => {
 		api<Schemas['OperatorMe']>('/platform/me')
-			.then((o) => (operator = o))
-			.catch(() => (operator = null))
+			.then((o) => (session = o))
+			.catch(() => (session = null))
 			.finally(() => (checked = true));
 	});
 
@@ -36,7 +39,7 @@
 		e.preventDefault();
 		error = null;
 		try {
-			operator = await api<Schemas['OperatorMe']>('/platform/login', {
+			session = await api<Schemas['OperatorMe']>('/platform/login', {
 				method: 'POST',
 				body: login satisfies Schemas['OperatorLogin']
 			});
@@ -46,7 +49,7 @@
 	}
 	async function signOut() {
 		await api('/platform/logout', { method: 'POST' });
-		operator = null;
+		session = null;
 	}
 
 	let q = $state('');
@@ -148,9 +151,9 @@
 	<header class="border-b bg-card">
 		<div class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
 			<span class="font-[650]">{m.console_title()}</span>
-			{#if operator}
+			{#if session}
 				<span class="flex items-center gap-2 text-sm text-muted-foreground">
-					{operator.name}
+					{session.name}
 					<Button size="sm" variant="ghost" onclick={signOut}>{m.logout()}</Button>
 				</span>
 			{/if}
@@ -158,7 +161,12 @@
 	</header>
 	<main class="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6">
 		{#if error}<ErrorAlert message={error} />{/if}
-		{#if checked && !operator}
+		{#if session && session.stage !== 'active'}
+			<ConsoleTwoFactor
+				stage={session.stage}
+				ondone={() => session && (session = { ...session, stage: 'active' })}
+			/>
+		{:else if checked && !session}
 			<Card.Root class="mx-auto w-full max-w-sm">
 				<Card.Header>
 					<Card.Title><h1>{m.console_login()}</h1></Card.Title>

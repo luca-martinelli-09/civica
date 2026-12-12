@@ -18,6 +18,7 @@ mod configurazione;
 mod confronto_civicrm;
 mod consensi;
 mod console;
+mod console_due_passaggi;
 mod contatti;
 mod controlli;
 mod cronologia;

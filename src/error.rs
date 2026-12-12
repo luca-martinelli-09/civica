@@ -35,6 +35,8 @@ pub enum AppError {
     TwoFactorAlreadyEnabled,
     #[error("verifica in due passaggi obbligatoria")]
     TwoFactorMandatory,
+    #[error("serve completare la verifica in due passaggi della console")]
+    PlatformTwoFactorRequired,
     #[error("nome di dominio non valido")]
     DomainInvalid,
     #[error("dominio già attivo per un altro ente")]
@@ -435,6 +437,7 @@ impl AppError {
             Self::InvalidCode => "auth.invalid_code",
             Self::TwoFactorAlreadyEnabled => "auth.two_factor_already_enabled",
             Self::TwoFactorMandatory => "auth.two_factor_mandatory",
+            Self::PlatformTwoFactorRequired => "platform.two_factor_required",
             Self::DomainInvalid => "domain.invalid",
             Self::DomainTaken => "domain.taken",
             Self::DomainVerificationFailed => "domain.verification_failed",
@@ -622,9 +625,10 @@ impl AppError {
             | Self::ImportUndoBlocked(_) => StatusCode::CONFLICT,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::AccountAlreadyActive | Self::TwoFactorAlreadyEnabled => StatusCode::CONFLICT,
-            Self::TwoFactorSetupRequired | Self::TwoFactorMandatory | Self::BackofficeElsewhere => {
-                StatusCode::FORBIDDEN
-            }
+            Self::TwoFactorSetupRequired
+            | Self::TwoFactorMandatory
+            | Self::PlatformTwoFactorRequired
+            | Self::BackofficeElsewhere => StatusCode::FORBIDDEN,
             Self::SpaceNotAllowed(_) => StatusCode::FORBIDDEN,
             Self::InvalidCode
             | Self::DomainInvalid

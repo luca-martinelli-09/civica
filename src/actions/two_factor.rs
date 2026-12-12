@@ -18,7 +18,7 @@ use crate::tenancy::Tenant;
 
 pub const CONTEXT: &str = "account.totp";
 const STEP_SECONDS: u64 = 30;
-const RECOVERY_CODES: usize = 10;
+pub(crate) const RECOVERY_CODES: usize = 10;
 const CHALLENGE_MINUTES: i32 = 5;
 
 pub fn totp(secret: Vec<u8>, issuer: &str, email: &str) -> Result<TOTP, AppError> {
@@ -35,7 +35,7 @@ pub fn totp(secret: Vec<u8>, issuer: &str, email: &str) -> Result<TOTP, AppError
     .map_err(|e| AppError::Internal(format!("TOTP: {e}")))
 }
 
-fn now_step() -> u64 {
+pub(crate) fn now_step() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("orologio dopo il 1970")
@@ -44,18 +44,18 @@ fn now_step() -> u64 {
 }
 
 /// Intervallo del codice, se vale per l'istante attuale (con un intervallo di tolleranza per parte).
-fn matching_step(totp: &TOTP, code: &str, now: u64) -> Option<u64> {
+pub(crate) fn matching_step(totp: &TOTP, code: &str, now: u64) -> Option<u64> {
     (now - 1..=now + 1).find(|step| totp.generate(step * STEP_SECONDS) == code)
 }
 
-fn normalize_recovery(code: &str) -> String {
+pub(crate) fn normalize_recovery(code: &str) -> String {
     code.chars()
         .filter(char::is_ascii_alphanumeric)
         .collect::<String>()
         .to_lowercase()
 }
 
-fn new_recovery_code() -> String {
+pub(crate) fn new_recovery_code() -> String {
     const ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
     let mut rng = rand::thread_rng();
     let mut part = || {
