@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -98,29 +99,48 @@
 		{ label: m.nav_organization(), href: back }
 	];
 	const title = $derived(data.type ? data.type.name : m.offer_types_new());
-	const save = () =>
-		api(`/offer-types${t ? `/${t.id}` : ''}`, {
-			method: t ? 'PUT' : 'POST',
-			body: {
-				...form,
-				guardian_signature_rule: form.guardian_signature_rule || null,
-				deduction_rule_code: form.deduction_rule_code || null,
-				suspension_effect: form.suspension_effect || null,
-				refund_policy: refundPolicy() as Record<string, never> | null,
-				occurrence_policy: policy.absence_recovery
-					? { ...policy, max_per_period: policy.max_per_period || null }
-					: null,
-				attendance_states: attendance as Schemas['AttendanceState'][] | null,
-				occurrence_states: occurrence as Schemas['OccurrenceState'][] | null
-			} satisfies Schemas['OfferTypeInput']
-		});
+	async function save() {
+		const saved = await api<Schemas['OfferTypeSaved'] | undefined>(
+			`/offer-types${t ? `/${t.id}` : ''}`,
+			{
+				method: t ? 'PUT' : 'POST',
+				body: {
+					...form,
+					guardian_signature_rule: form.guardian_signature_rule || null,
+					deduction_rule_code: form.deduction_rule_code || null,
+					suspension_effect: form.suspension_effect || null,
+					refund_policy: refundPolicy() as Record<string, never> | null,
+					occurrence_policy: policy.absence_recovery
+						? { ...policy, max_per_period: policy.max_per_period || null }
+						: null,
+					attendance_states: attendance as Schemas['AttendanceState'][] | null,
+					occurrence_states: occurrence as Schemas['OccurrenceState'][] | null
+				} satisfies Schemas['OfferTypeInput']
+			}
+		);
+		// il tipo nuovo apre la sua pagina, al posto del modulo vuoto
+		if (!t && saved)
+			await goto(
+				resolve('/(app)/impostazioni/organizzazione/tipi-offerta/[id]', { id: saved.id }),
+				{
+					replaceState: true,
+					invalidateAll: true
+				}
+			);
+	}
 </script>
 
 <svelte:head>
 	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
-<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+<FormPage
+	{title}
+	{crumbs}
+	cancelHref={t ? undefined : back}
+	value={[form, policy, attendance, occurrence]}
+	onsubmit={save}
+>
 	<FormSection title={m.booking_section_general()}>
 		<Field.Field>
 			<Field.FieldLabel for="ot-name">{m.org_name()}</Field.FieldLabel>

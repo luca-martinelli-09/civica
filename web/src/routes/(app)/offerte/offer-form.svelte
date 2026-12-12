@@ -93,10 +93,10 @@
 			season_id: form.season_id || null,
 			enrollment_windows: offer?.enrollment_windows ?? []
 		} satisfies Schemas['OfferInput'];
-		const id = offer
-			? (await api(`/offers/${offer.id}`, { method: 'PUT', body }), offer.id)
-			: (await api<Schemas['Saved']>('/offers', { method: 'POST', body })).id;
-		await goto(resolve('/(app)/offerte/[id]', { id }), { invalidateAll: true });
+		if (offer) return api(`/offers/${offer.id}`, { method: 'PUT', body });
+		const { id } = await api<Schemas['Saved']>('/offers', { method: 'POST', body });
+		// l'offerta nuova apre la sua scheda, al posto del modulo vuoto
+		await goto(resolve('/(app)/offerte/[id]', { id }), { replaceState: true, invalidateAll: true });
 	}
 </script>
 
@@ -104,7 +104,8 @@
 	{title}
 	{crumbs}
 	{current}
-	cancelHref={offer ? resolve('/(app)/offerte/[id]', { id: offer.id }) : resolve('/(app)/offerte')}
+	cancelHref={offer ? undefined : resolve('/(app)/offerte')}
+	value={form}
 	onsubmit={save}
 >
 	<FormSection title={m.offers_section_general()}>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -56,7 +57,7 @@
 	]);
 
 	const back = `${resolve('/(app)/offerte/[id]', { id: offer.id })}?sezione=prezzi`;
-	function save() {
+	async function save() {
 		const [kind, code] = [form.revenue.slice(0, 1), form.revenue.slice(2)];
 		const price: Schemas['OfferPrice'] = {
 			...old,
@@ -76,10 +77,16 @@
 				? split.map((s) => ({ section: s.section, share_bp: Math.round(s.percent * 100) }))
 				: null
 		};
-		return api(`/offers/${offer.id}/prices`, {
+		await api(`/offers/${offer.id}/prices`, {
 			method: 'PUT',
 			body: index === null ? [...prices, price] : prices.map((p, i) => (i === index ? price : p))
 		});
+		// la voce nuova apre la sua pagina, al posto del modulo vuoto
+		if (!old)
+			await goto(resolve('/(app)/offerte/[id]/prezzi/[code]', { id: offer.id, code: price.code }), {
+				replaceState: true,
+				invalidateAll: true
+			});
 	}
 	const title = old ? m.prices_edit({ name: old.label }) : m.prices_new();
 </script>
@@ -92,8 +99,8 @@
 		{ label: m.offers_title(), href: resolve('/(app)/offerte') },
 		{ label: data.offer.name, href: back }
 	]}
-	cancelHref={back}
-	doneHref={back}
+	cancelHref={old ? undefined : back}
+	value={[form, split]}
 	onsubmit={save}
 >
 	<FormSection title={m.booking_section_general()}>

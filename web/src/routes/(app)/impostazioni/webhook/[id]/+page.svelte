@@ -83,8 +83,8 @@
 		{title}
 		{crumbs}
 		description={m.wh_dialog_hint()}
-		cancelHref={back}
-		doneHref={w ? back : undefined}
+		cancelHref={w ? undefined : back}
+		value={form}
 		onsubmit={save}
 	>
 		<FormSection title={m.booking_section_general()}>

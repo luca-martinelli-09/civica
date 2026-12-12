@@ -37,7 +37,7 @@
 		{#key t.id}
 			<AssignForm
 				transaction={t}
-				doneHref={back}
+				cancelHref={back}
 				account={data.account}
 				accounts={data.accounts}
 				units={data.units}

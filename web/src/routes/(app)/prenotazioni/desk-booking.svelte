@@ -27,7 +27,11 @@
 		spaces,
 		day = $bindable(new Date().toLocaleDateString('sv')),
 		onbooked
-	}: { spaces: Schemas['BookableSpace'][]; day?: string; onbooked?: () => void } = $props();
+	}: {
+		spaces: Schemas['BookableSpace'][];
+		day?: string;
+		onbooked?: (booking: Schemas['Booking']) => void;
+	} = $props();
 
 	let space = $state('');
 	$effect(() => {
@@ -67,7 +71,7 @@
 		busy = true;
 		error = null;
 		try {
-			await api('/bookings', {
+			const booking = await api<Schemas['Booking']>('/bookings', {
 				method: 'POST',
 				body: {
 					space_id: space,
@@ -91,7 +95,7 @@
 			booker = null;
 			picked = null;
 			await invalidateAll();
-			onbooked?.();
+			onbooked?.(booking);
 		} catch (e) {
 			error = failed(e);
 		} finally {

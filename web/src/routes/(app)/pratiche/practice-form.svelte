@@ -70,10 +70,13 @@
 			published: form.published,
 			note: form.note || null
 		} satisfies Schemas['PracticeInput'];
-		await (practice
-			? api(`/practices/${practice.id}`, { method: 'PUT', body })
-			: api('/practices', { method: 'POST', body }));
-		await goto(resolve('/(app)/pratiche'), { invalidateAll: true });
+		if (practice) return api(`/practices/${practice.id}`, { method: 'PUT', body });
+		const { id } = await api<Schemas['Saved']>('/practices', { method: 'POST', body });
+		// la pratica non ha una scheda: la nuova apre la sua modifica, al posto del modulo vuoto
+		await goto(resolve('/(app)/pratiche/[id]/modifica', { id }), {
+			replaceState: true,
+			invalidateAll: true
+		});
 	}
 </script>
 
@@ -82,7 +85,8 @@
 	{description}
 	{crumbs}
 	{current}
-	cancelHref={resolve('/(app)/pratiche')}
+	cancelHref={practice ? undefined : resolve('/(app)/pratiche')}
+	value={form}
 	onsubmit={save}
 >
 	<FormSection

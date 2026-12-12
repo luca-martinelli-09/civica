@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { ApiError, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -80,12 +81,20 @@
 				payload?.error?.fields ?? undefined
 			);
 		}
+		// il controllo nuovo apre la sua pagina, al posto del modulo vuoto
+		if (!id) {
+			const saved = (await res.json()) as Schemas['CheckSaved'];
+			await goto(resolve('/(app)/impostazioni/regole/controlli/[id]', { id: saved.id }), {
+				replaceState: true,
+				invalidateAll: true
+			});
+		}
 	}
 </script>
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+<FormPage {title} {crumbs} cancelHref={c ? undefined : back} value={form} onsubmit={save}>
 	<FormSection title={m.booking_section_general()}>
 		<Field.Field>
 			<Field.FieldLabel for="check-name">{m.checks_name()}</Field.FieldLabel>

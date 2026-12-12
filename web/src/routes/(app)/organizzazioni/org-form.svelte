@@ -108,15 +108,16 @@
 		// dopo l'invio l'eventuale errore lo mette l'API sotto il campo
 		addressLeft = false;
 		const body = { ...form, custom: changedValues(custom, saved) };
-		const id = form.id
-			? (await api(`/organizations/${form.id}`, { method: 'PUT', body }), form.id)
-			: (
-					await api<Schemas['Saved']>('/organizations', {
-						method: 'POST',
-						body: { ...body, id: undefined }
-					})
-				).id;
-		await goto(resolve('/(app)/organizzazioni/[id]', { id }), { invalidateAll: true });
+		if (form.id) return api(`/organizations/${form.id}`, { method: 'PUT', body });
+		const { id } = await api<Schemas['Saved']>('/organizations', {
+			method: 'POST',
+			body: { ...body, id: undefined }
+		});
+		// l'organizzazione nuova apre la sua scheda, al posto del modulo vuoto
+		await goto(resolve('/(app)/organizzazioni/[id]', { id }), {
+			replaceState: true,
+			invalidateAll: true
+		});
 	}
 </script>
 
@@ -139,9 +140,8 @@
 	{title}
 	{crumbs}
 	{current}
-	cancelHref={organization?.id
-		? resolve('/(app)/organizzazioni/[id]', { id: organization.id })
-		: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni`}
+	cancelHref={organization?.id ? undefined : `${resolve('/(app)/anagrafica')}?tipo=organizzazioni`}
+	value={[form, custom]}
 	onsubmit={save}
 >
 	<FormSection title={m.person_section_identity()}>

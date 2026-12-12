@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -58,7 +59,7 @@
 		{ label: m.nav_organization(), href: back }
 	];
 	const title = $derived(data.entity ? data.entity.name : m.org_entity_new());
-	function save() {
+	async function save() {
 		const body: Schemas['LegalEntityInput'] = {
 			...form,
 			vat_number: form.vat_number || null,
@@ -69,9 +70,13 @@
 			payment_instructions: form.payment_instructions || null,
 			ets_branch: form.legal_form === 'ecclesiastical' && form.ets_branch
 		};
-		return e
-			? api(`/legal-entities/${e.id}`, { method: 'PUT', body })
-			: api('/legal-entities', { method: 'POST', body });
+		if (e) return api(`/legal-entities/${e.id}`, { method: 'PUT', body });
+		const { id } = await api<Schemas['Saved']>('/legal-entities', { method: 'POST', body });
+		// l'entità nuova apre la sua pagina, al posto del modulo vuoto
+		await goto(resolve('/(app)/impostazioni/organizzazione/entita/[id]', { id }), {
+			replaceState: true,
+			invalidateAll: true
+		});
 	}
 </script>
 
@@ -79,7 +84,7 @@
 	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
-<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+<FormPage {title} {crumbs} cancelHref={e ? undefined : back} value={form} onsubmit={save}>
 	<FormSection title={m.booking_section_general()}>
 		<Field.Field>
 			<Field.FieldLabel for="le-name">{m.org_name()}</Field.FieldLabel>

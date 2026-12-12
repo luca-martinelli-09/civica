@@ -2,6 +2,11 @@
 	import FormActions from '#lib/components/app/form-actions.svelte';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
+	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
+	import { tick } from 'svelte';
+	import { changed, snapshot } from '#lib/dirty.js';
+	import { redrawForm } from '#lib/form-view.svelte.js';
+	import { toast } from '#lib/toast.svelte.js';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.js';
@@ -46,6 +51,8 @@
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 
+	// la fotografia di ciò che è registrato, per sapere se ci sono modifiche (`lib/dirty.ts`)
+	let saved = $state<string | null>(null);
 	$effect(() => {
 		chosen = o.state ?? d.states.find((s) => s.counts_as_held)?.code ?? d.states[0]?.code ?? '';
 		marks = Object.fromEntries(
@@ -53,7 +60,9 @@
 		);
 		content = { ...(d.content as Content) };
 		note = d.private_note ?? '';
+		tick().then(() => (saved = snapshot([chosen, marks, content, note])));
 	});
+	const dirty = $derived(changed(saved, [chosen, marks, content, note]));
 	const held = $derived(d.states.find((s) => s.code === chosen)?.counts_as_held ?? true);
 	const when = $derived(
 		new Intl.DateTimeFormat(getLocale(), {
@@ -96,7 +105,7 @@
 		error = null;
 		try {
 			// senza rete la registrazione resta sul telefono e l'elenco lo dice
-			await record(o.id, {
+			const outcome = await record(o.id, {
 				state: chosen,
 				attendances: held
 					? d.roster.map((p) => ({ person_id: p.person_id, status: marks[p.person_id] }))
@@ -106,7 +115,16 @@
 				),
 				private_note: note
 			});
-			// si torna alla settimana della lezione
+			// inviata si resta sulla lezione, coi dati ricaricati
+			if (outcome === 'sent') {
+				toast(m.saved());
+				await invalidateAll();
+				saved = snapshot([chosen, marks, content, note]);
+				busy = false;
+				return;
+			}
+			// rimasta sul telefono: si torna alla settimana, dove l'elenco lo dice
+			saved = null;
 			const day = new Date(o.starts_at).toLocaleDateString('sv');
 			const url = resolve('/(app)/registro');
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
@@ -266,14 +284,17 @@
 		{#if d.can_record}
 			<FormActions
 				pending={busy}
+				clean={!dirty}
 				submitLabel={m.register_save()}
-				cancelHref={resolve('/(app)/registro')}
+				oncancel={redrawForm}
 			/>
 		{:else}
 			<p class="text-sm text-muted-foreground">{m.register_read_only()}</p>
 		{/if}
 	</form>
 </FormLayout>
+
+<UnsavedGuard dirty={dirty && !busy} />
 
 <FormDialog
 	bind:open={removing}

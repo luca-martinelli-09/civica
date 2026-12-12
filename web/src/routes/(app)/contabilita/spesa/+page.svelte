@@ -89,7 +89,12 @@
 				throw new ApiError(res.status, body?.code ?? 'internal', body?.detail);
 			}
 		}
-		await goto(back, { invalidateAll: true });
+		// la spesa nuova apre il suo movimento, al posto del modulo vuoto
+		if (!id && saved)
+			await goto(
+				resolve('/(app)/contabilita/movimento/[source]/[id]', { source: 'expense', id: saved.id }),
+				{ replaceState: true, invalidateAll: true }
+			);
 	}
 </script>
 
@@ -106,7 +111,8 @@
 		...(editing ? [{ label: editing.movement.description, href: back }] : [])
 	]}
 	current={editing ? m.edit() : undefined}
-	cancelHref={back}
+	cancelHref={editing ? undefined : back}
+	value={[expense, file?.[0] ?? null]}
 	onsubmit={saveExpense}
 >
 	{#if data.impact}<MovementImpact impact={data.impact} />{/if}

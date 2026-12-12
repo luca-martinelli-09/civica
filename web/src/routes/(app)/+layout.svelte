@@ -4,6 +4,7 @@
 	import GlobalSearch from '#lib/components/app/global-search.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { searchDialog } from '#lib/search-dialog.svelte.js';
+	import { formView } from '#lib/form-view.svelte.js';
 	import AppSidebar from '#lib/components/app/app-sidebar.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
@@ -68,7 +69,8 @@
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
-			{@render children()}
+			<!-- un modulo salvato o annullato ridisegna la pagina dai dati caricati -->
+			{#key formView.key}{@render children()}{/key}
 		</div>
 	</Sidebar.Inset>
 </Sidebar.Provider>
