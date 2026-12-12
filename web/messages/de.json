@@ -3679,7 +3679,6 @@
 	"bulk_reverse_title": "Ausgewählte Quittungen stornieren",
 	"bulk_no_receipt": "keine Quittung",
 	"bulk_cancel_charges_title": "Ausgewählte Belastungen aufheben",
-	"bulk_charge_not_cancellable": "Nur manuelle Belastungen ohne Zahlungen lassen sich aufheben; andere über die Anmeldung.",
 	"ledger_no_accounts_title": "Keine Konten",
 	"bulk_only_payments": "keine Zahlung",
 	"bulk_account_title": "Gewählte Buchungen auf {name} verschieben",
@@ -4143,5 +4142,18 @@
 	"members_book_csv": "CSV",
 	"members_book_filtered": "Mitglieder gemäß den Filtern, auf allen Seiten",
 	"members_book_whole": "Alle Mitglieder, auch ehemalige",
-	"enrolled_group_options": "Anmeldeoptionen"
+	"enrolled_group_options": "Anmeldeoptionen",
+	"charges_show_cancelled": "Stornierte anzeigen",
+	"charge_open_enrollments": "Anmeldungen öffnen",
+	"charge_open_bookings": "Buchungen öffnen",
+	"charge_open_loans": "Ausleihen öffnen",
+	"charge_open_practices": "Zuschüsse und Sponsoren öffnen",
+	"charge_see_payments": "Zahlungen ansehen",
+	"charge_cancel_from_enrollment": "Wird über die Anmeldung abgeschlossen.",
+	"charge_cancel_from_booking": "Wird über die Buchung storniert.",
+	"charge_cancel_from_loan": "Wird über die Ausleihe abgeschlossen.",
+	"charge_cancel_from_practice": "Wird über den Zuschuss oder das Sponsoring abgeschlossen.",
+	"charge_cancel_paid": "Es gibt Zahlungen: zuerst stornieren.",
+	"reissue_blocked": "Die Quittung ist bereits storniert.",
+	"reverse_blocked_no_receipt": "Keine Quittung: zuerst ausstellen, dann stornieren."
 }

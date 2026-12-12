@@ -3679,7 +3679,6 @@
 	"bulk_reverse_title": "Storna le ricevute scelte",
 	"bulk_no_receipt": "senza ricevuta",
 	"bulk_cancel_charges_title": "Annulla gli addebiti scelti",
-	"bulk_charge_not_cancellable": "Si annullano solo gli addebiti a mano senza incassi; gli altri si chiudono dall'iscrizione.",
 	"ledger_no_accounts_title": "Nessun conto",
 	"bulk_only_payments": "non è un incasso",
 	"bulk_account_title": "Porta i movimenti scelti su {name}",
@@ -4143,5 +4142,18 @@
 	"members_book_csv": "CSV",
 	"members_book_filtered": "I soci dei filtri, di tutte le pagine",
 	"members_book_whole": "Tutti i soci, anche cessati",
-	"enrolled_group_options": "Opzioni dell'iscrizione"
+	"enrolled_group_options": "Opzioni dell'iscrizione",
+	"charges_show_cancelled": "Mostra annullati",
+	"charge_open_enrollments": "Apri le iscrizioni",
+	"charge_open_bookings": "Apri le prenotazioni",
+	"charge_open_loans": "Apri i prestiti",
+	"charge_open_practices": "Apri contributi e sponsor",
+	"charge_see_payments": "Vedi gli incassi",
+	"charge_cancel_from_enrollment": "Si chiude dall'iscrizione.",
+	"charge_cancel_from_booking": "Si annulla dalla prenotazione.",
+	"charge_cancel_from_loan": "Si chiude dal prestito.",
+	"charge_cancel_from_practice": "Si chiude dalla pratica di contributo o sponsor.",
+	"charge_cancel_paid": "Ha degli incassi: prima si annullano o si stornano.",
+	"reissue_blocked": "La ricevuta è già stornata.",
+	"reverse_blocked_no_receipt": "Senza ricevuta: si storna dopo averla emessa."
 }

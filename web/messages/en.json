@@ -3679,7 +3679,6 @@
 	"bulk_reverse_title": "Reverse the selected receipts",
 	"bulk_no_receipt": "no receipt",
 	"bulk_cancel_charges_title": "Cancel the selected charges",
-	"bulk_charge_not_cancellable": "Only manual charges without payments can be cancelled; others are closed from the enrolment.",
 	"ledger_no_accounts_title": "No accounts",
 	"bulk_only_payments": "not a payment",
 	"bulk_account_title": "Move the selected movements to {name}",
@@ -4143,5 +4142,18 @@
 	"members_book_csv": "CSV",
 	"members_book_filtered": "Members matching the filters, across all pages",
 	"members_book_whole": "All members, including former ones",
-	"enrolled_group_options": "Enrollment options"
+	"enrolled_group_options": "Enrollment options",
+	"charges_show_cancelled": "Show cancelled",
+	"charge_open_enrollments": "Open enrollments",
+	"charge_open_bookings": "Open bookings",
+	"charge_open_loans": "Open loans",
+	"charge_open_practices": "Open grants and sponsors",
+	"charge_see_payments": "See payments",
+	"charge_cancel_from_enrollment": "Closed from the enrollment.",
+	"charge_cancel_from_booking": "Cancelled from the booking.",
+	"charge_cancel_from_loan": "Closed from the loan.",
+	"charge_cancel_from_practice": "Closed from the grant or sponsorship.",
+	"charge_cancel_paid": "It has payments: void or reverse them first.",
+	"reissue_blocked": "The receipt is already reversed.",
+	"reverse_blocked_no_receipt": "No receipt: issue it first, then reverse it."
 }
