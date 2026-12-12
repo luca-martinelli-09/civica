@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Gestionale",
-    "description": "API di un ente: ogni richiesta appartiene all'ente del dominio.",
+    "description": "API di un ente: ogni richiesta appartiene all'ente del dominio. Accesso con la sessione delle pagine o con una chiave dell'ente (`Authorization: Bearer gak_…`, senza cookie): `/v1` vuole la lettura in Iscrizioni e attività; le altre rotte girano come l'account che ha creato la chiave, con i permessi dei suoi ruoli e al più il livello della chiave nell'area del percorso (GET lettura, il resto scrittura), 120 richieste al minuto.",
     "license": {
       "name": ""
     },
@@ -176,10 +176,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ApiKey"
-                  }
+                  "$ref": "#/components/schemas/ApiKeys"
                 }
               }
             }
@@ -195,7 +192,7 @@
         "tags": [
           "public-api"
         ],
-        "summary": "Una nuova chiave con i suoi permessi. Permesso `api_key.manage`.",
+        "summary": "Una nuova chiave coi suoi livelli per area: agisce come chi la crea, mai oltre i suoi permessi.\nPermesso `api_key.manage`; con un'area in scrittura anche `role.manage` e una scadenza entro un\nanno.",
         "operationId": "api_keys.store",
         "requestBody": {
           "content": {
@@ -219,6 +216,16 @@
             }
           },
           "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "",
             "content": {
               "application/json": {
@@ -36443,7 +36450,7 @@
           "id",
           "name",
           "prefix",
-          "scopes",
+          "levels",
           "allowed_ips",
           "created_at"
         ],
@@ -36458,6 +36465,13 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chi l'ha creata: la chiave agisce come il suo account."
           },
           "description": {
             "type": [
@@ -36483,6 +36497,16 @@
             ],
             "format": "date-time"
           },
+          "levels": {
+            "type": "object",
+            "description": "Il livello in ogni area (`actions::oauth::AREAS`).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AccessLevel"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "name": {
             "type": "string"
           },
@@ -36496,12 +36520,6 @@
               "null"
             ],
             "format": "date-time"
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         }
       },
@@ -36509,7 +36527,7 @@
         "type": "object",
         "required": [
           "name",
-          "scopes"
+          "levels"
         ],
         "properties": {
           "allowed_ips": {
@@ -36531,17 +36549,39 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Dopo questo istante la chiave non vale più; assente = non scade."
+            "description": "Dopo questo istante la chiave non vale più; assente = non scade. Obbligatoria, entro un\nanno, se un'area è in scrittura."
+          },
+          "levels": {
+            "type": "object",
+            "description": "Il livello in ogni area (`registry`, `membership`, `activities`, `bookings`, `accounting`,\n`documents`, `exports`, `settings`); un'area assente è `none`. `/v1` vuole la lettura in\n`activities`. Un'area in scrittura solo con `role.manage`.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AccessLevel"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ApiKeys": {
+        "type": "object",
+        "required": [
+          "keys",
+          "can_write"
+        ],
+        "properties": {
+          "can_write": {
+            "type": "boolean",
+            "description": "Chi guarda può creare chiavi con aree in scrittura (`role.manage`)."
           },
-          "scopes": {
+          "keys": {
             "type": "array",
             "items": {
-              "type": "string"
-            },
-            "description": "`enrollments.read`, `offers.read`."
+              "$ref": "#/components/schemas/ApiKey"
+            }
           }
         }
       },

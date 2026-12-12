@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import AreaLevels from '#lib/components/app/area-levels.svelte';
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { areaLabel, LEVELS, type Level } from '#lib/oauth-areas.js';
+	import type { Level } from '#lib/oauth-areas.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -58,26 +59,7 @@
 					{/if}
 				</span>
 			</div>
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each preview.areas as area (area)}
-					<li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-						<span>{areaLabel(area)}</span>
-						<div role="group" aria-label={areaLabel(area)} class="flex rounded-md border p-0.5">
-							{#each LEVELS as [level, label] (level)}
-								<Button
-									size="sm"
-									variant={levels[area] === level ? 'secondary' : 'ghost'}
-									aria-pressed={levels[area] === level}
-									disabled={level === 'write' && preview.scope !== 'write'}
-									onclick={() => (levels[area] = level)}
-								>
-									{label()}
-								</Button>
-							{/each}
-						</div>
-					</li>
-				{/each}
-			</ul>
+			<AreaLevels areas={preview.areas} bind:levels canWrite={preview.scope === 'write'} />
 			{#if preview.scope !== 'write'}
 				<p class="text-muted-foreground">{m.oauth_write_not_asked()}</p>
 			{/if}

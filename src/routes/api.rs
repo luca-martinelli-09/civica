@@ -79,7 +79,11 @@ use crate::*;
 /// (`cargo run -- openapi`, poi `npm run gen:api` in web/).
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    info(title = "Gestionale", description = "API di un ente: ogni richiesta appartiene all'ente del dominio."),
+    info(title = "Gestionale", description = "API di un ente: ogni richiesta appartiene all'ente del dominio. \
+Accesso con la sessione delle pagine o con una chiave dell'ente (`Authorization: Bearer gak_…`, senza cookie): \
+`/v1` vuole la lettura in Iscrizioni e attività; le altre rotte girano come l'account che ha creato la chiave, \
+con i permessi dei suoi ruoli e al più il livello della chiave nell'area del percorso (GET lettura, il resto \
+scrittura), 120 richieste al minuto."),
     servers((url = "/api")),
     modifiers(&SessionCookie)
 )]
