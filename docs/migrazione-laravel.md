@@ -1277,3 +1277,48 @@ di ogni data.
   manca, come i documenti emessi.
 - **Test**: `rapporti::regola_dei_tutori_del_tipo_di_rapporto`,
   `firme::domanda_di_un_minore_firmata_dai_tutori`.
+
+## Pagamento e note nella pagina della prenotazione (12/12/2026)
+
+- **Dovuto dell'addebito a mano**: `PUT /charges/{charge}/amount` (`charge_amounts::update`,
+  permesso `payment.record`), `ChargeAmountInput {amount_cents, kind, reason}` con `kind`
+  `modification` (importo nuovo), `discount` (meno di prima) o `write_off` (gratis, 0). Vale per
+  ogni addebito (prenotazione, iscrizione, a mano…), quindi anche dalla scheda della persona. È
+  una rettifica `charge_adjustment` (i tipi c'erano già nel vincolo) con autore e motivo, che
+  l'audit registra; le rate seguono in `charges::change_total`: la riduzione toglie dalle ultime
+  rate aperte (annulla quelle che si azzerano), l'aumento va sull'ultima rata o su una nuova dovuta
+  oggi. Rifiuti: `charge.documented` (409) se un incasso valido ripartito sulle sue rate ha una
+  ricevuta o una fattura, `charge.paid_beyond` (409) se il nuovo importo è sotto il già ripartito
+  (incassi non falliti né annullati), `payment.invalid` per l'addebito annullato (anche con la sua
+  prenotazione) o un importo che non torna col tipo. `Charge.free` dice «gratis» (azzerato con un
+  `write_off`).
+- **Totale della prenotazione**: `booking_shares::TOTAL` è il listino più le rettifiche tranne
+  quelle dell'annullo; `PAID`, `amount_cents` e le quote dei partecipanti lo usano. Prima era il
+  solo listino: uno sconto lasciava la prenotazione «da pagare» per sempre. Una prenotazione chiusa
+  tiene il suo prezzo (le rettifiche `cancellation` non contano).
+- **Link del pagamento per email**: `CheckoutInput.send_email` su `POST /payments/online`; dopo
+  l'avvio accoda la notifica `payment-link` (testi Fluent `payment-link-*` e
+  `notice-payment-link-*` nelle tre lingue) a chi paga, con origine la prenotazione se l'addebito
+  è suo. Senza email `person.without_email` e non parte nemmeno il pagamento (stessa transazione).
+  Il link è in `secret_link`: come le altre email con un link che vale una volta, non si rinvia né
+  si rimostra (`sent_emails::ONE_TIME`). Pagamento online spento: lo rifiuta `providers::start`
+  come prima (`payment.invalid`).
+- **Note della prenotazione**: migrazione `0070_note_della_prenotazione` (`person_note.booking_id`
+  con chiave composta verso `booking`, `on delete cascade`, e indice parziale). Una nota della
+  prenotazione è una nota della persona che ha prenotato: stessa RLS, audit, visibilità e
+  permessi. `GET`/`POST /bookings/{booking}/notes` (`booking_notes`, `person.read` / `person.write`);
+  modifica e rimozione da `/notes/{note}`. `notes::visible_notes` e `notes::write` sono condivisi.
+- **Riaprire una prenotazione annullata**: `booking_flow::reactivate` riprende l'addebito di chi
+  prenota invece di farne uno nuovo: una rettifica `cancellation` al contrario e una rata con la
+  scadenza dell'ultima, con sconti e cambi d'importo di prima. Ne fa uno nuovo (a prezzo pieno)
+  se l'addebito è annullato a mano o se un incasso che lo pagava, liberato dall'annullo, è stato
+  rimborsato (anche a credito): le ripartizioni tolte si leggono dall'audit di
+  `payment_allocation`, che è l'unico posto che le ricorda.
+- **Registro della prenotazione**: comprende le rettifiche degli addebiti (`charge_adjustment`).
+- **Web**: `ChargesCard` ha nel menu dell'addebito «Cambia importo», «Sconto» (in euro o in
+  percentuale) e «Gratis» (`accounting/charge-amount-dialog.svelte`), lo stato «Gratis» e, col
+  metodo online, «Manda il link per email a chi paga». `NotesCard` prende `path` al posto di
+  `partyId`; la pagina della prenotazione ha la card delle note.
+- **Test**: `pagamenti_prenotazione::{importo_sconto_e_gratis_finche_non_c_e_la_ricevuta,
+  link_del_pagamento_per_email, note_della_prenotazione,
+  riaperta_riprende_l_addebito_se_non_e_rimborsato}`.
