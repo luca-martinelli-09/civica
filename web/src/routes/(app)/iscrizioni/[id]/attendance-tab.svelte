@@ -128,6 +128,7 @@
 	// salvare, ricaricare, e «Annulla» che rimette com'era
 	let error = $state<string | null>(null);
 	let busy = $state(false);
+	let revision = $state(0);
 	const message = (e: unknown) =>
 		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
 	async function reload() {
@@ -148,6 +149,8 @@
 			await reload();
 		} catch (e) {
 			error = message(e);
+			// il menu della riga torna al valore salvato: lo si ricrea da capo
+			revision++;
 			return false;
 		} finally {
 			busy = false;
@@ -216,6 +219,8 @@
 			m.att_saved()
 		);
 		if (ok) open = null;
+		// non salvata: la presenza torna quella registrata, la nota scritta resta
+		else draft = { ...draft, status: open.status ?? '' };
 	}
 
 	const when = (l: Lesson) =>
@@ -269,15 +274,17 @@
 {#snippet spaceCell(l: Lesson)}{l.space_name ?? ''}{/snippet}
 {#snippet stateCell(l: Lesson)}
 	{#if editable(l)}
-		<Choice
-			size="sm"
-			class="w-44"
-			aria-label={`${m.att_col_state()} · ${when(l)}`}
-			disabled={busy}
-			{items}
-			value={l.status ?? ''}
-			onchange={(v) => setStatus(l, v)}
-		/>
+		{#key revision}
+			<Choice
+				size="sm"
+				class="w-44"
+				aria-label={`${m.att_col_state()} · ${when(l)}`}
+				disabled={busy}
+				{items}
+				value={l.status ?? ''}
+				onchange={(v) => setStatus(l, v)}
+			/>
+		{/key}
 	{:else}
 		{@render statusChip(l)}
 	{/if}
