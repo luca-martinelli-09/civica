@@ -40,7 +40,7 @@
 		dueCents?: number;
 		/** Pagata con un ingresso del carnet o con l'abbonamento. */
 		withPass?: boolean;
-		/** Ci sono le quote degli altri giocatori. */
+		/** Ci sono le quote degli altri partecipanti. */
 		shares?: boolean;
 		/** Si paga da qui: di serie quando è trattenuta. */
 		payable?: boolean;
@@ -141,15 +141,19 @@
 	{#if moving}
 		<Field.FieldGroup class="rounded-md border p-3">
 			<!-- i giorni che si prenotano davvero: le date dell'evento in elenco, gli altri a calendario -->
-			<DayChoice space={b.space_id} open={!portal} bind:day />
-			<SlotPicker
-				space={b.code}
-				{day}
-				party={b.party_size}
-				priced={false}
-				endpoint={`/public/bookings/${encodeURIComponent(b.code)}/slots?${new URLSearchParams({ f })}`}
-				bind:picked
-			/>
+			<div class="@container">
+				<div class="grid items-start gap-6 @2xl:grid-cols-[minmax(0,24rem)_1fr]">
+					<DayChoice space={b.space_id} open={!portal} bind:day />
+					<SlotPicker
+						space={b.code}
+						{day}
+						party={b.party_size}
+						priced={false}
+						endpoint={`/public/bookings/${encodeURIComponent(b.code)}/slots?${new URLSearchParams({ f })}`}
+						bind:picked
+					/>
+				</div>
+			</div>
 			{#if b.slots > 1}
 				<Field.FieldDescription>
 					{m.manage_booking_reschedule_slots({ count: b.slots })}

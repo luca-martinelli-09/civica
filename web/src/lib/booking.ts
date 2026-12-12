@@ -110,3 +110,14 @@ export const bookingTone = (status: string) =>
 /** I posti liberi, al singolare quando ne resta uno. */
 export const placesLeft = (count: number) =>
 	count === 1 ? m.booking_place_left_one() : m.booking_places_left({ count });
+
+/** I turni presi, al singolare quando è uno. */
+export const turns = (count: number) =>
+	count === 1 ? m.booking_turns_one() : m.booking_turns({ count });
+
+/** Le parti del giorno in cui si raggruppano gli orari (`booking-pick.ts`). */
+export const dayParts: Record<string, () => string> = {
+	morning: m.booking_morning,
+	afternoon: m.booking_afternoon,
+	evening: m.booking_evening
+};

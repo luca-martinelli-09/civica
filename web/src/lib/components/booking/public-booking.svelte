@@ -14,8 +14,10 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import FormFill from '#lib/components/participation/form-fill.svelte';
-	import { attendeesFor, type Answers, type AttendeeInput } from '#lib/participation.js';
+	import PartyCount from '#lib/components/booking/party-count.svelte';
+	import PartyPeople from '#lib/components/booking/party-people.svelte';
+	import { attendeesOf, type Companion } from '#lib/booking-people.js';
+	import { attendeesFor, type Answers } from '#lib/participation.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -37,7 +39,18 @@
 	let amount = $state<number | null>(null);
 	let who = $state({ first: '', last: '', email: '' });
 	let answers = $state<Answers>({});
-	let attendees = $state<AttendeeInput[]>([]);
+	// la prima persona è chi prenota, finché non se ne cambia il nome (si prenota per altri)
+	let lead = $state<{ first: string; last: string; answers: Answers }>({
+		first: '',
+		last: '',
+		answers: {}
+	});
+	let leadEdited = $state(false);
+	$effect(() => {
+		const [first, last] = [who.first, who.last];
+		if (!leadEdited) [lead.first, lead.last] = [first, last];
+	});
+	let companions = $state<Companion[]>([]);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 	let made = $state<Schemas['PublicBooking'] | null>(null);
@@ -91,7 +104,7 @@
 					last_name: who.last,
 					email: who.email,
 					answers: answers as Record<string, never>,
-					attendees: chosen ? attendeesFor(chosen.form, attendees) : []
+					attendees: chosen ? attendeesFor(chosen.form, attendeesOf(lead, companions, [])) : []
 				} satisfies Schemas['PublicBookingInput']
 			});
 			if (made.status === 'held') {
@@ -145,30 +158,16 @@
 		<Card.Content>
 			<form class="flex flex-col gap-4" onsubmit={book}>
 				<Field.FieldGroup>
-					<div class="grid gap-4 sm:grid-cols-3">
-						{#if spaces.length > 1}
-							<Field.Field>
-								<Field.FieldLabel for="pb-space">{m.booking_space()}</Field.FieldLabel>
-								<Choice
-									id="pb-space"
-									items={spaces.map((s) => ({ value: s.id, label: s.name }))}
-									bind:value={space}
-								/>
-							</Field.Field>
-						{/if}
-						{#if !prices.length}
-							<Field.Field>
-								<Field.FieldLabel for="pb-party">{m.booking_party()}</Field.FieldLabel>
-								<Input
-									id="pb-party"
-									type="number"
-									min={chosen?.party_min ?? 1}
-									max={chosen?.party_max ?? undefined}
-									bind:value={party}
-								/>
-							</Field.Field>
-						{/if}
-					</div>
+					{#if spaces.length > 1}
+						<Field.Field>
+							<Field.FieldLabel for="pb-space">{m.booking_space()}</Field.FieldLabel>
+							<Choice
+								id="pb-space"
+								items={spaces.map((s) => ({ value: s.id, label: s.name }))}
+								bind:value={space}
+							/>
+						</Field.Field>
+					{/if}
 					{#if spaces.length === 1 && chosen}
 						<h2 class="type-section">{chosen.name}</h2>
 					{/if}
@@ -177,41 +176,45 @@
 							{[chosen.description, chosen.location].filter(Boolean).join('\n')}
 						</p>
 					{/if}
-					{#if chosen && prices.length}
-						<TicketLines
-							id="pb-tickets"
-							{prices}
-							min={chosen.party_min ?? 1}
-							max={chosen.party_max}
-							bind:tickets
-							bind:party
-						/>
-					{/if}
 					{#if chosen}
-						<DayChoice {space} open waitlist={chosen.waitlist ?? false} bind:day />
-					{/if}
-					{#if day}
-						<SlotPicker
-							priced={!prices.length}
-							bind:prices={dayPrices}
-							{space}
-							{day}
-							{party}
-							max={chosen?.max_slots ?? 1}
-							waitlist={chosen?.waitlist ?? false}
-							open
-							bind:picked
-							bind:amount
-							bind:count
-							bind:queued
-						/>
-					{/if}
-					{#if !queued && !free}
-						<PayMethod
-							methods={chosen?.payment_methods ?? ['online']}
-							labels={payMethods}
-							bind:value={method}
-						/>
+						<div class="@container">
+							<div class="grid items-start gap-6 @2xl:grid-cols-[minmax(0,24rem)_1fr]">
+								<DayChoice {space} open waitlist={chosen.waitlist ?? false} bind:day />
+								{#if day}
+									<SlotPicker
+										priced={!prices.length}
+										bind:prices={dayPrices}
+										{space}
+										{day}
+										{party}
+										max={chosen.max_slots ?? 1}
+										waitlist={chosen.waitlist ?? false}
+										open
+										bind:picked
+										bind:amount
+										bind:count
+										bind:queued
+									/>
+								{/if}
+							</div>
+						</div>
+						{#if prices.length}
+							<TicketLines
+								id="pb-tickets"
+								{prices}
+								min={chosen.party_min ?? 1}
+								max={chosen.party_max}
+								bind:tickets
+								bind:party
+							/>
+						{:else}
+							<PartyCount
+								id="pb-party"
+								min={chosen.party_min ?? 1}
+								max={chosen.party_max}
+								bind:party
+							/>
+						{/if}
 					{/if}
 					<div class="grid gap-4 sm:grid-cols-2">
 						<Field.Field>
@@ -234,7 +237,23 @@
 						/>
 					</Field.Field>
 					{#if chosen}
-						<FormFill id="pb-form" form={chosen.form} count={party} bind:answers bind:attendees />
+						<PartyPeople
+							id="pb-people"
+							form={chosen.form}
+							{party}
+							editableBooker
+							onbookeredit={() => (leadEdited = true)}
+							bind:booker={lead}
+							bind:companions
+							bind:answers
+						/>
+					{/if}
+					{#if !queued && !free}
+						<PayMethod
+							methods={chosen?.payment_methods ?? ['online']}
+							labels={payMethods}
+							bind:value={method}
+						/>
 					{/if}
 				</Field.FieldGroup>
 				{#if error}<ErrorAlert message={error} />{/if}

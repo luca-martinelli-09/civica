@@ -1,6 +1,4 @@
 <script lang="ts">
-	import PlusIcon from '@lucide/svelte/icons/plus';
-	import XIcon from '@lucide/svelte/icons/x';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -13,6 +11,9 @@
 	import DayChoice from '#lib/components/booking/day-choice.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
+	import PartyCount from '#lib/components/booking/party-count.svelte';
+	import PartyPeople from '#lib/components/booking/party-people.svelte';
+	import { attendeesOf, participantsOf, type Companion } from '#lib/booking-people.js';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
 	import { bookingOpen, bookingStatus, payMethods, spaceKinds } from '#lib/booking.js';
 	import BookingCard from '../booking-card.svelte';
@@ -23,12 +24,10 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { dateTime, weekdayDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import FormFill from '#lib/components/participation/form-fill.svelte';
-	import { attendeesFor, type Answers, type AttendeeInput } from '#lib/participation.js';
+	import { attendeesFor, type Answers } from '#lib/participation.js';
 	import type { PageProps } from './$types';
 
 	/**
@@ -70,14 +69,25 @@
 	const prices = $derived(dayPrices.length ? dayPrices : (chosen?.prices ?? []));
 	const free = $derived(bookingTotal(prices, tickets, amount) === 0);
 
-	// altri giocatori col numero di tessera; con la quota divisa ognuno paga la sua
-	type Mate = { number: number | null; last: string };
-	let mates = $state<Mate[]>([]);
+	// chi partecipa oltre a chi prenota: ospiti, familiari e, sugli spazi che si prenotano interi
+	// (campi, sale), altri soci col numero di tessera, che con la quota divisa pagano la loro
+	let companions = $state<Companion[]>([]);
+	let lead = $state<{ first: string; last: string; answers: Answers }>({
+		first: '',
+		last: '',
+		answers: {}
+	});
+	$effect(() => {
+		const p = data.family.find((x) => x.id === who);
+		lead.first = p?.first_name ?? '';
+		lead.last = p?.last_name ?? '';
+	});
+	const members = $derived(!!chosen && chosen.kind !== 'event' && chosen.shared_capacity == null);
+	const participants = $derived(members ? participantsOf(companions) : []);
 	let split = $state(true);
 	let pass = $state<string | null>(null);
 	let answers = $state<Answers>({});
-	let attendees = $state<AttendeeInput[]>([]);
-	const people = $derived(Math.max(party, mates.length + 1));
+	const people = $derived(Math.max(party, participants.length + 1));
 	const upcoming = $derived(data.bookings.filter((b) => bookingOpen(b.status)));
 	const failed = (e: unknown) =>
 		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
@@ -105,11 +115,13 @@
 					payment_method: method,
 					party_size: people,
 					tickets: prices.length ? tickets.filter((t) => t.quantity > 0) : [],
-					participants: mates.map((x) => ({ member_number: x.number, last_name: x.last })),
-					split: split && mates.length > 0 && !pass,
+					participants,
+					split: split && participants.length > 0 && !pass,
 					pass_id: pass,
 					answers: answers as Record<string, never>,
-					attendees: chosen ? attendeesFor(chosen.form, attendees) : []
+					attendees: chosen
+						? attendeesFor(chosen.form, attendeesOf(lead, companions, data.family))
+						: []
 				} satisfies Schemas['BookingInput']
 			});
 			if (b.status === 'held' && b.installment_id) await payFor(b);
@@ -141,52 +153,56 @@
 		{#snippet description()}{chosen?.access === 'members'
 				? m.events_access_members()
 				: ''}{/snippet}
-		<DayChoice {space} waitlist={chosen.waitlist ?? false} bind:day />
-		{#if day}
-			<SlotPicker
-				priced={!prices.length}
-				bind:prices={dayPrices}
-				{space}
-				{day}
-				{party}
-				max={chosen.max_slots ?? 1}
-				waitlist={chosen.waitlist ?? false}
-				bind:picked
-				bind:amount
-				bind:allDay={pickedAllDay}
-				bind:count
-				bind:queued
-			/>
-		{/if}
+		<div class="@container">
+			<div class="grid items-start gap-6 @2xl:grid-cols-[minmax(0,24rem)_1fr]">
+				<DayChoice {space} waitlist={chosen.waitlist ?? false} bind:day />
+				{#if day}
+					<SlotPicker
+						priced={!prices.length}
+						bind:prices={dayPrices}
+						{space}
+						{day}
+						{party}
+						max={chosen.max_slots ?? 1}
+						waitlist={chosen.waitlist ?? false}
+						bind:picked
+						bind:amount
+						bind:allDay={pickedAllDay}
+						bind:count
+						bind:queued
+					/>
+				{/if}
+			</div>
+		</div>
 	</PageSection>
 
 	<PageSection title={m.portal_book_who()}>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="booking-who">{m.booking_who()}</Field.FieldLabel>
-				<Choice
-					id="booking-who"
-					items={data.family.map((p) => ({
-						value: p.id,
-						label: `${p.first_name} ${p.last_name}`
-					}))}
-					value={who}
-					onchange={(v) => (pickedWho = v)}
-				/>
-			</Field.Field>
-			{#if !prices.length}
-				<Field.Field>
-					<Field.FieldLabel for="booking-party">{m.booking_party()}</Field.FieldLabel>
-					<Input
+		{#if data.family.length > 1 || !prices.length}
+			<div class="grid items-end gap-4 sm:grid-cols-2">
+				{#if data.family.length > 1}
+					<Field.Field>
+						<Field.FieldLabel for="booking-who">{m.booking_who()}</Field.FieldLabel>
+						<Choice
+							id="booking-who"
+							items={data.family.map((p) => ({
+								value: p.id,
+								label: `${p.first_name} ${p.last_name}`
+							}))}
+							value={who}
+							onchange={(v) => (pickedWho = v)}
+						/>
+					</Field.Field>
+				{/if}
+				{#if !prices.length}
+					<PartyCount
 						id="booking-party"
-						type="number"
 						min={chosen.party_min ?? 1}
-						max={chosen.party_max ?? undefined}
-						bind:value={party}
+						max={chosen.party_max}
+						bind:party
 					/>
-				</Field.Field>
-			{/if}
-		</div>
+				{/if}
+			</div>
+		{/if}
 		{#if prices.length}
 			<TicketLines
 				id="booking-tickets"
@@ -197,55 +213,23 @@
 				bind:party
 			/>
 		{/if}
-		<!-- i compagni di gioco servono ai campi, non agli eventi coi posti -->
-		{#if chosen.kind !== 'event'}
-			<Field.FieldSet>
-				<Field.FieldLegend variant="label">{m.booking_mates()}</Field.FieldLegend>
-				<Field.FieldDescription>{m.booking_mates_hint()}</Field.FieldDescription>
-				{#each mates as mate, i (i)}
-					<div class="grid grid-cols-[7rem_1fr_auto] gap-2">
-						<Input
-							type="number"
-							min="1"
-							required
-							aria-label={m.booking_mate_number()}
-							placeholder={m.booking_mate_number()}
-							bind:value={mate.number}
-						/>
-						<Input
-							required
-							aria-label={m.booking_mate_last()}
-							placeholder={m.booking_mate_last()}
-							bind:value={mate.last}
-						/>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.booking_mate_remove()}
-							onclick={() => mates.splice(i, 1)}
-						>
-							<XIcon />
-						</Button>
-					</div>
-				{/each}
-				<Button
-					variant="outline"
-					size="sm"
-					class="self-start"
-					onclick={() => mates.push({ number: null, last: '' })}
-				>
-					<PlusIcon data-icon="inline-start" />
-					{m.booking_mate_add()}
-				</Button>
-				{#if mates.length}
-					<label class="flex min-h-11 items-center gap-3 text-sm">
-						<Checkbox bind:checked={split} />
-						{m.booking_split()}
-					</label>
-				{/if}
-			</Field.FieldSet>
+		<PartyPeople
+			id="booking-people"
+			form={chosen.form}
+			{party}
+			bookerId={who}
+			family={data.family}
+			{members}
+			bind:booker={lead}
+			bind:companions
+			bind:answers
+		/>
+		{#if participants.length && !free}
+			<label class="flex min-h-11 items-center gap-3 text-sm">
+				<Checkbox bind:checked={split} />
+				{m.booking_split()}
+			</label>
 		{/if}
-		<FormFill id="booking-form" form={chosen.form} count={people} bind:answers bind:attendees />
 	</PageSection>
 
 	<PageSection title={m.portal_book_payment()}>
