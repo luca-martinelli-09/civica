@@ -22,7 +22,7 @@ Il fornitore tratta i dati solo su istruzione documentata dell'ente: la configur
 
 ## 5. Riservatezza
 
-Chi accede ai dati per il fornitore è vincolato alla riservatezza. Il supporto entra in un ente solo su richiesta dell'ente o per un guasto, con un motivo scritto, per un tempo limitato; ogni accesso e ogni modifica restano nell'audit e l'ente li vede nella pagina «Accessi di supporto».
+Chi accede ai dati per il fornitore è vincolato alla riservatezza. Il supporto non entra nei dati di un ente: se l'ente vuole farsi assistere, crea lui un account per chi lo aiuta, con il ruolo che serve, e lo toglie alla fine; ogni modifica resta nell'audit.
 
 ## 6. Misure di sicurezza (art. 32)
 

@@ -794,26 +794,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/support": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * L'ingresso di un accesso di supporto sul dominio dell'ente: apre la sessione dell'operatore come
-         *     l'account scelto, fino alla fine dell'accesso, una volta sola.
-         */
-        get: operations["support_accesses.claim"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/bank/accounts": {
         parameters: {
             query?: never;
@@ -6997,23 +6977,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/tenants/{tenant}/accounts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza. */
-        get: operations["platform_tenant_accounts.index"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/platform/tenants/{tenant}/recovery": {
         parameters: {
             query?: never;
@@ -7042,26 +7005,6 @@ export interface paths {
         put?: never;
         /** Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura. */
         post: operations["platform_tenants.update_status"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/platform/tenants/{tenant}/support": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile
-         *     all'ente.
-         */
-        post: operations["support_accesses.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9135,23 +9078,6 @@ export interface paths {
         };
         /** Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`. */
         get: operations["structure.show"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/support-accesses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Gli accessi di supporto all'ente, con motivo e scritture fatte. Permesso `role.manage`. */
-        get: operations["support_accesses.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13612,8 +13538,6 @@ export interface components {
             read_only: boolean;
             /** @description Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi). */
             roles: components["schemas"]["MyRole"][];
-            /** @description L'operatore della piattaforma che sta usando questa sessione per assistenza. */
-            support_operator?: string | null;
             /** @description Lingua predefinita dell'ente, per chi non ne ha scelta una. */
             tenant_locale: string;
             tenant_slug: string;
@@ -15687,8 +15611,6 @@ export interface components {
             slug: string;
             /** @description `active` o `inactive` (sola lettura). */
             status: string;
-            /** Format: int64 */
-            support_accesses: number;
         };
         PolicyInput: {
             /** @description `{ reminders: [{days_before}], notices: [{days_after}], escalate_after_days }`; null = eredita. */
@@ -17071,41 +16993,6 @@ export interface components {
             person_id: string;
             person_name: string;
         };
-        SupportAccess: {
-            account_email: string;
-            /**
-             * Format: int64
-             * @description Scritture fatte durante l'accesso, dall'audit.
-             */
-            changes: number;
-            /** Format: date-time */
-            claimed_at?: string | null;
-            /** Format: date-time */
-            ends_at: string;
-            /** Format: uuid */
-            id: string;
-            operator_name: string;
-            reason: string;
-            /** Format: date-time */
-            started_at: string;
-        };
-        SupportInput: {
-            /** Format: uuid */
-            account_id: string;
-            /**
-             * Format: int32
-             * @description Durata, da 5 a 60 minuti.
-             */
-            minutes: number;
-            /** @description Perché si entra (almeno 10 caratteri): l'ente lo legge. */
-            reason: string;
-        };
-        SupportLink: {
-            /** Format: date-time */
-            ends_at: string;
-            /** @description Il link d'ingresso nell'ente: vale una volta. */
-            url: string;
-        };
         Suspended: {
             effect: string;
             /** @description Rate toccate (spostate o annullate). */
@@ -17379,13 +17266,6 @@ export interface components {
             subject?: string | null;
             /** Format: int32 */
             version: number;
-        };
-        TenantAccount: {
-            email: string;
-            /** Format: uuid */
-            id: string;
-            name: string;
-            roles: string[];
         };
         TenantLanguage: {
             default_locale: string;
@@ -19512,34 +19392,6 @@ export interface operations {
             };
             /** @description `not_found`: fornitore non attivo */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "support_accesses.claim": {
-        parameters: {
-            query: {
-                h: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Al back-office */
-            303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33661,27 +33513,6 @@ export interface operations {
             };
         };
     };
-    "platform_tenant_accounts.index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tenant: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TenantAccount"][];
-                };
-            };
-        };
-    };
     "access_recoveries.store": {
         parameters: {
             query?: never;
@@ -33735,39 +33566,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "support_accesses.store": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tenant: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SupportInput"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupportLink"];
-                };
             };
             400: {
                 headers: {
@@ -38124,25 +37922,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "support_accesses.index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupportAccess"][];
                 };
             };
         };

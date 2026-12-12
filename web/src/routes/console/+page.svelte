@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -10,14 +9,13 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	/** Console della piattaforma: enti, stato, accessi di supporto con motivo. */
+	/** Console della piattaforma: enti e stato, accessi falliti, recuperi dell'accesso. */
 	let operator = $state<Schemas['OperatorMe'] | null>(null);
 	let checked = $state(false);
 	let error = $state<string | null>(null);
@@ -84,27 +82,7 @@
 		}
 	}
 
-	let open = $state(false);
 	let target = $state<Schemas['PlatformTenant'] | null>(null);
-	let accounts = $state<Schemas['TenantAccount'][]>([]);
-	let support = $state({ account: '', reason: '', minutes: 15 });
-	async function startSupport(t: Schemas['PlatformTenant']) {
-		target = t;
-		accounts = await api<Schemas['TenantAccount'][]>(`/platform/tenants/${t.id}/accounts`);
-		support = { account: accounts[0]?.id ?? '', reason: '', minutes: 15 };
-		open = true;
-	}
-	async function enter() {
-		const link = await api<Schemas['SupportLink']>(`/platform/tenants/${target!.id}/support`, {
-			method: 'POST',
-			body: {
-				account_id: support.account,
-				reason: support.reason,
-				minutes: support.minutes
-			} satisfies Schemas['SupportInput']
-		});
-		window.open(link.url, '_blank', 'noopener');
-	}
 
 	let failures = $state<Schemas['LoginFailures'] | null>(null);
 	$effect(() => {
@@ -249,15 +227,6 @@
 									/>
 								</Table.Cell>
 								<Table.Cell class="text-right">
-									{#if t.support_accesses > 0}
-										<Badge variant="outline"
-											>{m.console_accesses({ count: t.support_accesses })}</Badge
-										>
-									{/if}
-									<Button size="sm" variant="outline" onclick={() => startSupport(t)}>
-										<ExternalLinkIcon data-icon="inline-start" />
-										{m.console_support()}
-									</Button>
 									<Button size="sm" variant="ghost" onclick={() => startRecovery(t)}>
 										<KeyRoundIcon data-icon="inline-start" />
 										{m.arec_open()}
@@ -369,37 +338,6 @@
 		{/if}
 	</main>
 </div>
-
-<FormDialog
-	bind:open
-	title={m.console_support_title({ name: target?.name ?? '' })}
-	description={m.console_support_hint()}
-	onsubmit={enter}
->
-	<Field.FieldGroup>
-		<Field.Field>
-			<Field.FieldLabel for="sp-account">{m.console_as()}</Field.FieldLabel>
-			<SearchChoice
-				id="sp-account"
-				clearable={false}
-				items={accounts.map((a) => ({
-					value: a.id,
-					label: a.name,
-					hint: [a.email, a.roles.join(', ')].filter(Boolean).join(' · ')
-				}))}
-				bind:value={support.account}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="sp-reason">{m.console_reason()}</Field.FieldLabel>
-			<Textarea id="sp-reason" rows={3} required minlength={10} bind:value={support.reason} />
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="sp-minutes">{m.console_minutes()}</Field.FieldLabel>
-			<Input id="sp-minutes" type="number" min="5" max="60" bind:value={support.minutes} />
-		</Field.Field>
-	</Field.FieldGroup>
-</FormDialog>
 
 <FormDialog
 	bind:open={recoveryOpen}

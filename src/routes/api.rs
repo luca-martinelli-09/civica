@@ -51,11 +51,11 @@ use crate::http::handlers::{
     person_exports, person_imports, person_issued_documents, person_labels, person_passes,
     person_payee_accounts, person_payments, person_photos, person_register, person_relations,
     person_relationships, person_standing_groups, person_tax_summary, persons, places,
-    platform_sessions, platform_tenant_accounts, platform_tenants, portal_absences,
-    portal_asset_categories, portal_asset_loans, portal_cards, portal_conduct,
-    portal_document_files, portal_document_requests, portal_engagements, portal_enrollments,
-    portal_family, portal_fiscal_documents, portal_loan_requests, portal_offer_notices,
-    portal_offers, portal_payments, portal_people, portal_person_documents, portal_person_photos,
+    platform_sessions, platform_tenants, portal_absences, portal_asset_categories,
+    portal_asset_loans, portal_cards, portal_conduct, portal_document_files,
+    portal_document_requests, portal_engagements, portal_enrollments, portal_family,
+    portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
+    portal_payments, portal_people, portal_person_documents, portal_person_photos,
     portal_recoveries, portal_register, portal_safeguarding_reports, portal_tax_summary,
     practice_types, practices, price_lists, price_rules, profiles, project_images, project_tasks,
     projects, public_access_recoveries, public_bookable_spaces, public_booking_payments,
@@ -67,11 +67,11 @@ use crate::http::handlers::{
     search, seasons, section_revenue, sessions, signups, site, space_booking_settings,
     space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
     sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
-    standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure,
-    support_accesses, tags, task_files, task_statuses, tax_codes, tax_rules, tax_summaries,
-    teaching, template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    tls_ask, trashed_organizations, trashed_persons, two_factor, two_factor_recovery_codes,
-    unit_types, units, volunteer_coverage, webhooks, widget_origins, widgets,
+    standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure, tags,
+    task_files, task_statuses, tax_codes, tax_rules, tax_summaries, teaching, template_texts,
+    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_organizations, trashed_persons, two_factor, two_factor_recovery_codes, unit_types,
+    units, volunteer_coverage, webhooks, widget_origins, widgets,
 };
 use crate::*;
 
@@ -605,8 +605,6 @@ fn routes_3() -> Api {
         .routes(routes!(api_offers::index))
         .routes(routes!(api_keys::index, api_keys::store))
         .routes(routes!(api_keys::revoke))
-        .routes(routes!(support_accesses::claim))
-        .routes(routes!(support_accesses::index))
         .routes(routes!(tenant_exports::show))
         .routes(routes!(
             space_booking_settings::show,
@@ -814,8 +812,6 @@ fn platform_routes() -> Api {
         .routes(routes!(platform_sessions::destroy))
         .routes(routes!(platform_tenants::index))
         .routes(routes!(platform_tenants::update_status))
-        .routes(routes!(platform_tenant_accounts::index))
-        .routes(routes!(support_accesses::store))
         .routes(routes!(login_failures::index))
         .routes(routes!(signups::store))
         .routes(routes!(access_recoveries::store))
