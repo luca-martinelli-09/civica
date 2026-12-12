@@ -180,6 +180,21 @@ pub async fn decrypt(
     open(&cipher, &data_aad(tenant_id, context), rest)
 }
 
+/// Cifra un segreto della piattaforma, che non è di un ente (segreto TOTP di un operatore): con la
+/// chiave della piattaforma, legato a uso e riga come quelli degli enti.
+pub fn encrypt_platform(master: &MasterKey, context: &str, id: Uuid, plaintext: &[u8]) -> Vec<u8> {
+    seal(&master.0, &data_aad(id, context), plaintext)
+}
+
+pub fn decrypt_platform(
+    master: &MasterKey,
+    context: &str,
+    id: Uuid,
+    data: &[u8],
+) -> Result<Vec<u8>, AppError> {
+    open(&master.0, &data_aad(id, context), data)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

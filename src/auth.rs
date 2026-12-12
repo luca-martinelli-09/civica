@@ -227,13 +227,42 @@ pub(crate) async fn log_in(
 /// Il cookie della sessione di un operatore della piattaforma (solo su `/api/platform`).
 pub const OPERATOR_COOKIE: &str = "psid";
 
-/// L'operatore della richiesta, dal cookie della console.
+/// L'operatore della richiesta, dal cookie della console, con la verifica in due passaggi fatta:
+/// una sessione che deve ancora attivarla o dare il codice riceve 403 `platform.two_factor_required`.
 pub struct Operator {
     pub id: Uuid,
     pub name: String,
 }
 
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Operator {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        s: &S,
+    ) -> Result<Self, Self::Rejection> {
+        let session = OperatorSession::from_request_parts(parts, s).await?;
+        if session.stage != "active" {
+            return Err(AppError::PlatformTwoFactorRequired);
+        }
+        Ok(Self {
+            id: session.operator_id,
+            name: session.name,
+        })
+    }
+}
+
+/// La sessione della console in qualunque stadio (`setup`, `challenge`, `active`): solo per
+/// `/platform/me` e per i passaggi della verifica.
+pub struct OperatorSession {
+    pub id: Uuid,
+    pub operator_id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub stage: String,
+}
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for OperatorSession {
     type Rejection = AppError;
 
     async fn from_request_parts(
@@ -247,21 +276,28 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Operator {
             .ok_or(AppError::Unauthenticated)?
             .value()
             .to_owned();
-        let row: Option<(Uuid, String)> = db::table("platform.operator_session as s")
-            .join(
-                "platform.operator as o",
-                col("o.id").eq(col("s.operator_id")),
-            )
-            .select(["o.id", "o.name"])
-            .filter(
-                col("s.token_hash").eq(token_hash(&token))
-                    & db::raw!("s.expires_at > now()")
-                    & col("o.active").eq(true),
-            )
-            .first()
-            .await?;
-        let (id, name) = row.ok_or(AppError::Unauthenticated)?;
-        Ok(Self { id, name })
+        let row: Option<(Uuid, Uuid, String, String, String)> =
+            db::table("platform.operator_session as s")
+                .join(
+                    "platform.operator as o",
+                    col("o.id").eq(col("s.operator_id")),
+                )
+                .select(["s.id", "o.id", "o.name", "o.email", "s.stage"])
+                .filter(
+                    col("s.token_hash").eq(token_hash(&token))
+                        & db::raw!("s.expires_at > now()")
+                        & col("o.active").eq(true),
+                )
+                .first()
+                .await?;
+        let (id, operator_id, name, email, stage) = row.ok_or(AppError::Unauthenticated)?;
+        Ok(Self {
+            id,
+            operator_id,
+            name,
+            email,
+            stage,
+        })
     }
 }
 

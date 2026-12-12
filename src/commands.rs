@@ -21,11 +21,17 @@ pub async fn openapi(console: &mut Console) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Un operatore della console della piattaforma, con la password in OPERATOR_PASSWORD.
+/// Un operatore della console della piattaforma, con la password in OPERATOR_PASSWORD. Un nuovo
+/// operatore attiva la verifica in due passaggi al primo accesso. Rilanciato per un operatore che
+/// c'è già, cambia nome e password e lo riattiva, ma la verifica resta.
 #[command("operator-add")]
 pub async fn operator_add(
     email: String,
     name: String,
+    /// Toglie la verifica in due passaggi (telefono e codici di recupero persi) e chiude le sue
+    /// sessioni: al prossimo accesso la riattiva.
+    #[arg(long)]
+    reset_2fa: bool,
     console: &mut Console,
 ) -> laravel::Result<()> {
     let password = env("OPERATOR_PASSWORD")?;
@@ -43,6 +49,26 @@ pub async fn operator_add(
         .bind(auth::hash_password(&password).await?)
         .exec()
         .await?;
+    if reset_2fa {
+        crate::sql::owner()?
+            .query(
+                "update platform.operator set totp_secret_enc = null, totp_confirmed_at = null,
+                     totp_last_step = null, recovery_code_hashes = '[]'
+                 where email = lower($1)",
+            )
+            .bind(email.trim())
+            .exec()
+            .await?;
+        crate::sql::owner()?
+            .query(
+                "delete from platform.operator_session
+                 where operator_id = (select id from platform.operator where email = lower($1))",
+            )
+            .bind(email.trim())
+            .exec()
+            .await?;
+        console.info("verifica in due passaggi tolta: va riattivata al prossimo accesso");
+    }
     console.info("operatore pronto");
     Ok(())
 }
