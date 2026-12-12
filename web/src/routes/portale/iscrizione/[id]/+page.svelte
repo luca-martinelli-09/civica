@@ -93,6 +93,16 @@
 	const sum = (p: Schemas['PortalPerson']) => lines(p).reduce((s, l) => s + l.amount, 0);
 	const total = $derived(picked.reduce((s, p) => s + sum(p), 0));
 
+	// la dichiarazione sull'altro genitore serve solo se un figlio accetta un'informativa che la chiede
+	const needsDeclaration = $derived(
+		picked.some(
+			(p) =>
+				p.relation === 'ward' &&
+				data.notices.some(
+					(n) => n.guardian_signature_rule === 'one_with_declaration' && plans[p.id].answers[n.id]
+				)
+		)
+	);
 	let declaration = $state(false);
 	let busy = $state(false);
 	let results = $state<{ name: string; outcome?: Schemas['EnrollOutcome']; error?: string }[]>([]);
@@ -109,7 +119,7 @@
 						person_id: p.id,
 						offer_id: offer.id,
 						choices: plan.chosen,
-						declaration,
+						declaration: needsDeclaration && declaration,
 						consents: data.notices.map((n) => ({
 							notice_id: n.id,
 							granted: !!plan.answers[n.id]
@@ -288,10 +298,12 @@
 				<span class="tabular-nums">{money(total)}</span>
 			</p>
 			<p class="text-sm text-muted-foreground">{m.portal_total_hint()}</p>
-			<label class="flex min-h-11 items-center gap-3 text-sm">
-				<Checkbox bind:checked={declaration} />
-				{m.portal_enroll_declaration()}
-			</label>
+			{#if needsDeclaration}
+				<label class="flex min-h-11 items-center gap-3 text-sm">
+					<Checkbox bind:checked={declaration} />
+					{m.portal_enroll_declaration()}
+				</label>
+			{/if}
 			<p class="text-sm text-muted-foreground">{m.portal_enroll_sign()}</p>
 		{/if}
 	</PageSection>
@@ -300,7 +312,7 @@
 		{#if current === 'summary'}
 			<Button
 				class="w-full sm:w-auto"
-				disabled={busy || !accepted || !picked.length}
+				disabled={busy || !accepted || !picked.length || (needsDeclaration && !declaration)}
 				onclick={confirm}
 			>
 				{m.portal_enroll_confirm()}
