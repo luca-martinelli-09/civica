@@ -2350,7 +2350,7 @@
 	"console_tenant": "Organisation",
 	"console_created": "Created",
 	"console_status": "Status",
-	"console_support": "Support",
+	"console_recovery": "Access recovery",
 	"console_status_active": "Active",
 	"console_status_inactive": "Inactive",
 	"error_tenant_read_only": "The organisation is deactivated: it can be viewed but not changed.",

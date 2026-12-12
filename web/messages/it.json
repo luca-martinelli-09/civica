@@ -2350,7 +2350,7 @@
 	"console_tenant": "Ente",
 	"console_created": "Creato il",
 	"console_status": "Stato",
-	"console_support": "Assistenza",
+	"console_recovery": "Recupero accessi",
 	"console_status_active": "Attivo",
 	"console_status_inactive": "Disattivo",
 	"error_tenant_read_only": "L'ente è disattivato: si consulta ma non si modifica.",

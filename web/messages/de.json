@@ -2350,7 +2350,7 @@
 	"console_tenant": "Körperschaft",
 	"console_created": "Erstellt am",
 	"console_status": "Status",
-	"console_support": "Support",
+	"console_recovery": "Zugangswiederherstellung",
 	"console_status_active": "Aktiv",
 	"console_status_inactive": "Inaktiv",
 	"error_tenant_read_only": "Die Körperschaft ist deaktiviert: Sie kann eingesehen, aber nicht geändert werden.",

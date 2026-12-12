@@ -202,7 +202,7 @@
 							<Table.Head>{m.console_tenant()}</Table.Head>
 							<Table.Head>{m.console_created()}</Table.Head>
 							<Table.Head>{m.console_status()}</Table.Head>
-							<Table.Head><span class="sr-only">{m.console_support()}</span></Table.Head>
+							<Table.Head><span class="sr-only">{m.console_recovery()}</span></Table.Head>
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
