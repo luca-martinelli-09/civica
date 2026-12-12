@@ -417,11 +417,12 @@ async fn il_blocco_e_per_email_e_ip_con_un_tetto_per_email(app: laravel::Applica
         StatusCode::NO_CONTENT
     );
 
-    // 50 falliti in tutto, da indirizzi diversi: bloccato anche un indirizzo nuovo
+    // 50 falliti in tutto da altri indirizzi: bloccato anche un indirizzo nuovo (senza IP qui:
+    // lo storico della piattaforma li terrebbe un'ora fra gli indirizzi della console)
     tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
         sql::query(
             "insert into login_attempt (email, ip)
-             select 'anna@example.org', '192.0.2.' || n from generate_series(1, 50) n",
+             select 'anna@example.org', null from generate_series(1, 50)",
         )
         .insert()
         .await
