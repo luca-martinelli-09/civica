@@ -68,15 +68,17 @@
 <FormDialog bind:open title={m.loan_kit_title()} onsubmit={save}>
 	<Field.FieldSet>
 		<Field.FieldLegend variant="label">{m.loan_kit_categories()}</Field.FieldLegend>
-		{#each categories.filter((c) => c.active !== false) as c (c.code)}
-			<label class="flex min-h-11 items-center gap-3 text-sm">
-				<Checkbox
-					checked={chosen.includes(c.code)}
-					onCheckedChange={(on) =>
-						(chosen = on ? [...chosen, c.code] : chosen.filter((x) => x !== c.code))}
-				/>
-				{c.name}
-			</label>
-		{/each}
+		<div data-slot="checkbox-group" class="flex flex-col">
+			{#each categories.filter((c) => c.active !== false) as c (c.code)}
+				<label class="flex min-h-11 items-center gap-3 text-sm">
+					<Checkbox
+						checked={chosen.includes(c.code)}
+						onCheckedChange={(on) =>
+							(chosen = on ? [...chosen, c.code] : chosen.filter((x) => x !== c.code))}
+					/>
+					{c.name}
+				</label>
+			{/each}
+		</div>
 	</Field.FieldSet>
 </FormDialog>

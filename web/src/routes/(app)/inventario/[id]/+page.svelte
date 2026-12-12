@@ -464,18 +464,20 @@
 			<Field.FieldSet>
 				<Field.FieldLegend variant="label">{m.loan_missing_accessories()}</Field.FieldLegend>
 				<Field.FieldDescription>{m.loan_missing_accessories_hint()}</Field.FieldDescription>
-				{#each current.accessories as acc (acc)}
-					<label class="flex min-h-9 items-center gap-2 text-sm">
-						<Checkbox
-							checked={back.missing.includes(acc)}
-							onCheckedChange={(on) =>
-								(back.missing = on
-									? [...back.missing, acc]
-									: back.missing.filter((x) => x !== acc))}
-						/>
-						{acc}
-					</label>
-				{/each}
+				<div data-slot="checkbox-group" class="flex flex-col">
+					{#each current.accessories as acc (acc)}
+						<label class="flex min-h-9 items-center gap-2 text-sm">
+							<Checkbox
+								checked={back.missing.includes(acc)}
+								onCheckedChange={(on) =>
+									(back.missing = on
+										? [...back.missing, acc]
+										: back.missing.filter((x) => x !== acc))}
+							/>
+							{acc}
+						</label>
+					{/each}
+				</div>
 			</Field.FieldSet>
 		{/if}
 		<Field.FieldDescription>{m.loan_return_hint()}</Field.FieldDescription>

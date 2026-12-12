@@ -77,16 +77,18 @@
 		<Field.FieldSet>
 			<Field.FieldLegend variant="label">{m.pass_spaces()}</Field.FieldLegend>
 			<Field.FieldDescription>{m.pass_spaces_hint()}</Field.FieldDescription>
-			{#each spaces.filter((s) => s.active) as s (s.id)}
-				<label class="flex min-h-11 items-center gap-3 text-sm">
-					<Checkbox
-						checked={form.spaces.includes(s.id)}
-						onCheckedChange={(on) =>
-							(form.spaces = on ? [...form.spaces, s.id] : form.spaces.filter((x) => x !== s.id))}
-					/>
-					{s.name}
-				</label>
-			{/each}
+			<div data-slot="checkbox-group" class="flex flex-col">
+				{#each spaces.filter((s) => s.active) as s (s.id)}
+					<label class="flex min-h-11 items-center gap-3 text-sm">
+						<Checkbox
+							checked={form.spaces.includes(s.id)}
+							onCheckedChange={(on) =>
+								(form.spaces = on ? [...form.spaces, s.id] : form.spaces.filter((x) => x !== s.id))}
+						/>
+						{s.name}
+					</label>
+				{/each}
+			</div>
 		</Field.FieldSet>
 		{#if rule}
 			<Button variant="ghost" class="self-start" onclick={remove}>{m.pass_remove()}</Button>
