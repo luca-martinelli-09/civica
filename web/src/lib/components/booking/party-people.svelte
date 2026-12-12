@@ -86,7 +86,7 @@
 {#if listed}
 	<Field.FieldSet>
 		<Field.FieldLegend variant="label">{m.booking_people()}</Field.FieldLegend>
-		{#if members}
+		{#if members && party > 1}
 			<Field.FieldDescription>{m.booking_people_hint()}</Field.FieldDescription>
 		{/if}
 		<ol class="flex flex-col gap-3">

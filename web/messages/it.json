@@ -4655,5 +4655,7 @@
 	"att_next_month": "Mese successivo",
 	"att_lesson": "Lezione del {date}",
 	"att_none_filtered": "Nessuna lezione con questi filtri",
-	"sidebar_toggle": "Mostra o nascondi il menu"
+	"sidebar_toggle": "Mostra o nascondi il menu",
+	"calendar_label": "Calendario",
+	"error_booking_member_not_found": "Non troviamo un socio con quel numero di tessera e cognome: controllali, oppure indica la persona come ospite."
 }

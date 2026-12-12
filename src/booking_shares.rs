@@ -87,7 +87,7 @@ pub(crate) async fn resolve(
                 .filter(db::raw!("lower(x.last_name) = lower(trim({last}))"))
                 .value("m.person_id")
                 .await?
-                .ok_or_else(|| invalid("socio non trovato: numero di tessera e cognome"))?,
+                .ok_or(AppError::MemberNotFound)?,
             _ => {
                 return Err(invalid(
                     "partecipante: persona o numero di tessera e cognome",

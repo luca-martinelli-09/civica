@@ -183,11 +183,12 @@
 					{#each b.participants as p (p.person_id)}
 						<li class="flex flex-wrap justify-between gap-2 py-2">
 							<span>{p.name}</span>
-							<span class="text-muted-foreground">
-								{p.share_cents ? `${money(p.share_cents)} · ` : ''}{p.paid
-									? m.booking_share_paid()
-									: m.booking_share_due()}
-							</span>
+							<!-- la quota c'è solo se la prenotazione si divide: gratis o non divisa, niente da dire -->
+							{#if p.share_cents}
+								<span class="text-muted-foreground">
+									{money(p.share_cents)} · {p.paid ? m.booking_share_paid() : m.booking_share_due()}
+								</span>
+							{/if}
 						</li>
 					{/each}
 				</ul>

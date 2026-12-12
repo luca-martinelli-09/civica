@@ -4655,5 +4655,7 @@
 	"att_next_month": "Next month",
 	"att_lesson": "Lesson on {date}",
 	"att_none_filtered": "No lessons match these filters",
-	"sidebar_toggle": "Show or hide the menu"
+	"sidebar_toggle": "Show or hide the menu",
+	"calendar_label": "Calendar",
+	"error_booking_member_not_found": "We can't find a member with that card number and surname: check them, or add the person as a guest."
 }

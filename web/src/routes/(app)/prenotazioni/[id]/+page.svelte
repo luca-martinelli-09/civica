@@ -103,10 +103,9 @@
 		...b.participants.map((p) => ({
 			key: `p-${p.person_id}`,
 			name: p.name,
-			note:
-				p.share_cents != null
-					? `${money(p.share_cents)} · ${p.paid ? m.booking_share_paid() : m.booking_share_due()}`
-					: ''
+			note: p.share_cents
+				? `${money(p.share_cents)} · ${p.paid ? m.booking_share_paid() : m.booking_share_due()}`
+				: ''
 		})),
 		...b.attendees.map((a, i) => ({
 			key: `a-${i}`,

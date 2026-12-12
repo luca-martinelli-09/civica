@@ -263,6 +263,8 @@ pub enum AppError {
     OverCapacity,
     #[error("spazio non valido: {0}")]
     SpaceInvalid(String),
+    #[error("nessun socio con quel numero di tessera e cognome")]
+    MemberNotFound,
     #[error("l'insegnante ha già un'altra occorrenza in quell'orario")]
     StaffBusy,
     #[error("registro non valido: {0}")]
@@ -592,6 +594,7 @@ impl AppError {
             Self::SpaceBusy => "space.busy",
             Self::OverCapacity => "booking.over_capacity",
             Self::SpaceInvalid(_) => "space.invalid",
+            Self::MemberNotFound => "booking.member_not_found",
             Self::StaffBusy => "occurrence.staff_busy",
             Self::OccurrenceInvalid(_) => "occurrence.invalid",
             Self::AssetInvalid(_) => "asset.invalid",
@@ -813,6 +816,7 @@ impl AppError {
             | Self::InvoiceInvalid(_)
             | Self::PartyKindMismatch
             | Self::SpaceInvalid(_)
+            | Self::MemberNotFound
             | Self::OccurrenceInvalid(_)
             | Self::AssetInvalid(_)
             | Self::GovernanceInvalid(_)

@@ -400,7 +400,7 @@ async fn partita_a_quattro_in_quattro_quote(app: laravel::Application) {
         "participants": [{"member_number": 999, "last_name": "Verdi"}], "split": true}),
     )
     .await;
-    assert_eq!(wrong.body["error"]["code"], "space.invalid");
+    assert_eq!(wrong.body["error"]["code"], "booking.member_not_found");
     let made = as_ada(
         json!({"space_id": space, "person_id": players[0].0, "starts_at": starts,
         "participants": numbers, "split": true}),

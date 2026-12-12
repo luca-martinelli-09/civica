@@ -149,8 +149,9 @@
 		{/each}
 		{#each b.participants as p (p.person_id)}
 			<span class="text-xs text-muted-foreground">
-				{p.name}{p.share_cents ? ` · ${money(p.share_cents)}` : ''} ·
-				{p.paid ? m.booking_share_paid() : m.booking_share_due()}
+				{p.name}{p.share_cents
+					? ` · ${money(p.share_cents)} · ${p.paid ? m.booking_share_paid() : m.booking_share_due()}`
+					: ''}
 			</span>
 		{/each}
 	</span>
