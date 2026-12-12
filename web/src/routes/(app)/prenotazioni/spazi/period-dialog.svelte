@@ -10,6 +10,7 @@
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import { dayName } from '#lib/weekdays.js';
@@ -236,9 +237,9 @@
 										bind:value={b.minutes}
 									/>
 									{#if shared}
-										<Input
-											type="number"
-											min="1"
+										<NumberField
+											class="w-full"
+											min={1}
 											aria-label={m.period_capacity()}
 											placeholder={m.period_capacity_default()}
 											disabled={!d.open}

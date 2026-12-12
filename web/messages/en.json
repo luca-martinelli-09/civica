@@ -4657,5 +4657,10 @@
 	"att_none_filtered": "No lessons match these filters",
 	"sidebar_toggle": "Show or hide the menu",
 	"calendar_label": "Calendar",
-	"error_booking_member_not_found": "We can't find a member with that card number and surname: check them, or add the person as a guest."
+	"error_booking_member_not_found": "We can't find a member with that card number and surname: check them, or add the person as a guest.",
+	"number_field_decrement": "Decrease",
+	"number_field_increment": "Increase",
+	"booking_party_limits": "{min} to {max} people",
+	"booking_ticket_less": "One less “{label}” ticket",
+	"booking_ticket_more": "One more “{label}” ticket"
 }

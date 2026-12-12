@@ -6,7 +6,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** L'offerta vende un carnet (ingressi contati) o un abbonamento, usabile nelle prenotazioni. */
@@ -66,12 +66,12 @@
 		<div class="grid grid-cols-2 gap-4">
 			<Field.Field>
 				<Field.FieldLabel for="pass-units">{m.pass_units()}</Field.FieldLabel>
-				<Input id="pass-units" type="number" min="1" bind:value={form.units} />
+				<NumberField id="pass-units" min={1} bind:value={form.units} />
 				<Field.FieldDescription>{m.pass_units_hint()}</Field.FieldDescription>
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pass-days">{m.pass_days()}</Field.FieldLabel>
-				<Input id="pass-days" type="number" min="1" required bind:value={form.days} />
+				<NumberField id="pass-days" min={1} required bind:value={form.days} />
 			</Field.Field>
 		</div>
 		<Field.FieldSet>

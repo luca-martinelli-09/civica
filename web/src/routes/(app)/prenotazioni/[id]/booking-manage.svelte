@@ -10,6 +10,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		attendeesFor,
@@ -109,11 +110,10 @@
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="bm-party">{m.booking_party()}</Field.FieldLabel>
-							<Input
+							<NumberField
 								id="bm-party"
-								type="number"
 								min={space.party_min ?? 1}
-								max={space.party_max ?? undefined}
+								max={space.party_max}
 								bind:value={party}
 							/>
 						</Field.Field>

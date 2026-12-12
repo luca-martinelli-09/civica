@@ -77,4 +77,5 @@ della piattaforma, che hanno un'impaginazione propria. Il portale delle famiglie
 | Importi | `money(cents)` da `lib/revenue.ts`. |
 | Date e orari | `lib/format.ts`: `date` (11/12/2026, tabelle), `longDate` (11 dic 2026, testi e testate), `dateTime`, `time`. Mai un `toLocaleDateString` nella pagina. |
 | Numeri | `number(n, cifre)` da `lib/format.ts`. |
+| Conteggi da scrivere | `NumberField` (`ui/number-field`: −, valore, +) per quantità, posti, persone, turni, giorni e numeri di rate. Restano `Input` gli importi, le percentuali, le età, i mesi, le durate in minuti o ore, i giorni del mese e i numeri che sono codici (tessera). |
 | Testi | Sempre dai messaggi (`web/messages/*.json`, it/en/de). |

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Schemas } from '#lib/api.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -26,13 +26,16 @@
 		party: number;
 	} = $props();
 
-	// un tariffario nuovo riparte dalla prima tariffa per il minimo di persone
+	// un tariffario nuovo riparte dalla prima tariffa per il minimo di persone; se ha le stesse
+	// tariffe (anche ritrovate da una bozza) restano le quantità scelte
 	let shown = '';
 	$effect(() => {
 		const key = prices.map((p) => p.code).join();
 		if (key === shown) return;
 		shown = key;
-		tickets = prices.map((p, i) => ({ code: p.code, quantity: i === 0 ? Math.max(1, min) : 0 }));
+		const same = tickets.map((t) => t.code).join() === key;
+		if (!same)
+			tickets = prices.map((p, i) => ({ code: p.code, quantity: i === 0 ? Math.max(1, min) : 0 }));
 	});
 	$effect(() => {
 		party = tickets.reduce((n, t) => n + (Number(t.quantity) || 0), 0);
@@ -48,7 +51,7 @@
 
 <Field.FieldSet>
 	<Field.FieldLegend variant="label">{m.booking_tickets()}</Field.FieldLegend>
-	<ul class="flex flex-col divide-y rounded-md border">
+	<ul {id} class="flex flex-col divide-y rounded-md border">
 		{#each prices as p, i (p.code)}
 			<li class="flex items-center gap-3 px-3 py-2">
 				<label for="{id}-{p.code}" class="flex flex-1 flex-col text-sm">
@@ -65,13 +68,15 @@
 					{/if}
 				</label>
 				{#if tickets[i]}
-					<Input
+					<NumberField
 						id="{id}-{p.code}"
-						type="number"
-						min="0"
-						max={p.left != null ? Math.min(p.left, max ?? p.left) : (max ?? undefined)}
+						required
+						min={0}
+						max={p.left != null ? Math.min(p.left, max ?? p.left) : max}
 						disabled={p.left === 0}
-						class="w-20"
+						class="w-32 shrink-0"
+						decrementLabel={m.booking_ticket_less({ label: p.label })}
+						incrementLabel={m.booking_ticket_more({ label: p.label })}
 						bind:value={tickets[i].quantity}
 					/>
 				{/if}

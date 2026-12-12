@@ -9,6 +9,7 @@
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import StatesEditor from '../../states-editor.svelte';
@@ -268,7 +269,7 @@
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="ot-max">{m.offer_type_max_recoveries()}</Field.FieldLabel>
-					<Input id="ot-max" type="number" min="1" bind:value={policy.max_per_period} />
+					<NumberField id="ot-max" min={1} bind:value={policy.max_per_period} />
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="ot-period">{m.offer_type_period_months()}</Field.FieldLabel>

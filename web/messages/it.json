@@ -4657,5 +4657,10 @@
 	"att_none_filtered": "Nessuna lezione con questi filtri",
 	"sidebar_toggle": "Mostra o nascondi il menu",
 	"calendar_label": "Calendario",
-	"error_booking_member_not_found": "Non troviamo un socio con quel numero di tessera e cognome: controllali, oppure indica la persona come ospite."
+	"error_booking_member_not_found": "Non troviamo un socio con quel numero di tessera e cognome: controllali, oppure indica la persona come ospite.",
+	"number_field_decrement": "Diminuisci",
+	"number_field_increment": "Aumenta",
+	"booking_party_limits": "Da {min} a {max} persone",
+	"booking_ticket_less": "Un biglietto «{label}» in meno",
+	"booking_ticket_more": "Un biglietto «{label}» in più"
 }

@@ -8,6 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -174,7 +175,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="st-total">{m.inventory_total()}</Field.FieldLabel>
-				<Input id="st-total" type="number" min="0" required bind:value={form.total} />
+				<NumberField id="st-total" min={0} required bind:value={form.total} />
 			</Field.Field>
 		</div>
 		<Field.Field>

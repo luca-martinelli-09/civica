@@ -10,6 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -182,7 +183,7 @@
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="space-capacity">{m.spaces_capacity()}</Field.FieldLabel>
-			<Input id="space-capacity" type="number" min="1" bind:value={form.capacity} />
+			<NumberField id="space-capacity" min={1} bind:value={form.capacity} />
 		</Field.Field>
 		<SwitchField id="space-active" label={m.org_active()} bind:checked={form.active} />
 	</Field.FieldGroup>

@@ -11,6 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import type { PageProps } from './$types';
@@ -183,9 +184,9 @@
 						aria-label={m.price_list_item_price()}
 						bind:value={r.euros}
 					/>
-					<Input
-						type="number"
-						min="1"
+					<NumberField
+						class="w-full"
+						min={1}
 						aria-label={m.price_list_item_capacity()}
 						placeholder={m.booking_settings_no_limit()}
 						bind:value={r.capacity}

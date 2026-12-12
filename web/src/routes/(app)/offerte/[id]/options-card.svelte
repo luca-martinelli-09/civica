@@ -11,6 +11,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import ChoiceSelect from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -111,11 +112,11 @@
 				<div class="flex flex-wrap items-end gap-3">
 					<Field.Field class="w-24">
 						<Field.FieldLabel for="opt-{i}-min">{m.options_min()}</Field.FieldLabel>
-						<Input id="opt-{i}-min" type="number" min="0" bind:value={o.min_choices} />
+						<NumberField id="opt-{i}-min" min={0} bind:value={o.min_choices} />
 					</Field.Field>
 					<Field.Field class="w-24">
 						<Field.FieldLabel for="opt-{i}-max">{m.options_max()}</Field.FieldLabel>
-						<Input id="opt-{i}-max" type="number" min="1" bind:value={o.max_choices} />
+						<NumberField id="opt-{i}-max" min={1} bind:value={o.max_choices} />
 					</Field.Field>
 					<Field.Field class="w-56">
 						<Field.FieldLabel for="opt-{i}-per">{m.options_per_choice()}</Field.FieldLabel>
@@ -153,10 +154,9 @@
 								placeholder={m.states_label()}
 								bind:value={c.label}
 							/>
-							<Input
+							<NumberField
 								class="w-24"
-								type="number"
-								min="1"
+								min={1}
 								aria-label={m.offers_capacity()}
 								placeholder={m.offers_capacity()}
 								bind:value={c.capacity}
@@ -189,10 +189,9 @@
 									value={c.parent ?? ''}
 									onchange={(v) => (c.parent = v || null)}
 								/>
-								<Input
+								<NumberField
 									class="w-28"
-									type="number"
-									min="2"
+									min={2}
 									aria-label={m.options_min_consecutive()}
 									placeholder={m.options_min_consecutive()}
 									title={m.options_min_consecutive_hint()}

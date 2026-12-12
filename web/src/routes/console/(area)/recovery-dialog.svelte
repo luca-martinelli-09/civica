@@ -4,6 +4,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -79,7 +80,7 @@
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="rc-wait">{m.arec_wait()}</Field.FieldLabel>
-			<Input id="rc-wait" type="number" min="3" max="30" bind:value={form.wait_days} />
+			<NumberField id="rc-wait" min={3} max={30} bind:value={form.wait_days} />
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>

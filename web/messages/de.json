@@ -4657,5 +4657,10 @@
 	"att_none_filtered": "Keine Stunden mit diesen Filtern",
 	"sidebar_toggle": "Menü ein- oder ausblenden",
 	"calendar_label": "Kalender",
-	"error_booking_member_not_found": "Wir finden kein Mitglied mit dieser Ausweisnummer und diesem Nachnamen: Bitte prüfen Sie die Angaben oder geben Sie die Person als Gast an."
+	"error_booking_member_not_found": "Wir finden kein Mitglied mit dieser Ausweisnummer und diesem Nachnamen: Bitte prüfen Sie die Angaben oder geben Sie die Person als Gast an.",
+	"number_field_decrement": "Verringern",
+	"number_field_increment": "Erhöhen",
+	"booking_party_limits": "{min} bis {max} Personen",
+	"booking_ticket_less": "Ein Ticket „{label}“ weniger",
+	"booking_ticket_more": "Ein Ticket „{label}“ mehr"
 }
