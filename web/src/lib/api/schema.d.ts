@@ -7043,7 +7043,8 @@ export interface paths {
         /**
          * Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i
          *     permessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo
-         *     collega la segreteria. Basta l'accesso.
+         *     collega la segreteria. Basta l'accesso, fino a 10 figli con la tutela in corso
+         *     (`family.too_many_children`).
          */
         post: operations["children.store"];
         delete?: never;
@@ -33517,7 +33518,7 @@ export interface operations {
                     "application/json": components["schemas"]["Created"];
                 };
             };
-            /** @description `family.not_minor`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch` */
+            /** @description `family.not_minor`, `family.too_many_children`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch` */
             400: {
                 headers: {
                     [name: string]: unknown;

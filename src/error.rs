@@ -63,6 +63,8 @@ pub enum AppError {
     GuardianshipExists,
     #[error("dal portale si aggiungono solo figli minorenni")]
     FamilyNotMinor,
+    #[error("troppi figli aggiunti dal portale: il resto lo collega la segreteria")]
+    FamilyTooManyChildren,
     #[error("questo spazio non è prenotabile da questa persona")]
     SpaceNotAllowed(String),
     #[error("widget non valido")]
@@ -441,6 +443,7 @@ impl AppError {
             Self::CountryInvalid => "person.country_invalid",
             Self::GuardianshipSelf => "guardianship.self",
             Self::FamilyNotMinor => "family.not_minor",
+            Self::FamilyTooManyChildren => "family.too_many_children",
             Self::SpaceNotAllowed(_) => "space.not_allowed",
             Self::WidgetInvalid(_) => "widget.invalid",
             Self::FileInvalid(_) => "document.file_invalid",
@@ -629,6 +632,7 @@ impl AppError {
             | Self::CountryInvalid
             | Self::GuardianshipSelf
             | Self::FamilyNotMinor
+            | Self::FamilyTooManyChildren
             | Self::FileInvalid(_)
             | Self::ImageInvalid
             | Self::CodeInvalid

@@ -13,7 +13,7 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::http::handlers::guardianships::Created;
-use crate::models::Sex;
+use crate::models::{Guardianship, Sex};
 use crate::support::time::{from_naive, to_naive};
 
 #[laravel::input]
@@ -29,13 +29,17 @@ pub struct NewChild {
     pub sex: Option<Sex>,
 }
 
+/// Figli che un account collega da sé dal portale; oltre, la segreteria.
+const MAX_CHILDREN: u64 = 10;
+
 /// Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i
 /// permessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo
-/// collega la segreteria. Basta l'accesso.
+/// collega la segreteria. Basta l'accesso, fino a 10 figli con la tutela in corso
+/// (`family.too_many_children`).
 #[utoipa::path(post, path = "/portal/children", tag = "portal", request_body = NewChild,
     security(("session" = [])),
     responses((status = 201, body = Created),
-              (status = 400, body = ErrorBody, description = "`family.not_minor`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`"),
+              (status = 400, body = ErrorBody, description = "`family.not_minor`, `family.too_many_children`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`"),
               (status = 409, body = ErrorBody, description = "`person.tax_code_taken`")))]
 pub async fn store(
     current: CurrentAccount,
@@ -46,6 +50,14 @@ pub async fn store(
     let adult_from = today.checked_sub_months(Months::new(18 * 12));
     if birth_date > today || adult_from.is_some_and(|d| birth_date <= d) {
         return Err(AppError::FamilyNotMinor.into());
+    }
+    let children = Guardianship::query()
+        .filter(Guardianship::guardian_id.eq(current.person_id))
+        .filter(Guardianship::valid_to.is_null())
+        .count()
+        .await?;
+    if children >= MAX_CHILDREN {
+        return Err(AppError::FamilyTooManyChildren.into());
     }
     let input = crate::actions::persons::validate(
         PersonInput {

@@ -26642,7 +26642,7 @@
         "tags": [
           "portal"
         ],
-        "summary": "Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i\npermessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo\ncollega la segreteria. Basta l'accesso.",
+        "summary": "Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i\npermessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo\ncollega la segreteria. Basta l'accesso, fino a 10 figli con la tutela in corso\n(`family.too_many_children`).",
         "operationId": "children.store",
         "requestBody": {
           "content": {
@@ -26666,7 +26666,7 @@
             }
           },
           "400": {
-            "description": "`family.not_minor`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`",
+            "description": "`family.not_minor`, `family.too_many_children`, `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`",
             "content": {
               "application/json": {
                 "schema": {

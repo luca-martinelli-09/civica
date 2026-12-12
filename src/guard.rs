@@ -32,6 +32,8 @@ const LIMITS: &[(&str, i32, i32)] = &[
     ("/api/platform/login", 10, 900),
     ("/api/oauth/register", 20, 3600),
     ("/api/oauth/token", 60, 600),
+    // i figli dal portale: oltre al tetto per account, chi crea account in serie
+    ("/api/portal/children", 20, 3600),
 ];
 
 /// Limite per indirizzo IP sui moduli pubblici; senza indirizzo (test in processo) non si conta.

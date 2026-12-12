@@ -2602,6 +2602,7 @@
 	"family_signup_switch": "Families sign up on their own",
 	"family_signup_page": "Sign-up page:",
 	"error_family_not_minor": "Only children under 18 can be added from the portal.",
+	"error_family_too_many_children": "You can add up to 10 children from the portal: for others, contact the office.",
 	"requirements_presets": "Ready-made access rules",
 	"requirements_presets_hint": "They add a blocking requirement, which you can then change.",
 	"requirements_members_name": "Members only",

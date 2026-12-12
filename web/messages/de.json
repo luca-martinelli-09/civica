@@ -2602,6 +2602,7 @@
 	"family_signup_switch": "Familien registrieren sich selbst",
 	"family_signup_page": "Registrierungsseite:",
 	"error_family_not_minor": "Über das Portal können nur minderjährige Kinder hinzugefügt werden.",
+	"error_family_too_many_children": "Über das Portal können höchstens 10 Kinder hinzugefügt werden: für weitere wenden Sie sich an das Sekretariat.",
 	"requirements_presets": "Fertige Zugangsregeln",
 	"requirements_presets_hint": "Sie fügen eine blockierende Voraussetzung hinzu, die Sie danach ändern können.",
 	"requirements_members_name": "Nur Mitglieder",

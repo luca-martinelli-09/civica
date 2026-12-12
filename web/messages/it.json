@@ -2602,6 +2602,7 @@
 	"family_signup_switch": "Le famiglie si registrano da sole",
 	"family_signup_page": "Pagina di registrazione:",
 	"error_family_not_minor": "Dal portale si aggiungono solo figli minorenni.",
+	"error_family_too_many_children": "Dal portale si aggiungono al massimo 10 figli: per gli altri rivolgiti alla segreteria.",
 	"requirements_presets": "Regole d'accesso pronte",
 	"requirements_presets_hint": "Aggiungono un requisito bloccante, che poi puoi cambiare.",
 	"requirements_members_name": "Solo soci",
