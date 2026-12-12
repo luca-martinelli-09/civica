@@ -106,8 +106,11 @@
 		due: string | null;
 		status: Status;
 		payments: (Schemas['PersonPayment'] & { share: number })[];
+		/** Gli incassi non annullati: metodo, ricevute e «Vedi gli incassi» guardano solo questi. */
+		valid: (Schemas['PersonPayment'] & { share: number })[];
 		year: string;
 	};
+	const voided = (p: Schemas['PersonPayment']) => !!p.void_reason || p.status === 'cancelled';
 	const rows = $derived(
 		charges.map((c): Row => {
 			// di un addebito annullato si mostra quanto valeva
@@ -142,6 +145,7 @@
 				due: (pending[0] ?? live.at(-1))?.due_date ?? null,
 				status,
 				payments: related,
+				valid: related.filter((p) => !voided(p)),
 				year: (live[0]?.due_date ?? c.created_at).slice(0, 4)
 			};
 		})
@@ -225,8 +229,7 @@
 		import: m.pay_source_import,
 		ticket: m.pay_source_ticket
 	};
-	const methodsOf = (r: Row) =>
-		[...new Set(r.payments.map((p) => methodLabel(p.method)))].join(', ');
+	const methodsOf = (r: Row) => [...new Set(r.valid.map((p) => methodLabel(p.method)))].join(', ');
 	const sourceOf = (c: Schemas['Charge']) =>
 		[
 			c.offer_name ?? sources[c.source]?.() ?? c.source,
@@ -262,7 +265,6 @@
 		[...new Set(p.allocations.map((a) => chargeName.get(a.installment_id)).filter(Boolean))].join(
 			', '
 		) || (p.available_cents > 0 ? m.pay_free_amount() : m.ledger_source_payment());
-	const voided = (p: Schemas['PersonPayment']) => !!p.void_reason || p.status === 'cancelled';
 	const paymentRows = $derived(
 		payments
 			.filter((p) => showVoided || !voided(p))
@@ -500,7 +502,9 @@
 		if (r.paid > 0) return m.charge_cancel_paid();
 		return undefined;
 	}
-	const receiptsOf = (r: Row) => r.payments.filter((p) => p.receipt_id);
+	const receiptsOf = (r: Row) => r.valid.filter((p) => p.receipt_id);
+	// gli incassi annullati si vedono solo con «Mostra annullati» degli incassi
+	const seen = (r: Row) => (showVoided ? r.payments : r.valid);
 	const seePayments = () =>
 		document.getElementById('incassi')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -570,7 +574,7 @@
 	{@const o = origin(r.charge)}
 	{@const blocked = cancelBlocked(r)}
 	<!-- un menu senza voci non si mostra (es. addebito a mano annullato) -->
-	{#if o?.href || r.charge.offer_id || r.left > 0 || r.payments.length > 0 || r.status !== 'cancelled'}
+	{#if o?.href || r.charge.offer_id || r.left > 0 || seen(r).length > 0 || r.status !== 'cancelled'}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
@@ -617,7 +621,7 @@
 						{/snippet}
 					</DropdownMenu.Item>
 				{/each}
-				{#if r.payments.length > 0}
+				{#if seen(r).length > 0}
 					<DropdownMenu.Item onSelect={seePayments}>{m.charge_see_payments()}</DropdownMenu.Item>
 				{/if}
 				{#if r.status !== 'cancelled'}
@@ -651,7 +655,7 @@
 				</li>
 			{/each}
 		{/if}
-		{#each r.payments as p (p.id)}
+		{#each seen(r) as p (p.id)}
 			<li class="flex items-center gap-2 px-3 py-1">
 				<span class="min-w-0 flex-1 text-muted-foreground">
 					{p.received_on ? day(p.received_on) : ''} · {methodLabel(p.method)}
@@ -784,7 +788,7 @@
 				menu={chargeMenu}
 				details={chargeDetails}
 				detailsLabel={m.pay_details()}
-				hasDetails={(r) => r.item.live.length > 1 || r.item.payments.length > 0}
+				hasDetails={(r) => r.item.live.length > 1 || seen(r.item).length > 0}
 				total={totals.amount}
 				empty={{ title: m.money_no_charges() }}
 				filtered={charges.length > 0}
