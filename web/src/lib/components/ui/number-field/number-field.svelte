@@ -53,10 +53,11 @@
 	}
 </script>
 
+<!-- max-w-44: nei Field i figli vanno a tutta larghezza, e − e + finirebbero lontani dal numero -->
 <div
 	data-slot="number-field"
 	class={cn(
-		'flex h-9 w-36 min-w-0 items-stretch overflow-hidden rounded-md border border-input bg-transparent shadow-xs transition-[color,box-shadow] dark:bg-input/30 pointer-coarse:h-11',
+		'flex h-9 w-36 max-w-44 min-w-0 items-stretch overflow-hidden rounded-md border border-input bg-transparent shadow-xs transition-[color,box-shadow] dark:bg-input/30 pointer-coarse:h-11',
 		'has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring',
 		'has-[input[aria-invalid=true]]:border-destructive has-[input[aria-invalid=true]]:ring-3 has-[input[aria-invalid=true]]:ring-destructive/20 dark:has-[input[aria-invalid=true]]:ring-destructive/40',
 		disabled && 'opacity-50',
