@@ -1,4 +1,4 @@
-# MCP: livelli di accesso per area
+# MCP e chiavi dell'API: livelli di accesso per area
 
 Chi collega un assistente (client OAuth del server MCP, `src/mcp.rs`) sceglie nella pagina
 `/autorizza` un livello per ogni area: **Nessuno**, **Lettura** o **Scrittura**. Il consenso si
@@ -19,6 +19,35 @@ Regole, in `actions::oauth::allows` e applicate a ogni chiamata interna di un to
 
 Le autorizzazioni date prima dei livelli (`levels` vuoto) valgono col loro `scope` in ogni area:
 `read` → Lettura ovunque, `write` → Scrittura ovunque (`GRANT_LEVELS`).
+
+## Chiavi dell'API
+
+Le chiavi (`Authorization: Bearer gak_…`, Impostazioni › API pubblica) usano le stesse aree e
+la stessa tabella: ogni chiave ha un livello per area in `api_key.levels` (jsonb, stesso vincolo di
+`oauth_grant.levels`). Oltre a `/v1`, una chiave chiama l'API interna delle pagine (`/api/…`):
+
+- la richiesta gira **come l'account che ha creato la chiave** (`api_key.created_by_account_id`),
+  col meccanismo dei tool MCP (`mcp::CALL`, `actions::api_keys::through` dentro
+  `tenancy::resolve_tenant`): RLS e `act_as` di quell'account, i permessi dei suoi ruoli, sopra il
+  livello della chiave nell'area del percorso (controllato prima dell'handler, 403);
+- se l'account è disattivato o non ha più `api_key.manage`, la chiave non vale più (401);
+- stessi percorsi bloccati di MCP (`/auth`, `/oauth`, `/mcp`, `/public`, `/sso`, `/safeguarding*`,
+  le scritture su `/me`) più `/api-keys` (una chiave non crea chiavi); dati sanitari e tutela
+  esclusi (`permissions::has`), qualunque ruolo abbia l'account;
+- solo Bearer: una richiesta con la chiave **e** il cookie della sessione è un 400
+  (`api_key.invalid`), una chiave sbagliata è un 401 e non ripiega mai sulla sessione;
+- 120 richieste al minuto per chiave (`platform.rate_limit`, `api_key|<id>`), contate a parte da
+  quelle di `/v1`;
+- una riga `api_key` nel registro per ogni richiesta (autore l'account, `entity_id` la chiave,
+  `after` con nome della chiave, metodo, percorso e stato), anche se fallisce.
+
+Regole alla creazione: un'area in scrittura solo da un amministratore (permesso `role.manage`,
+altrimenti 403) e con una scadenza entro un anno (altrimenti 400); le chiavi in sola lettura
+hanno la scadenza facoltativa. Le chiavi di prima dei livelli hanno `levels` vuoto e i loro
+`scopes` (`enrollments.read`, `offers.read`): su `/v1` valgono come sempre coi loro `scopes`, e
+contano come Lettura in Iscrizioni e attività (`key_levels`); senza un account che le ha create
+non aprono l'API interna. Le nuove hanno `scopes` vuoto e su `/v1` vogliono la lettura in
+Iscrizioni e attività.
 
 ## Aree e percorsi
 
