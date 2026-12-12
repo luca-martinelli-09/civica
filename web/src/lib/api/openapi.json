@@ -53310,6 +53310,7 @@
         "type": "object",
         "required": [
           "id",
+          "offer_id",
           "offer_name",
           "status",
           "created_at",
@@ -53330,6 +53331,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "offer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "offer_name": {
             "type": "string"
           },
@@ -53344,6 +53349,7 @@
           "id",
           "name",
           "base_cents",
+          "prices",
           "options"
         ],
         "properties": {
@@ -53377,6 +53383,13 @@
             "items": {
               "$ref": "#/components/schemas/OfferOption"
             }
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalPrice"
+            },
+            "description": "Le voci obbligatorie senza categoria, una per addebito, per il riepilogo dei costi."
           },
           "starts_on": {
             "type": [
@@ -53441,6 +53454,22 @@
           "relation": {
             "type": "string",
             "description": "`self` (chi accede) o `ward` (un minore di cui è tutore)."
+          }
+        }
+      },
+      "PortalPrice": {
+        "type": "object",
+        "required": [
+          "label",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },

@@ -15620,6 +15620,8 @@ export interface components {
             created_at: string;
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            offer_id: string;
             offer_name: string;
             status: string;
         };
@@ -15636,6 +15638,8 @@ export interface components {
             id: string;
             name: string;
             options: components["schemas"]["OfferOption"][];
+            /** @description Le voci obbligatorie senza categoria, una per addebito, per il riepilogo dei costi. */
+            prices: components["schemas"]["PortalPrice"][];
             /** Format: date */
             starts_on?: string | null;
         };
@@ -15655,6 +15659,11 @@ export interface components {
             photo_url?: string | null;
             /** @description `self` (chi accede) o `ward` (un minore di cui è tutore). */
             relation: string;
+        };
+        PortalPrice: {
+            /** Format: int64 */
+            amount_cents: number;
+            label: string;
         };
         PortalRequests: {
             enrollments: components["schemas"]["RequestableEnrollment"][];

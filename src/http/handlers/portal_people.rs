@@ -14,6 +14,7 @@ use crate::sql::Fetch as _;
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct PortalEnrollment {
     pub id: Uuid,
+    pub offer_id: Uuid,
     pub offer_name: String,
     pub status: String,
     #[sqlx(try_from = "crate::support::time::Instant")]
@@ -40,7 +41,7 @@ pub async fn show(
     let person = visible(current.person_id, id).await?;
     // SQL: le scelte in un `array_agg` ordinato, date chrono del contratto
     let enrollments = crate::sql::query(
-        "select e.id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name, e.status, e.created_at,
+        "select e.id, e.offer_id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name, e.status, e.created_at,
                 coalesce((select array_agg(coalesce(c.label_i18n ->> $2, c.label_i18n ->> 'it') order by c.sort)
                           from enrollment_option x
                           join offer_option_choice c on c.tenant_id = x.tenant_id and c.id = x.offer_option_choice_id

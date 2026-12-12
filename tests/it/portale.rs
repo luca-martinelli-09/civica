@@ -141,6 +141,10 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
     let detail = get(format!("/api/portal/people/{kid}")).await.body;
     assert_eq!(detail["charges"][0]["list_amount_cents"], 6000);
     assert_eq!(detail["enrollments"][0]["offer_name"], "Minibasket");
+    assert_eq!(
+        detail["enrollments"][0]["offer_id"],
+        detail["charges"][0]["offer_id"]
+    );
     assert!(detail["payments"][0]["receipt_number"].is_string());
     assert_eq!(
         get(format!("/api/portal/people/{stranger}")).await.status,
@@ -296,6 +300,16 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
             .iter()
             .any(|o| o["name"] == "Coro")
     );
+    // le voci del riepilogo sommano al prezzo di partenza
+    for o in offers.as_array().unwrap() {
+        let sum: i64 = o["prices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["amount_cents"].as_i64().unwrap())
+            .sum();
+        assert_eq!(o["base_cents"].as_i64(), Some(sum));
+    }
     // l'informativa privacy dell'entità va accettata per iscriversi
     let entity = crate::common::section_entity(tenant, &unit).await;
     let privacy = ok(call(&ctx, &c, "POST", "/api/notices", Some(json!({"legal_entity_id": entity, "kind": "privacy",
