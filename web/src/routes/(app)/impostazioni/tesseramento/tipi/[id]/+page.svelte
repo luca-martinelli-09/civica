@@ -41,6 +41,7 @@
 		minor_categories: t?.minor_categories ?? [],
 		adult_category: t?.adult_category ?? '',
 		admission_mode: t?.admission_mode ?? 'board_resolution',
+		guardian_signature_rule: t?.guardian_signature_rule ?? 'one',
 		active: t?.active ?? true,
 		fee: (t?.fee_cents != null ? t.fee_cents / 100 : null) as number | null
 	});
@@ -132,6 +133,19 @@
 				}))}
 				bind:value={form.admission_mode}
 			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="mt-signatures">{m.signature_rule()}</Field.FieldLabel>
+			<Choice
+				id="mt-signatures"
+				items={[
+					{ value: 'one', label: m.signature_rule_one() },
+					{ value: 'one_with_declaration', label: m.signature_rule_one_with_declaration() },
+					{ value: 'both', label: m.signature_rule_both() }
+				]}
+				bind:value={form.guardian_signature_rule}
+			/>
+			<Field.FieldDescription>{m.ms_signature_rule_hint()}</Field.FieldDescription>
 		</Field.Field>
 		<SwitchField
 			id="mt-active"

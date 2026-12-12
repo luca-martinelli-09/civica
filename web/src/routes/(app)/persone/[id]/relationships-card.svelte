@@ -37,7 +37,13 @@
 	let open = $state(false);
 	let types = $state<Schemas['RelationshipType'][]>([]);
 	let error = $state<string | null>(null);
-	let form = $state({ type: '', from: '', guardians: [] as string[], note: '' });
+	let form = $state({
+		type: '',
+		from: '',
+		guardians: [] as string[],
+		declaration: false,
+		note: ''
+	});
 	let custom = $state<Record<string, unknown>>({});
 	let editing = $state<Schemas['PersonRelationship'] | null>(null);
 	let editOpen = $state(false);
@@ -76,6 +82,18 @@
 
 	const signers = $derived(guardians.filter((g) => !g.valid_to && g.can_sign));
 	const chosen = $derived(types.find((t) => t.id === form.type));
+	// la dichiarazione serve solo se la regola la ammette e qualche tutore non autorizza
+	const declarable = $derived(
+		chosen?.guardian_consent_rule === 'one_with_declaration' &&
+			form.guardians.length > 0 &&
+			form.guardians.length < signers.length
+	);
+	const hint = (t: Schemas['RelationshipType'], age: number) =>
+		t.guardian_consent_rule === 'both'
+			? m.rel_guardian_hint_both({ age })
+			: t.guardian_consent_rule === 'one_with_declaration'
+				? m.rel_guardian_hint_declaration({ age })
+				: m.rel_guardian_hint({ age });
 
 	async function add() {
 		error = null;
@@ -93,6 +111,7 @@
 			from: today(),
 			// tutti i tutori che possono firmare: chi non autorizza si toglie
 			guardians: signers.map((g) => g.person_id),
+			declaration: false,
 			note: ''
 		};
 		open = true;
@@ -106,6 +125,7 @@
 				person_id: person.id,
 				valid_from: form.from || null,
 				guardian_consent_person_ids: chosen?.guardian_consent_under != null ? form.guardians : [],
+				guardian_declaration: declarable && form.declaration,
 				note: form.note || null,
 				custom: given(custom) as Schemas['NewRelationship']['custom']
 			} satisfies Schemas['NewRelationship']
@@ -154,7 +174,11 @@
 				{#if r.guardian_consents.length > 0}
 					<span
 						>{m.rel_authorized_by({
-							name: r.guardian_consents.map((g) => g.name).join(', ')
+							name: r.guardian_consents
+								.map((g) =>
+									g.declaration ? `${g.name} (${m.consents_declaration_short()})` : g.name
+								)
+								.join(', ')
 						})}</span
 					>
 				{/if}
@@ -231,7 +255,7 @@
 			<Field.FieldSet>
 				<Field.FieldLegend variant="label">{m.rel_guardian()}</Field.FieldLegend>
 				<Field.FieldDescription>
-					{m.rel_guardian_hint({ age: chosen.guardian_consent_under })}
+					{hint(chosen, chosen.guardian_consent_under)}
 				</Field.FieldDescription>
 				<Field.FieldGroup class="gap-3">
 					{#each signers as g (g.person_id)}
@@ -252,6 +276,14 @@
 					{:else}
 						<Field.FieldDescription>{m.rel_no_guardians()}</Field.FieldDescription>
 					{/each}
+					{#if declarable}
+						<Field.Field orientation="horizontal">
+							<Checkbox id="rel-declaration" bind:checked={form.declaration} />
+							<Field.FieldLabel for="rel-declaration" class="font-normal">
+								{m.signatures_declaration()}
+							</Field.FieldLabel>
+						</Field.Field>
+					{/if}
 				</Field.FieldGroup>
 			</Field.FieldSet>
 		{/if}
