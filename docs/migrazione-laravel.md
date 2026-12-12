@@ -1142,3 +1142,28 @@ ruoli fra le impostazioni).
   codici di recupero da copiare o scaricare; oppure il codice), con i testi `twofa_*` già esistenti.
 - **Test**: `console_due_passaggi::*`; gli helper di `console.rs` (`operator_session`,
   `operator_cookie`) attivano la verifica dall'API.
+
+## Più tutori che autorizzano un rapporto (12/12/2026)
+
+- **Migrazione 0040** (`tutori_che_autorizzano`): tabella `person_relationship_guardian_consent`
+  (`relationship_id`, `guardian_id`, `consented_at`; unica per rapporto e tutore, FK al rapporto
+  a cascata e alla persona), con RLS dell'ente, una policy `reach` che segue il rapporto (chi non
+  vede il minore non vede chi l'ha autorizzato), trigger d'audit e grant ad `app_user`. Le colonne
+  `guardian_consent_person_id` e `guardian_consent_at` di `person_relationship` sono tolte da 0003;
+  se un database le ha ancora, la 0040 copia i valori ente per ente (la RLS forzata vale anche per
+  il proprietario: `set_config('app.tenant_id', …)` nel ciclo, prima del trigger d'audit) e poi le
+  toglie. Provata su una copia migrata col programma di `integrazione`.
+- **API**: `NewRelationship.guardian_consent_person_ids` (lista, doppioni tolti; ognuno con tutela
+  in corso e `can_sign`, altrimenti `relationship.guardian_consent_required`, anche se vuota quando
+  serve); `PersonRelationship.guardian_consents` è la lista `{id, name, consented_at}`.
+- **Lettori**: fusione (`merge_person_refs`), esportazione GDPR e anonimizzazione (`person_links`)
+  passano dal catalogo, quindi la nuova chiave verso `person` è già compresa: alla fusione
+  l'autorizzazione doppia si toglie, all'anonimizzazione resta (conteggiata in `retained`). Il
+  registro della scheda (`party_activity`) mostra le autorizzazioni sia sul minore sia sul tutore.
+- **Portale**: `PortalPerson.other_guardian` dice se il minore ha oggi un altro tutore che può
+  firmare; la dichiarazione sull'altro genitore si chiede solo allora. Allo sportello la casella
+  della dichiarazione nella firma di un'iscrizione compare solo con più tutori.
+- **Limite noto**: l'annullamento di una fusione fatta prima della 0040 che aveva spostato un
+  `guardian_consent_person_id` fallisce (la colonna non c'è più); riguarda solo il database di
+  sviluppo.
+- **Test**: `rapporti::*`.
