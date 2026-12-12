@@ -179,7 +179,7 @@
 {/snippet}
 
 {#snippet back(title: string, f?: FilterField)}
-	<div class={cn('flex items-center gap-1.5 px-1 pb-1', chip && 'px-2 pt-1')}>
+	<div class={cn('flex items-center gap-1.5 px-1', chip && 'px-2 pt-1 pb-1')}>
 		{#if !chip}
 			<Button
 				variant="ghost"
@@ -194,83 +194,89 @@
 {/snippet}
 
 {#snippet editor()}
+	<!-- testata e contenuto in un blocco solo: nel foglio del telefono il gap-3 non li separa -->
 	{#if view === 'pick'}
-		{@render back(m.filters_add())}
-		<Command.Root>
-			<Command.Input placeholder={m.filters_pick_field()} autofocus />
-			<Command.List class="max-h-80">
-				<Command.Empty>{m.filters_no_fields()}</Command.Empty>
-				{#each groups as g (g.heading ?? '')}
-					<Command.Group heading={g.heading}>
-						{#each g.items as f (f.key)}
-							<Command.Item value={f.label} class={row} onSelect={() => edit(f)}>
-								{@render fieldIcon(f)}
-								<span class="min-w-0 flex-1 truncate">{f.label}</span>
-								<span class="text-xs text-muted-foreground">{kindLabel(f)}</span>
-							</Command.Item>
-						{/each}
-					</Command.Group>
-				{/each}
-			</Command.List>
-		</Command.Root>
+		<div class="flex flex-col">
+			{@render back(m.filters_add())}
+			<Command.Root>
+				<Command.Input placeholder={m.filters_pick_field()} autofocus />
+				<Command.List class="max-h-80">
+					<Command.Empty>{m.filters_no_fields()}</Command.Empty>
+					{#each groups as g (g.heading ?? '')}
+						<Command.Group heading={g.heading}>
+							{#each g.items as f (f.key)}
+								<Command.Item value={f.label} class={row} onSelect={() => edit(f)}>
+									{@render fieldIcon(f)}
+									<span class="min-w-0 flex-1 truncate">{f.label}</span>
+									<span class="text-xs text-muted-foreground">{kindLabel(f)}</span>
+								</Command.Item>
+							{/each}
+						</Command.Group>
+					{/each}
+				</Command.List>
+			</Command.Root>
+		</div>
 	{:else if view === 'edit' && editing}
 		{@const f = editing}
-		{@render back(f.label, f)}
-		<div class="flex flex-col gap-3 p-1">
-			{#if f.kind === 'select' || f.kind === 'multi'}
-				<Command.Root>
-					{#if (f.options?.length ?? 0) > 7}<Command.Input
-							placeholder={m.filters_search()}
-							autofocus
-						/>{/if}
-					<Command.List class="max-h-72">
-						<Command.Empty>{m.filters_no_options()}</Command.Empty>
-						{#each f.options ?? [] as o (o.value)}
-							<Command.Item
-								value={o.label}
-								class={row}
-								data-checked={f.kind === 'select' && draft.includes(o.value)}
-								onSelect={() =>
-									f.kind === 'select'
-										? apply([o.value])
-										: (draft = draft.includes(o.value)
-												? draft.filter((x) => x !== o.value)
-												: [...draft, o.value])}
-							>
-								{#if f.kind === 'multi'}<Checkbox
-										checked={draft.includes(o.value)}
-										tabindex={-1}
-										aria-hidden="true"
-									/>{/if}
-								{o.label}
-							</Command.Item>
-						{/each}
-					</Command.List>
-				</Command.Root>
-				{#if f.kind === 'multi'}<Button onclick={() => apply()}>{m.filters_apply()}</Button>{/if}
-			{:else if f.kind === 'date-range' || f.kind === 'amount-range'}
-				{#each [m.filters_from(), m.filters_to()] as label, i (i)}
-					<Field.Field>
-						<Field.FieldLabel for="flt-{i}">{label}</Field.FieldLabel>
-						{#if f.kind === 'date-range'}
-							<DatePicker id="flt-{i}" bind:value={draft[i]} />
-						{:else}
-							<InputGroup.Root>
-								<InputGroup.Addon>€</InputGroup.Addon>
-								<InputGroup.Input
-									id="flt-{i}"
-									type="number"
-									step="0.01"
-									inputmode="decimal"
-									bind:value={draft[i]}
-								/>
-							</InputGroup.Root>
-						{/if}
-					</Field.Field>
-				{/each}
-				<Button onclick={() => apply(draft.map((v) => String(v ?? '')))}>{m.filters_apply()}</Button
-				>
-			{/if}
+		<div class="flex flex-col">
+			{@render back(f.label, f)}
+			<div class="flex flex-col gap-3 px-1 pb-1">
+				{#if f.kind === 'select' || f.kind === 'multi'}
+					<Command.Root>
+						{#if (f.options?.length ?? 0) > 7}<Command.Input
+								placeholder={m.filters_search()}
+								autofocus
+							/>{/if}
+						<Command.List class="max-h-72">
+							<Command.Empty>{m.filters_no_options()}</Command.Empty>
+							{#each f.options ?? [] as o (o.value)}
+								<Command.Item
+									value={o.label}
+									class={row}
+									data-checked={f.kind === 'select' && draft.includes(o.value)}
+									onSelect={() =>
+										f.kind === 'select'
+											? apply([o.value])
+											: (draft = draft.includes(o.value)
+													? draft.filter((x) => x !== o.value)
+													: [...draft, o.value])}
+								>
+									{#if f.kind === 'multi'}<Checkbox
+											checked={draft.includes(o.value)}
+											tabindex={-1}
+											aria-hidden="true"
+										/>{/if}
+									{o.label}
+								</Command.Item>
+							{/each}
+						</Command.List>
+					</Command.Root>
+					{#if f.kind === 'multi'}<Button onclick={() => apply()}>{m.filters_apply()}</Button>{/if}
+				{:else if f.kind === 'date-range' || f.kind === 'amount-range'}
+					{#each [m.filters_from(), m.filters_to()] as label, i (i)}
+						<Field.Field>
+							<Field.FieldLabel for="flt-{i}">{label}</Field.FieldLabel>
+							{#if f.kind === 'date-range'}
+								<DatePicker id="flt-{i}" bind:value={draft[i]} />
+							{:else}
+								<InputGroup.Root>
+									<InputGroup.Addon>€</InputGroup.Addon>
+									<InputGroup.Input
+										id="flt-{i}"
+										type="number"
+										step="0.01"
+										inputmode="decimal"
+										bind:value={draft[i]}
+									/>
+								</InputGroup.Root>
+							{/if}
+						</Field.Field>
+					{/each}
+					<Button onclick={() => apply(draft.map((v) => String(v ?? '')))}
+						>{m.filters_apply()}</Button
+					>
+				{/if}
+			</div>
 		</div>
 	{:else}
 		<div class="flex flex-col gap-1">
