@@ -1114,3 +1114,31 @@ ruoli fra le impostazioni).
   rivede ma non si rinvia.
 - **Test**: `email_inviate::*` (filtri ed ente, permesso, ritenta/annulla/rinvia, non partite,
   rimbalzo, anteprima senza segreti), unitario `actions::sent_emails`.
+
+## Verifica in due passaggi degli operatori della console (12/12/2026)
+
+- **Migrazione 0028** (`due_passaggi_degli_operatori`): `platform.operator` ha `totp_secret_enc`
+  (AES-GCM con la chiave della piattaforma, dati associati uso `platform.operator.totp` e id
+  dell'operatore: gli operatori non hanno un ente, quindi niente chiave dell'ente),
+  `totp_confirmed_at`, `totp_last_step` (contro il riuso di un codice) e `recovery_code_hashes`
+  (`jsonb`, SHA-256 in esadecimale dei codici normalizzati). `platform.operator_session` ha
+  `stage` (`setup`, `challenge`, `active`); le sessioni di prima si cancellano. Grant per colonna
+  di `update` su `platform.operator` e `delete` sulle sessioni (l'uscita prima non poteva
+  cancellare).
+- **Accesso**: la password giusta apre una sessione ristretta: `setup` (15 minuti) se la verifica
+  non c'è, `challenge` (5 minuti) se c'è; `OperatorMe.stage` lo dice al web. `GET
+  /platform/2fa/setup` dà segreto, `otpauth://` e QR (lo stesso finché non è confermato), `POST
+  /platform/2fa/confirm` lo conferma col primo codice e restituisce una volta i 10 codici di
+  recupero, `POST /platform/2fa/verify` accetta codice dell'app o di recupero. Riuscite, la
+  sessione ristretta si cancella e se ne apre una `active` di 8 ore (cookie nuovo).
+  L'estrattore `Operator` rifiuta le sessioni ristrette con 403 `platform.two_factor_required`;
+  `OperatorSession` (stadio qualunque) serve solo a `/platform/me` e ai passaggi della verifica.
+- **Limiti**: i codici contano nello stesso limite della password (10 in 15 minuti per email,
+  `operator-login|…`) e hanno il loro limite per IP in `guard.rs`.
+- **`operator-add`**: un nuovo operatore parte senza verifica; rilanciato per uno che c'è già
+  cambia nome e password ma la tiene. `--reset-2fa` la toglie (telefono e codici persi) e chiude
+  le sue sessioni.
+- **Web**: `/console` dopo la password mostra `console-two-factor.svelte` (QR, chiave, codice,
+  codici di recupero da copiare o scaricare; oppure il codice), con i testi `twofa_*` già esistenti.
+- **Test**: `console_due_passaggi::*`; gli helper di `console.rs` (`operator_session`,
+  `operator_cookie`) attivano la verifica dall'API.
