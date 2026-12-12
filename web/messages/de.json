@@ -1435,7 +1435,7 @@
 	"portal_no_payments": "Keine Zahlung.",
 	"portal_not_paid": "nicht abgeschlossen",
 	"portal_receipt": "Quittung {number}",
-	"portal_tax_description": "Die absetzbaren Ausgaben, die Sie im Jahr bezahlt haben, nach Begünstigtem, aus den Quittungen der Körperschaft. Die Quittungen können auf der Seite jeder Person heruntergeladen werden.",
+	"portal_tax_description": "Die absetzbaren Ausgaben, die Sie im Jahr bezahlt haben, nach Begünstigtem, aus den Quittungen der Körperschaft. Die Quittungen können unter Zahlungen heruntergeladen werden.",
 	"card_check_title": "Überprüfung des Mitgliedsausweises",
 	"card_valid": "Gültiger Mitgliedsausweis",
 	"card_not_valid": "Mitgliedsausweis heute nicht gültig",

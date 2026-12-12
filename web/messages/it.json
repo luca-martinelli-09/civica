@@ -1435,7 +1435,7 @@
 	"portal_no_payments": "Nessun pagamento.",
 	"portal_not_paid": "non concluso",
 	"portal_receipt": "Ricevuta {number}",
-	"portal_tax_description": "Le spese detraibili che hai pagato nell'anno, per beneficiario, dalle ricevute dell'ente. Le ricevute si scaricano dalla pagina di ogni persona.",
+	"portal_tax_description": "Le spese detraibili che hai pagato nell'anno, per beneficiario, dalle ricevute dell'ente. Le ricevute si scaricano da Pagamenti.",
 	"card_check_title": "Verifica della tessera",
 	"card_valid": "Tessera valida",
 	"card_not_valid": "Tessera non valida oggi",

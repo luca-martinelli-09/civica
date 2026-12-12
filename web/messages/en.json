@@ -1435,7 +1435,7 @@
 	"portal_no_payments": "No payments.",
 	"portal_not_paid": "not completed",
 	"portal_receipt": "Receipt {number}",
-	"portal_tax_description": "The deductible expenses you paid in the year, by beneficiary, from the organisation's receipts. Download the receipts from each person's page.",
+	"portal_tax_description": "The deductible expenses you paid in the year, by beneficiary, from the organisation's receipts. Download the receipts from Payments.",
 	"card_check_title": "Membership card check",
 	"card_valid": "Valid card",
 	"card_not_valid": "Card not valid today",
