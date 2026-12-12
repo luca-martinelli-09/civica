@@ -34,7 +34,9 @@
 		// eslint-disable-next-line no-useless-assignment -- valore iniziale del bindable, lo riempie l'effetto
 		amount = $bindable(null),
 		// eslint-disable-next-line no-useless-assignment -- valore iniziale del bindable, lo riempie l'effetto
-		allDay = $bindable(false)
+		allDay = $bindable(false),
+		// eslint-disable-next-line no-useless-assignment -- valore iniziale del bindable, lo riempie l'effetto
+		endsAt = $bindable(null)
 	}: {
 		space: string;
 		day: string;
@@ -55,6 +57,8 @@
 		amount?: number | null;
 		/** Il turno scelto è una giornata intera (si mostra il giorno, non l'orario). */
 		allDay?: boolean;
+		/** La fine dell'ultimo turno scelto. */
+		endsAt?: string | null;
 	} = $props();
 
 	const uid = $props.id();
@@ -62,11 +66,12 @@
 	// null mentre legge, poi se la lettura è riuscita
 	let loaded = $state<boolean | null>(null);
 	// cambiando spazio o giorno la scelta riparte; cambiando le persone resta se il turno è
-	// ancora libero
-	let where = '';
+	// ancora libero. All'inizio la scelta ritrovata (una bozza) resta, se gli orari la ammettono.
+	let where: string | null = null;
 	$effect(() => {
 		const [s, d, p] = [space, day, party || 1];
-		if (`${s}/${d}` !== where) {
+		if (where === null) where = `${s}/${d}`;
+		else if (`${s}/${d}` !== where) {
 			where = `${s}/${d}`;
 			picked = null;
 			count = 1;
@@ -115,6 +120,7 @@
 		const at = slots.find((x) => x.starts_at === picked);
 		amount = at ? price(at, count) : null;
 		allDay = at?.all_day ?? false;
+		endsAt = at ? (slots[slots.indexOf(at) + count - 1] ?? at).ends_at : null;
 	});
 	const price = (s: Schemas['Slot'], n = 1) => s.run_cents[n - 1] ?? s.amount_cents;
 	const queueable = (s: Schemas['Slot']) =>

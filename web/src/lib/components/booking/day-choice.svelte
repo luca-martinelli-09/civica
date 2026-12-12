@@ -21,12 +21,24 @@
 		space,
 		open = false,
 		waitlist = false,
-		day = $bindable('')
-	}: { space: string; open?: boolean; waitlist?: boolean; day: string } = $props();
+		day = $bindable(''),
+		// eslint-disable-next-line no-useless-assignment -- valore iniziale del bindable, lo riempie l'effetto
+		count = $bindable(null)
+	}: {
+		space: string;
+		open?: boolean;
+		waitlist?: boolean;
+		day: string;
+		/** Quanti giorni si prenotano; `null` mentre legge. */
+		count?: number | null;
+	} = $props();
 
 	const LIST = 10;
 	let days = $state<Schemas['SpaceDay'][] | null>(null);
 	let failed = $state(false);
+	$effect(() => {
+		count = days?.length ?? null;
+	});
 	$effect(() => {
 		const s = space;
 		days = null;
