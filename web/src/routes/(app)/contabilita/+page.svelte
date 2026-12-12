@@ -19,7 +19,6 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import MoneyTable, { type MoneyRow } from '#lib/components/accounting/money-table.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
@@ -65,26 +64,6 @@
 
 	let error = $state<string | null>(null);
 
-	// centri di costo, giroconti e voci del rendiconto: nascosti finché non servono
-	const ADVANCED = 'prima-nota-avanzate';
-	let advanced = $state(false);
-	$effect.pre(() => {
-		let saved: string | null = null;
-		try {
-			saved = localStorage.getItem(ADVANCED);
-		} catch {
-			// senza storage resta la scelta predefinita
-		}
-		advanced = saved ? saved === '1' : data.centers.length > 0 || !!data.filters.center;
-	});
-	function toggleAdvanced(on: boolean) {
-		advanced = on;
-		try {
-			localStorage.setItem(ADVANCED, on ? '1' : '0');
-		} catch {
-			// la scelta vale solo per questa pagina
-		}
-	}
 	const failed = (e: unknown) =>
 		(error =
 			e instanceof ApiError
@@ -182,18 +161,14 @@
 			kind: 'select',
 			options: data.tags.map((t) => ({ value: t.id, label: t.name }))
 		},
-		...(advanced || data.filters.center
-			? [
-					{
-						key: 'centro',
-						label: m.ledger_cost_center(),
-						icon: TargetIcon,
-						group: group.classification,
-						kind: 'select' as const,
-						options: data.centers.map((c) => ({ value: c.id, label: c.name }))
-					}
-				]
-			: []),
+		{
+			key: 'centro',
+			label: m.ledger_cost_center(),
+			icon: TargetIcon,
+			group: group.classification,
+			kind: 'select' as const,
+			options: data.centers.map((c) => ({ value: c.id, label: c.name }))
+		},
 		{
 			key: 'soggetto',
 			label: m.money_col_subject(),
@@ -619,21 +594,12 @@
 			<DropdownMenu.Item onSelect={() => ((tag = { name: '', line: '' }), (tagOpen = true))}
 				>{m.ledger_new_tag()}</DropdownMenu.Item
 			>
-			{#if advanced}
-				<DropdownMenu.Item
-					onSelect={() => ((center = { kind: 'project', name: '' }), (centerOpen = true))}
-					>{m.ledger_new_center()}</DropdownMenu.Item
-				>
-			{/if}
+			<DropdownMenu.Item
+				onSelect={() => ((center = { kind: 'project', name: '' }), (centerOpen = true))}
+				>{m.ledger_new_center()}</DropdownMenu.Item
+			>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
-	<SwitchField
-		id="ledger-advanced"
-		label={m.ledger_advanced()}
-		class="w-fit"
-		checked={advanced}
-		onchange={toggleAdvanced}
-	/>
 </PageHeader>
 
 {#if error}<ErrorAlert message={error} />{/if}
@@ -794,25 +760,23 @@
 			>
 				{m.ledger_add_tag()}
 			</Button>
-			{#if advanced}
-				<Choice
-					class="w-fit"
-					aria-label={m.ledger_cost_center()}
-					items={[
-						{ value: '', label: m.ledger_no_center() },
-						...openCenters.map((c) => ({ value: c.id, label: c.name }))
-					]}
-					bind:value={bulkCenter}
-				/>
-				<Button
-					size="sm"
-					variant="outline"
-					onclick={() =>
-						classify(bulkCenter ? { cost_center_id: bulkCenter } : { clear_cost_center: true })}
-				>
-					{m.ledger_set_center()}
-				</Button>
-			{/if}
+			<Choice
+				class="w-fit"
+				aria-label={m.ledger_cost_center()}
+				items={[
+					{ value: '', label: m.ledger_no_center() },
+					...openCenters.map((c) => ({ value: c.id, label: c.name }))
+				]}
+				bind:value={bulkCenter}
+			/>
+			<Button
+				size="sm"
+				variant="outline"
+				onclick={() =>
+					classify(bulkCenter ? { cost_center_id: bulkCenter } : { clear_cost_center: true })}
+			>
+				{m.ledger_set_center()}
+			</Button>
 			{#if chosen.some((mv) => editableFields[mv.source]?.account) && active.length}
 				<Choice
 					class="w-fit"
@@ -971,7 +935,7 @@
 			<Field.FieldLabel for="tg-name">{m.ledger_tag_name()}</Field.FieldLabel>
 			<Input id="tg-name" required bind:value={tag.name} />
 		</Field.Field>
-		<Field.Field hidden={!advanced}>
+		<Field.Field>
 			<Field.FieldLabel for="tg-line">{m.ledger_report_line()}</Field.FieldLabel>
 			<Input id="tg-line" bind:value={tag.line} />
 			<Field.FieldDescription>{m.ledger_report_line_hint()}</Field.FieldDescription>
