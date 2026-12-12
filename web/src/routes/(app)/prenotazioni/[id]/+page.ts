@@ -2,9 +2,37 @@ import { api, type Schemas } from '#lib/api.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
-	const [booking, spaces] = await Promise.all([
+	const [booking, spaces, activity] = await Promise.all([
 		api<Schemas['Booking']>(`/bookings/${params.id}`, { fetch }),
-		api<Schemas['BookableSpace'][]>('/bookable-spaces', { fetch })
+		api<Schemas['BookableSpace'][]>('/bookable-spaces', { fetch }),
+		// il registro è della segreteria: chi non lo vede ha la pagina senza
+		api<Schemas['ActivityEntry'][]>(`/bookings/${params.id}/activity`, { fetch }).catch(() => [])
 	]);
-	return { booking, space: spaces.find((s) => s.id === booking.space_id) };
+	// i pagamenti come nella scheda della persona, solo per l'addebito della prenotazione
+	const person = <T>(path: string) => api<T>(`/persons/${booking.person_id}${path}`, { fetch });
+	const [charges, payments, credit, family] = await Promise.all([
+		person<Schemas['Charge'][]>('/charges'),
+		person<Schemas['PersonPayment'][]>('/payments'),
+		person<Schemas['Credit'][]>('/credit'),
+		person<Schemas['Family']>('/family')
+	]).catch(
+		() =>
+			[[], [], [], null] as [
+				Schemas['Charge'][],
+				Schemas['PersonPayment'][],
+				Schemas['Credit'][],
+				Schemas['Family'] | null
+			]
+	);
+	const mine = charges.filter((c) => c.id === booking.charge_id);
+	const installments = new Set(mine.flatMap((c) => c.installments.map((i) => i.id)));
+	return {
+		booking,
+		space: spaces.find((s) => s.id === booking.space_id),
+		activity,
+		charges: mine,
+		payments: payments.filter((p) => p.allocations.some((a) => installments.has(a.installment_id))),
+		credit,
+		family
+	};
 };

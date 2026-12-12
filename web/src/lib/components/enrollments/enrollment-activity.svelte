@@ -7,8 +7,22 @@
 	import { date, dateTime, number } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	/** Il registro delle modifiche di un'iscrizione, dalla più recente, campo per campo. */
-	let { items }: { items: Schemas['ActivityEntry'][] } = $props();
+	/**
+	 * Il registro delle modifiche di un'iscrizione (o di una prenotazione), dalla più recente,
+	 * campo per campo. `statusPrefix` dà il testo degli stati, `format` mostra a modo suo i campi
+	 * che conosce (es. le risposte del modulo), `hidden` toglie i campi che non dicono niente.
+	 */
+	let {
+		items,
+		statusPrefix = 'enrollment_status_',
+		format,
+		hidden = []
+	}: {
+		items: Schemas['ActivityEntry'][];
+		statusPrefix?: string;
+		format?: (field: string, v: unknown) => string | undefined;
+		hidden?: string[];
+	} = $props();
 
 	const message = (key: string) =>
 		(m as unknown as Record<string, (() => string) | undefined>)[key]?.();
@@ -18,7 +32,6 @@
 		c.field.replaceAll('_', ' ').replace(/^./, (s) => s.toUpperCase());
 	// i codici con un testo già tradotto altrove
 	const valuePrefix: Record<string, string> = {
-		status: 'enrollment_status_',
 		channel: 'enrollments_channel_',
 		effect: 'suspension_effect_',
 		source: 'pay_source_'
@@ -35,8 +48,10 @@
 
 	function show(field: string, v: unknown): string {
 		if (v === null || v === undefined || v === '') return '—';
+		const own = format?.(field, v);
+		if (own !== undefined) return own;
 		if (field === 'revenue_nature_code' && typeof v === 'string') return natures[v] ?? v;
-		const prefix = valuePrefix[field];
+		const prefix = field === 'status' ? statusPrefix : valuePrefix[field];
 		if (prefix && typeof v === 'string') {
 			const text = message(`${prefix}${v.toLowerCase()}`);
 			if (text) return text;
@@ -74,7 +89,7 @@
 						<dl
 							class="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]"
 						>
-							{#each e.changes as c (c.field)}
+							{#each e.changes.filter((c) => !hidden.includes(c.field)) as c (c.field)}
 								<dt class="text-muted-foreground">{fieldLabel(c)}</dt>
 								<dd class="mb-1 break-words sm:mb-0">
 									{#if c.masked}

@@ -129,6 +129,10 @@
 		other: (s.condition && known === null ? s.condition : null) as unknown
 	});
 	let shared = $state<number | null>(s.shared_capacity ?? null);
+	// senza capienza lo spazio è esclusivo; un evento nuovo parte coi posti
+	let capacityMode = $state<'exclusive' | 'seats'>(
+		s.shared_capacity != null || s.kind === 'event' ? 'seats' : 'exclusive'
+	);
 	let priceList = $state(s.price_list ?? '');
 	let periods = $state<Schemas['SpacePeriod'][]>(s.periods ?? []);
 	let holidays = $state(s.closed_on_holidays ?? false);
@@ -166,6 +170,13 @@
 	let mode = $state<'weekly' | 'dates'>(
 		noHours && (dates.length > 0 || (!periods.length && s.kind === 'event')) ? 'dates' : 'weekly'
 	);
+	// posti presi e liberi delle date già salvate, come li vede chi prenota
+	let booked = $state<Record<string, Schemas['SpaceDay']>>({});
+	$effect(() => {
+		api<Schemas['SpaceDay'][]>(`/spaces/${data.space.id}/days`)
+			.then((list) => (booked = Object.fromEntries(list.map((d) => [d.day, d]))))
+			.catch(() => (booked = {}));
+	});
 	function addDate() {
 		const last = dates.at(-1)?.day;
 		const base = Date.parse(`${last ?? new Date().toLocaleDateString('sv')}T12:00:00`);
@@ -279,7 +290,7 @@
 				condition: (access.enrolledIn
 					? { field: 'person.enrolled_offers', op: 'contains', value: access.enrolledIn }
 					: (access.other ?? null)) as Schemas['BookingSettings']['condition'],
-				shared_capacity: shared || null,
+				shared_capacity: capacityMode === 'seats' ? shared || null : null,
 				price_list: priceList || null,
 				periods:
 					mode === 'dates' ? [...periods.filter((p) => !isDate(p)), ...datePeriods()] : periods,
@@ -396,25 +407,66 @@
 		</div>
 	</FormSection>
 
-	<FormSection
-		title={m.booking_section_party()}
-		description={m.booking_settings_shared_hint()}
-		columns={1}
-	>
-		<div class="grid grid-cols-3 gap-4">
+	<FormSection title={m.booking_section_places()} columns={1}>
+		<Field.Field class="md:max-w-md">
+			<Field.FieldLabel for="bk-capacity-mode">{m.booking_capacity_mode()}</Field.FieldLabel>
+			<Choice
+				id="bk-capacity-mode"
+				items={[
+					{ value: 'exclusive', label: m.booking_capacity_exclusive() },
+					{ value: 'seats', label: m.booking_capacity_seats() }
+				]}
+				bind:value={capacityMode}
+			/>
+			<Field.FieldDescription>
+				{capacityMode === 'seats'
+					? m.booking_capacity_seats_hint()
+					: m.booking_capacity_exclusive_hint()}
+			</Field.FieldDescription>
+		</Field.Field>
+		<div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+			{#if capacityMode === 'seats'}
+				<Field.Field>
+					<Field.FieldLabel for="bk-shared">{m.booking_capacity()}</Field.FieldLabel>
+					<Input id="bk-shared" type="number" min="1" required bind:value={shared} />
+				</Field.Field>
+			{/if}
 			<Field.Field>
 				<Field.FieldLabel for="bk-min">{m.booking_settings_party_min()}</Field.FieldLabel>
 				<Input id="bk-min" type="number" min="1" bind:value={party.min} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="bk-max">{m.booking_settings_party_max()}</Field.FieldLabel>
-				<Input id="bk-max" type="number" min="1" bind:value={party.max} />
+				<Input
+					id="bk-max"
+					type="number"
+					min="1"
+					placeholder={m.booking_settings_no_limit()}
+					bind:value={party.max}
+				/>
 			</Field.Field>
 			<Field.Field>
-				<Field.FieldLabel for="bk-shared">{m.booking_settings_shared()}</Field.FieldLabel>
-				<Input id="bk-shared" type="number" min="1" bind:value={shared} />
+				<Field.FieldLabel for="bk-per-person"
+					>{m.booking_settings_per_person_max()}</Field.FieldLabel
+				>
+				<Input
+					id="bk-per-person"
+					type="number"
+					min="1"
+					placeholder={m.booking_settings_no_limit()}
+					value={rules.max_per_person ?? ''}
+					oninput={(e) => (rules.max_per_person = Number(e.currentTarget.value) || null)}
+				/>
 			</Field.Field>
 		</div>
+		<p class="text-sm text-muted-foreground">{m.booking_places_hint()}</p>
+		<Field.FieldGroup>
+			<SwitchField
+				id="bk-waitlist"
+				label={m.booking_settings_waitlist()}
+				bind:checked={rules.waitlist}
+			/>
+		</Field.FieldGroup>
 	</FormSection>
 
 	<FormSection title={m.booking_schedule()} columns={1}>
@@ -471,15 +523,25 @@
 								bind:value={d.to}
 							/>
 						{/if}
-						{#if shared}
+						{#if capacityMode === 'seats'}
 							<Input
 								type="number"
 								min="1"
 								class="w-24"
 								aria-label={m.booking_dates_places()}
-								placeholder={String(shared)}
+								placeholder={shared ? String(shared) : ''}
 								bind:value={d.capacity}
 							/>
+						{/if}
+						{#if booked[d.day]}
+							{@const b = booked[d.day]}
+							<span class="text-sm text-muted-foreground">
+								{b.free === 0
+									? m.booking_full()
+									: b.places_left != null
+										? m.booking_places_left({ count: b.places_left })
+										: ''}
+							</span>
 						{/if}
 						<Button
 							variant="ghost"
@@ -493,7 +555,7 @@
 					</div>
 				{/each}
 			</div>
-			{#if shared}
+			{#if capacityMode === 'seats'}
 				<p class="text-sm text-muted-foreground">{m.booking_dates_places_hint()}</p>
 			{/if}
 			<Field.FieldGroup>
@@ -644,19 +706,6 @@
 				/>
 			</Field.Field>
 			<Field.Field>
-				<Field.FieldLabel for="bk-per-person"
-					>{m.booking_settings_per_person_max()}</Field.FieldLabel
-				>
-				<Input
-					id="bk-per-person"
-					type="number"
-					min="1"
-					placeholder={m.booking_settings_no_limit()}
-					value={rules.max_per_person ?? ''}
-					oninput={(e) => (rules.max_per_person = Number(e.currentTarget.value) || null)}
-				/>
-			</Field.Field>
-			<Field.Field>
 				<Field.FieldLabel for="bk-status">{m.booking_settings_default_status()}</Field.FieldLabel>
 				<Choice
 					id="bk-status"
@@ -673,11 +722,6 @@
 				id="bk-running"
 				label={m.booking_settings_running()}
 				bind:checked={rules.running}
-			/>
-			<SwitchField
-				id="bk-waitlist"
-				label={m.booking_settings_waitlist()}
-				bind:checked={rules.waitlist}
 			/>
 			<SwitchField
 				id="bk-per-person-codes"
