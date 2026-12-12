@@ -1,0 +1,376 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import Choice from '#lib/components/app/choice.svelte';
+	import BookingSteps from '#lib/components/booking/booking-steps.svelte';
+	import BookingSummary from '#lib/components/booking/booking-summary.svelte';
+	import DayChoice from '#lib/components/booking/day-choice.svelte';
+	import PartyCount from '#lib/components/booking/party-count.svelte';
+	import PartyPeople from '#lib/components/booking/party-people.svelte';
+	import PassChoice from '#lib/components/booking/pass-choice.svelte';
+	import PayMethod from '#lib/components/booking/pay-method.svelte';
+	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
+	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
+	import { bookingStatus, bookingWhen, payMethods } from '#lib/booking.js';
+	import { attendeesOf, participantsOf, type Companion } from '#lib/booking-people.js';
+	import {
+		clearDraft,
+		controlId,
+		draftKey,
+		issuesOf,
+		loadDraft,
+		saveDraft,
+		type Step
+	} from '#lib/booking-steps.js';
+	import { bookingTotal } from '#lib/booking-total.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { attendeesFor, type Answers } from '#lib/participation.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { money } from '#lib/revenue.js';
+	import { toast } from '#lib/toast.svelte.js';
+	import { chosen as selected } from '../famiglia.svelte.js';
+
+	/**
+	 * La prenotazione di uno spazio dal portale, a passi: quando, chi partecipa (familiari, ospiti
+	 * e, sugli spazi che si prenotano interi, altri soci col numero di tessera), i campi della
+	 * prenotazione se lo spazio ne chiede, e il riepilogo con carnet e pagamento. Quanto scelto resta
+	 * ricaricando la pagina (`sessionStorage`, finché non si prenota).
+	 */
+	let {
+		space,
+		family
+	}: {
+		space: Schemas['BookableSpace'];
+		family: { id: string; first_name: string; last_name: string }[];
+	} = $props();
+
+	// svelte-ignore state_referenced_locally
+	const key = draftKey([space.id]);
+	const empty = {
+		day: '',
+		picked: null as string | null,
+		count: 1,
+		queued: false,
+		party: 0,
+		tickets: [] as Schemas['TicketLine'][],
+		method: 'online',
+		pickedWho: '',
+		lead: { first: '', last: '', answers: {} as Answers },
+		companions: [] as Companion[],
+		answers: {} as Answers,
+		split: true
+	};
+	const saved = loadDraft(sessionStorage, key, empty) ?? {};
+
+	let day = $state(saved.day ?? '');
+	let picked = $state<string | null>(saved.picked ?? null);
+	let endsAt = $state<string | null>(null);
+	let count = $state(saved.count ?? 1);
+	let queued = $state(saved.queued ?? false);
+	let method = $state(saved.method ?? 'online');
+	let amount = $state<number | null>(null);
+	// la persona del selettore della famiglia, finché chi prenota non ne sceglie un'altra
+	let pickedWho = $state(saved.pickedWho ?? '');
+	const who = $derived(
+		pickedWho || ((family.find((p) => p.id === selected.id) ?? family[0])?.id ?? '')
+	);
+	// si parte dal minimo dello spazio; chi prenota lo cambia
+	// svelte-ignore state_referenced_locally
+	let party = $state(saved.party || (space.party_min ?? 1));
+	let tickets = $state<Schemas['TicketLine'][]>(saved.tickets ?? []);
+	// il tariffario del turno (fascia, periodo o spazio); prima degli orari quello dello spazio
+	let dayPrices = $state<Schemas['PriceChoice'][]>([]);
+	const prices = $derived(dayPrices.length ? dayPrices : (space.prices ?? []));
+	const totalCents = $derived(bookingTotal(prices, tickets, amount));
+	const free = $derived(totalCents === 0);
+	const partyMin = $derived(space.party_min ?? 1);
+	const partyMax = $derived(space.party_max ?? null);
+
+	// chi partecipa oltre a chi prenota: ospiti, familiari e, sugli spazi che si prenotano interi
+	// (campi, sale), altri soci col numero di tessera, che con la quota divisa pagano la loro
+	let companions = $state<Companion[]>(saved.companions ?? []);
+	let lead = $state(saved.lead ?? empty.lead);
+	$effect(() => {
+		const p = family.find((x) => x.id === who);
+		lead.first = p?.first_name ?? '';
+		lead.last = p?.last_name ?? '';
+	});
+	const members = $derived(space.kind !== 'event' && space.shared_capacity == null);
+	const participants = $derived(members ? participantsOf(companions) : []);
+	let split = $state(saved.split ?? true);
+	let pass = $state<string | null>(null);
+	let answers = $state<Answers>(saved.answers ?? {});
+	const people = $derived(Math.max(party, participants.length + 1));
+	const orderFields = $derived(space.form.fields.some((f) => (f.scope ?? 'order') === 'order'));
+
+	// la bozza, finché non si prenota
+	let done = false;
+	$effect(() => {
+		const draft = $state.snapshot({
+			day,
+			picked,
+			count,
+			queued,
+			party,
+			tickets,
+			method,
+			pickedWho,
+			lead,
+			companions,
+			answers,
+			split
+		});
+		if (!done) saveDraft(sessionStorage, key, draft);
+	});
+
+	const steps = $derived<{ key: Step; label: string; skip?: boolean }[]>([
+		{ key: 'when', label: m.booking_step_when() },
+		{
+			key: 'who',
+			label: m.booking_people(),
+			// niente da dire: una persona sola, fissa, senza nomi né soci né familiari da scegliere
+			skip:
+				!prices.length &&
+				partyMin === partyMax &&
+				!space.form.attendees &&
+				!members &&
+				family.length <= 1
+		},
+		{ key: 'details', label: m.booking_step_details(), skip: !orderFields },
+		{ key: 'confirm', label: m.booking_step_confirm() }
+	]);
+
+	const IDS = { party: 'booking-party', tickets: 'booking-tickets', people: 'booking-people' };
+	const range = $derived(
+		partyMax != null
+			? m.booking_party_range({ min: partyMin, max: partyMax })
+			: m.booking_party_at_least({ min: partyMin })
+	);
+	const say = (code: string) =>
+		code === 'pick' ? m.portal_book_pick_slot() : code === 'range' ? range : m.field_required();
+	function issues(step: Step) {
+		const found = issuesOf(step, {
+			picked,
+			party,
+			partyMin,
+			partyMax,
+			tickets: prices.length ? tickets : null,
+			form: space.form,
+			bookerNamed: false,
+			booker: lead,
+			companions,
+			answers,
+			contact: null
+		});
+		return Object.fromEntries(
+			Object.entries(found).map(([k, code]) => [
+				controlId(k, { ...IDS, contact: 'booking' }, companions),
+				say(code)
+			])
+		);
+	}
+	// gli errori dell'API senza un campo, al passo dove si corregge
+	const errorStep = (e: unknown): Step | undefined =>
+		e instanceof ApiError
+			? (
+					{
+						space_busy: 'when',
+						booking_over_capacity: 'who',
+						booking_member_not_found: 'who'
+					} as Record<string, Step>
+				)[e.code]
+			: undefined;
+
+	const totalText = $derived(
+		queued
+			? m.booking_slot_waitlist()
+			: pass
+				? m.booking_free()
+				: totalCents == null
+					? '—'
+					: totalCents === 0
+						? m.booking_free()
+						: prices.length && count > 1
+							? m.booking_price_each({ amount: money(totalCents) })
+							: money(totalCents)
+	);
+
+	async function payFor(b: Schemas['Booking']) {
+		const checkout = await api<Schemas['Checkout']>('/portal/pay', {
+			method: 'POST',
+			body: { installment_ids: [b.installment_id!] } satisfies Schemas['PortalPay']
+		});
+		location.assign(checkout.checkout_url);
+	}
+
+	async function book() {
+		const b = await api<Schemas['Booking']>('/bookings', {
+			method: 'POST',
+			body: {
+				space_id: space.id,
+				person_id: who,
+				starts_at: picked!,
+				slots: count,
+				waitlist: queued,
+				payment_method: method,
+				party_size: people,
+				tickets: prices.length ? tickets.filter((t) => t.quantity > 0) : [],
+				participants,
+				split: split && participants.length > 0 && !pass,
+				pass_id: pass,
+				answers: answers as Record<string, never>,
+				attendees: attendeesFor(space.form, attendeesOf(lead, companions, family))
+			} satisfies Schemas['BookingInput']
+		});
+		done = true;
+		clearDraft(sessionStorage, key);
+		if (b.status === 'held' && b.installment_id) await payFor(b);
+		else {
+			await goto(resolve('/portale/prenotazioni/[id]', { id: b.id }), { invalidateAll: true });
+			toast(m.booking_done({ status: bookingStatus[b.status]?.() ?? b.status }));
+		}
+	}
+</script>
+
+{#snippet summary()}
+	<BookingSummary
+		when={picked && endsAt ? bookingWhen(picked, endsAt) : ''}
+		{day}
+		{count}
+		party={people}
+		{prices}
+		{tickets}
+	/>
+{/snippet}
+
+<BookingSteps
+	{steps}
+	{issues}
+	{errorStep}
+	confirm={book}
+	confirmLabel={queued
+		? m.booking_join_waitlist()
+		: method === 'online' && !free && !pass
+			? m.booking_book()
+			: m.bookings_book()}
+	total={totalText}
+	barClass="bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-0"
+	{summary}
+>
+	{#snippet content(step)}
+		{#if step === 'when'}
+			{#if space.access === 'members'}
+				<p class="text-sm text-muted-foreground">{m.events_access_members()}</p>
+			{/if}
+			<div class="@container">
+				<div class="grid items-start gap-6 @2xl:grid-cols-[minmax(0,24rem)_1fr]">
+					<DayChoice space={space.id} waitlist={space.waitlist ?? false} bind:day />
+					{#if day}
+						<SlotPicker
+							priced={!prices.length}
+							bind:prices={dayPrices}
+							space={space.id}
+							{day}
+							{party}
+							max={space.max_slots ?? 1}
+							waitlist={space.waitlist ?? false}
+							bind:picked
+							bind:amount
+							bind:count
+							bind:queued
+							bind:endsAt
+						/>
+					{/if}
+				</div>
+			</div>
+		{:else if step === 'who'}
+			{#if family.length > 1 || !prices.length}
+				<div class="grid items-start gap-4 sm:grid-cols-2">
+					{#if family.length > 1}
+						<Field.Field>
+							<Field.FieldLabel for="booking-who">{m.booking_who()}</Field.FieldLabel>
+							<Choice
+								id="booking-who"
+								items={family.map((p) => ({
+									value: p.id,
+									label: `${p.first_name} ${p.last_name}`
+								}))}
+								value={who}
+								onchange={(v) => (pickedWho = v)}
+							/>
+						</Field.Field>
+					{/if}
+					{#if !prices.length}
+						<PartyCount id={IDS.party} min={partyMin} max={partyMax} bind:party />
+					{/if}
+				</div>
+			{/if}
+			{#if prices.length}
+				<TicketLines
+					id={IDS.tickets}
+					{prices}
+					min={partyMin}
+					max={partyMax}
+					bind:tickets
+					bind:party
+				/>
+			{/if}
+			<PartyPeople
+				id={IDS.people}
+				part="people"
+				form={space.form}
+				{party}
+				bookerId={who}
+				{family}
+				{members}
+				bind:booker={lead}
+				bind:companions
+				bind:answers
+			/>
+			{#if participants.length && !free}
+				<label class="flex min-h-11 items-center gap-3 text-sm">
+					<Checkbox bind:checked={split} />
+					{m.booking_split()}
+				</label>
+			{/if}
+		{:else if step === 'details'}
+			<PartyPeople
+				id={IDS.people}
+				part="order"
+				form={space.form}
+				{party}
+				bookerId={who}
+				{family}
+				{members}
+				bind:booker={lead}
+				bind:companions
+				bind:answers
+			/>
+		{:else}
+			<div class="flex flex-col gap-3 rounded-lg border p-4 text-sm lg:hidden">
+				{@render summary()}
+				<p class="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
+					<span>{m.booking_total()}</span>
+					<span class="tabular-nums">{totalText}</span>
+				</p>
+			</div>
+			<PassChoice person={who} space={space.id} bind:pass />
+			{#if queued}
+				<p class="text-sm">{m.booking_waitlist_hint()}</p>
+			{:else if !free && !pass}
+				<PayMethod
+					methods={space.payment_methods ?? ['online']}
+					labels={payMethods}
+					bind:value={method}
+				/>
+			{/if}
+		{/if}
+	{/snippet}
+	{#snippet note()}
+		{#if method === 'online' && !queued && !free && !pass}
+			<p class="text-sm text-muted-foreground">{m.booking_hold_hint()}</p>
+		{/if}
+	{/snippet}
+</BookingSteps>
