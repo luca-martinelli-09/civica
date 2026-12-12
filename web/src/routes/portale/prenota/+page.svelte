@@ -50,7 +50,6 @@
 	// svelte-ignore state_referenced_locally
 	let space = $state(data.spaces[0]?.id ?? '');
 	let day = $state(tomorrow);
-	let who = $state('');
 	let picked = $state<string | null>(null);
 	let count = $state(1);
 	let queued = $state(false);
@@ -60,8 +59,12 @@
 
 	$effect(() => {
 		space ||= data.spaces[0]?.id ?? '';
-		who ||= (data.family.find((p) => p.id === family.id) ?? data.family[0])?.id ?? '';
 	});
+	// la persona del selettore della famiglia, finché chi prenota non ne sceglie un'altra
+	let pickedWho = $state('');
+	const who = $derived(
+		pickedWho || ((data.family.find((p) => p.id === family.id) ?? data.family[0])?.id ?? '')
+	);
 	const chosen = $derived(data.spaces.find((s) => s.id === space));
 	// si parte dal minimo dello spazio; chi prenota lo cambia
 	let party = $derived(chosen?.party_min ?? 1);
@@ -187,7 +190,8 @@
 						value: p.id,
 						label: `${p.first_name} ${p.last_name}`
 					}))}
-					bind:value={who}
+					value={who}
+					onchange={(v) => (pickedWho = v)}
 				/>
 			</Field.Field>
 			{#if !prices.length}

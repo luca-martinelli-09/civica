@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
@@ -27,14 +28,21 @@
 	const people = $derived(data.family.filter((p) => p.can_enroll));
 
 	type Plan = { chosen: string[]; answers: Record<string, boolean> };
-	// si parte dalla persona del selettore, o dall'unica che si può iscrivere
-	// svelte-ignore state_referenced_locally
-	const first = people.find((p) => p.id === chosen.id) ?? (people.length === 1 ? people[0] : null);
-	let plans = $state<Record<string, Plan>>(
-		first ? { [first.id]: { chosen: [], answers: {} } } : {}
+	// si parte dalla persona del selettore, o dall'unica che si può iscrivere, e la si segue
+	// finché non si sceglie a mano chi iscrivere
+	const first = $derived(
+		people.find((p) => p.id === chosen.id) ?? (people.length === 1 ? people[0] : null)
 	);
+	let plans = $state<Record<string, Plan>>({});
+	let manual = $state(false);
+	$effect.pre(() => {
+		if (manual) return;
+		const keep = first && untrack(() => plans[first.id]);
+		plans = first ? { [first.id]: keep || { chosen: [], answers: {} } } : {};
+	});
 	const picked = $derived(people.filter((p) => plans[p.id]));
 	function togglePerson(id: string, on: boolean) {
+		manual = true;
 		if (on) plans[id] = { chosen: [], answers: {} };
 		else delete plans[id];
 	}
