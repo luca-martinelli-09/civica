@@ -4636,5 +4636,6 @@
 	"att_previous_month": "Mese precedente",
 	"att_next_month": "Mese successivo",
 	"att_lesson": "Lezione del {date}",
-	"att_none_filtered": "Nessuna lezione con questi filtri"
+	"att_none_filtered": "Nessuna lezione con questi filtri",
+	"sidebar_toggle": "Mostra o nascondi il menu"
 }

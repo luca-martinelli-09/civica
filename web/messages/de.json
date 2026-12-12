@@ -4636,5 +4636,6 @@
 	"att_previous_month": "Vorheriger Monat",
 	"att_next_month": "Nächster Monat",
 	"att_lesson": "Stunde am {date}",
-	"att_none_filtered": "Keine Stunden mit diesen Filtern"
+	"att_none_filtered": "Keine Stunden mit diesen Filtern",
+	"sidebar_toggle": "Menü ein- oder ausblenden"
 }

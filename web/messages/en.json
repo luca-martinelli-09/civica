@@ -4636,5 +4636,6 @@
 	"att_previous_month": "Previous month",
 	"att_next_month": "Next month",
 	"att_lesson": "Lesson on {date}",
-	"att_none_filtered": "No lessons match these filters"
+	"att_none_filtered": "No lessons match these filters",
+	"sidebar_toggle": "Show or hide the menu"
 }
