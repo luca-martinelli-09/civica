@@ -1,15 +1,22 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import Crumbs, { type Crumb } from '#lib/components/app/crumbs.svelte';
 	import Chip from '#lib/components/app/chip.svelte';
+	import SectionTabs from '#lib/components/app/section-tabs.svelte';
 
-	/** Testata delle pagine: titolo (con il conteggio), descrizione breve e azioni a destra. */
+	/**
+	 * Testata delle pagine: titolo (con il conteggio), descrizione breve e azioni a destra. Nel
+	 * back-office è sticky, con le schede della sezione sopra e `toolbar` sotto; scorrendo si compatta.
+	 */
 	let {
 		title,
 		count,
 		description,
 		crumbs,
 		current,
+		narrow = false,
+		toolbar,
 		children
 	}: {
 		title: string;
@@ -18,22 +25,82 @@
 		/** Il percorso fino al genitore; la pagina corrente è `current` o il titolo. */
 		crumbs?: Crumb[];
 		current?: string;
+		/** Il contenuto largo quanto i moduli (920px); la fascia resta a tutta larghezza. */
+		narrow?: boolean;
+		/** Schede o comandi della pagina che restano in vista con la testata. */
+		toolbar?: Snippet;
 		children?: Snippet;
 	} = $props();
+
+	// il portale ha la sua impaginazione: lì la testata resta nel flusso
+	const sticky = $derived(page.route.id?.startsWith('/(app)') ?? false);
+	let el = $state<HTMLElement>();
+	let stuck = $state(false);
+
+	// compatta quando la pagina è scesa e la testata è in cima, ma solo se resta da scorrere più
+	// della sua altezza: accorciandosi la pagina, il browser la riporterebbe su e si riaprirebbe
+	function measure() {
+		if (!el || !sticky) return;
+		const atTop = scrollY > 0 && el.getBoundingClientRect().top < 1;
+		const room = document.documentElement.scrollHeight - innerHeight > el.offsetHeight;
+		stuck = atTop && (stuck || room);
+	}
+	onMount(measure);
 </script>
 
-{#if crumbs}
-	<div class="-mb-1">
-		<Crumbs items={crumbs} current={current ?? title} />
+<svelte:window onscroll={measure} />
+
+<!-- a tutta larghezza di #contenuto (margini negativi pari al suo padding) e, se è la prima cosa
+	della pagina, con lo stesso spazio sopra anche staccata, come la testata della scheda.
+	Niente transizioni: la testata cambia altezza, e animarla sposterebbe la pagina a ogni passo -->
+<div
+	bind:this={el}
+	class={sticky
+		? [
+				'sticky top-0 z-10 -mx-4 border-b bg-background/95 px-4 backdrop-blur first:-mt-4 sm:-mx-6 sm:px-6 sm:first:-mt-6',
+				stuck ? 'py-2 sm:py-3' : ['pt-4 sm:pt-6', toolbar ? 'pb-2' : 'pb-4']
+			]
+		: 'contents'}
+>
+	<div
+		class={sticky
+			? ['flex flex-col', stuck ? 'gap-2' : 'gap-4', narrow && 'mx-auto w-full max-w-230']
+			: 'contents'}
+	>
+		{#if sticky}
+			<div class={['empty:hidden', stuck && 'max-sm:hidden']}><SectionTabs /></div>
+		{/if}
+		{#if crumbs}
+			<div class={[!sticky && '-mb-1', stuck && 'max-sm:hidden']}>
+				<Crumbs items={crumbs} current={current ?? title} />
+			</div>
+		{/if}
+		<header
+			class={['flex flex-wrap items-center justify-between gap-3', stuck && 'max-sm:flex-nowrap']}
+		>
+			<div class="flex min-w-0 flex-col gap-1">
+				<div class="flex min-w-0 items-center gap-3">
+					<h1 class={stuck ? 'truncate text-lg font-semibold' : 'type-page'}>{title}</h1>
+					{#if count !== undefined}<Chip tone="muted" class="tabular-nums">{count}</Chip>{/if}
+				</div>
+				{#if description && !stuck}
+					<p class="max-w-3xl text-sm text-muted-foreground">{description}</p>
+				{/if}
+			</div>
+			{#if children}
+				<!-- sul telefono, staccata, resta una riga sola: le azioni scorrono di lato -->
+				<div
+					class={[
+						'flex flex-wrap items-center gap-2',
+						stuck && 'max-sm:min-w-0 max-sm:flex-nowrap max-sm:overflow-x-auto'
+					]}
+				>
+					{@render children()}
+				</div>
+			{/if}
+		</header>
+		{#if toolbar}
+			<div class={stuck ? 'max-sm:hidden' : undefined}>{@render toolbar()}</div>
+		{/if}
 	</div>
-{/if}
-<header class="flex flex-wrap items-center justify-between gap-3">
-	<div class="flex min-w-0 flex-col gap-1">
-		<div class="flex items-center gap-3">
-			<h1 class="type-page">{title}</h1>
-			{#if count !== undefined}<Chip tone="muted" class="tabular-nums">{count}</Chip>{/if}
-		</div>
-		{#if description}<p class="max-w-3xl text-sm text-muted-foreground">{description}</p>{/if}
-	</div>
-	{#if children}<div class="flex flex-wrap items-center gap-2">{@render children()}</div>{/if}
-</header>
+</div>

@@ -6,8 +6,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { currentTabInView } from '#lib/tabs.svelte.js';
 
-	/** Le pagine di una voce del menu come schede: solo quelle dei moduli accesi, le avanzate in fondo. */
-	let { hidden }: { hidden: string[] } = $props();
+	/**
+	 * Le pagine di una voce del menu come schede: solo quelle dei moduli accesi, le avanzate in fondo.
+	 * Le disegna `PageHeader`, nella sua testata sticky.
+	 */
+	const hidden = $derived<string[]>(page.data.me?.hidden_modules ?? []);
 	const section = $derived(sections.find((s) => s.tabs.some((t) => t.route === page.route.id)));
 	const tabs = $derived(section ? visibleTabs(section.tabs, hidden) : []);
 </script>
@@ -25,27 +28,21 @@
 {/snippet}
 
 {#if section && tabs.length > 1}
-	<!-- sticky come la testata della scheda: a tutta larghezza di #contenuto (margini negativi pari al
-		suo padding) e, se è la prima cosa della pagina, con lo stesso spazio sopra anche staccata -->
-	<div
-		class="sticky top-0 z-10 -mx-4 -mb-2 border-b bg-background/95 px-4 pt-4 pb-2 backdrop-blur first:-mt-4 sm:-mx-6 sm:px-6 sm:pt-6 sm:first:-mt-6"
+	<nav
+		aria-label={section.label()}
+		class="tabs-scroll flex flex-wrap items-center gap-1"
+		{@attach currentTabInView}
 	>
-		<nav
-			aria-label={section.label()}
-			class="tabs-scroll flex flex-wrap items-center gap-1"
-			{@attach currentTabInView}
-		>
-			{#each tabs.filter((t) => !t.advanced) as t (t.route)}
+		{#each tabs.filter((t) => !t.advanced) as t (t.route)}
+			{@render tab(t.route, t.label())}
+		{/each}
+		{#if tabs.some((t) => t.advanced)}
+			<span class="ml-2 px-2 text-xs font-medium whitespace-nowrap text-muted-foreground"
+				>{m.nav_advanced()}</span
+			>
+			{#each tabs.filter((t) => t.advanced) as t (t.route)}
 				{@render tab(t.route, t.label())}
 			{/each}
-			{#if tabs.some((t) => t.advanced)}
-				<span class="ml-2 px-2 text-xs font-medium whitespace-nowrap text-muted-foreground"
-					>{m.nav_advanced()}</span
-				>
-				{#each tabs.filter((t) => t.advanced) as t (t.route)}
-					{@render tab(t.route, t.label())}
-				{/each}
-			{/if}
-		</nav>
-	</div>
+		{/if}
+	</nav>
 {/if}
