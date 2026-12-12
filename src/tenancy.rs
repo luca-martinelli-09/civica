@@ -98,6 +98,11 @@ pub fn client_ip(req: &mut Request) -> Option<IpAddr> {
     (!ip.is_unspecified()).then_some(ip)
 }
 
+/// L'IP del client della richiesta in corso (`client_ip`), se c'è.
+pub fn request_ip() -> Option<IpAddr> {
+    CLIENT_IP.try_with(|ip| *ip).ok().flatten()
+}
+
 /// Middleware: ogni richiesta sotto /api appartiene a un ente, risolto prima dell'autenticazione.
 pub async fn resolve_tenant(
     State(state): State<AppState>,

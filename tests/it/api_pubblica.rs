@@ -13,6 +13,17 @@ async fn get(
     path: &str,
     key: Option<&str>,
 ) -> crate::common::Resp {
+    get_from(ctx, slug, path, key, None).await
+}
+
+/// Come `get`, dall'indirizzo `ip` (dietro il proxy fidato dei test).
+async fn get_from(
+    ctx: &crate::common::Ctx,
+    slug: &str,
+    path: &str,
+    key: Option<&str>,
+    ip: Option<&str>,
+) -> crate::common::Resp {
     use axum::body::Body;
     use axum::http::{Request, header};
     use http_body_util::BodyExt;
@@ -22,6 +33,9 @@ async fn get(
         .header(header::HOST, format!("{slug}.localhost:5173"));
     if let Some(key) = key {
         req = req.header(header::AUTHORIZATION, format!("Bearer {key}"));
+    }
+    if let Some(ip) = ip {
+        req = req.header("x-forwarded-for", ip);
     }
     let res = ctx
         .app
@@ -248,4 +262,107 @@ async fn oltre_il_limite_al_minuto_la_chiave_aspetta(app: laravel::Application) 
             .status,
         200
     );
+}
+
+#[laravel::test]
+async fn scadenza_indirizzi_e_segreto_della_chiave(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let create = |body: Value| {
+        let c = c.clone();
+        let ctx = &ctx;
+        async move { call(ctx, &c, "POST", "/api/api-keys", Some(body)).await }
+    };
+    // scadenza passata e indirizzi non validi: rifiutati
+    let past = create(
+        json!({"name": "x", "scopes": ["offers.read"], "expires_at": "2020-01-01T00:00:00Z"}),
+    )
+    .await;
+    assert_eq!(past.status, 400, "{}", past.body);
+    let bad_ip =
+        create(json!({"name": "x", "scopes": ["offers.read"], "allowed_ips": ["10.0.0.0/40"]}))
+            .await;
+    assert_eq!(bad_ip.status, 400, "{}", bad_ip.body);
+
+    let key = ok(create(json!({
+        "name": "Sito", "description": "Il calendario del sito", "scopes": ["offers.read"],
+        "expires_at": "2099-01-01T00:00:00Z", "allowed_ips": ["203.0.113.0/24", " 198.51.100.7 "],
+    }))
+    .await);
+    let token = key["token"].as_str().unwrap().to_owned();
+    let from = |ip: Option<&'static str>| {
+        let token = token.clone();
+        let ctx = &ctx;
+        async move {
+            get_from(ctx, &ctx.a, "/api/v1/offers", Some(&token), ip)
+                .await
+                .status
+        }
+    };
+    assert_eq!(from(Some("203.0.113.9")).await, 200);
+    assert_eq!(from(Some("198.51.100.7")).await, 200);
+    assert_eq!(from(Some("198.51.100.8")).await, 403);
+    assert_eq!(from(None).await, 403, "senza indirizzo non passa");
+
+    // l'elenco mostra i dati della chiave e l'ultimo uso, mai la chiave intera
+    let keys = ok(call(&ctx, &c, "GET", "/api/api-keys", None).await);
+    let mine = keys
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["id"] == key["id"])
+        .unwrap();
+    assert_eq!(mine["description"], "Il calendario del sito");
+    assert_eq!(
+        mine["allowed_ips"],
+        json!(["203.0.113.0/24", "198.51.100.7"])
+    );
+    assert!(
+        mine["expires_at"]
+            .as_str()
+            .unwrap()
+            .starts_with("2099-01-01")
+    );
+    assert!(!mine["last_used_at"].is_null());
+    assert!(mine.get("token").is_none() && mine.get("token_hash").is_none());
+    assert!(!keys.to_string().contains(&token));
+
+    // l'ultimo uso si aggiorna al più una volta al minuto
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let last_used = async || {
+        tenancy::run(tenant, async || {
+            sql::query("select last_used_at::text from api_key where name = 'Sito'")
+                .scalar_one::<String>()
+                .await
+        })
+        .await
+        .unwrap()
+    };
+    tenancy::run(tenant, async || {
+        sql::query("update api_key set last_used_at = '2026-01-01 10:00:00' where name = 'Sito'")
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(from(Some("203.0.113.9")).await, 200);
+    let renewed = last_used().await;
+    assert!(!renewed.starts_with("2026-01-01"), "{renewed}");
+    assert_eq!(from(Some("203.0.113.9")).await, 200);
+    assert_eq!(last_used().await, renewed, "entro il minuto resta uguale");
+
+    // scaduta: non apre più nulla
+    tenancy::run(tenant, async || {
+        sql::query(
+            "update api_key set expires_at = now() - interval '1 second' where name = 'Sito'",
+        )
+        .exec()
+        .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(from(Some("203.0.113.9")).await, 401);
 }
