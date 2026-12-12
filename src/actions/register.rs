@@ -429,3 +429,117 @@ pub(crate) async fn require_course(
         Err(AppError::Forbidden(OFFER_MANAGE))
     }
 }
+
+/// Le lezioni di un'iscrizione: quelle in cui la persona è nell'elenco con questa iscrizione
+/// (come nel registro: viva e non sospesa quel giorno, o nel suo recupero) e quelle dell'offerta
+/// in cui ha già una presenza. Dalla più vecchia.
+pub(crate) async fn lessons_of_enrollment(
+    locale: &str,
+    enrollment: &Enrollment,
+) -> Result<Vec<OccurrenceRow>, AppError> {
+    // SQL: le righe del registro (`ROWS`) dell'offerta e dei recuperi usati dall'iscrizione
+    let candidates: Vec<OccurrenceRow> = crate::sql::query_built(&format!(
+        "{ROWS} where o.offer_id = $2
+                  or o.id in (select used_by_occurrence_id from recovery_credit where enrollment_id = $3)
+         order by o.starts_at, o.id"
+    ))
+    .bind(locale)
+    .bind(enrollment.offer_id)
+    .bind(enrollment.id)
+    .all()
+    .await?;
+    let marked: Vec<Uuid> = db::table("attendance")
+        .filter(col("person_id").eq(enrollment.person_id))
+        .pluck("occurrence_id")
+        .await?;
+    let mut out = vec![];
+    // shortcut: una query dell'elenco per lezione (come `lessons_of`); bastano le centinaia di
+    // lezioni di una stagione, se servisse di più `ENROLLED` va riscritta per più occorrenze
+    for row in with_labels(candidates) {
+        let mine = (row.offer_id == enrollment.offer_id && marked.contains(&row.id))
+            || enrollment_in(row.id, enrollment.person_id).await? == Some(enrollment.id);
+        if mine {
+            out.push(row);
+        }
+    }
+    Ok(out)
+}
+
+/// La presenza di una persona a una lezione già passata, dalla sua iscrizione: con gli stessi
+/// permessi e controlli della registrazione. `None` toglie la presenza. Una lezione ancora da
+/// registrare diventa svolta (il primo stato che conta come svolta); in una non svolta la presenza
+/// non si segna, come nel registro.
+pub(crate) async fn mark(
+    current: &CurrentAccount,
+    enrollment: &Enrollment,
+    occurrence: Uuid,
+    status: Option<&str>,
+    note: Option<&str>,
+) -> laravel::Result<()> {
+    use laravel::prelude::Authorizable as _;
+    let mut o = Occurrence::query()
+        .filter(Occurrence::id.eq(occurrence))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    current
+        .authorize(crate::models::OccurrencePolicy::record, &o)
+        .await?;
+    let person = enrollment.person_id;
+    let marked = db::table("attendance")
+        .filter(col("occurrence_id").eq(occurrence) & col("person_id").eq(person))
+        .exists()
+        .await?;
+    let mine = (o.offer_id == enrollment.offer_id && marked)
+        || enrollment_in(occurrence, person).await? == Some(enrollment.id);
+    if !mine {
+        return Err(AppError::OccurrenceInvalid("lezione di un'altra iscrizione".into()).into());
+    }
+    if crate::support::time::to_utc(o.starts_at) > chrono::Utc::now() {
+        return Err(AppError::OccurrenceInvalid("la lezione non è ancora iniziata".into()).into());
+    }
+    let (states, attendance_states) = states_of(o.offer_id).await?;
+    let Some(status) = status else {
+        db::table("attendance")
+            .filter(col("occurrence_id").eq(occurrence) & col("person_id").eq(person))
+            .delete()
+            .await?;
+        return Ok(());
+    };
+    if !attendance_states.iter().any(|s| s.code == status) {
+        return Err(AppError::OccurrenceInvalid(format!("presenza {status}")).into());
+    }
+    match &o.state {
+        Some(code) if !states.iter().any(|s| &s.code == code && s.counts_as_held) => {
+            return Err(AppError::OccurrenceInvalid("la lezione non è stata svolta".into()).into());
+        }
+        Some(_) => {}
+        None => {
+            let held = states.iter().find(|s| s.counts_as_held).ok_or_else(|| {
+                AppError::OccurrenceInvalid("nessuno stato di lezione svolta".into())
+            })?;
+            laravel::model::update!(o {
+                state: &held.code,
+                recorded_at: laravel::now(),
+                recorded_by_account_id: current.id,
+            })
+            .await
+            .map_err(staff_busy)?;
+        }
+    }
+    let note = note.map(str::trim).filter(|n| !n.is_empty());
+    // SQL: upsert sulla chiave (ente, lezione, persona)
+    crate::sql::query(
+        "insert into attendance (occurrence_id, person_id, status, note) values ($1, $2, $3, $4)
+         on conflict (tenant_id, occurrence_id, person_id)
+             do update set status = excluded.status, note = excluded.note",
+    )
+    .bind(occurrence)
+    .bind(person)
+    .bind(status)
+    .bind(note)
+    .exec()
+    .await?;
+    Ok(())
+}

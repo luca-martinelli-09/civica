@@ -1322,3 +1322,36 @@ di ogni data.
 - **Test**: `pagamenti_prenotazione::{importo_sconto_e_gratis_finche_non_c_e_la_ricevuta,
   link_del_pagamento_per_email, note_della_prenotazione,
   riaperta_riprende_l_addebito_se_non_e_rimborsato}`.
+
+## Presenze dell'iscrizione (12/12/2026)
+
+- **Lezioni dell'iscrizione**: `GET /enrollments/{enrollment}/attendance`
+  (`enrollment_attendance::index`, permesso `person.read` come la scheda dell'iscrizione),
+  `EnrollmentLessons {states, lessons}`: gli stati di presenza del tipo di offerta (o i predefiniti)
+  e tutte le lezioni dell'iscrizione dalla più vecchia, passate, future e non svolte, con insegnante,
+  aula, stato della lezione, presenza, nota, avviso d'assenza della famiglia e `can_record`
+  (insegna la lezione o ha `occurrence.record`, come `OccurrencePolicy::records`). Le lezioni sono
+  quelle in cui la persona è nell'elenco con questa iscrizione (`register::enrollment_in`, la CTE
+  `ENROLLED` del registro: viva e non sospesa quel giorno, formula con le collettive, recupero
+  usato) più quelle dell'offerta in cui ha già una presenza (`register::lessons_of_enrollment`).
+  shortcut: una query dell'elenco per lezione, come `lessons_of`.
+- **Presenza dall'iscrizione**: `PUT /enrollments/{enrollment}/attendance`
+  (`enrollment_attendance::update`), `AttendanceChanges {items: [{occurrence_id, status, note}]}`,
+  da 1 a 500 lezioni, tutto o niente (la transazione della richiesta). `register::mark` per ogni
+  lezione: stessa policy della registrazione (`OccurrencePolicy::record`, 404 a chi non registra),
+  stato fra quelli di presenza dell'offerta, la persona dell'iscrizione in quella lezione; `status`
+  null toglie la presenza. Rifiuta con `occurrence.invalid` la lezione non ancora iniziata e quella
+  registrata con uno stato che non conta come svolta (il registro in quel caso toglie le
+  presenze). Una lezione da registrare prende il primo stato che conta come svolta, con
+  `recorded_at` e chi l'ha registrata. Scrive solo la riga `attendance` della persona (upsert): le
+  presenze degli altri, i contenuti, la nota privata e i recuperi della lezione non si toccano.
+  L'audit è quello automatico della tabella `attendance`.
+- **Registro**: salvando una lezione la pagina rimanda anche la nota di ogni presenza, che prima
+  si perdeva a ogni salvataggio (`record` riscrive tutte le presenze).
+- **Contratto**: tolto `EnrollmentDetail.attendance` (i conteggi per stato, `AttendanceCount`): la
+  scheda Presenze li calcola dalle lezioni.
+- **Web**: scheda Presenze dell'iscrizione (`iscrizioni/[id]/attendance-tab.svelte`,
+  `attendance-calendar.svelte`, `lib/attendance.ts` con i test): riepilogo, tabella o calendario
+  del mese (`?vista=calendario`, `?mese=AAAA-MM`, filtri `?dal=&al=&stato=`). `toast` accetta
+  un'azione («Annulla»).
+- **Test**: `presenze_iscrizione::lezioni_e_presenze_dall_iscrizione`.
