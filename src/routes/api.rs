@@ -64,7 +64,8 @@ use crate::http::handlers::{
     public_widget_origins, public_widgets, queries, recovery_grants, relation_types,
     relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
     roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
-    search, seasons, section_revenue, sessions, signups, site, space_booking_settings,
+    search, seasons, section_revenue, sent_email_cancellations, sent_email_resends,
+    sent_email_retries, sent_emails, sessions, signups, site, space_booking_settings,
     space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
     sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
     standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure, tags,
@@ -605,6 +606,11 @@ fn routes_3() -> Api {
         .routes(routes!(webhooks::index, webhooks::store))
         .routes(routes!(webhooks::update))
         .routes(routes!(webhooks::test))
+        .routes(routes!(sent_emails::index))
+        .routes(routes!(sent_emails::show))
+        .routes(routes!(sent_email_retries::store))
+        .routes(routes!(sent_email_cancellations::store))
+        .routes(routes!(sent_email_resends::store))
         .routes(routes!(api_enrollments::index))
         .routes(routes!(api_offers::index))
         .routes(routes!(api_keys::index, api_keys::store))

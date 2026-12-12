@@ -19,28 +19,44 @@ pub struct NewEmail<'a> {
     pub template: &'a str,
     pub locale: &'a str,
     pub payload: Value,
+    /// Da dove nasce (`booking`, `enrollment`, `fiscal_document`, `estimate`), per il registro.
+    pub source: Option<(&'static str, Uuid)>,
 }
 
-/// Accoda un'email. A una persona deceduta non parte nulla (`None`).
-pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>> {
+/// Il payload senza i segreti (link con token, allegati).
+pub fn without_secrets(payload: &Value) -> Value {
+    Value::Object(
+        payload
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(k, _)| !k.starts_with(SECRET_PREFIX))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    )
+}
+
+/// Perché un'email non può partire: persona deceduta, indirizzo che rimbalza, categoria spenta.
+async fn skip_reason(email: &NewEmail<'_>) -> laravel::Result<Option<&'static str>> {
     if let Some(person) = email.person_id {
         let deceased = db::table("person")
             .filter(col("id").eq(person) & col("deceased_on").is_not_null())
             .exists()
             .await?;
         if deceased {
-            return Ok(None);
+            return Ok(Some("deceased"));
         }
     }
-    // un indirizzo che rimbalza non riceve nulla; le email facoltative rispettano la scelta
     let recipient = email.recipient;
-    let mut skip = db::table("platform.email_suppression")
+    let suppressed = db::table("platform.email_suppression")
         .filter(db::raw!("email = lower({recipient})") & col("suppressed").eq(true))
         .exists()
         .await?;
-    if let (false, Some(person), Some(category)) = (skip, email.person_id, category(email.template))
-    {
-        skip = db::table("notification_preference")
+    if suppressed {
+        return Ok(Some("suppressed"));
+    }
+    if let (Some(person), Some(category)) = (email.person_id, category(email.template)) {
+        let off = db::table("notification_preference")
             .filter(
                 col("person_id").eq(person)
                     & col("category").eq(category)
@@ -48,19 +64,52 @@ pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>>
             )
             .exists()
             .await?;
+        if off {
+            return Ok(Some("opt_out"));
+        }
     }
-    if skip {
-        return Ok(None);
-    }
+    Ok(None)
+}
+
+/// Accoda un'email. Se non può partire (persona deceduta, indirizzo sospeso, comunicazione
+/// facoltativa spenta) resta nel registro come `skipped`, senza segreti, e il risultato è `None`.
+pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>> {
+    let (id, queued) = enqueue_logged(email).await?;
+    Ok(queued.then_some(id))
+}
+
+/// Come `enqueue_email`, col messaggio scritto anche se non parte (`false`).
+pub async fn enqueue_logged(email: NewEmail<'_>) -> laravel::Result<(Uuid, bool)> {
+    let skip = skip_reason(&email).await?;
+    // l'oggetto di sistema, finché il worker non scrive quello composto col modello dell'ente
+    let subject = render(
+        email.template,
+        email.locale,
+        &without_secrets(&email.payload),
+    )
+    .0;
+    let (payload, status) = match skip {
+        Some(_) => (without_secrets(&email.payload), "skipped"),
+        None => (email.payload, "queued"),
+    };
+    let (source_type, source_id) = (email.source.map(|s| s.0), email.source.map(|s| s.1));
     let message = create!(Message {
         person_id: email.person_id,
         channel: "email",
         recipient: email.recipient,
         template: email.template,
         locale: email.locale,
-        payload: email.payload,
+        subject: subject,
+        payload: payload,
+        status: status,
+        skip_reason: skip,
+        source_type: source_type,
+        source_id: source_id,
     })
     .await?;
+    if skip.is_some() {
+        return Ok((message.id, false));
+    }
     // parte dopo la conferma della transazione; annullata questa, il job non parte
     crate::jobs::SendMessage {
         tenant: message.tenant_id,
@@ -68,7 +117,7 @@ pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>>
     }
     .dispatch()
     .await?;
-    Ok(Some(message.id))
+    Ok((message.id, true))
 }
 
 /// La categoria facoltativa di un modello: `None` per le comunicazioni di servizio.

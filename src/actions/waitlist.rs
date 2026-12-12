@@ -50,6 +50,7 @@ pub(crate) async fn offer_place(
     .await?;
     for (to, email, name) in recipients {
         enqueue_email(NewEmail {
+            source: Some(("enrollment", id)),
             person_id: Some(to),
             recipient: &email,
             template: "place-offered",

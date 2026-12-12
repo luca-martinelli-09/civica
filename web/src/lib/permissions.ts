@@ -77,6 +77,7 @@ const AREAS: [() => string, string[]][] = [
 			'template.code',
 			'export.manage',
 			'webhook.manage',
+			'email_log.manage',
 			'api_key.manage',
 			'config.export',
 			'config.import',

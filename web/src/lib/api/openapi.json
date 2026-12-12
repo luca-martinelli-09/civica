@@ -32281,6 +32281,365 @@
         ]
       }
     },
+    "/sent-emails": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Le email dell'ente, dalle più recenti, a pagine e coi filtri. Permesso `email_log.manage`.",
+        "operationId": "sent_emails.index",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`queued`, `sent`, `failed`, `bounced`, `cancelled`, `skipped`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "template",
+            "in": "query",
+            "description": "Il tipo (`booking`, `document-email`…).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Testo cercato in destinatario, oggetto e nome della persona.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Accodate dal giorno.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Accodate fino al giorno.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentEmailPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/sent-emails/{message}": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Un'email del registro. Permesso `email_log.manage`.",
+        "operationId": "sent_emails.show",
+        "parameters": [
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentEmail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/sent-emails/{message}/cancel": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Annulla un'email in coda; i suoi segreti (link, allegato) escono dal registro.\nPermesso `email_log.manage`.",
+        "operationId": "sent_email_cancellations.store",
+        "parameters": [
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sent_email.status`: non è più in coda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/sent-emails/{message}/resend": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Rinvia un'email a uno o più indirizzi. Permesso `email_log.manage` (e `payment.record` per i\ndocumenti).",
+        "operationId": "sent_email_resends.store",
+        "parameters": [
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResentEmail"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`sent_email.not_resendable`, `contact.email_invalid`, `request.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sent_email.status`: ancora in coda, annullata o non partita",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/sent-emails/{message}/retry": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Rimette in coda un'email fallita, con lo stesso contenuto (i link dell'email restano quelli).\nPermesso `email_log.manage`.",
+        "operationId": "sent_email_retries.store",
+        "parameters": [
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`sent_email.not_resendable`: il link segreto non c'è più",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sent_email.status`: non è fallita",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/site": {
       "get": {
         "tags": [
@@ -35338,7 +35697,7 @@
         "tags": [
           "public"
         ],
-        "summary": "Rimbalzi e segnalazioni di spam dal provider delle email (`EMAIL_WEBHOOK_SECRET` nell'intestazione\n`X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche.",
+        "summary": "Rimbalzi e segnalazioni di spam dal provider delle email (`EMAIL_WEBHOOK_SECRET` nell'intestazione\n`X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche. Un\nrimbalzo segna anche il messaggio che non è arrivato.",
         "operationId": "email_bounces.store",
         "requestBody": {
           "content": {
@@ -38709,6 +39068,13 @@
             "type": "string",
             "description": "`permanent`, `temporary`, `complaint`."
           },
+          "provider_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'identificativo del messaggio dato dal provider all'invio, se lo rimanda."
+          },
           "reason": {
             "type": [
               "string",
@@ -38720,9 +39086,14 @@
       "BounceOutcome": {
         "type": "object",
         "required": [
-          "suppressed"
+          "suppressed",
+          "message_marked"
         ],
         "properties": {
+          "message_marked": {
+            "type": "boolean",
+            "description": "Un rimbalzo ha trovato il messaggio (dal riferimento del provider o l'ultimo inviato\nall'indirizzo negli ultimi tre giorni), segnato `bounced` nel registro dell'ente."
+          },
           "suppressed": {
             "type": "boolean",
             "description": "L'indirizzo non riceve più nulla."
@@ -55871,6 +56242,43 @@
           }
         }
       },
+      "ResendInput": {
+        "type": "object",
+        "required": [
+          "recipients"
+        ],
+        "properties": {
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gli indirizzi a cui rinviare: lo stesso, un altro o più di uno (al massimo 10)."
+          }
+        }
+      },
+      "ResentEmail": {
+        "type": "object",
+        "description": "Un rinvio fatto.",
+        "required": [
+          "id",
+          "recipient",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued`, o `skipped` se l'indirizzo non riceve email."
+          }
+        }
+      },
       "ResolvedTerm": {
         "type": "object",
         "required": [
@@ -56684,6 +57092,224 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "SentEmail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SentEmailRow"
+          },
+          {
+            "type": "object",
+            "required": [
+              "locale",
+              "resends",
+              "resend"
+            ],
+            "properties": {
+              "cancelled_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_attempt_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "locale": {
+                "type": "string"
+              },
+              "preview": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "L'email in HTML senza segreti (link, allegato); assente per quelle d'accesso e coi link\nsegreti, che restano solo nell'email."
+              },
+              "resend": {
+                "type": "string",
+                "description": "`copy` (una copia del testo), `document` (si rifà l'invio col PDF), `none` (un link che\nvaleva una volta, o un riepilogo di quel giorno)."
+              },
+              "resends": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SentEmailRow"
+                },
+                "description": "I rinvii fatti da questa email."
+              },
+              "sent_by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Chi ha chiesto a mano l'ultimo tentativo o il rinvio."
+              },
+              "skip_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Perché non è partita (`skipped`): `suppressed`, `deceased`, `opt_out`."
+              },
+              "source_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "source_type": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Da dove nasce: `booking`, `enrollment`, `fiscal_document`, `estimate`."
+              }
+            }
+          }
+        ],
+        "description": "Un'email del registro, con l'anteprima e i rinvii."
+      },
+      "SentEmailKind": {
+        "type": "object",
+        "description": "Un tipo d'email presente nel registro, per il filtro.",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SentEmailPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "kinds"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentEmailRow"
+            }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentEmailKind"
+            },
+            "description": "I tipi presenti nel registro."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "SentEmailRow": {
+        "type": "object",
+        "description": "Una email del registro.",
+        "required": [
+          "id",
+          "recipient",
+          "template",
+          "kind",
+          "status",
+          "attempts",
+          "queued_at"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Il tipo come lo legge l'ente."
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "person_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "resent_from_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued`, `sent`, `failed`, `bounced`, `cancelled`, `skipped`."
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template": {
+            "type": "string",
+            "description": "Il tipo, codice della notifica (`booking`, `document-email`…)."
           }
         }
       },

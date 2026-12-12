@@ -271,6 +271,7 @@ pub async fn decide(
         .await?;
     if let Some((to, email, name)) = to {
         enqueue_email(NewEmail {
+            source: None,
             person_id: Some(to),
             recipient: &email,
             template: if d.approve {

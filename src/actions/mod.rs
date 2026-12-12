@@ -67,6 +67,7 @@ pub mod register;
 pub mod relationships;
 pub mod safeguarding;
 pub mod section_revenue;
+pub mod sent_emails;
 pub mod signatures;
 pub mod signups;
 pub mod spaces;

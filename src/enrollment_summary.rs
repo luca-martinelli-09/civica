@@ -97,6 +97,7 @@ pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(
     let total: i64 = rates.iter().map(|r| r.2).sum();
     for (id, email, name) in recipients {
         enqueue_email(NewEmail {
+            source: Some(("enrollment", enrollment)),
             person_id: Some(id),
             recipient: &email,
             template: "enrollment-summary",

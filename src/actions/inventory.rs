@@ -156,6 +156,7 @@ pub async fn send_maintenance_reminders() -> Result<usize, AppError> {
             for ((person, email), lines) in lists {
                 crate::messages::enqueue_email(
                     crate::messages::NewEmail {
+                        source: None,
                         person_id: person,
                         recipient: &email,
                         template: "asset-maintenance-due",

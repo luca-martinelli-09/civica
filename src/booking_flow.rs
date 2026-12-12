@@ -670,6 +670,7 @@ pub(crate) async fn notify(booking: Uuid, template: &str) -> Result<(), AppError
         return Ok(());
     };
     enqueue_email(NewEmail {
+        source: Some(("booking", booking)),
         person_id: Some(person),
         recipient: &email,
         template,

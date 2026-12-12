@@ -25,6 +25,7 @@ mod documenti;
 mod documenti_fiscali;
 mod domini;
 mod due_passaggi;
+mod email_inviate;
 mod email_modelli;
 mod esempi;
 mod esportazione_ente;

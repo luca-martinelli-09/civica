@@ -84,6 +84,8 @@ pub const DATA_IMPORT: &str = "data.import";
 pub const PERSON_ERASE: &str = "person.erase";
 /// Scrivere regole d'iscrizione in forma di espressione.
 pub const RULE_SCRIPT: &str = "rule.script";
+/// Il registro delle email inviate: leggerle, ritentarle, annullarle e rinviarle.
+pub const EMAIL_LOG_MANAGE: &str = "email_log.manage";
 /// Rete di enti: aprirla e invitare (capofila), aderire e concedere gli aggregati (aderente).
 pub const NETWORK_MANAGE: &str = "network.manage";
 
@@ -128,6 +130,7 @@ pub const CATALOG: &[&str] = &[
     PROJECT_MANAGE,
     EXPORT_MANAGE,
     WEBHOOK_MANAGE,
+    EMAIL_LOG_MANAGE,
     API_KEY_MANAGE,
     DATA_EXPORT,
     DATA_IMPORT,
