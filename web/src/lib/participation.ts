@@ -47,7 +47,8 @@ export function withKeys(form: ParticipationForm): ParticipationForm {
 	return { attendees: form.attendees, fields };
 }
 
-const shown = (f: FormField, v: unknown) =>
+/** Il valore di una risposta come si legge. */
+export const shown = (f: FormField, v: unknown) =>
 	v === true
 		? m.pform_yes()
 		: f.type === 'date' && typeof v === 'string'

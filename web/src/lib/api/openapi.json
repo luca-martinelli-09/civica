@@ -3795,6 +3795,56 @@
         ]
       }
     },
+    "/bookings/{booking}/activity": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Registro delle modifiche di una prenotazione, le ultime 200 voci. Permesso `payment.record`.",
+        "operationId": "booking_activity.index",
+        "parameters": [
+          {
+            "name": "booking",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityEntry"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bookings/{booking}/cancel": {
       "post": {
         "tags": [
@@ -3970,7 +4020,7 @@
         "tags": [
           "bookings"
         ],
-        "summary": "La segreteria cambia lo stato di una prenotazione. Permesso `payment.record`.",
+        "summary": "La segreteria cambia lo stato di una prenotazione, anche riaprendo un'annullata. Permesso\n`payment.record`.",
         "operationId": "bookings.change_status",
         "parameters": [
           {
@@ -4008,7 +4058,7 @@
             }
           },
           "409": {
-            "description": "`space.busy`: l'orario non è libero",
+            "description": "`space.busy`: l'orario non è libero; `booking.over_capacity`: i posti sono finiti, si rimanda con `allow_over_capacity`",
             "content": {
               "application/json": {
                 "schema": {
@@ -32117,6 +32167,77 @@
         }
       }
     },
+    "/public/spaces/{space}/days": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "I giorni con orari che si prenotano adesso in uno spazio aperto a tutti, coi posti rimasti:\nper scegliere la data da un elenco o da un calendario. Senza accesso.",
+        "operationId": "public_space_slots.days",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Dal giorno (predefinito oggi).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Al giorno (predefinito fin dove si prenota).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpaceDay"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/public/spaces/{space}/slots": {
       "get": {
         "tags": [
@@ -34574,6 +34695,72 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/spaces/{space}/days": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "I giorni con orari che si prenotano adesso, coi posti rimasti: per scegliere la data da un\nelenco o da un calendario. Basta l'accesso.",
+        "operationId": "space_slots.days",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Dal giorno (predefinito oggi).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Al giorno (predefinito fin dove si prenota).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpaceDay"
+                  }
                 }
               }
             }
@@ -39955,6 +40142,14 @@
             "items": {
               "$ref": "#/components/schemas/Attendee"
             }
+          },
+          "charge_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "L'addebito di chi prenota (anche annullato), per i pagamenti nella pagina della prenotazione."
           },
           "checked_in_at": {
             "type": [
@@ -59419,9 +59614,14 @@
           "free",
           "amount_cents",
           "run_cents",
-          "prices"
+          "prices",
+          "all_day"
         ],
         "properties": {
+          "all_day": {
+            "type": "boolean",
+            "description": "Il turno è tutto il giorno (una data senza orario)."
+          },
           "amount_cents": {
             "type": "integer",
             "format": "int64",
@@ -59525,6 +59725,44 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "SpaceDay": {
+        "type": "object",
+        "description": "Un giorno con orari che si prenotano adesso.",
+        "required": [
+          "day",
+          "slots",
+          "free",
+          "all_day"
+        ],
+        "properties": {
+          "all_day": {
+            "type": "boolean",
+            "description": "Un turno solo, di tutto il giorno (una data senza orario)."
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "free": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Quelli ancora liberi."
+          },
+          "places_left": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Spazio condiviso: i posti rimasti nell'orario più libero."
+          },
+          "slots": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Gli orari prenotabili del giorno, liberi o pieni."
           }
         }
       },
@@ -59821,13 +60059,17 @@
           "status"
         ],
         "properties": {
+          "allow_over_capacity": {
+            "type": "boolean",
+            "description": "Riaprendo una prenotazione si va oltre la capienza (dopo `booking.over_capacity`)."
+          },
           "reason": {
             "type": "string",
             "description": "Il motivo, per chi annulla o rifiuta."
           },
           "status": {
             "type": "string",
-            "description": "`confirmed`, `pending`, `no_show`, `cancelled` o `rejected`."
+            "description": "`confirmed`, `pending`, `no_show`, `waitlist`, `cancelled` o `rejected`, da qualunque stato."
           }
         }
       },

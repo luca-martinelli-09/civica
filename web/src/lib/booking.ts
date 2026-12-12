@@ -58,3 +58,10 @@ export const spaceStatusItems = (kind?: string | null) =>
 export const spaceInUse = (s: { booking_status: string; kind?: string | null }) =>
 	['published', 'hidden'].includes(s.booking_status) ||
 	(s.booking_status === 'draft' && s.kind === 'event');
+
+/** Prenotazione di tutto il giorno (una data senza orario): da mezzanotte a mezzanotte. */
+export const allDay = (starts: string, ends: string) => {
+	const [a, b] = [new Date(starts), new Date(ends)];
+	const midnight = (d: Date) => d.getHours() === 0 && d.getMinutes() === 0;
+	return midnight(a) && midnight(b) && b.getTime() - a.getTime() >= 23 * 3_600_000;
+};

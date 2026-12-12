@@ -1198,3 +1198,43 @@ La struttura (pagine, API, scelte) è in `docs/console-struttura.md`.
   il back-office dell'ente, testata sticky) enti, scheda, nuovo, modifica, recuperi, accessi
   falliti, operatori, registro, profilo.
 - **Test**: `console_enti::*`, `console_operatori::*`, `console_profilo::*`.
+## Date singole degli spazi e scelta del giorno (12/12/2026)
+
+Uno spazio (di solito un evento) si prenota in date precise: ogni data è un periodo di apertura di
+un giorno (`space_period`, codice `data-aaaa-mm-gg`, stessa fascia in ogni giorno della
+settimana) e l'orario normale resta vuoto, così gli altri giorni sono chiusi. Nessuna migrazione.
+Una fascia può essere `{"all_day": true}`: un turno solo dalla mezzanotte alla mezzanotte
+italiana (23 o 25 ore nei giorni del cambio d'ora, `space_periods::day_minutes`); da sola nel
+suo giorno, con la sua capienza se lo spazio è condiviso. Prenotazioni, posti, lista d'attesa e
+tariffe restano quelli dei turni.
+
+`space_periods::Schedule` legge spazio, periodi e festività una volta e dà le fasce di ogni
+giorno; `day_plan` lo usa per un giorno solo. `GET /spaces/{id}/days` e `/public/spaces/{id}/days`
+(`actions::bookings::days_of`) danno i giorni con orari che si prenotano adesso (anticipo minimo e
+massimo, al più un anno), coi turni, quelli liberi, i posti rimasti e se il giorno è intero.
+
+Nel web: in «Prenotabilità» dello spazio la scelta «Orario settimanale e periodi» / «Date
+singole» con l'elenco delle date; nelle pagine di prenotazione (pubblica, widget, portale)
+`DayChoice` mostra la data unica come un fatto, fino a dieci date come elenco coi posti
+(«Completo» o lista d'attesa), oltre un calendario coi giorni prenotabili; il giorno intero non
+chiede l'orario (`SlotPicker`).
+
+## Stati liberi delle prenotazioni per la segreteria e pagina della prenotazione (12/12/2026)
+
+`POST /bookings/{id}/status` porta una prenotazione da qualunque stato a `confirmed`, `pending`,
+`no_show`, `waitlist`, `cancelled` o `rejected` (`booking_flow::set_status`). Chiudere (annullata,
+rifiutata, in lista d'attesa) passa da `close` (libera lo spazio, annulla gli addebiti); riaprire
+occupa di nuovo lo spazio e rifà l'addebito di chi prenota. Se i posti dello spazio condiviso non
+bastano risponde 409 `booking.over_capacity`; con `allow_over_capacity: true` va oltre
+(`Room::Force` in `place_with`, che salta anche i posti per tariffa). Lo spazio esclusivo già
+preso resta `space.busy` (vincolo di esclusione). `GET /bookings/{id}/activity` dà il registro
+(audit di `booking`, dei partecipanti e degli addebiti).
+
+Nel web la pagina della prenotazione ha lo stato e il menu per cambiarlo nella testata, i dati e
+le risposte con le etichette del modulo, i partecipanti in tabella, il pagamento, la modifica e
+il registro (`enrollment-activity.svelte` con `statusPrefix`, `format` e `hidden`).
+
+Nella prenotabilità dello spazio la sezione «Posti» sceglie fra risorsa esclusiva ed evento con
+posti (`shared_capacity` vuoto o no: nessuna colonna nuova), con capienza, persone per
+prenotazione, prenotazioni aperte per persona e lista d'attesa; nelle date singole i posti liberi
+di ogni data.

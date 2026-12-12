@@ -1,21 +1,118 @@
 <script lang="ts">
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import DescList from '#lib/components/app/desc-list.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import EnrollmentActivity from '#lib/components/enrollments/enrollment-activity.svelte';
+	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
+	import ChargesCard from '#lib/components/party/charges-card.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { bookingStatus } from '#lib/booking.js';
-	import { time, weekdayDate } from '#lib/format.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { allDay, bookingStatus } from '#lib/booking.js';
+	import { dateTime, time, weekdayDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { answersText, shown } from '#lib/participation.js';
+	import { money } from '#lib/revenue.js';
 	import BookingManage from './booking-manage.svelte';
 	import type { PageProps } from './$types';
 
-	/** La pagina di una prenotazione: stato, incasso, orario, persone e dati del modulo. */
+	/**
+	 * La pagina di una prenotazione per la segreteria: in testata lo stato e il menu per cambiarlo
+	 * (in qualunque stato, anche riaprendo un'annullata; oltre la capienza lo si conferma), sotto i
+	 * dati, il pagamento, i partecipanti, la modifica e il registro delle modifiche.
+	 */
 	let { data }: PageProps = $props();
 
 	const b = $derived(data.booking);
 	const day = $derived(new Date(b.starts_at).toLocaleDateString('sv'));
-	const when = $derived(`${weekdayDate(b.starts_at)} · ${time(b.starts_at)}–${time(b.ends_at)}`);
+	const when = $derived(
+		allDay(b.starts_at, b.ends_at)
+			? `${weekdayDate(b.starts_at)} · ${m.booking_all_day()}`
+			: `${weekdayDate(b.starts_at)} · ${time(b.starts_at)}–${time(b.ends_at)}`
+	);
+	const STAFF = ['confirmed', 'pending', 'no_show', 'waitlist', 'cancelled', 'rejected'];
+	const form = $derived(data.space?.form);
+	// le risposte con le etichette del modulo dello spazio, mai le chiavi
+	const answers = $derived(
+		(form?.fields ?? [])
+			.filter((f) => (b.answers as Record<string, unknown>)?.[f.key] != null)
+			.map((f) => ({
+				label: f.label,
+				value: shown(f, (b.answers as Record<string, unknown>)[f.key])
+			}))
+	);
+
+	// il cambio di stato: un dialogo, col motivo se chiude; oltre la capienza si conferma
+	let target = $state<string | null>(null);
+	let reason = $state('');
+	let over = $state(false);
+	// annullando, il già pagato si rimborsa o va a credito (la finestra del rimborso dell'incasso)
+	const refundable = $derived(data.payments.filter((p) => p.available_cents > 0));
+	let refundAfter = $state(true);
+	let actions = $state<PaymentActions>();
+	function ask(status: string) {
+		target = status;
+		reason = '';
+		over = false;
+		refundAfter = true;
+	}
+	const closes = $derived(target === 'cancelled' || target === 'rejected');
+	async function apply() {
+		try {
+			await api(`/bookings/${b.id}/status`, {
+				method: 'POST',
+				body: {
+					status: target!,
+					reason,
+					allow_over_capacity: over
+				} satisfies Schemas['StatusInput']
+			});
+		} catch (e) {
+			if (e instanceof ApiError && e.code === 'booking.over_capacity') over = true;
+			throw e;
+		}
+		const refund = closes && refundAfter ? refundable[0] : undefined;
+		await invalidateAll();
+		if (refund) actions?.start('refund', refund);
+	}
+
+	type Row = { key: string; name: string; note: string };
+	const people = $derived<Row[]>([
+		...b.participants.map((p) => ({
+			key: `p-${p.person_id}`,
+			name: p.name,
+			note:
+				p.share_cents != null
+					? `${money(p.share_cents)} · ${p.paid ? m.booking_share_paid() : m.booking_share_due()}`
+					: ''
+		})),
+		...b.attendees.map((a, i) => ({
+			key: `a-${i}`,
+			name: `${a.first_name} ${a.last_name}`,
+			note: answersText(form, a.answers)
+		}))
+	]);
+	const columns: Column<Row>[] = [
+		{ label: m.org_name(), cell: rowName, primary: true },
+		{ label: m.booking_details(), cell: rowNote }
+	];
+	// i campi del registro che non dicono niente a chi legge
+	const hidden = ['charge_id', 'rate_applied', 'code', 'link_origin', 'space_id', 'booking_id'];
+	const format = (field: string, v: unknown) =>
+		field === 'answers' ? answersText(form, v) || '—' : undefined;
 </script>
+
+{#snippet rowName(r: Row)}<span class="font-medium">{r.name}</span>{/snippet}
+{#snippet rowNote(r: Row)}{r.note}{/snippet}
 
 <svelte:head><title>{b.person_name} · {b.space_name} · {m.app_name()}</title></svelte:head>
 
@@ -33,6 +130,28 @@
 	<Badge variant={b.status === 'confirmed' ? 'secondary' : 'outline'}>
 		{bookingStatus[b.status]?.() ?? b.status}
 	</Badge>
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} variant="outline">
+					{m.booking_manage_apply()}
+					<ChevronDownIcon data-icon="inline-end" />
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end">
+			<DropdownMenu.Group>
+				{#each STAFF.filter((s) => s !== b.status) as s (s)}
+					<DropdownMenu.Item
+						variant={s === 'cancelled' || s === 'rejected' ? 'destructive' : 'default'}
+						onSelect={() => ask(s)}
+					>
+						{bookingStatus[s]?.() ?? s}
+					</DropdownMenu.Item>
+				{/each}
+			</DropdownMenu.Group>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
 	<Button
 		variant="outline"
 		href={`${resolve('/(app)/persone/[id]', { id: b.person_id })}?sezione=prenotazioni`}
@@ -41,6 +160,98 @@
 	</Button>
 </PageHeader>
 
+<FormDialog
+	bind:open={() => target !== null, (o) => !o && (target = null)}
+	title={`${m.booking_manage_apply()}: ${target ? (bookingStatus[target]?.() ?? '') : ''}`}
+	description={closes
+		? m.booking_manage_close_hint()
+		: ['confirmed', 'pending', 'no_show'].includes(target ?? '') &&
+			  ['cancelled', 'rejected', 'waitlist'].includes(b.status)
+			? m.booking_manage_reopen_hint()
+			: undefined}
+	submitLabel={over ? m.booking_manage_over_capacity() : m.booking_manage_apply()}
+	destructive={closes}
+	onsubmit={apply}
+>
+	{#if closes}
+		<Field.Field>
+			<Field.FieldLabel for="bm-reason">{m.booking_manage_reason()}</Field.FieldLabel>
+			<Input id="bm-reason" bind:value={reason} />
+		</Field.Field>
+		{#if refundable.length}
+			<SwitchField
+				id="bm-refund"
+				label={m.booking_manage_refund_after({
+					amount: money(refundable.reduce((s, p) => s + p.available_cents, 0))
+				})}
+				description={m.booking_manage_refund_after_hint()}
+				bind:checked={refundAfter}
+			/>
+		{/if}
+	{/if}
+</FormDialog>
+
+<div class="grid items-stretch gap-4 md:grid-cols-2">
+	<PageSection title={m.booking_details()}>
+		<DescList
+			items={[
+				{ label: m.booking_space(), value: b.space_name },
+				{ label: m.booking_when(), value: when.charAt(0).toUpperCase() + when.slice(1) },
+				{ label: m.booking_party(), value: b.party_size },
+				{
+					label: m.booking_manage_payment(),
+					value: b.with_pass
+						? m.booking_manage_with_pass()
+						: b.amount_cents
+							? `${money(b.amount_cents)} · ${b.paid || b.due_cents === 0 ? m.booking_share_paid() : m.booking_share_due()}`
+							: m.booking_free()
+				},
+				{ label: m.public_booking_code().replace(/:$/, ''), value: b.code },
+				{ label: m.space_tags(), value: b.tags.join(', ') },
+				{
+					label: m.booking_checked_in(),
+					value: b.checked_in_at ? dateTime(b.checked_in_at) : null
+				}
+			]}
+		/>
+	</PageSection>
+	<PageSection title={m.pform_title()}>
+		<DescList
+			items={answers.length ? answers : [{ label: m.booking_answers_none(), value: null }]}
+		/>
+	</PageSection>
+</div>
+
 {#key b.id}
 	<BookingManage booking={b} space={data.space} />
 {/key}
+
+{#if data.charges.length && data.family}
+	<ChargesCard
+		person={b.person_id}
+		charges={data.charges}
+		payments={data.payments}
+		credit={data.credit}
+		payers={[
+			{ id: b.person_id, name: b.person_name },
+			...data.family.guardians
+				.filter((g) => g.can_pay && !g.valid_to)
+				.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
+		]}
+	/>
+{/if}
+<PaymentActions bind:this={actions} />
+
+{#if people.length}
+	<PageSection title={m.booking_people()} count={people.length} bare>
+		<DataTable
+			rows={people}
+			key={(r) => r.key}
+			name={(r) => r.name}
+			label={m.booking_people()}
+			{columns}
+		/>
+	</PageSection>
+{/if}
+
+<EnrollmentActivity items={data.activity} statusPrefix="booking_" {format} {hidden} />

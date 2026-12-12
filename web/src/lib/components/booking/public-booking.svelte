@@ -1,12 +1,12 @@
 <script lang="ts">
-	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import DayChoice from '#lib/components/booking/day-choice.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
-	import { bookingStatus, payMethods } from '#lib/booking.js';
+	import { allDay, bookingStatus, payMethods } from '#lib/booking.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -27,9 +27,8 @@
 	 */
 	let { spaces, target }: { spaces: Schemas['BookableSpace'][]; target?: '_blank' } = $props();
 
-	const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv');
 	let space = $state('');
-	let day = $state(tomorrow);
+	let day = $state('');
 	let picked = $state<string | null>(null);
 	let count = $state(1);
 	let queued = $state(false);
@@ -55,13 +54,19 @@
 	let dayPrices = $state<Schemas['PriceChoice'][]>([]);
 	const prices = $derived(dayPrices.length ? dayPrices : (chosen?.prices ?? []));
 	const when = (b: Schemas['PublicBooking']) =>
-		`${new Date(b.starts_at).toLocaleString(getLocale(), {
-			weekday: 'long',
-			day: 'numeric',
-			month: 'long',
-			hour: '2-digit',
-			minute: '2-digit'
-		})}–${new Date(b.ends_at).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}`;
+		allDay(b.starts_at, b.ends_at)
+			? new Date(b.starts_at).toLocaleDateString(getLocale(), {
+					weekday: 'long',
+					day: 'numeric',
+					month: 'long'
+				})
+			: `${new Date(b.starts_at).toLocaleString(getLocale(), {
+					weekday: 'long',
+					day: 'numeric',
+					month: 'long',
+					hour: '2-digit',
+					minute: '2-digit'
+				})}–${new Date(b.ends_at).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}`;
 
 	async function book(e: SubmitEvent) {
 		e.preventDefault();
@@ -148,10 +153,6 @@
 								/>
 							</Field.Field>
 						{/if}
-						<Field.Field>
-							<Field.FieldLabel for="pb-day">{m.booking_day()}</Field.FieldLabel>
-							<DatePicker id="pb-day" min={tomorrow} required bind:value={day} />
-						</Field.Field>
 						{#if !prices.length}
 							<Field.Field>
 								<Field.FieldLabel for="pb-party">{m.booking_party()}</Field.FieldLabel>
@@ -183,19 +184,24 @@
 							bind:party
 						/>
 					{/if}
-					<SlotPicker
-						priced={!prices.length}
-						bind:prices={dayPrices}
-						{space}
-						{day}
-						{party}
-						max={chosen?.max_slots ?? 1}
-						waitlist={chosen?.waitlist ?? false}
-						open
-						bind:picked
-						bind:count
-						bind:queued
-					/>
+					{#if chosen}
+						<DayChoice {space} open waitlist={chosen.waitlist ?? false} bind:day />
+					{/if}
+					{#if day}
+						<SlotPicker
+							priced={!prices.length}
+							bind:prices={dayPrices}
+							{space}
+							{day}
+							{party}
+							max={chosen?.max_slots ?? 1}
+							waitlist={chosen?.waitlist ?? false}
+							open
+							bind:picked
+							bind:count
+							bind:queued
+						/>
+					{/if}
 					{#if !queued}
 						<PayMethod
 							methods={chosen?.payment_methods ?? ['online']}

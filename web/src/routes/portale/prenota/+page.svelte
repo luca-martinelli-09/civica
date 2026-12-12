@@ -1,5 +1,4 @@
 <script lang="ts">
-	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -12,10 +11,11 @@
 	import { cn } from '#lib/utils.js';
 	import { chosen as family } from '../famiglia.svelte.js';
 	import PassChoice from '#lib/components/booking/pass-choice.svelte';
+	import DayChoice from '#lib/components/booking/day-choice.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
-	import { bookingStatus, payMethods, spaceKinds } from '#lib/booking.js';
+	import { allDay, bookingStatus, payMethods, spaceKinds } from '#lib/booking.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -47,10 +47,9 @@
 	const kinds = $derived([...new Set(data.spaces.map((s) => s.kind))]);
 	const listed = $derived(data.spaces.filter((s) => !kind || s.kind === kind));
 
-	const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv');
 	// svelte-ignore state_referenced_locally
 	let space = $state(data.spaces[0]?.id ?? '');
-	let day = $state(tomorrow);
+	let day = $state('');
 	let picked = $state<string | null>(null);
 	let count = $state(1);
 	let queued = $state(false);
@@ -79,8 +78,7 @@
 			weekday: 'short',
 			day: 'numeric',
 			month: 'short',
-			hour: '2-digit',
-			minute: '2-digit'
+			...(allDay(b.starts_at, b.ends_at) ? {} : { hour: '2-digit', minute: '2-digit' })
 		});
 	// altri giocatori col numero di tessera; con la quota divisa ognuno paga la sua
 	type Mate = { number: number | null; last: string };
@@ -166,22 +164,21 @@
 		{#snippet description()}{chosen?.access === 'members'
 				? m.events_access_members()
 				: ''}{/snippet}
-		<Field.Field class="sm:max-w-xs">
-			<Field.FieldLabel for="booking-day">{m.booking_day()}</Field.FieldLabel>
-			<DatePicker id="booking-day" min={tomorrow} bind:value={day} />
-		</Field.Field>
-		<SlotPicker
-			priced={!prices.length}
-			bind:prices={dayPrices}
-			{space}
-			{day}
-			{party}
-			max={chosen.max_slots ?? 1}
-			waitlist={chosen.waitlist ?? false}
-			bind:picked
-			bind:count
-			bind:queued
-		/>
+		<DayChoice {space} waitlist={chosen.waitlist ?? false} bind:day />
+		{#if day}
+			<SlotPicker
+				priced={!prices.length}
+				bind:prices={dayPrices}
+				{space}
+				{day}
+				{party}
+				max={chosen.max_slots ?? 1}
+				waitlist={chosen.waitlist ?? false}
+				bind:picked
+				bind:count
+				bind:queued
+			/>
+		{/if}
 	</PageSection>
 
 	<PageSection title={m.portal_book_who()}>

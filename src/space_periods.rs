@@ -47,11 +47,16 @@ pub(crate) struct Band {
     /// Posti per turno, se lo spazio è condiviso.
     pub capacity: Option<i32>,
     pub price_list: Option<String>,
+    /// Tutto il giorno: un turno solo, dalla mezzanotte alla mezzanotte dopo.
+    pub all_day: bool,
 }
 
 impl Band {
     /// Gli inizi dei turni della fascia, in ora locale.
     pub fn starts(&self, day: NaiveDate) -> Vec<NaiveDateTime> {
+        if self.all_day {
+            return vec![day.and_time(NaiveTime::MIN)];
+        }
         let (mut at, end) = (day.and_time(self.from), day.and_time(self.to));
         let step = Duration::minutes(self.minutes.max(5));
         let mut out = vec![];
@@ -69,6 +74,25 @@ fn time(v: &Value) -> Option<NaiveTime> {
     NaiveTime::parse_from_str(v.as_str()?, "%H:%M").ok()
 }
 
+/// La fascia di tutto il giorno: `{"all_day": true}`, senza orari.
+fn all_day(b: &Value) -> bool {
+    b.get("all_day").and_then(Value::as_bool) == Some(true)
+}
+
+/// I minuti del giorno italiano: 1380 e 1500 nei giorni del cambio d'ora.
+pub(crate) fn day_minutes(day: NaiveDate) -> i64 {
+    use chrono::TimeZone as _;
+    let midnight = |d: NaiveDate| {
+        chrono_tz::Europe::Rome
+            .from_local_datetime(&d.and_time(NaiveTime::MIN))
+            .earliest()
+    };
+    match (midnight(day), midnight(day + Duration::days(1))) {
+        (Some(a), Some(b)) => (b - a).num_minutes(),
+        _ => 1440,
+    }
+}
+
 /// Le fasce di un giorno da un orario: `[["09:00", "12:00"]]` (l'orario normale) o con gli
 /// oggetti dei periodi.
 fn bands_of<'a>(hours: &'a Value, key: &str) -> Vec<(NaiveTime, NaiveTime, &'a Value)> {
@@ -79,6 +103,9 @@ fn bands_of<'a>(hours: &'a Value, key: &str) -> Vec<(NaiveTime, NaiveTime, &'a V
             list.iter()
                 .filter_map(|b| match b {
                     Value::Array(pair) => Some((time(pair.first()?)?, time(pair.get(1)?)?, b)),
+                    Value::Object(_) if all_day(b) => {
+                        Some((NaiveTime::MIN, NaiveTime::from_hms_opt(23, 59, 59)?, b))
+                    }
                     Value::Object(o) => Some((time(o.get("from")?)?, time(o.get("to")?)?, b)),
                     _ => None,
                 })
@@ -158,67 +185,110 @@ async fn periods_of(space: Uuid) -> Result<Vec<SpacePeriod>, AppError> {
         .collect())
 }
 
-/// Le fasce del giorno: niente se lo spazio non si prenota, è chiuso per un periodo o per una
-/// festività; altrimenti quelle del primo periodo di apertura che lo copre, o l'orario normale.
+/// Quel che decide le fasce dei giorni di uno spazio, letto una volta per più giorni.
+pub(crate) struct Schedule {
+    bookable: bool,
+    /// Le festività dell'ente, se lo spazio le segue.
+    holidays: Vec<(NaiveDate, NaiveDate)>,
+    periods: Vec<SpacePeriod>,
+    opening_hours: Value,
+    shared: Option<i32>,
+    space_list: Option<String>,
+    slot_minutes: i64,
+}
+
+impl Schedule {
+    pub(crate) async fn load(space: Uuid, slot_minutes: i64) -> Result<Self, AppError> {
+        let Some(s) = models::Space::find(space).await? else {
+            return Ok(Self {
+                bookable: false,
+                holidays: vec![],
+                periods: vec![],
+                opening_hours: Value::Null,
+                shared: None,
+                space_list: None,
+                slot_minutes,
+            });
+        };
+        let holidays: Vec<(Date, Date)> = if s.closed_on_holidays {
+            db::table("holiday")
+                .select(["starts_on", "ends_on"])
+                .get()
+                .await?
+        } else {
+            vec![]
+        };
+        Ok(Self {
+            bookable: ["published", "hidden"].contains(&s.booking_status.as_str()),
+            holidays: holidays
+                .into_iter()
+                .map(|(a, b)| (to_naive(a), to_naive(b)))
+                .collect(),
+            periods: periods_of(space).await?,
+            shared: s.shared_capacity,
+            space_list: list_code(s.price_list_id).await?,
+            opening_hours: s.opening_hours.unwrap_or_default(),
+            slot_minutes,
+        })
+    }
+
+    /// Le fasce del giorno: niente se lo spazio non si prenota, è chiuso per un periodo o per una
+    /// festività; altrimenti quelle del primo periodo di apertura che lo copre, o l'orario normale.
+    pub(crate) fn day(&self, day: NaiveDate) -> Vec<Band> {
+        if !self.bookable || self.holidays.iter().any(|&(a, b)| a <= day && day <= b) {
+            return vec![];
+        }
+        let covering: Vec<&SpacePeriod> = self
+            .periods
+            .iter()
+            .filter(|p| covers(p.starts_on, p.ends_on, p.yearly, day))
+            .collect();
+        if covering.iter().any(|p| p.kind == "closed") {
+            return vec![];
+        }
+        let key = DAYS[day.weekday().num_days_from_monday() as usize];
+        let (hours, period_list) = match covering.into_iter().find(|p| p.kind == "open") {
+            Some(p) => (&p.hours, p.price_list.clone()),
+            None => (&self.opening_hours, None),
+        };
+        bands_of(hours, key)
+            .into_iter()
+            .filter(|(from, to, _)| from < to)
+            .map(|(from, to, b)| Band {
+                from,
+                to,
+                minutes: if all_day(b) {
+                    day_minutes(day)
+                } else {
+                    b.get("minutes")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(self.slot_minutes)
+                },
+                // la capienza della fascia vale solo per gli spazi condivisi
+                capacity: self.shared.map(|cap| {
+                    b.get("capacity")
+                        .and_then(Value::as_i64)
+                        .map_or(cap, |c| c as i32)
+                }),
+                price_list: b
+                    .get("price_list")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .or_else(|| period_list.clone())
+                    .or_else(|| self.space_list.clone()),
+                all_day: all_day(b),
+            })
+            .collect()
+    }
+}
+
+/// Le fasce di un giorno (vedi [`Schedule::day`]).
 pub(crate) async fn day_plan(
     space: Uuid,
     day: NaiveDate,
     slot_minutes: i64,
 ) -> Result<Vec<Band>, AppError> {
-    let Some(s) = models::Space::find(space).await? else {
-        return Ok(vec![]);
-    };
-    if !["published", "hidden"].contains(&s.booking_status.as_str()) {
-        return Ok(vec![]);
-    }
-    if s.closed_on_holidays {
-        let day = from_naive(day);
-        let closed = db::table("holiday")
-            .filter(col("starts_on").le(day) & col("ends_on").ge(day))
-            .exists()
-            .await?;
-        if closed {
-            return Ok(vec![]);
-        }
-    }
-    let (shared, space_list) = (s.shared_capacity, list_code(s.price_list_id).await?);
-    let covering: Vec<SpacePeriod> = periods_of(space)
-        .await?
-        .into_iter()
-        .filter(|p| covers(p.starts_on, p.ends_on, p.yearly, day))
-        .collect();
-    if covering.iter().any(|p| p.kind == "closed") {
-        return Ok(vec![]);
-    }
-    let key = DAYS[day.weekday().num_days_from_monday() as usize];
-    let (hours, period_list) = match covering.into_iter().find(|p| p.kind == "open") {
-        Some(p) => (p.hours, p.price_list),
-        None => (s.opening_hours.unwrap_or_default(), None),
-    };
-    Ok(bands_of(&hours, key)
-        .into_iter()
-        .filter(|(from, to, _)| from < to)
-        .map(|(from, to, b)| Band {
-            from,
-            to,
-            minutes: b
-                .get("minutes")
-                .and_then(Value::as_i64)
-                .unwrap_or(slot_minutes),
-            // la capienza della fascia vale solo per gli spazi condivisi
-            capacity: shared.map(|cap| {
-                b.get("capacity")
-                    .and_then(Value::as_i64)
-                    .map_or(cap, |c| c as i32)
-            }),
-            price_list: b
-                .get("price_list")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or_else(|| period_list.clone())
-                .or_else(|| space_list.clone()),
-        })
-        .collect())
+    Ok(Schedule::load(space, slot_minutes).await?.day(day))
 }
 
 /// La fascia che contiene l'inizio di un turno.
@@ -267,9 +337,14 @@ pub(crate) fn check(periods: &[SpacePeriod], lists: &[String]) -> Result<(), Str
                 .ok_or(format!("periodo {}: fasce", p.name))?;
             let mut last: Option<NaiveTime> = None;
             for b in bands {
-                let (Some(from), Some(to)) =
+                if all_day(b) && bands.len() > 1 {
+                    return Err(format!("periodo {}: tutto il giorno da solo", p.name));
+                }
+                let (Some(from), Some(to)) = (if all_day(b) {
+                    (Some(NaiveTime::MIN), NaiveTime::from_hms_opt(23, 59, 59))
+                } else {
                     (b.get("from").and_then(time), b.get("to").and_then(time))
-                else {
+                }) else {
                     return Err(format!("periodo {}: orari della fascia", p.name));
                 };
                 if from >= to || last.is_some_and(|l| from < l) {
@@ -407,6 +482,7 @@ mod tests {
             minutes: 30,
             capacity: None,
             price_list: None,
+            all_day: false,
         };
         assert_eq!(band.starts(d("2026-11-09")).len(), 2);
         let period = |hours: Value| SpacePeriod {
@@ -428,5 +504,32 @@ mod tests {
         assert!(check(&[period(overlapping)], &[]).is_err());
         let unknown = json!({"mo": [{"from": "09:00", "to": "11:00", "price_list": "boh"}]});
         assert!(check(&[period(unknown)], &[]).is_err());
+        // tutto il giorno, solo nel suo giorno
+        let whole = json!({"sa": [{"all_day": true, "capacity": 50}]});
+        assert!(check(&[period(whole)], &[]).is_ok());
+        let mixed = json!({"sa": [{"all_day": true}, {"from": "20:00", "to": "22:00"}]});
+        assert!(check(&[period(mixed)], &[]).is_err());
+        let whole = json!({"sa": [{"all_day": true}]});
+        let (from, to, _) = bands_of(&whole, "sa")[0];
+        assert!(from < to);
+    }
+
+    #[test]
+    fn giorno_intero_col_cambio_d_ora() {
+        assert_eq!(day_minutes(d("2027-03-14")), 1440);
+        assert_eq!(day_minutes(d("2027-03-28")), 1380);
+        assert_eq!(day_minutes(d("2027-10-31")), 1500);
+        let band = Band {
+            from: NaiveTime::MIN,
+            to: NaiveTime::from_hms_opt(23, 59, 59).unwrap(),
+            minutes: 1440,
+            capacity: None,
+            price_list: None,
+            all_day: true,
+        };
+        assert_eq!(
+            band.starts(d("2027-03-14")),
+            vec![d("2027-03-14").and_time(NaiveTime::MIN)]
+        );
     }
 }
