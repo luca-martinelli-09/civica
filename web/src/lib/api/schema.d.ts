@@ -9926,8 +9926,13 @@ export interface components {
             status: string;
         };
         ApiKey: {
+            /** @description Indirizzi IP o reti CIDR da cui la chiave vale; vuoto = da ovunque. */
+            allowed_ips: string[];
             /** Format: date-time */
             created_at: string;
+            description?: string | null;
+            /** Format: date-time */
+            expires_at?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -9940,6 +9945,14 @@ export interface components {
             scopes: string[];
         };
         ApiKeyInput: {
+            /** @description Indirizzi IP (`203.0.113.7`) o reti CIDR (`203.0.113.0/24`) ammessi; vuoto = da ovunque. */
+            allowed_ips?: string[];
+            description?: string | null;
+            /**
+             * Format: date-time
+             * @description Dopo questo istante la chiave non vale più; assente = non scade.
+             */
+            expires_at?: string | null;
             name: string;
             /** @description `enrollments.read`, `offers.read`. */
             scopes: string[];
@@ -10228,8 +10241,13 @@ export interface components {
         };
         AuthorizeDecision: components["schemas"]["AuthorizeParams"] & {
             approve: boolean;
-            /** @description Chi accede concede meno di quanto chiesto: solo lettura anche se il client chiede `write`. */
-            read_only?: boolean;
+            /**
+             * @description Il livello concesso in ogni area (`AuthorizePreview.areas`); un'area assente è `none`.
+             *     Senza, ogni area al livello chiesto dal client. Mai oltre quello che il client chiede.
+             */
+            levels?: {
+                [key: string]: components["schemas"]["Level"];
+            } | null;
         };
         /** @description Parametri della richiesta di autorizzazione, come li riceve la pagina `/autorizza`. */
         AuthorizeParams: {
@@ -10247,10 +10265,12 @@ export interface components {
             state?: string | null;
         };
         AuthorizePreview: {
+            /** @description Le aree del consenso, nell'ordine in cui mostrarle. */
+            areas: string[];
             client_name: string;
             /** @description Dove torna il browser: l'host dell'indirizzo di ritorno. */
             redirect_host: string;
-            /** @description `read` o `write`. */
+            /** @description `read` o `write`: il livello più alto che il client chiede. */
             scope: string;
         };
         AuthorizeRedirect: {
@@ -11352,7 +11372,11 @@ export interface components {
             id: string;
             /** Format: date-time */
             last_used_at?: string | null;
-            /** @description `read` o `write`. */
+            /** @description Il livello concesso in ogni area del consenso. */
+            levels: {
+                [key: string]: components["schemas"]["Level"];
+            };
+            /** @description `read` se nessuna area è in scrittura, altrimenti `write`. */
             scope: string;
         };
         ConsentAct: {
@@ -11508,7 +11532,7 @@ export interface components {
         CreatedApiKey: {
             /** Format: uuid */
             id: string;
-            /** @description La chiave intera: si mostra solo ora. */
+            /** @description La chiave intera: si mostra solo ora, poi resta solo il suo hash. */
             token: string;
         };
         CreatedWebhook: {

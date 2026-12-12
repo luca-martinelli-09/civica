@@ -399,7 +399,9 @@ async fn mcp_con_oauth(app: laravel::Application) {
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let res = send(&ctx.app, "POST", &ctx.a, "/api/oauth/authorize", Some(&anna), Some(json!({
         "response_type": "code", "client_id": client, "redirect_uri": REDIRECT, "code_challenge": challenge,
-        "code_challenge_method": "S256", "scope": "read write", "approve": true, "read_only": true,
+        "code_challenge_method": "S256", "scope": "read write", "approve": true,
+        "levels": { "registry": "read", "membership": "read", "activities": "read", "bookings": "read",
+                    "accounting": "read", "documents": "read", "exports": "read", "settings": "read" },
     }))).await;
     let to = res.body["redirect_to"].as_str().unwrap();
     let code = to.split("code=").nth(1).unwrap().split('&').next().unwrap();
@@ -521,6 +523,208 @@ async fn mcp_con_oauth(app: laravel::Application) {
     })
     .await
     .unwrap();
+}
+
+/// Token con i livelli per area scelti nel consenso.
+async fn token_with(ctx: &Ctx, cookie: &str, client: &str, levels: Value) -> String {
+    let verifier = format!("{:064x}", rand::random::<u128>());
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let res = send(&ctx.app, "POST", &ctx.a, "/api/oauth/authorize", Some(cookie), Some(json!({
+        "response_type": "code", "client_id": client, "redirect_uri": REDIRECT, "code_challenge": challenge,
+        "code_challenge_method": "S256", "scope": "read write", "approve": true, "levels": levels,
+    }))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    let to = res.body["redirect_to"].as_str().unwrap();
+    let code = to.split("code=").nth(1).unwrap().split('&').next().unwrap();
+    let (status, body) = exchange(ctx, client, code, &verifier).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["access_token"].as_str().unwrap().to_owned()
+}
+
+/// Stato HTTP della risposta MCP a `call_operation`: 403 se il consenso non copre l'area.
+async fn operation(ctx: &Ctx, token: &str, method: &str, path: &str) -> StatusCode {
+    let body = (method != "GET").then(|| json!({}));
+    rpc(
+        ctx,
+        token,
+        "tools/call",
+        json!({ "name": "call_operation",
+        "arguments": { "method": method, "path": path, "body": body } }),
+    )
+    .await
+    .0
+}
+
+#[laravel::test]
+async fn livelli_per_area_del_consenso(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    app.swap(app::routes::InProcess(app.clone().into_router()));
+    let anna = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (_, _, client) = raw(
+        &ctx,
+        "POST",
+        "/api/oauth/register",
+        &[("content-type", "application/json")],
+        json!({ "client_name": "Claude", "redirect_uris": [REDIRECT] }).to_string(),
+    )
+    .await;
+    let client = client["client_id"].as_str().unwrap().to_owned();
+    let q = format!(
+        "/api/oauth/authorize?response_type=code&client_id={client}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&scope=write",
+        "http%3A%2F%2Flocalhost%3A33418%2Fcallback", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    );
+    let preview = send(&ctx.app, "GET", &ctx.a, &q, Some(&anna), None).await;
+    let areas: Vec<String> = serde_json::from_value(preview.body["areas"].clone()).unwrap();
+    assert_eq!(areas.len(), 8, "{}", preview.body);
+
+    // per ogni area: in lettura la GET passa e la scrittura no, le altre aree (nessuno) nemmeno in GET
+    let paths = [
+        ("registry", "/persons"),
+        ("membership", "/memberships"),
+        ("activities", "/offers"),
+        ("bookings", "/bookings"),
+        ("accounting", "/movements"),
+        ("documents", "/document-types"),
+        ("exports", "/export-templates"),
+        ("settings", "/roles"),
+    ];
+    for (area, path) in paths {
+        let token = token_with(&ctx, &anna, &client, json!({ area: "read" })).await;
+        assert_eq!(
+            operation(&ctx, &token, "GET", path).await,
+            StatusCode::OK,
+            "{area}"
+        );
+        assert_eq!(
+            operation(&ctx, &token, "POST", path).await,
+            StatusCode::FORBIDDEN,
+            "{area}"
+        );
+        for (other, other_path) in paths.iter().filter(|(a, _)| *a != area) {
+            assert_eq!(
+                operation(&ctx, &token, "GET", other_path).await,
+                StatusCode::FORBIDDEN,
+                "{area} non apre {other}"
+            );
+        }
+    }
+
+    // anagrafica in scrittura, contabilità a nessuno: anche le rate di una persona e i tool comodi
+    let token = token_with(&ctx, &anna, &client, json!({ "registry": "write" })).await;
+    let created = tool(
+        &ctx,
+        &token,
+        "call_operation",
+        json!({ "method": "POST", "path": "/persons",
+        "body": { "first_name": "Mario", "last_name": "Rossi" } }),
+    )
+    .await;
+    assert_eq!(created["isError"], false, "{created}");
+    let id = serde_json::from_str::<Value>(created["content"][0]["text"].as_str().unwrap())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let charges = format!("/persons/{id}/charges");
+    assert_eq!(
+        operation(&ctx, &token, "GET", &charges).await,
+        StatusCode::FORBIDDEN
+    );
+    let person = tool(&ctx, &token, "get_person", json!({ "id": id })).await;
+    let text: Value = serde_json::from_str(person["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(
+        text["charges"].is_null() && text["person"]["last_name"] == "Rossi",
+        "{text}"
+    );
+    let (status, _, _) = rpc(
+        &ctx,
+        &token,
+        "tools/call",
+        json!({ "name": "overdue_installments", "arguments": {} }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // un livello sconosciuto o un'area che non c'è sono rifiutati
+    let bad = send(&ctx.app, "POST", &ctx.a, "/api/oauth/authorize", Some(&anna), Some(json!({
+        "response_type": "code", "client_id": client, "redirect_uri": REDIRECT,
+        "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method": "S256",
+        "approve": true, "levels": { "altro": "read" } }))).await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+
+    // list_operations mostra solo ciò che il consenso permette
+    let ops = tool(&ctx, &token, "list_operations", json!({})).await;
+    let ops: Vec<Value> =
+        serde_json::from_str(ops["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(
+        ops.iter()
+            .any(|o| o["method"] == "POST" && o["path"] == "/persons")
+    );
+    assert!(
+        ops.iter()
+            .all(|o| !o["path"].as_str().unwrap().starts_with("/movements"))
+    );
+    assert!(ops.iter().all(|o| o["path"] != "/persons/{person}/charges"));
+
+    // le autorizzazioni date prima dei livelli valgono col loro scope in ogni area
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let old_read = token_with(&ctx, &anna, &client, json!({})).await;
+    let old_write = token_with(&ctx, &anna, &client, json!({})).await;
+    tenancy::run(tenant, async || {
+        sql::query(
+            "update oauth_grant g set levels = null,
+                    scope = case when g.id = (select grant_id from oauth_token where token_hash = $1) then 'read' else 'write' end
+             where g.id in (select grant_id from oauth_token where token_hash in ($1, $2))",
+        )
+        .bind(Sha256::digest(old_read.as_bytes()).to_vec())
+        .bind(Sha256::digest(old_write.as_bytes()).to_vec())
+        .exec()
+        .await
+    })
+    .await
+    .unwrap();
+    for (_, path) in paths {
+        assert_eq!(
+            operation(&ctx, &old_read, "GET", path).await,
+            StatusCode::OK,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        operation(&ctx, &old_read, "POST", "/persons").await,
+        StatusCode::FORBIDDEN
+    );
+    let written = tool(
+        &ctx,
+        &old_write,
+        "call_operation",
+        json!({ "method": "POST", "path": "/persons",
+        "body": { "first_name": "Ada", "last_name": "Verdi" } }),
+    )
+    .await;
+    assert_eq!(written["isError"], false, "{written}");
+    let apps = send(
+        &ctx.app,
+        "GET",
+        &ctx.a,
+        "/api/oauth/grants",
+        Some(&anna),
+        None,
+    )
+    .await;
+    let old = apps
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["scope"] == "read" && g["levels"]["settings"] == "read");
+    assert!(
+        old.is_some_and(|g| g["levels"]["registry"] == "read"),
+        "{}",
+        apps.body
+    );
 }
 
 /// Carla, con un ruolo che legge solo le persone; restituisce il suo cookie.

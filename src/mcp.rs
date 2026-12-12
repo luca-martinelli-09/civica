@@ -1,7 +1,9 @@
 //! Server MCP dell'ente (trasporto Streamable HTTP, `POST /api/mcp`), per assistenti come Claude.
 //! Accesso con un token OAuth (`oauth.rs`). I tool non hanno una loro API: richiamano gli handler
 //! dell'API dentro il processo con l'account del token, così valgono RLS, permessi, sola lettura
-//! dell'ente e audit di sempre. Lo scope `read` ammette solo le GET.
+//! dell'ente e audit di sempre. Il consenso dà un livello per area (`actions::oauth::AREAS`): ogni
+//! percorso chiamato, anche dai tool comodi, vuole la lettura della sua area per le GET e la
+//! scrittura per il resto.
 //!
 //! Il token vale solo qui: l'estrattore di `CurrentAccount` riconosce le richieste interne dal
 //! task-local `CALL`, che una richiesta da fuori non può impostare.
@@ -23,7 +25,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::oauth::{Grant, issuer};
+use crate::actions::oauth::{AREAS, Grant, Levels, allows, area, issuer};
 use crate::tenancy::Tenant;
 
 tokio::task_local! {
@@ -34,7 +36,7 @@ tokio::task_local! {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Call {
     pub account_id: Uuid,
-    pub write: bool,
+    pub levels: Levels,
 }
 
 /// La chiamata MCP in corso, se la richiesta arriva da un tool.
@@ -180,7 +182,7 @@ pub(crate) async fn handle(
                         json!({ "content": [{ "type": "text", "text": text }], "isError": error }),
                     )
                 }
-                Ok(Outcome::NeedsWrite) => {
+                Ok(Outcome::Denied(message)) => {
                     if let Err(e) =
                         record(&state, &tenant, &grant, name, json!({ "status": 403 })).await
                     {
@@ -190,7 +192,7 @@ pub(crate) async fn handle(
                         challenge(&iss, StatusCode::FORBIDDEN, Some("insufficient_scope"));
                     *res.body_mut() = Body::from(
                         json!({ "jsonrpc": "2.0", "id": id,
-                                "error": { "code": -32001, "message": "serve lo scope write" } })
+                                "error": { "code": -32001, "message": message } })
                         .to_string(),
                     );
                     res.headers_mut().insert(
@@ -251,8 +253,8 @@ enum Outcome {
         error: bool,
         audit: Value,
     },
-    /// Il tool scriverebbe e il token ha solo `read`.
-    NeedsWrite,
+    /// Il consenso non dà il livello che serve nell'area del percorso.
+    Denied(String),
 }
 
 struct Ctx<'a> {
@@ -298,7 +300,7 @@ impl Ctx<'_> {
         }
         let call = Call {
             account_id: self.grant.account_id,
-            write: self.grant.write,
+            levels: self.grant.levels,
         };
         let res = CALL
             .scope(call, Box::pin(self.inner.clone().oneshot(req)))
@@ -324,8 +326,26 @@ impl Ctx<'_> {
         (status, value)
     }
 
+    /// Il rifiuto, se il consenso non copre il metodo sul percorso.
+    fn denied(&self, method: &Method, path: &str) -> Option<Outcome> {
+        (!allows(&self.grant.levels, method, path)).then(|| {
+            let need = if method.is_safe() {
+                "lettura"
+            } else {
+                "scrittura"
+            };
+            Outcome::Denied(format!(
+                "serve l'accesso in {need} all'area {}",
+                AREAS[area(path)].0
+            ))
+        })
+    }
+
     /// GET interna per i tool comodi.
     async fn get(&self, path: &str, query: &str) -> Outcome {
+        if let Some(no) = self.denied(&Method::GET, path) {
+            return no;
+        }
         let (status, value) = self.call(Method::GET, path, query, None).await;
         done("GET", path, status, value)
     }
@@ -340,7 +360,7 @@ impl Ctx<'_> {
         };
         Ok(match name {
             "list_operations" => {
-                let found = operations(&text("query"), &text("tag"), self.grant.write);
+                let found = operations(&text("query"), &text("tag"), &self.grant.levels);
                 Outcome::Done {
                     text: Value::Array(found).to_string(),
                     error: false,
@@ -381,8 +401,8 @@ impl Ctx<'_> {
                 if blocked(&method, &path) {
                     return Err(format!("{path} non è raggiungibile dall'MCP"));
                 }
-                if !method.is_safe() && !self.grant.write {
-                    return Ok(Outcome::NeedsWrite);
+                if let Some(no) = self.denied(&method, &path) {
+                    return Ok(no);
                 }
                 let body = args.get("body").filter(|b| !b.is_null());
                 let (status, value) = self
@@ -396,15 +416,22 @@ impl Ctx<'_> {
             }
             "get_person" => {
                 let id: Uuid = text("id").parse().map_err(|_| "id non valido".to_owned())?;
+                if let Some(no) = self.denied(&Method::GET, &format!("/persons/{id}")) {
+                    return Ok(no);
+                }
                 let (status, person) = self
                     .call(Method::GET, &format!("/persons/{id}"), "", None)
                     .await;
                 if status != 200 {
                     return Ok(done("GET", &format!("/persons/{id}"), status, person));
                 }
-                let (_, charges) = self
-                    .call(Method::GET, &format!("/persons/{id}/charges"), "", None)
-                    .await;
+                // le rate solo se c'è la lettura della contabilità
+                let charges_path = format!("/persons/{id}/charges");
+                let charges = if self.denied(&Method::GET, &charges_path).is_none() {
+                    self.call(Method::GET, &charges_path, "", None).await.1
+                } else {
+                    Value::Null
+                };
                 done(
                     "GET",
                     &format!("/persons/{id}"),
@@ -490,8 +517,8 @@ static SPEC: LazyLock<Value> = LazyLock::new(|| {
     serde_json::to_value(crate::routes::tenant_openapi()).expect("contratto OpenAPI")
 });
 
-/// Operazioni raggiungibili, filtrate per testo e tag; con `read` solo le GET.
-fn operations(query: &str, tag: &str, write: bool) -> Vec<Value> {
+/// Operazioni raggiungibili col consenso, filtrate per testo e tag.
+fn operations(query: &str, tag: &str, levels: &Levels) -> Vec<Value> {
     let query = query.to_lowercase();
     let mut found = Vec::new();
     for (path, item) in SPEC["paths"].as_object().into_iter().flatten() {
@@ -499,7 +526,7 @@ fn operations(query: &str, tag: &str, write: bool) -> Vec<Value> {
             let Ok(m) = method.to_uppercase().parse::<Method>() else {
                 continue;
             };
-            if m.as_str() == "PARAMETERS" || blocked(&m, path) || (!write && m != Method::GET) {
+            if m.as_str() == "PARAMETERS" || blocked(&m, path) || !allows(levels, &m, path) {
                 continue;
             }
             let summary = op["summary"].as_str().unwrap_or_default();
@@ -563,7 +590,7 @@ static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         {
             "name": "list_operations",
             "title": "Operazioni del gestionale",
-            "description": "Elenca le operazioni dell'API del gestionale (metodo, percorso, riassunto). Con l'accesso in sola lettura solo le GET. Filtra per testo libero (query) o per tag.",
+            "description": "Elenca le operazioni dell'API del gestionale (metodo, percorso, riassunto) che l'accesso concesso permette: le GET delle aree in lettura, anche le altre in quelle in scrittura. Filtra per testo libero (query) o per tag.",
             "inputSchema": { "type": "object", "properties": {
                 "query": { "type": "string", "description": "Testo da cercare in percorso e descrizione" },
                 "tag": { "type": "string", "description": "Area, per esempio persons, money, events" } } },
@@ -581,7 +608,7 @@ static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         {
             "name": "call_operation",
             "title": "Esegue un'operazione",
-            "description": "Esegue un'operazione dell'API con i permessi dell'account. Le scritture vogliono l'accesso in scrittura.",
+            "description": "Esegue un'operazione dell'API con i permessi dell'account. Le GET vogliono la lettura dell'area, le altre la scrittura.",
             "inputSchema": { "type": "object", "required": ["method", "path"], "properties": {
                 "method": { "type": "string" },
                 "path": { "type": "string", "description": "Percorso con i valori al posto dei segnaposto, senza query" },

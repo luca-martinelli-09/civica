@@ -36294,11 +36294,32 @@
           "name",
           "prefix",
           "scopes",
+          "allowed_ips",
           "created_at"
         ],
         "properties": {
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Indirizzi IP o reti CIDR da cui la chiave vale; vuoto = da ovunque."
+          },
           "created_at": {
             "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "id": {
@@ -36341,6 +36362,27 @@
           "scopes"
         ],
         "properties": {
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Indirizzi IP (`203.0.113.7`) o reti CIDR (`203.0.113.0/24`) ammessi; vuoto = da ovunque."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Dopo questo istante la chiave non vale più; assente = non scade."
+          },
           "name": {
             "type": "string"
           },
@@ -37252,9 +37294,18 @@
               "approve": {
                 "type": "boolean"
               },
-              "read_only": {
-                "type": "boolean",
-                "description": "Chi accede concede meno di quanto chiesto: solo lettura anche se il client chiede `write`."
+              "levels": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Il livello concesso in ogni area (`AuthorizePreview.areas`); un'area assente è `none`.\nSenza, ogni area al livello chiesto dal client. Mai oltre quello che il client chiede.",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/Level"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -37315,9 +37366,17 @@
         "required": [
           "client_name",
           "redirect_host",
-          "scope"
+          "scope",
+          "areas"
         ],
         "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Le aree del consenso, nell'ordine in cui mostrarle."
+          },
           "client_name": {
             "type": "string"
           },
@@ -37327,7 +37386,7 @@
           },
           "scope": {
             "type": "string",
-            "description": "`read` o `write`."
+            "description": "`read` o `write`: il livello più alto che il client chiede."
           }
         }
       },
@@ -40338,6 +40397,7 @@
           "id",
           "client_name",
           "scope",
+          "levels",
           "created_at"
         ],
         "properties": {
@@ -40359,9 +40419,19 @@
             ],
             "format": "date-time"
           },
+          "levels": {
+            "type": "object",
+            "description": "Il livello concesso in ogni area del consenso.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Level"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "scope": {
             "type": "string",
-            "description": "`read` o `write`."
+            "description": "`read` se nessuna area è in scrittura, altrimenti `write`."
           }
         }
       },
@@ -40850,7 +40920,7 @@
           },
           "token": {
             "type": "string",
-            "description": "La chiave intera: si mostra solo ora."
+            "description": "La chiave intera: si mostra solo ora, poi resta solo il suo hash."
           }
         }
       },

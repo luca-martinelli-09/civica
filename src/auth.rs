@@ -122,8 +122,11 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
         let tenant = Tenant::from_request_parts(parts, state).await?;
         // richiesta interna di un tool MCP: l'account del token, senza cookie
         let mcp = crate::mcp::current();
-        if mcp.is_some_and(|call| !call.write && !parts.method.is_safe()) {
-            return Err(AppError::Forbidden("mcp.write"));
+        let path = parts.uri.path();
+        let path = path.strip_prefix("/api").unwrap_or(path);
+        if mcp.is_some_and(|call| !crate::actions::oauth::allows(&call.levels, &parts.method, path))
+        {
+            return Err(AppError::Forbidden("mcp.scope"));
         }
         // l'account: quello del token per un tool MCP, quello della sessione di Laravel altrimenti
         let (account, operator_id) = match mcp {

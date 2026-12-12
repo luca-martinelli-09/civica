@@ -16,8 +16,11 @@ use crate::sql::Fetch as _;
 pub struct ConnectedApp {
     pub id: Uuid,
     pub client_name: String,
-    /// `read` o `write`.
+    /// `read` se nessuna area è in scrittura, altrimenti `write`.
     pub scope: String,
+    /// Il livello concesso in ogni area del consenso.
+    #[sqlx(json)]
+    pub levels: std::collections::BTreeMap<String, crate::actions::oauth::Level>,
     #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     #[sqlx(try_from = "crate::support::time::Instant")]
@@ -29,13 +32,15 @@ pub struct ConnectedApp {
     responses((status = 200, body = Vec<ConnectedApp>), (status = 401, body = ErrorBody)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<ConnectedApp>>> {
     // SQL: il nome del client da un'altra tabella, date chrono del contratto
-    let rows = crate::sql::query(
-        "select g.id, c.client_name, g.scope, g.created_at, g.last_used_at
+    let rows = crate::sql::query_built(&format!(
+        "select g.id, c.client_name, g.scope, {} as levels, g.created_at, g.last_used_at
          from oauth_grant g join oauth_client c on c.tenant_id = g.tenant_id and c.id = g.client_id
          where g.account_id = $1 and g.revoked_at is null
          order by g.created_at desc",
-    )
+        crate::actions::oauth::GRANT_LEVELS
+    ))
     .bind(current.id)
+    .bind(crate::actions::oauth::area_names())
     .all()
     .await?;
     Ok(Json(rows))

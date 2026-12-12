@@ -2,22 +2,22 @@
 //! che cosa chiede il client, e la decisione che dà il codice di autorizzazione (PKCE S256).
 
 use crate::http::Query;
+use std::collections::BTreeMap;
+
 use axum::http::HeaderMap;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::db::{self, values};
 use laravel::http::Json;
-use laravel::model::create;
 use laravel::prelude::{Inject, Request};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::actions::domains::url_escape;
-use crate::actions::oauth::issuer;
+use crate::actions::oauth::{AREAS, Level, issuer, level_map, levels};
 use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
-use crate::models::OauthGrant;
 use crate::sql::Fetch as _;
 
 const CODE_SECONDS: i32 = 60;
@@ -49,8 +49,10 @@ pub struct AuthorizePreview {
     pub client_name: String,
     /// Dove torna il browser: l'host dell'indirizzo di ritorno.
     pub redirect_host: String,
-    /// `read` o `write`.
+    /// `read` o `write`: il livello più alto che il client chiede.
     pub scope: String,
+    /// Le aree del consenso, nell'ordine in cui mostrarle.
+    pub areas: Vec<String>,
 }
 
 /// Il client è registrato, l'indirizzo di ritorno è uno dei suoi e PKCE è S256. Restituisce
@@ -123,6 +125,7 @@ pub async fn show(
         client_name,
         redirect_host,
         scope: scope.into(),
+        areas: AREAS.iter().map(|(a, _)| (*a).to_owned()).collect(),
     }))
 }
 
@@ -132,9 +135,10 @@ pub struct AuthorizeDecision {
     #[serde(flatten)]
     pub params: AuthorizeParams,
     pub approve: bool,
-    /// Chi accede concede meno di quanto chiesto: solo lettura anche se il client chiede `write`.
+    /// Il livello concesso in ogni area (`AuthorizePreview.areas`); un'area assente è `none`.
+    /// Senza, ogni area al livello chiesto dal client. Mai oltre quello che il client chiede.
     #[serde(default)]
-    pub read_only: bool,
+    pub levels: Option<BTreeMap<String, Level>>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -163,16 +167,37 @@ pub async fn store(
         return Err(AppError::Forbidden("oauth.authorize").into());
     }
     let (client, _, asked) = check(&d.params, &iss).await?;
-    let scope = if d.read_only { "read" } else { asked };
+    let most = if asked == "write" {
+        Level::Write
+    } else {
+        Level::Read
+    };
+    let given = match &d.levels {
+        Some(map) if map.keys().any(|k| !AREAS.iter().any(|(a, _)| a == k)) => {
+            return Err(AppError::RequestInvalid("levels".into()).into());
+        }
+        Some(map) => levels(map).map(|l| l.min(most)),
+        None => [most; AREAS.len()],
+    };
+    // lo scope del token (RFC 6749) dice solo se c'è almeno un'area in scrittura
+    let scope = if given.contains(&Level::Write) {
+        "write"
+    } else {
+        "read"
+    };
     let p = &d.params;
     let mut query = if d.approve {
-        let grant = create!(OauthGrant {
-            client_id: client,
-            account_id: current.id,
-            scope: scope,
-        })
-        .await?
-        .id;
+        // SQL: i livelli sono un jsonb, che il query builder non lega
+        let grant: Uuid = crate::sql::query(
+            "insert into oauth_grant (client_id, account_id, scope, levels) values ($1, $2, $3, $4)
+             returning id",
+        )
+        .bind(client)
+        .bind(current.id)
+        .bind(scope)
+        .bind(serde_json::json!(level_map(&given)))
+        .scalar_one()
+        .await?;
         let code = new_token();
         let seconds = CODE_SECONDS;
         db::table("oauth_token")
