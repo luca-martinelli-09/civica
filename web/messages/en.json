@@ -454,7 +454,7 @@
 	"error_import_no_name_columns": "The file has no First name and Last name columns.",
 	"error_import_date_unreadable": "Unreadable date: write it as 31/12/2010.",
 	"dup_title": "Duplicates",
-	"dup_description": "Records that might be the same person. Merge them choosing which data to keep, or mark them as different people.",
+	"dup_description": "Records that might be the same person or the same organization. Merge them choosing which data to keep; two people can also be marked as different.",
 	"dup_empty": "No possible duplicates.",
 	"dup_reason_email": "Same email",
 	"dup_reason_phone": "Same phone",

@@ -454,7 +454,7 @@
 	"error_import_no_name_columns": "In der Datei fehlen die Spalten Vorname und Nachname.",
 	"error_import_date_unreadable": "Datum nicht lesbar: Schreiben Sie es als 31.12.2010.",
 	"dup_title": "Dubletten",
-	"dup_description": "Karteikarten, die dieselbe Person sein könnten. Führen Sie sie zusammen und wählen Sie die zu behaltenden Daten, oder markieren Sie sie als verschiedene Personen.",
+	"dup_description": "Karteikarten, die dieselbe Person oder dieselbe Organisation sein könnten. Führen Sie sie zusammen und wählen Sie die zu behaltenden Daten; zwei Personen lassen sich auch als verschieden markieren.",
 	"dup_empty": "Keine möglichen Dubletten.",
 	"dup_reason_email": "Gleiche E-Mail",
 	"dup_reason_phone": "Gleiches Telefon",

@@ -187,7 +187,11 @@
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end">
 				<DropdownMenu.Group>
-					<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/doppioni'))}>
+					<DropdownMenu.Item
+						onSelect={() =>
+							// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() più l'ancora della sezione
+							goto(`${resolve('/(app)/persone/doppioni')}#organizzazioni`)}
+					>
 						<CopyIcon />
 						{m.dup_title()}
 					</DropdownMenu.Item>

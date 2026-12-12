@@ -454,7 +454,7 @@
 	"error_import_no_name_columns": "Nel file mancano le colonne Nome e Cognome.",
 	"error_import_date_unreadable": "Data illeggibile: scrivila come 31/12/2010.",
 	"dup_title": "Doppioni",
-	"dup_description": "Schede che potrebbero essere la stessa persona. Uniscile scegliendo i dati da tenere, oppure segnala che sono persone diverse.",
+	"dup_description": "Schede che potrebbero essere la stessa persona o la stessa organizzazione. Uniscile scegliendo i dati da tenere; due persone si possono anche segnare come diverse.",
 	"dup_empty": "Nessun possibile doppione.",
 	"dup_reason_email": "Stessa email",
 	"dup_reason_phone": "Stesso telefono",
