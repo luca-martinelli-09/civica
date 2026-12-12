@@ -1,6 +1,7 @@
-//! Rapporti con requisiti: un animatore di 15 anni entra solo con l'autorizzazione del tutore.
+//! Rapporti con requisiti: un animatore di 15 anni entra solo con l'autorizzazione dei tutori.
 
 use crate::common::{Ctx, login, send, setup};
+use app::sql::Fetch as _;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
@@ -72,9 +73,18 @@ async fn animatore_minorenne_con_autorizzazione(app: laravel::Application) {
     )
     .await)
     .await;
-    let open = |person: &str, guardian: Option<&str>| {
+    let papa = id(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Gino", "last_name": "Sala"})),
+    )
+    .await)
+    .await;
+    let open = |person: &str, guardians: &[&str]| {
         json!({"relationship_type_id": animatore, "person_id": person,
-        "valid_from": "2026-11-01", "guardian_consent_person_id": guardian})
+        "valid_from": "2026-11-01", "guardian_consent_person_ids": guardians})
     };
 
     let err = |res: crate::common::Resp| {
@@ -89,7 +99,7 @@ async fn animatore_minorenne_con_autorizzazione(app: laravel::Application) {
             &c,
             "POST",
             "/api/person-relationships",
-            Some(open(&piccolo, None))
+            Some(open(&piccolo, &[]))
         )
         .await),
         "relationship.too_young"
@@ -100,7 +110,7 @@ async fn animatore_minorenne_con_autorizzazione(app: laravel::Application) {
             &c,
             "POST",
             "/api/person-relationships",
-            Some(open(&senza_data, None))
+            Some(open(&senza_data, &[]))
         )
         .await),
         "relationship.birth_date_required"
@@ -111,7 +121,7 @@ async fn animatore_minorenne_con_autorizzazione(app: laravel::Application) {
             &c,
             "POST",
             "/api/person-relationships",
-            Some(open(&ragazzo, None))
+            Some(open(&ragazzo, &[]))
         )
         .await),
         "relationship.guardian_consent_required"
@@ -123,20 +133,35 @@ async fn animatore_minorenne_con_autorizzazione(app: laravel::Application) {
             &c,
             "POST",
             "/api/person-relationships",
-            Some(open(&ragazzo, Some(&mamma)))
+            Some(open(&ragazzo, &[&mamma]))
         )
         .await),
         "relationship.guardian_consent_required"
     );
 
-    call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": mamma, "ward_id": ragazzo, "kind": "parent",
-        "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await;
+    for g in [&mamma, &papa] {
+        call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": g, "ward_id": ragazzo, "kind": "parent",
+            "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await;
+    }
+    // un tutore con chi non lo è: rifiutato tutto
+    assert_eq!(
+        err(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/person-relationships",
+            Some(open(&ragazzo, &[&mamma, &piccolo]))
+        )
+        .await),
+        "relationship.guardian_consent_required"
+    );
+    // entrambi i genitori autorizzano; un doppione nella lista non conta due volte
     let rel = id(call(
         &ctx,
         &c,
         "POST",
         "/api/person-relationships",
-        Some(open(&ragazzo, Some(&mamma))),
+        Some(open(&ragazzo, &[&mamma, &papa, &mamma])),
     )
     .await)
     .await;
@@ -149,13 +174,24 @@ async fn animatore_minorenne_con_autorizzazione(app: laravel::Application) {
         None,
     )
     .await;
+    let names = |list: &Value| -> Vec<String> {
+        let mut v: Vec<String> = list[0]["guardian_consents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["name"].as_str().unwrap().to_owned())
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(list.body[0]["type_name"], "Animatore");
     assert_eq!(
-        (
-            list.body[0]["type_name"].as_str(),
-            list.body[0]["guardian_consent_name"].as_str()
-        ),
-        (Some("Animatore"), Some("Rita Sala"))
+        names(&list.body),
+        ["Gino Sala", "Rita Sala"],
+        "{}",
+        list.body
     );
+    assert!(list.body[0]["guardian_consents"][0]["consented_at"].is_string());
     // i campi personalizzati dei rapporti: un gruppo per i rapporti, un sì/no
     let group = id(call(
         &ctx,
@@ -267,5 +303,133 @@ async fn animatore_minorenne_con_autorizzazione(app: laravel::Application) {
             .unwrap()
             .iter()
             .any(|i| i["event_type"] == "relationship.opened")
+    );
+}
+
+/// Le autorizzazioni dei tutori seguono la fusione dei doppioni e l'anonimizzazione, e quelle
+/// scritte fuori dall'API (come la copia della migrazione 0040) si leggono come le altre.
+#[laravel::test]
+async fn autorizzazioni_dopo_fusione_e_anonimizzazione(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let post = |path: &'static str, body: Value| {
+        let (ctx, c) = (&ctx, &c);
+        async move { id(call(ctx, c, "POST", path, Some(body)).await).await }
+    };
+    let animatore = post(
+        "/api/relationship-types",
+        json!({"code": "animatore", "name": "Animatore", "guardian_consent_under": 18, "active": true}),
+    )
+    .await;
+    let volontario = post(
+        "/api/relationship-types",
+        json!({"code": "volontario", "name": "Volontario", "active": true}),
+    )
+    .await;
+    let person = |first: &str, birth: Option<&str>| json!({"first_name": first, "last_name": "Sala", "birth_date": birth});
+    let ragazzo = post("/api/persons", person("Pietro", Some("2011-03-10"))).await;
+    let mamma = post("/api/persons", person("Rita", None)).await;
+    let papa = post("/api/persons", person("Gino", None)).await;
+    let doppione = post("/api/persons", person("Gino", None)).await;
+    for g in [&mamma, &papa, &doppione] {
+        let res = call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": g, "ward_id": ragazzo, "kind": "parent",
+            "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await;
+        assert!(res.status.is_success(), "{}", res.body);
+    }
+    post(
+        "/api/person-relationships",
+        json!({"relationship_type_id": animatore, "person_id": ragazzo, "valid_from": "2026-11-01",
+               "guardian_consent_person_ids": [mamma, papa, doppione]}),
+    )
+    .await;
+    let consents = async || {
+        let list = call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/persons/{ragazzo}/relationships"),
+            None,
+        )
+        .await;
+        let mut all: Vec<(String, String)> = list
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|r| {
+                r["guardian_consents"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|g| {
+                        (
+                            r["type_name"].as_str().unwrap().to_owned(),
+                            g["name"].as_str().unwrap().to_owned(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        all.sort();
+        all
+    };
+
+    // il doppione del papà si fonde nel papà: la sua autorizzazione si toglie, non si raddoppia
+    let merge = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons/merge",
+        Some(json!({"kept_id": papa, "merged_id": doppione})),
+    )
+    .await;
+    assert_eq!(merge.status, StatusCode::OK, "{}", merge.body);
+    let a = |name: &str| ("Animatore".to_owned(), name.to_owned());
+    assert_eq!(consents().await, [a("Gino Sala"), a("Rita Sala")]);
+
+    // la mamma anonimizzata resta come autorizzazione data, col nome anonimo
+    let report = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{mamma}/anonymize"),
+        Some(json!({"confirm_name": "Rita Sala"})),
+    )
+    .await;
+    assert_eq!(
+        report.body["retained"]["person_relationship_guardian_consent"], 1,
+        "{}",
+        report.body
+    );
+    let after = consents().await;
+    assert_eq!(after[0], a("Gino Sala"));
+    assert!(after[1].1.starts_with("Persona anonima "), "{after:?}");
+
+    // una riga copiata dalla migrazione, senza passare dall'API
+    let volunteer = post(
+        "/api/person-relationships",
+        json!({"relationship_type_id": volontario, "person_id": ragazzo, "valid_from": "2026-11-01"}),
+    )
+    .await;
+    let tenant = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(tenant, async || {
+        app::sql::query(
+            "insert into person_relationship_guardian_consent (relationship_id, guardian_id, consented_at)
+             values ($1::uuid, $2::uuid, '2026-10-01 08:00')",
+        )
+        .bind(&volunteer)
+        .bind(&papa)
+        .exec()
+        .await
+    })
+    .await
+    .unwrap();
+    assert!(
+        consents()
+            .await
+            .contains(&("Volontario".to_owned(), "Gino Sala".to_owned()))
     );
 }

@@ -1,7 +1,6 @@
 use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
 use crate::auth::CurrentAccount;
@@ -19,9 +18,6 @@ pub struct PersonRelationship {
     #[default]
     pub valid_from: Date,
     pub valid_to: Option<Date>,
-    /// Tutore che ha autorizzato un minore, e quando.
-    pub guardian_consent_person_id: Option<Uuid>,
-    pub guardian_consent_at: Option<Timestamp>,
     pub note: Option<String>,
     #[default]
     pub custom: serde_json::Value,

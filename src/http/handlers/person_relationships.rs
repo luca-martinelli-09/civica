@@ -2,8 +2,8 @@
 //! inizio e si chiudono con una data.
 
 use crate::http::Valid;
-use chrono::{Datelike, NaiveDate};
-use laravel::db;
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Request};
@@ -28,13 +28,22 @@ pub struct PersonRelationship {
     pub section_name: Option<String>,
     pub valid_from: NaiveDate,
     pub valid_to: Option<NaiveDate>,
-    /// Tutore che ha autorizzato un minore.
-    pub guardian_consent_name: Option<String>,
+    /// I tutori che hanno autorizzato un minore.
+    #[schema(value_type = Vec<GuardianConsent>)]
+    pub guardian_consents: sqlx::types::Json<Vec<GuardianConsent>>,
     pub note: Option<String>,
     pub active: bool,
     /// Campi personalizzati dei rapporti, solo quelli che l'account può leggere.
     #[schema(value_type = Object)]
     pub custom: Value,
+}
+
+/// Un tutore che ha autorizzato il rapporto di un minore, e quando.
+#[derive(Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct GuardianConsent {
+    pub id: Uuid,
+    pub name: String,
+    pub consented_at: DateTime<Utc>,
 }
 
 /// Rapporti di una persona con l'ente. Permesso `person.read`.
@@ -55,7 +64,11 @@ pub async fn index(
                 (select {NAME} from relationship_type t where t.tenant_id = r.tenant_id and t.id = r.relationship_type_id) as type_name,
                 (select {NAME} from section s where s.tenant_id = r.tenant_id and s.id = r.section_id) as section_name,
                 r.valid_from, r.valid_to,
-                (select g.first_name || ' ' || g.last_name from person g where g.tenant_id = r.tenant_id and g.id = r.guardian_consent_person_id) as guardian_consent_name,
+                coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.first_name || ' ' || g.last_name,
+                                                              'consented_at', c.consented_at at time zone 'UTC') order by c.consented_at, g.last_name)
+                          from person_relationship_guardian_consent c
+                          join person g on g.tenant_id = c.tenant_id and g.id = c.guardian_id
+                          where c.tenant_id = r.tenant_id and c.relationship_id = r.id), '[]') as guardian_consents,
                 r.note, (r.valid_to is null or r.valid_to >= (now() at time zone 'Europe/Rome')::date) as active, r.custom
          from person_relationship r where r.person_id = $2
          order by 8 desc, r.valid_from desc"
@@ -91,8 +104,10 @@ pub struct NewRelationship {
     pub valid_from: Option<laravel::time::civil::Date>,
     #[schema(value_type = Option<NaiveDate>)]
     pub valid_to: Option<laravel::time::civil::Date>,
-    /// Per un minore sotto l'età indicata dal tipo: il tutore che autorizza (deve poter firmare).
-    pub guardian_consent_person_id: Option<Uuid>,
+    /// Per un minore sotto l'età indicata dal tipo: i tutori che autorizzano (almeno uno; ognuno
+    /// deve avere una tutela in corso e poter firmare).
+    #[serde(default)]
+    pub guardian_consent_person_ids: Vec<Uuid>,
     pub note: Option<String>,
     /// Campi personalizzati dei rapporti.
     #[serde(default)]
@@ -145,27 +160,26 @@ pub async fn store(
         .ok_or(AppError::NotFound)?
         .birth_date
         .map(to_naive);
-    let mut consent = None;
+    let mut consents: Vec<Uuid> = Vec::new();
     if min_age.is_some() || consent_under.is_some() {
         let age = age_on(birth.ok_or(AppError::BirthDateRequired)?, from);
         if min_age.is_some_and(|min| age < i32::from(min)) {
             return Err(AppError::TooYoung.into());
         }
         if consent_under.is_some_and(|under| age < i32::from(under)) {
-            let guardian = r
-                .guardian_consent_person_id
-                .ok_or(AppError::GuardianConsentRequired)?;
-            let can_sign = models::Guardianship::query()
-                .filter(models::Guardianship::guardian_id.eq(guardian))
+            consents = r.guardian_consent_person_ids.clone();
+            consents.sort_unstable();
+            consents.dedup();
+            let signers: Vec<Uuid> = models::Guardianship::query()
+                .filter(models::Guardianship::guardian_id.is_in(consents.clone()))
                 .filter(models::Guardianship::ward_id.eq(r.person_id))
                 .filter(models::Guardianship::is_open())
                 .filter(models::Guardianship::can_sign.eq(true))
-                .exists()
+                .pluck(models::Guardianship::guardian_id)
                 .await?;
-            if !can_sign {
+            if consents.is_empty() || consents.iter().any(|g| !signers.contains(g)) {
                 return Err(AppError::GuardianConsentRequired.into());
             }
-            consent = Some(guardian);
         }
     }
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
@@ -178,8 +192,6 @@ pub async fn store(
         custom: Value::Object(custom),
         valid_from: from_naive(from),
         valid_to: r.valid_to,
-        guardian_consent_person_id: consent,
-        guardian_consent_at: consent.map(|_| laravel::now().timestamp()),
         note: note.map(str::to_owned),
     })
     .await
@@ -188,6 +200,15 @@ pub async fn store(
         false => e.into(),
     })?
     .id;
+    let rows: Vec<_> = consents
+        .iter()
+        .map(|g| values! { relationship_id: id, guardian_id: *g })
+        .collect();
+    if !rows.is_empty() {
+        db::table("person_relationship_guardian_consent")
+            .insert(rows)
+            .await?;
+    }
     events::emit(
         "relationship.opened",
         "person_relationship",

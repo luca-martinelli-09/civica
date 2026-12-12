@@ -28,6 +28,9 @@ pub struct PortalPerson {
     pub can_enroll: bool,
     /// Indirizzo della foto dal portale; cambia a ogni nuova foto.
     pub photo_url: Option<String>,
+    /// Il minore ha oggi un altro tutore che può firmare: solo allora serve la dichiarazione
+    /// che l'altro è d'accordo (regola `one_with_declaration`).
+    pub other_guardian: bool,
 }
 
 /// Chi accede e i minori di cui è tutore con "può vedere", a oggi.
@@ -36,12 +39,17 @@ pub async fn family(me: Uuid) -> Result<Vec<PortalPerson>, AppError> {
     Ok(crate::sql::query(
         "select p.id, p.first_name, p.last_name, 'self' as relation, true as can_pay, true as can_enroll,
                 (select '/api/portal/people/' || p.id || '/photo?v=' || m.id from media m where m.model_type = $2
-                  and m.model_id = p.id and m.collection = $3 order by m.created_at desc limit 1) as photo_url
+                  and m.model_id = p.id and m.collection = $3 order by m.created_at desc limit 1) as photo_url,
+                false as other_guardian
          from person p where p.id = $1
          union all
          select w.id, w.first_name, w.last_name, 'ward', g.can_pay, g.can_enroll,
                 (select '/api/portal/people/' || w.id || '/photo?v=' || m.id from media m where m.model_type = $2
-                  and m.model_id = w.id and m.collection = $3 order by m.created_at desc limit 1) as photo_url
+                  and m.model_id = w.id and m.collection = $3 order by m.created_at desc limit 1) as photo_url,
+                exists (select 1 from guardianship o where o.tenant_id = g.tenant_id and o.ward_id = w.id
+                          and o.guardian_id <> $1 and o.can_sign
+                          and o.valid_from <= (now() at time zone 'Europe/Rome')::date
+                          and (o.valid_to is null or o.valid_to >= (now() at time zone 'Europe/Rome')::date)) as other_guardian
          from guardianship g join person w on w.tenant_id = g.tenant_id and w.id = g.ward_id
          where g.guardian_id = $1 and g.can_view and w.deleted_at is null
            and g.valid_from <= (now() at time zone 'Europe/Rome')::date and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)",

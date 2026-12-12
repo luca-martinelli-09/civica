@@ -53,6 +53,7 @@ const NOISE: &[&str] = &[
     "fiscal_document_id",
     "estimate_id",
     "message_id",
+    "relationship_id",
     "sent_at",
 ];
 /// Le chiavi che si mostrano col nome di ciò a cui puntano (la tabella del nome in `names`).
@@ -113,6 +114,7 @@ impl ActivityCategory {
                 "contact_point",
                 "guardianship",
                 "person_relationship",
+                "person_relationship_guardian_consent",
                 "person_note",
             ],
             Self::Membership => &["membership", "card"],
@@ -234,6 +236,8 @@ pub async fn index(
              union all select 'enrollment', id from enrollment where person_id = $1
              union all select 'guardianship', id from guardianship where $1 in (guardian_id, ward_id)
              union all select 'person_relationship', id from person_relationship where person_id = $1
+             union all select 'person_relationship_guardian_consent', c.id from person_relationship_guardian_consent c
+              where c.guardian_id = $1 or c.relationship_id in (select id from person_relationship where person_id = $1)
              union all select 'person_note', id from person_note where party_id = $1
              union all select 'document_email', id from document_email where party_id = $1
              union all select l.entity, l.entity_id from audit_log l

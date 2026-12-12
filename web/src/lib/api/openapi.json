@@ -49143,13 +49143,13 @@
             "type": "object",
             "description": "Campi personalizzati dei rapporti."
           },
-          "guardian_consent_person_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "Per un minore sotto l'età indicata dal tipo: il tutore che autorizza (deve poter firmare)."
+          "guardian_consent_person_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Per un minore sotto l'età indicata dal tipo: i tutori che autorizzano (almeno uno; ognuno\ndeve avere una tutela in corso e poter firmare)."
           },
           "note": {
             "type": [
@@ -53814,6 +53814,7 @@
           "id",
           "type_name",
           "valid_from",
+          "guardian_consents",
           "active",
           "custom"
         ],
@@ -53825,12 +53826,12 @@
             "type": "object",
             "description": "Campi personalizzati dei rapporti, solo quelli che l'account può leggere."
           },
-          "guardian_consent_name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Tutore che ha autorizzato un minore."
+          "guardian_consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuardianConsent"
+            },
+            "description": "I tutori che hanno autorizzato un minore."
           },
           "id": {
             "type": "string",
@@ -54353,7 +54354,8 @@
           "last_name",
           "relation",
           "can_pay",
-          "can_enroll"
+          "can_enroll",
+          "other_guardian"
         ],
         "properties": {
           "can_enroll": {
@@ -54373,6 +54375,10 @@
           },
           "last_name": {
             "type": "string"
+          },
+          "other_guardian": {
+            "type": "boolean",
+            "description": "Il minore ha oggi un altro tutore che può firmare: solo allora serve la dichiarazione\nche l'altro è d'accordo (regola `one_with_declaration`)."
           },
           "photo_url": {
             "type": [

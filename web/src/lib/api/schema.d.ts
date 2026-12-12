@@ -14230,10 +14230,10 @@ export interface components {
             /** @description Campi personalizzati dei rapporti. */
             custom?: Record<string, never>;
             /**
-             * Format: uuid
-             * @description Per un minore sotto l'età indicata dal tipo: il tutore che autorizza (deve poter firmare).
+             * @description Per un minore sotto l'età indicata dal tipo: i tutori che autorizzano (almeno uno; ognuno
+             *     deve avere una tutela in corso e poter firmare).
              */
-            guardian_consent_person_id?: string | null;
+            guardian_consent_person_ids?: string[];
             note?: string | null;
             /** Format: uuid */
             person_id: string;
@@ -15768,8 +15768,8 @@ export interface components {
             active: boolean;
             /** @description Campi personalizzati dei rapporti, solo quelli che l'account può leggere. */
             custom: Record<string, never>;
-            /** @description Tutore che ha autorizzato un minore. */
-            guardian_consent_name?: string | null;
+            /** @description I tutori che hanno autorizzato un minore. */
+            guardian_consents: components["schemas"]["GuardianConsent"][];
             /** Format: uuid */
             id: string;
             note?: string | null;
@@ -15933,6 +15933,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             last_name: string;
+            /**
+             * @description Il minore ha oggi un altro tutore che può firmare: solo allora serve la dichiarazione
+             *     che l'altro è d'accordo (regola `one_with_declaration`).
+             */
+            other_guardian: boolean;
             /** @description Indirizzo della foto dal portale; cambia a ogni nuova foto. */
             photo_url?: string | null;
             /** @description `self` (chi accede) o `ward` (un minore di cui è tutore). */

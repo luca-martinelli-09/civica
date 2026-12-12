@@ -356,16 +356,12 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("section_id").nullable();
             table.date("valid_from").default(oggi());
             table.date("valid_to").nullable();
-            // tutore che ha autorizzato un minore, e quando
-            table.uuid("guardian_consent_person_id").nullable();
-            table.timestamp("guardian_consent_at").nullable();
             table.text("note").nullable();
             table.jsonb("custom").default("{}");
             table.primary(["tenant_id", "id"]);
             rif(table, "person_relationship", "relationship_type_id", "relationship_type", false);
             rif(table, "person_relationship", "person_id", "person", false);
             rif(table, "person_relationship", "section_id", "section", false);
-            rif(table, "person_relationship", "guardian_consent_person_id", "person", false);
             table.check(
                 "person_relationship_custom_check",
                 db::raw!("jsonb_typeof(custom) = 'object'"),
