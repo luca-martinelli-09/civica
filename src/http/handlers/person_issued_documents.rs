@@ -74,7 +74,9 @@ pub async fn index(
     .await?;
     let mut rows: Vec<IssuedDocument> = rows;
     for d in &mut rows {
-        d.signatures = signatures::of_document(d.id, person, d.signature_rule.take()).await?;
+        d.signatures =
+            signatures::of_subject("issued_document", d.id, person, d.signature_rule.take())
+                .await?;
     }
     Ok(Json(rows))
 }

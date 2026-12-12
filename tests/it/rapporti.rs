@@ -433,3 +433,167 @@ async fn autorizzazioni_dopo_fusione_e_anonimizzazione(app: laravel::Application
             .contains(&("Volontario".to_owned(), "Gino Sala".to_owned()))
     );
 }
+
+#[laravel::test]
+async fn regola_dei_tutori_del_tipo_di_rapporto(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let new_type = |code: &str, rule: &str| {
+        json!({"code": code, "name": code, "guardian_consent_under": 18, "active": true,
+               "guardian_consent_rule": rule})
+    };
+    let bad = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/relationship-types",
+        Some(new_type("strano", "tutti")),
+    )
+    .await;
+    assert_eq!(
+        bad.body["error"]["code"],
+        "relationship.guardian_rule_invalid"
+    );
+    let both = id(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/relationship-types",
+        Some(new_type("entrambi", "both")),
+    )
+    .await)
+    .await;
+    let declared = id(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/relationship-types",
+        Some(new_type("dichiarazione", "one_with_declaration")),
+    )
+    .await)
+    .await;
+    // senza regola: basta un tutore
+    let plain = id(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/relationship-types",
+        Some(json!({"code": "uno", "name": "Uno", "guardian_consent_under": 18, "active": true})),
+    )
+    .await)
+    .await;
+    let types = call(&ctx, &c, "GET", "/api/relationship-types", None).await;
+    let rule_of = |id: &str| {
+        types
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .unwrap()["guardian_consent_rule"]
+            .clone()
+    };
+    assert_eq!(rule_of(&plain), "one");
+    assert_eq!(rule_of(&both), "both");
+
+    let person = |first: &'static str, birth: Option<&'static str>| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            id(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/persons",
+                Some(json!({"first_name": first, "last_name": "Neri", "birth_date": birth})),
+            )
+            .await)
+            .await
+        }
+    };
+    let kid = person("Ivo", Some("2012-05-01")).await;
+    let mom = person("Sara", None).await;
+    let dad = person("Remo", None).await;
+    for g in [&mom, &dad] {
+        call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": g, "ward_id": kid, "kind": "parent",
+            "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await;
+    }
+    let open = |kind: &str, guardians: &[&str], declaration: bool| {
+        json!({"relationship_type_id": kind, "person_id": kid, "valid_from": "2026-11-01",
+               "guardian_consent_person_ids": guardians, "guardian_declaration": declaration})
+    };
+    let code = |res: crate::common::Resp| res.body["error"]["code"].clone();
+
+    // «servono entrambi»: un genitore solo è rifiutato, anche con la dichiarazione
+    for declaration in [false, true] {
+        let res = call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/person-relationships",
+            Some(open(&both, &[&mom], declaration)),
+        )
+        .await;
+        assert_eq!(code(res), "relationship.guardians_missing");
+    }
+    id(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/person-relationships",
+        Some(open(&both, &[&mom, &dad], false)),
+    )
+    .await)
+    .await;
+
+    // «uno con dichiarazione»: un genitore solo serve con la dichiarazione
+    let res = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/person-relationships",
+        Some(open(&declared, &[&dad], false)),
+    )
+    .await;
+    assert_eq!(code(res), "relationship.guardians_missing");
+    id(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/person-relationships",
+        Some(open(&declared, &[&dad], true)),
+    )
+    .await)
+    .await;
+
+    // «basta un tutore»
+    id(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/person-relationships",
+        Some(open(&plain, &[&mom], false)),
+    )
+    .await)
+    .await;
+
+    let list = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{kid}/relationships"),
+        None,
+    )
+    .await;
+    let row = list
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["type_name"] == "dichiarazione")
+        .unwrap()
+        .clone();
+    assert_eq!(row["guardian_consents"][0]["declaration"], true, "{row}");
+}

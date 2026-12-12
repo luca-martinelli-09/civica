@@ -484,6 +484,7 @@ fn routes_2() -> Api {
             membership_applications::store
         ))
         .routes(routes!(membership_applications::decide))
+        .routes(routes!(membership_applications::sign))
         .routes(routes!(membership_applications::pay))
         .routes(routes!(membership_ratifications::index))
         .routes(routes!(members::index))

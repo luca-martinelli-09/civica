@@ -15453,7 +15453,7 @@
         "tags": [
           "members"
         ],
-        "summary": "Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5).\nPermesso `person.write`.",
+        "summary": "Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5), con le firme\ndei tutori di un minore che sono presenti; le altre si aggiungono dopo. Permesso `person.write`.",
         "operationId": "membership_applications.store",
         "requestBody": {
           "content": {
@@ -15477,7 +15477,7 @@
             }
           },
           "400": {
-            "description": "`membership.invalid`",
+            "description": "`membership.invalid`, `enrollment.signature_not_allowed`",
             "content": {
               "application/json": {
                 "schema": {
@@ -15544,7 +15544,7 @@
             }
           },
           "400": {
-            "description": "`membership.resolution_required`, `membership.invalid`",
+            "description": "`membership.resolution_required`, `membership.invalid`, `membership.signatures_missing`",
             "content": {
               "application/json": {
                 "schema": {
@@ -15611,7 +15611,74 @@
             }
           },
           "400": {
-            "description": "`membership.invalid`: il tipo non ammette al pagamento",
+            "description": "`membership.invalid`: il tipo non ammette al pagamento; `membership.signatures_missing`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/membership-applications/{membership_application}/signatures": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Firma di un tutore su una domanda in attesa di un minore; restituisce le firme raccolte.\nPermesso `person.write`.",
+        "operationId": "membership_applications.sign",
+        "parameters": [
+          {
+            "name": "membership_application",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignatureInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSignatures"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.signature_not_allowed`: non è un tutore che può firmare",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: domanda inesistente, già decisa o di un ente",
             "content": {
               "application/json": {
                 "schema": {
@@ -23282,7 +23349,7 @@
             }
           },
           "400": {
-            "description": "`relationship.too_young`, `relationship.birth_date_required`, `relationship.guardian_consent_required`, `structure.dates_invalid`",
+            "description": "`relationship.too_young`, `relationship.birth_date_required`, `relationship.guardian_consent_required`, `relationship.guardians_missing`, `structure.dates_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -31433,7 +31500,7 @@
             }
           },
           "400": {
-            "description": "`structure.code_invalid`, `structure.name_required`, `relationship.age_invalid`",
+            "description": "`structure.code_invalid`, `structure.name_required`, `relationship.age_invalid`, `relationship.guardian_rule_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -37173,7 +37240,8 @@
           "party_id",
           "name",
           "submitted_at",
-          "status"
+          "status",
+          "signatures"
         ],
         "properties": {
           "admission_mode": {
@@ -37271,6 +37339,10 @@
             ],
             "format": "uuid"
           },
+          "signatures": {
+            "$ref": "#/components/schemas/DocumentSignatures",
+            "description": "Firme dei tutori di un minore: senza quelle che il tipo chiede la domanda non si approva."
+          },
           "status": {
             "type": "string",
             "description": "`pending`, `approved`, `rejected`, `withdrawn`."
@@ -37314,6 +37386,13 @@
             ],
             "format": "uuid",
             "description": "Chi vota e firma per l'ente: obbligatorio per un'organizzazione."
+          },
+          "signatures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignatureInput"
+            },
+            "description": "Per un minore: i tutori che firmano la domanda (la regola è del tipo di tessera)."
           }
         }
       },
@@ -42221,7 +42300,7 @@
       },
       "DocumentSignatures": {
         "type": "object",
-        "description": "Firme dei tutori su un documento emesso, con i tutori che possono ancora firmare.",
+        "description": "Firme dei tutori su un documento emesso o una domanda di ammissione, con i tutori che possono\nancora firmare.",
         "required": [
           "signed",
           "missing",
@@ -48037,7 +48116,8 @@
           "minor_categories",
           "admission_mode",
           "active",
-          "admits_entity_members"
+          "admits_entity_members",
+          "guardian_signature_rule"
         ],
         "properties": {
           "active": {
@@ -48085,6 +48165,10 @@
               "null"
             ],
             "description": "Mese-giorno, es. `01-01`."
+          },
+          "guardian_signature_rule": {
+            "type": "string",
+            "description": "Firme dei tutori sulla domanda di un minore: `one` (basta un tutore),\n`one_with_declaration` (uno che dichiara l'accordo dell'altro), `both`."
           },
           "id": {
             "type": "string",
@@ -48165,6 +48249,13 @@
               "string",
               "null"
             ]
+          },
+          "guardian_signature_rule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assente = `one`."
           },
           "legal_entity_id": {
             "type": "string",
@@ -49149,7 +49240,11 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Per un minore sotto l'età indicata dal tipo: i tutori che autorizzano (almeno uno; ognuno\ndeve avere una tutela in corso e poter firmare)."
+            "description": "Per un minore sotto l'età indicata dal tipo: i tutori che autorizzano (almeno uno; ognuno\ndeve avere una tutela in corso e poter firmare). Con la regola `both` del tipo servono tutti\nquelli che possono firmare; con `one_with_declaration` tutti, o la dichiarazione."
+          },
+          "guardian_declaration": {
+            "type": "boolean",
+            "description": "Chi autorizza dichiara che l'altro tutore è d'accordo."
           },
           "note": {
             "type": [
@@ -53829,7 +53924,7 @@
           "guardian_consents": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GuardianConsent"
+              "$ref": "#/components/schemas/RelationshipConsent"
             },
             "description": "I tutori che hanno autorizzato un minore."
           },
@@ -56061,6 +56156,32 @@
           }
         }
       },
+      "RelationshipConsent": {
+        "type": "object",
+        "description": "Un tutore che ha autorizzato il rapporto di un minore, e quando.",
+        "required": [
+          "id",
+          "name",
+          "consented_at"
+        ],
+        "properties": {
+          "consented_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "declaration": {
+            "type": "boolean",
+            "description": "Ha dichiarato che l'altro tutore è d'accordo."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "RelationshipSaved": {
         "type": "object",
         "required": [
@@ -56079,6 +56200,7 @@
           "id",
           "code",
           "name",
+          "guardian_consent_rule",
           "active"
         ],
         "properties": {
@@ -56087,6 +56209,10 @@
           },
           "code": {
             "type": "string"
+          },
+          "guardian_consent_rule": {
+            "type": "string",
+            "description": "`one` (basta un tutore), `one_with_declaration` (uno che dichiara l'accordo dell'altro),\n`both` (tutti i tutori che possono firmare)."
           },
           "guardian_consent_under": {
             "type": [
@@ -56124,6 +56250,13 @@
           },
           "code": {
             "type": "string"
+          },
+          "guardian_consent_rule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assente = `one`."
           },
           "guardian_consent_under": {
             "type": [

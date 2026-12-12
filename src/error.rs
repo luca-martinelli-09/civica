@@ -127,6 +127,10 @@ pub enum AppError {
     BirthDateRequired,
     #[error("serve l'autorizzazione di un tutore")]
     GuardianConsentRequired,
+    #[error("mancano tutori che devono autorizzare secondo la regola del tipo di rapporto")]
+    GuardiansMissing,
+    #[error("regola dei tutori non ammessa")]
+    GuardianRuleInvalid,
     #[error("il tipo di relazione chiede una persona oppure un'organizzazione")]
     RelationTargetMismatch,
     #[error(
@@ -331,6 +335,8 @@ pub enum AppError {
     AlreadyEnrolled,
     #[error("serve il riferimento alla delibera del consiglio")]
     ResolutionRequired,
+    #[error("mancano le firme dei tutori che il tipo di tessera chiede")]
+    SignaturesMissing,
     #[error("l'entità non ammette enti come soci")]
     EntityMembersNotAdmitted,
     #[error("un ente socio ha bisogno del rappresentante")]
@@ -483,6 +489,8 @@ impl AppError {
             Self::TooYoung => "relationship.too_young",
             Self::BirthDateRequired => "relationship.birth_date_required",
             Self::GuardianConsentRequired => "relationship.guardian_consent_required",
+            Self::GuardiansMissing => "relationship.guardians_missing",
+            Self::GuardianRuleInvalid => "relationship.guardian_rule_invalid",
             Self::RelationTargetMismatch => "relation.target_mismatch",
             Self::RelationSourceInvalid => "relation.source_invalid",
             Self::ContactEmailInvalid => "contact.email_invalid",
@@ -530,6 +538,7 @@ impl AppError {
             Self::AlreadyMember => "membership.already_member",
             Self::MemberNumberTaken => "membership.number_taken",
             Self::ResolutionRequired => "membership.resolution_required",
+            Self::SignaturesMissing => "membership.signatures_missing",
             Self::EntityMembersNotAdmitted => "membership.entities_not_admitted",
             Self::RepresentativeRequired => "membership.representative_required",
             Self::OfferInvalid(_) => "offer.invalid",
@@ -673,6 +682,8 @@ impl AppError {
             | Self::TooYoung
             | Self::BirthDateRequired
             | Self::GuardianConsentRequired
+            | Self::GuardiansMissing
+            | Self::GuardianRuleInvalid
             | Self::RelationTargetMismatch
             | Self::RelationSourceInvalid
             | Self::ContactEmailInvalid
@@ -723,6 +734,7 @@ impl AppError {
             | Self::MembershipFeePaid
             | Self::MembershipChargeUnavailable
             | Self::ResolutionRequired
+            | Self::SignaturesMissing
             | Self::EntityMembersNotAdmitted
             | Self::RepresentativeRequired
             | Self::OfferInvalid(_)

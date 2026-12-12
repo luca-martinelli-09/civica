@@ -4082,8 +4082,8 @@ export interface paths {
         get: operations["membership_applications.index"];
         put?: never;
         /**
-         * Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5).
-         *     Permesso `person.write`.
+         * Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5), con le firme
+         *     dei tutori di un minore che sono presenti; le altre si aggiungono dopo. Permesso `person.write`.
          */
         post: operations["membership_applications.store"];
         delete?: never;
@@ -4127,6 +4127,26 @@ export interface paths {
          *     questo stesso passaggio. Permesso `membership.admit`.
          */
         post: operations["membership_applications.pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership-applications/{membership_application}/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Firma di un tutore su una domanda in attesa di un minore; restituisce le firme raccolte.
+         *     Permesso `person.write`.
+         */
+        post: operations["membership_applications.sign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10192,6 +10212,8 @@ export interface components {
             representative_name?: string | null;
             /** Format: uuid */
             representative_person_id?: string | null;
+            /** @description Firme dei tutori di un minore: senza quelle che il tipo chiede la domanda non si approva. */
+            signatures: components["schemas"]["DocumentSignatures"];
             /** @description `pending`, `approved`, `rejected`, `withdrawn`. */
             status: string;
             /** Format: date-time */
@@ -10212,6 +10234,8 @@ export interface components {
              * @description Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
              */
             representative_person_id?: string | null;
+            /** @description Per un minore: i tutori che firmano la domanda (la regola è del tipo di tessera). */
+            signatures?: components["schemas"]["SignatureInput"][];
         };
         AppliesToInput: {
             /** @description `person`, `organization` o `party` (entrambe). */
@@ -11938,7 +11962,10 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
-        /** @description Firme dei tutori su un documento emesso, con i tutori che possono ancora firmare. */
+        /**
+         * @description Firme dei tutori su un documento emesso o una domanda di ammissione, con i tutori che possono
+         *     ancora firmare.
+         */
         DocumentSignatures: {
             complete: boolean;
             /** @description Tutori che possono firmare e non l'hanno ancora fatto. */
@@ -13830,6 +13857,11 @@ export interface components {
             fee_cents?: number | null;
             /** @description Mese-giorno, es. `01-01`. */
             fixed_start?: string | null;
+            /**
+             * @description Firme dei tutori sulla domanda di un minore: `one` (basta un tutore),
+             *     `one_with_declaration` (uno che dichiara l'accordo dell'altro), `both`.
+             */
+            guardian_signature_rule: string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -13853,6 +13885,8 @@ export interface components {
             /** Format: int64 */
             fee_cents?: number | null;
             fixed_start?: string | null;
+            /** @description Assente = `one`. */
+            guardian_signature_rule?: string | null;
             /** Format: uuid */
             legal_entity_id: string;
             minor_categories?: string[];
@@ -14231,9 +14265,12 @@ export interface components {
             custom?: Record<string, never>;
             /**
              * @description Per un minore sotto l'età indicata dal tipo: i tutori che autorizzano (almeno uno; ognuno
-             *     deve avere una tutela in corso e poter firmare).
+             *     deve avere una tutela in corso e poter firmare). Con la regola `both` del tipo servono tutti
+             *     quelli che possono firmare; con `one_with_declaration` tutti, o la dichiarazione.
              */
             guardian_consent_person_ids?: string[];
+            /** @description Chi autorizza dichiara che l'altro tutore è d'accordo. */
+            guardian_declaration?: boolean;
             note?: string | null;
             /** Format: uuid */
             person_id: string;
@@ -15769,7 +15806,7 @@ export interface components {
             /** @description Campi personalizzati dei rapporti, solo quelli che l'account può leggere. */
             custom: Record<string, never>;
             /** @description I tutori che hanno autorizzato un minore. */
-            guardian_consents: components["schemas"]["GuardianConsent"][];
+            guardian_consents: components["schemas"]["RelationshipConsent"][];
             /** Format: uuid */
             id: string;
             note?: string | null;
@@ -16467,6 +16504,16 @@ export interface components {
             source?: null | components["schemas"]["RelationTarget"];
             target: components["schemas"]["RelationTarget"];
         };
+        /** @description Un tutore che ha autorizzato il rapporto di un minore, e quando. */
+        RelationshipConsent: {
+            /** Format: date-time */
+            consented_at: string;
+            /** @description Ha dichiarato che l'altro tutore è d'accordo. */
+            declaration?: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         RelationshipSaved: {
             /** Format: uuid */
             id: string;
@@ -16474,6 +16521,11 @@ export interface components {
         RelationshipType: {
             active: boolean;
             code: string;
+            /**
+             * @description `one` (basta un tutore), `one_with_declaration` (uno che dichiara l'accordo dell'altro),
+             *     `both` (tutti i tutori che possono firmare).
+             */
+            guardian_consent_rule: string;
             /** Format: int32 */
             guardian_consent_under?: number | null;
             /** Format: uuid */
@@ -16485,6 +16537,8 @@ export interface components {
         RelationshipTypeInput: {
             active: boolean;
             code: string;
+            /** @description Assente = `one`. */
+            guardian_consent_rule?: string | null;
             /** Format: int32 */
             guardian_consent_under?: number | null;
             /** Format: int32 */
@@ -27256,7 +27310,7 @@ export interface operations {
                     "application/json": components["schemas"]["Saved"];
                 };
             };
-            /** @description `membership.invalid` */
+            /** @description `membership.invalid`, `enrollment.signature_not_allowed` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -27300,7 +27354,7 @@ export interface operations {
                     "application/json": components["schemas"]["Saved"];
                 };
             };
-            /** @description `membership.resolution_required`, `membership.invalid` */
+            /** @description `membership.resolution_required`, `membership.invalid`, `membership.signatures_missing` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -27344,8 +27398,51 @@ export interface operations {
                     "application/json": components["schemas"]["Saved"];
                 };
             };
-            /** @description `membership.invalid`: il tipo non ammette al pagamento */
+            /** @description `membership.invalid`: il tipo non ammette al pagamento; `membership.signatures_missing` */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_applications.sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership_application: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignatureInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSignatures"];
+                };
+            };
+            /** @description `enrollment.signature_not_allowed`: non è un tutore che può firmare */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: domanda inesistente, già decisa o di un ente */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31779,7 +31876,7 @@ export interface operations {
                     "application/json": components["schemas"]["RelationshipSaved"];
                 };
             };
-            /** @description `relationship.too_young`, `relationship.birth_date_required`, `relationship.guardian_consent_required`, `structure.dates_invalid` */
+            /** @description `relationship.too_young`, `relationship.birth_date_required`, `relationship.guardian_consent_required`, `relationship.guardians_missing`, `structure.dates_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -36977,7 +37074,7 @@ export interface operations {
                     "application/json": components["schemas"]["RelationshipSaved"];
                 };
             };
-            /** @description `structure.code_invalid`, `structure.name_required`, `relationship.age_invalid` */
+            /** @description `structure.code_invalid`, `structure.name_required`, `relationship.age_invalid`, `relationship.guardian_rule_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -373,3 +373,293 @@ async fn documento_firmato_da_entrambi_i_tutori(app: laravel::Application) {
         (json!(true), 2)
     );
 }
+
+/// Un minore con due tutori che possono firmare: i due genitori e un estraneo.
+async fn family(ctx: &Ctx, c: &str) -> (String, String, String, String) {
+    let birth = (app::tenancy::today_offline() - Duration::days(365 * 12)).to_string();
+    let kid = person(
+        ctx,
+        c,
+        json!({"first_name": "Lia", "last_name": "Riva", "birth_date": birth}),
+    )
+    .await;
+    let mom = person(ctx, c, json!({"first_name": "Eva", "last_name": "Riva"})).await;
+    let dad = person(ctx, c, json!({"first_name": "Max", "last_name": "Riva"})).await;
+    let stranger = person(ctx, c, json!({"first_name": "Zeno", "last_name": "Neri"})).await;
+    for g in [&mom, &dad] {
+        ok(call(ctx, c, "POST", "/api/guardianships", Some(json!({"guardian_id": g, "ward_id": kid, "kind": "parent",
+            "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await);
+    }
+    (kid, mom, dad, stranger)
+}
+
+#[laravel::test]
+async fn domanda_di_un_minore_firmata_dai_tutori(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "banda", "name": "Banda APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await)["id"]
+        .clone();
+    let new_type = |code: &str, rule: Option<&str>| {
+        json!({"legal_entity_id": entity, "code": code, "name": code, "period_kind": "fixed",
+        "duration_months": 12, "fixed_start": "01-01", "categories": [{"code": "ordinario", "name": "Ordinario"}],
+        "admission_mode": "delegated", "guardian_signature_rule": rule})
+    };
+    let mut types = vec![];
+    for (code, rule) in [("entrambi", Some("both")), ("uno", None)] {
+        types.push(
+            ok(call(
+                &ctx,
+                &c,
+                "POST",
+                "/api/membership-types",
+                Some(new_type(code, rule)),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    let bad = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(new_type("strana", Some("tutti"))),
+    )
+    .await;
+    assert_eq!(bad.body["error"]["code"], "membership.invalid");
+    let listed = ok(call(&ctx, &c, "GET", "/api/membership-types", None).await);
+    let rule_of = |code: &str| {
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["code"] == code)
+            .unwrap()["guardian_signature_rule"]
+            .clone()
+    };
+    assert_eq!(rule_of("uno"), "one", "la regola predefinita è un tutore");
+    assert_eq!(rule_of("entrambi"), "both");
+
+    let (kid, mom, dad, stranger) = family(&ctx, &c).await;
+    let apply = |t: &str, signatures: Value| json!({"party_id": kid, "membership_type_id": t, "category": "ordinario", "signatures": signatures});
+    let today = app::tenancy::today_offline();
+    let approve = json!({"approve": true, "decided_on": today});
+
+    // firma solo chi è tutore e può firmare
+    let not_guardian = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(apply(&types[0], json!([{"guardian_id": stranger}]))),
+    )
+    .await;
+    assert_eq!(
+        not_guardian.body["error"]["code"],
+        "enrollment.signature_not_allowed"
+    );
+
+    // «servono entrambi»: con la sola mamma la domanda non si approva
+    let both = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(apply(&types[0], json!([{"guardian_id": mom}]))),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let list = ok(call(&ctx, &c, "GET", "/api/membership-applications", None).await);
+    let row = &list[0];
+    assert_eq!(row["signatures"]["rule"], "both", "{list}");
+    assert_eq!(row["signatures"]["complete"], false);
+    assert_eq!(row["signatures"]["signed"][0]["guardian_id"], mom.as_str());
+    assert_eq!(row["signatures"]["missing"][0]["id"], dad.as_str());
+    let refused = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{both}/decision"),
+        Some(approve.clone()),
+    )
+    .await;
+    assert_eq!(
+        refused.body["error"]["code"],
+        "membership.signatures_missing"
+    );
+    // il papà firma allo sportello: la domanda si approva
+    let signed = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{both}/signatures"),
+        Some(json!({"guardian_id": dad})),
+    )
+    .await);
+    assert_eq!(signed["complete"], true, "{signed}");
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{both}/decision"),
+        Some(approve.clone()),
+    )
+    .await);
+    // le firme restano nella tabella comune, una riga per tutore
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let count: i64 = tenancy::run(tenant, async || {
+        sql::query("select count(*) from guardian_signature where subject_table = 'membership_application' and subject_id = $1")
+            .bind(Uuid::parse_str(&both).unwrap())
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(count, 2);
+
+    // ora è socia della banda: le altre regole si provano sui tipi di un'altra entità
+    let other = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "coro", "name": "Coro APS",
+        "legal_form": "aps", "tax_code": "12345678903", "fiscal_year_start_month": 1})),
+    )
+    .await)["id"]
+        .clone();
+    let mut other_types = vec![];
+    for (code, rule) in [("dich", Some("one_with_declaration")), ("uno", None)] {
+        let mut t = new_type(code, rule);
+        t["legal_entity_id"] = other.clone();
+        other_types.push(
+            ok(call(&ctx, &c, "POST", "/api/membership-types", Some(t)).await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+
+    // «basta un tutore» (predefinita): senza firme non si approva, con una sì
+    let one = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(apply(&other_types[1], json!([]))),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let refused = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{one}/decision"),
+        Some(approve.clone()),
+    )
+    .await;
+    assert_eq!(
+        refused.body["error"]["code"],
+        "membership.signatures_missing"
+    );
+    let signed = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{one}/signatures"),
+        Some(json!({"guardian_id": mom})),
+    )
+    .await);
+    assert_eq!(signed["complete"], true, "{signed}");
+    let reject = json!({"approve": false, "decided_on": today, "rejection_reason": "prova"});
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{one}/decision"),
+        Some(reject.clone()),
+    )
+    .await);
+
+    // «uno con dichiarazione»: la mamma senza dichiarazione non basta
+    let undeclared = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(apply(&other_types[0], json!([{"guardian_id": mom}]))),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let refused = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{undeclared}/decision"),
+        Some(approve.clone()),
+    )
+    .await;
+    assert_eq!(
+        refused.body["error"]["code"],
+        "membership.signatures_missing"
+    );
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{undeclared}/decision"),
+        Some(reject),
+    )
+    .await);
+    // con la dichiarazione che il papà è d'accordo basta la sua firma
+    let declared = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(apply(
+            &other_types[0],
+            json!([{"guardian_id": mom, "declaration": true}]),
+        )),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let list = ok(call(&ctx, &c, "GET", "/api/membership-applications", None).await);
+    let row = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == declared.as_str())
+        .unwrap();
+    assert_eq!(row["signatures"]["complete"], true, "{row}");
+    assert_eq!(row["signatures"]["signed"][0]["declaration"], true);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{declared}/decision"),
+        Some(approve),
+    )
+    .await);
+}

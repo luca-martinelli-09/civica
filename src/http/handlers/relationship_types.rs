@@ -21,6 +21,9 @@ pub struct RelationshipType {
     pub name: String,
     pub min_age: Option<i16>,
     pub guardian_consent_under: Option<i16>,
+    /// `one` (basta un tutore), `one_with_declaration` (uno che dichiara l'accordo dell'altro),
+    /// `both` (tutti i tutori che possono firmare).
+    pub guardian_consent_rule: String,
     pub active: bool,
 }
 
@@ -34,7 +37,12 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Relation
     let rows = db::table("relationship_type")
         .select(["id", "code"])
         .add_select([models::name_in(&current.tenant.default_locale).alias("name")])
-        .add_select(["min_age", "guardian_consent_under", "active"])
+        .add_select([
+            "min_age",
+            "guardian_consent_under",
+            "guardian_consent_rule",
+            "active",
+        ])
         .order_by(db::raw!("not active").asc())
         .order_by("name")
         .get()
@@ -51,7 +59,18 @@ pub struct RelationshipTypeInput {
     pub name: String,
     pub min_age: Option<i16>,
     pub guardian_consent_under: Option<i16>,
+    /// Assente = `one`.
+    pub guardian_consent_rule: Option<String>,
     pub active: bool,
+}
+
+/// La regola dei tutori del tipo, `one` se assente.
+fn rule(t: &RelationshipTypeInput) -> Result<String, AppError> {
+    let rule = t.guardian_consent_rule.as_deref().unwrap_or("one");
+    match crate::actions::signatures::RULES.contains(&rule) {
+        true => Ok(rule.to_owned()),
+        false => Err(AppError::GuardianRuleInvalid),
+    }
 }
 
 fn validate_type(t: &RelationshipTypeInput) -> Result<(String, String), AppError> {
@@ -85,13 +104,14 @@ pub struct RelationshipSaved {
 #[utoipa::path(post, path = "/relationship-types", tag = "persons", request_body = RelationshipTypeInput,
     security(("session" = [])),
     responses((status = 201, body = RelationshipSaved),
-              (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `relationship.age_invalid`"),
+              (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `relationship.age_invalid`, `relationship.guardian_rule_invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn store(
     current: CurrentAccount,
     Valid(t): Valid<RelationshipTypeInput>,
 ) -> laravel::Result<Created<RelationshipSaved>> {
     let (code, name) = validate_type(&t)?;
+    let guardian_consent_rule = rule(&t)?;
     current
         .authorize(RelationshipTypePolicy::create, ())
         .await?;
@@ -102,6 +122,7 @@ pub async fn store(
         name_i18n: Value::Object(name_i18n),
         min_age: t.min_age,
         guardian_consent_under: t.guardian_consent_under,
+        guardian_consent_rule,
         active: t.active,
     })
     .await
@@ -120,6 +141,7 @@ pub async fn update(
     Valid(t): Valid<RelationshipTypeInput>,
 ) -> laravel::Result<NoContent> {
     let (code, name) = validate_type(&t)?;
+    let guardian_consent_rule = rule(&t)?;
     current
         .authorize(RelationshipTypePolicy::update, &kind)
         .await?;
@@ -132,6 +154,7 @@ pub async fn update(
         name_i18n,
         min_age: t.min_age,
         guardian_consent_under: t.guardian_consent_under,
+        guardian_consent_rule,
         active: t.active,
     })
     .await

@@ -29,8 +29,8 @@ pub struct PersonRelationship {
     pub valid_from: NaiveDate,
     pub valid_to: Option<NaiveDate>,
     /// I tutori che hanno autorizzato un minore.
-    #[schema(value_type = Vec<GuardianConsent>)]
-    pub guardian_consents: sqlx::types::Json<Vec<GuardianConsent>>,
+    #[schema(value_type = Vec<RelationshipConsent>)]
+    pub guardian_consents: sqlx::types::Json<Vec<RelationshipConsent>>,
     pub note: Option<String>,
     pub active: bool,
     /// Campi personalizzati dei rapporti, solo quelli che l'account può leggere.
@@ -40,10 +40,13 @@ pub struct PersonRelationship {
 
 /// Un tutore che ha autorizzato il rapporto di un minore, e quando.
 #[derive(Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct GuardianConsent {
+pub struct RelationshipConsent {
     pub id: Uuid,
     pub name: String,
     pub consented_at: DateTime<Utc>,
+    /// Ha dichiarato che l'altro tutore è d'accordo.
+    #[serde(default)]
+    pub declaration: bool,
 }
 
 /// Rapporti di una persona con l'ente. Permesso `person.read`.
@@ -65,7 +68,7 @@ pub async fn index(
                 (select {NAME} from section s where s.tenant_id = r.tenant_id and s.id = r.section_id) as section_name,
                 r.valid_from, r.valid_to,
                 coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.first_name || ' ' || g.last_name,
-                                                              'consented_at', c.consented_at at time zone 'UTC') order by c.consented_at, g.last_name)
+                                                              'consented_at', c.consented_at at time zone 'UTC', 'declaration', c.declaration) order by c.consented_at, g.last_name)
                           from person_relationship_guardian_consent c
                           join person g on g.tenant_id = c.tenant_id and g.id = c.guardian_id
                           where c.tenant_id = r.tenant_id and c.relationship_id = r.id), '[]') as guardian_consents,
@@ -105,9 +108,13 @@ pub struct NewRelationship {
     #[schema(value_type = Option<NaiveDate>)]
     pub valid_to: Option<laravel::time::civil::Date>,
     /// Per un minore sotto l'età indicata dal tipo: i tutori che autorizzano (almeno uno; ognuno
-    /// deve avere una tutela in corso e poter firmare).
+    /// deve avere una tutela in corso e poter firmare). Con la regola `both` del tipo servono tutti
+    /// quelli che possono firmare; con `one_with_declaration` tutti, o la dichiarazione.
     #[serde(default)]
     pub guardian_consent_person_ids: Vec<Uuid>,
+    /// Chi autorizza dichiara che l'altro tutore è d'accordo.
+    #[serde(default)]
+    pub guardian_declaration: bool,
     pub note: Option<String>,
     /// Campi personalizzati dei rapporti.
     #[serde(default)]
@@ -128,7 +135,7 @@ fn age_on(birth: NaiveDate, day: NaiveDate) -> i32 {
 #[utoipa::path(post, path = "/person-relationships", tag = "persons", request_body = NewRelationship,
     security(("session" = [])),
     responses((status = 201, body = RelationshipSaved),
-              (status = 400, body = ErrorBody, description = "`relationship.too_young`, `relationship.birth_date_required`, `relationship.guardian_consent_required`, `structure.dates_invalid`"),
+              (status = 400, body = ErrorBody, description = "`relationship.too_young`, `relationship.birth_date_required`, `relationship.guardian_consent_required`, `relationship.guardians_missing`, `structure.dates_invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn store(
     current: CurrentAccount,
@@ -180,6 +187,14 @@ pub async fn store(
             if consents.is_empty() || consents.iter().any(|g| !signers.contains(g)) {
                 return Err(AppError::GuardianConsentRequired.into());
             }
+            let all = crate::actions::signatures::signing_guardians(r.person_id).await?;
+            let given: Vec<(Uuid, bool)> = consents
+                .iter()
+                .map(|g| (*g, r.guardian_declaration))
+                .collect();
+            if !crate::actions::signatures::complete(&kind.guardian_consent_rule, &all, &given) {
+                return Err(AppError::GuardiansMissing.into());
+            }
         }
     }
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
@@ -202,7 +217,7 @@ pub async fn store(
     .id;
     let rows: Vec<_> = consents
         .iter()
-        .map(|g| values! { relationship_id: id, guardian_id: *g })
+        .map(|g| values! { relationship_id: id, guardian_id: *g, declaration: r.guardian_declaration })
         .collect();
     if !rows.is_empty() {
         db::table("person_relationship_guardian_consent")
