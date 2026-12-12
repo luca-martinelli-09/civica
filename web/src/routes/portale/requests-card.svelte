@@ -79,7 +79,7 @@
 							<span class="block font-medium"
 								>{r.kind === 'tax_summary'
 									? m.req_kind_tax({ year: r.year ?? '' })
-									: `${r.person_name} · ${r.offer_name ?? ''}`}</span
+									: [r.person_name, r.offer_name].filter(Boolean).join(' · ')}</span
 							>
 							<span class="text-muted-foreground">
 								{day(r.created_at)}{r.purpose ? ` · ${r.purpose}` : ''}{r.rejection_reason
