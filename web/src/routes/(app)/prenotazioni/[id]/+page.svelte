@@ -18,7 +18,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { allDay, bookingStatus } from '#lib/booking.js';
+	import { allDay, bookingStatus, payMethods } from '#lib/booking.js';
 	import { dateTime, time, weekdayDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { answersText, shown } from '#lib/participation.js';
@@ -129,6 +129,8 @@
 	const format = (field: string, v: unknown) => {
 		if (field === 'answers') return answersText(form, v) || '—';
 		if (field === 'kind' && typeof v === 'string' && kinds[v]) return kinds[v]();
+		if (field === 'payment_method' && typeof v === 'string' && payMethods[v])
+			return payMethods[v]();
 		// una giornata intera: il giorno, non la mezzanotte
 		if (field === 'starts_at' && typeof v === 'string' && allDay(b.starts_at, b.ends_at))
 			return `${weekdayDate(v.endsWith('Z') ? v : `${v}Z`)} · ${m.booking_all_day()}`;

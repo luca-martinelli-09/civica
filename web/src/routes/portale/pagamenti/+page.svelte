@@ -58,8 +58,16 @@
 
 	// ricevute e incassi per anno, il più recente in alto
 	const years = $derived.by(() => {
-		const rows = mine
-			.flatMap((d) => d.payments.map((p) => ({ ...p, person: d.person })))
+		// un incasso che copre le rate di più persone della famiglia compare una volta, coi loro nomi
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- locale al calcolo, non è stato
+		const byId = new Map<string, (typeof mine)[number]['payments'][number] & { names: string[] }>();
+		for (const d of mine)
+			for (const p of d.payments) {
+				const seen = byId.get(p.id);
+				if (seen) seen.names = [...seen.names, d.person.first_name];
+				else byId.set(p.id, { ...p, names: [d.person.first_name] });
+			}
+		const rows = [...byId.values()]
 			.map((p) => ({ ...p, day: p.received_on ?? p.created_at.slice(0, 10) }))
 			.sort((a, b) => b.day.localeCompare(a.day));
 		const out: { year: string; rows: typeof rows }[] = [];
@@ -134,7 +142,7 @@
 						<span class="flex flex-col">
 							<span class="font-medium tabular-nums">{money(p.amount_cents)}</span>
 							<span class="text-sm text-muted-foreground">
-								{date(p.day)}{many ? ` · ${p.person.first_name}` : ''}
+								{date(p.day)}{many ? ` · ${p.names.join(', ')}` : ''}
 								{#if p.status !== 'succeeded'}· {m.portal_not_paid()}{/if}
 							</span>
 						</span>

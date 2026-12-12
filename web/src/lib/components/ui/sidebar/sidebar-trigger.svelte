@@ -24,7 +24,7 @@
 	data-slot="sidebar-trigger"
 	variant="ghost"
 	size="icon-sm"
-	class={cn(className)}
+	class={cn('max-md:size-11', className)}
 	type="button"
 	onclick={(e) => {
 		onclick?.(e);

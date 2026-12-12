@@ -13,6 +13,7 @@
 
 <script lang="ts">
 	import * as Select from '#lib/components/ui/select/index.js';
+	import { m } from '#lib/paraglide/messages.js';
 
 	/** Scelta singola da un elenco con la select di shadcn, al posto della select nativa: `value` è
 	 * la stringa della voce, anche vuota (la voce «nessuno»); le voci con `group` si raggruppano. */
@@ -20,7 +21,7 @@
 		value = $bindable(''),
 		items,
 		id,
-		placeholder = '',
+		placeholder = m.pform_choose(),
 		disabled = false,
 		required = false,
 		name,

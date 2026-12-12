@@ -48,7 +48,9 @@
 			</div>
 			{#if description}<p class="text-sm text-muted-foreground">{@render description()}</p>{/if}
 		</div>
-		{#if action}<div class="flex shrink-0 items-center gap-2">{@render action()}</div>{/if}
+		{#if action}<div class="flex max-w-full flex-wrap items-center gap-2">
+				{@render action()}
+			</div>{/if}
 	</header>
 	{#if children}<div class={cn('flex min-w-0 flex-col', bare ? 'gap-3' : 'gap-5')}>
 			{@render children()}
