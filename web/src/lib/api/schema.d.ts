@@ -7494,6 +7494,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/bookings/{booking}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Una prenotazione di chi accede o di un minore della sua famiglia; le altre sono 404 (anche per
+         *     la segreteria: nel portale il confine è la famiglia). Basta l'accesso.
+         */
+        get: operations["portal_bookings.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/children": {
         parameters: {
             query?: never;
@@ -16447,6 +16467,19 @@ export interface components {
             conduct_code_id: string;
             /** Format: uuid */
             person_id: string;
+        };
+        PortalBooking: {
+            booking: components["schemas"]["Booking"];
+            /** @description Il modulo dello spazio, per le etichette delle risposte. */
+            form: components["schemas"]["ParticipationForm"];
+            /** @description Dove si trova lo spazio, come l'ha scritto la segreteria. */
+            location?: string | null;
+            manage?: null | components["schemas"]["ManagedBooking"];
+            /** @description Lo spazio ammette il pagamento online: il dovuto si paga dal portale. */
+            pay_online: boolean;
+            /** @description Firma del link della prenotazione: le azioni usano `/public/bookings/{code}/…?f=`. */
+            signature?: string | null;
+            space_code: string;
         };
         PortalCard: {
             code: string;
@@ -35864,6 +35897,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Loan"][];
+                };
+            };
+        };
+    };
+    "portal_bookings.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalBooking"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

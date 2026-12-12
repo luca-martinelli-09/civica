@@ -53,7 +53,7 @@ use crate::http::handlers::{
     person_relationships, person_standing_groups, person_tax_summary, persons, places,
     platform_operators, platform_profile, platform_sessions, platform_tenant_archives,
     platform_tenants, platform_two_factor, portal_absences, portal_asset_categories,
-    portal_asset_loans, portal_cards, portal_conduct, portal_document_files,
+    portal_asset_loans, portal_bookings, portal_cards, portal_conduct, portal_document_files,
     portal_document_requests, portal_engagements, portal_enrollments, portal_family,
     portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
     portal_payments, portal_people, portal_person_documents, portal_person_photos,
@@ -548,6 +548,7 @@ fn routes_2() -> Api {
         .routes(routes!(children::store))
         .routes(routes!(co_guardians::store))
         .routes(routes!(portal_people::show))
+        .routes(routes!(portal_bookings::show))
         .routes(routes!(
             portal_person_photos::show,
             portal_person_photos::update,

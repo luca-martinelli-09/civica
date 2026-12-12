@@ -1,0 +1,75 @@
+//! Una prenotazione della famiglia dal portale: i dati, lo spazio (luogo e modulo) e le regole per
+//! annullare, cambiare data e pagare. Annullare, cambiare data e prendere il posto passano dalle
+//! rotte del link firmato (`public_bookings`), con la firma che il dettaglio restituisce: è lo
+//! stesso link che chi ha prenotato riceve per email.
+
+use laravel::http::Json;
+use laravel::prelude::Params;
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::actions::bookings::{Booking, bookings_sql};
+use crate::auth::CurrentAccount;
+use crate::error::{AppError, ErrorBody};
+use crate::forms::ParticipationForm;
+use crate::http::handlers::public_bookings::{ManagedBooking, managed};
+use crate::models::Space;
+use crate::sql::Fetch as _;
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct PortalBooking {
+    pub booking: Booking,
+    /// Stato, regole e azioni come nella pagina del link; assente per le prenotazioni senza codice.
+    pub manage: Option<ManagedBooking>,
+    /// Firma del link della prenotazione: le azioni usano `/public/bookings/{code}/…?f=`.
+    pub signature: Option<String>,
+    pub space_code: String,
+    /// Dove si trova lo spazio, come l'ha scritto la segreteria.
+    pub location: Option<String>,
+    /// Il modulo dello spazio, per le etichette delle risposte.
+    pub form: ParticipationForm,
+    /// Lo spazio ammette il pagamento online: il dovuto si paga dal portale.
+    pub pay_online: bool,
+}
+
+/// Una prenotazione di chi accede o di un minore della sua famiglia; le altre sono 404 (anche per
+/// la segreteria: nel portale il confine è la famiglia). Basta l'accesso.
+#[utoipa::path(get, path = "/portal/bookings/{booking}", tag = "portal", params(("booking" = Uuid, Path)),
+    security(("session" = [])), responses((status = 200, body = PortalBooking), (status = 404, body = ErrorBody)))]
+pub async fn show(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Json<PortalBooking>> {
+    let locale = &current.tenant.default_locale;
+    // SQL: la query delle prenotazioni (addebiti, quote e partecipanti in jsonb, text[])
+    let booking: Booking = crate::sql::query_built(&format!("{} where b.id = $2", bookings_sql()))
+        .bind(locale)
+        .bind(id)
+        .optional()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    crate::actions::portal::visible(current.person_id, booking.person_id).await?;
+    let space = Space::find_or_fail(booking.space_id).await?;
+    let form = serde_json::from_value(space.booking_form).unwrap_or_default();
+    let (manage, signature) = match &booking.code {
+        Some(code) => (
+            Some(managed(id, locale).await?),
+            Some(crate::crypto::sign_link(
+                current.tenant.id,
+                crate::booking_flow::LINK,
+                code,
+            )),
+        ),
+        None => (None, None),
+    };
+    let rules = crate::actions::bookings::rules_of(booking.space_id).await?;
+    Ok(Json(PortalBooking {
+        booking,
+        manage,
+        signature,
+        space_code: space.code,
+        location: space.location,
+        form,
+        pay_online: rules.payment_methods.iter().any(|m| m == "online"),
+    }))
+}
