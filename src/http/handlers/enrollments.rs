@@ -512,15 +512,6 @@ pub struct EnrollmentSuspensionRow {
     pub resumed_at: Option<DateTime<Utc>>,
 }
 
-/// Le presenze registrate per uno stato del registro.
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct AttendanceCount {
-    pub status: String,
-    /// L'etichetta dello stato nel tipo di offerta, se c'è.
-    pub label: Option<String>,
-    pub count: i64,
-}
-
 /// I dati dell'iscrizione che l'elenco non porta.
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct EnrollmentFacts {
@@ -559,7 +550,6 @@ pub struct EnrollmentDetail {
     /// Le categorie del kit ancora da consegnare.
     pub kit_missing: Vec<String>,
     pub suspensions: Vec<EnrollmentSuspensionRow>,
-    pub attendance: Vec<AttendanceCount>,
     /// Gli addebiti dell'iscrizione (anche annullati), da mostrare con i pagamenti della persona.
     pub charge_ids: Vec<Uuid>,
 }
@@ -586,7 +576,7 @@ async fn related(
 }
 
 /// Un'iscrizione con ciò che la riguarda: offerta, insegnante, scelte, requisiti, kit,
-/// sospensioni, presenze e addebiti. Permesso `person.read`.
+/// sospensioni e addebiti. Permesso `person.read`.
 #[utoipa::path(get, path = "/enrollments/{enrollment}", tag = "offers", params(("enrollment" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = EnrollmentDetail),
@@ -685,23 +675,6 @@ pub async fn show(
     .bind(id)
     .all()
     .await?;
-    // SQL: presenze della persona alle lezioni dell'offerta per stato, con l'etichetta dal jsonb del tipo
-    let attendance: Vec<AttendanceCount> = crate::sql::query(
-        "select a.status,
-                (select st ->> 'label' from offer o
-                 join offer_type ty on ty.tenant_id = o.tenant_id and ty.id = o.offer_type_id
-                 cross join jsonb_array_elements(coalesce(ty.attendance_states, '[]')) st
-                 where o.id = e.offer_id and st ->> 'code' = a.status limit 1) as label,
-                count(*) as count
-         from enrollment e
-         join occurrence oc on oc.tenant_id = e.tenant_id and oc.offer_id = e.offer_id
-         join attendance a on a.tenant_id = oc.tenant_id and a.occurrence_id = oc.id and a.person_id = e.person_id
-         where e.id = $1
-         group by e.offer_id, a.status order by count(*) desc, a.status",
-    )
-    .bind(id)
-    .all()
-    .await?;
     let charge_ids: Vec<Uuid> =
         crate::sql::query("select id from charge where enrollment_id = $1 order by created_at, id")
             .bind(id)
@@ -718,7 +691,6 @@ pub async fn show(
         requirements,
         kit_missing,
         suspensions,
-        attendance,
         charge_ids,
     }))
 }

@@ -2490,7 +2490,7 @@ export interface paths {
         };
         /**
          * Un'iscrizione con ciò che la riguarda: offerta, insegnante, scelte, requisiti, kit,
-         *     sospensioni, presenze e addebiti. Permesso `person.read`.
+         *     sospensioni e addebiti. Permesso `person.read`.
          */
         get: operations["enrollments.show"];
         put?: never;
@@ -2576,6 +2576,32 @@ export interface paths {
          *     l'orario a sé stesso.
          */
         post: operations["enrollment_assignments.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enrollments/{enrollment}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le lezioni dell'iscrizione, dalla più vecchia, con la presenza, la nota e l'avviso d'assenza.
+         *     Permesso `person.read`.
+         */
+        get: operations["enrollment_attendance.index"];
+        /**
+         * Segna (o toglie) la presenza della persona in una o più lezioni passate dell'iscrizione, con i
+         *     permessi e i controlli del registro: chi insegna la lezione o ha `occurrence.record`, uno stato
+         *     di presenza dell'offerta, una lezione svolta o da registrare (che diventa svolta). Tutto o
+         *     niente: un errore annulla anche le altre.
+         */
+        put: operations["enrollment_attendance.update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10851,13 +10877,16 @@ export interface components {
             /** Format: uuid */
             staff_person_id: string;
         };
-        /** @description Le presenze registrate per uno stato del registro. */
-        AttendanceCount: {
-            /** Format: int64 */
-            count: number;
-            /** @description L'etichetta dello stato nel tipo di offerta, se c'è. */
-            label?: string | null;
-            status: string;
+        /** @description La presenza di una lezione. */
+        AttendanceChange: {
+            note?: string | null;
+            /** Format: uuid */
+            occurrence_id: string;
+            /** @description Codice di uno stato di presenza dell'offerta; null toglie la presenza. */
+            status?: string | null;
+        };
+        AttendanceChanges: {
+            items: components["schemas"]["AttendanceChange"][];
         };
         AttendanceInput: {
             note?: string | null;
@@ -12716,7 +12745,6 @@ export interface components {
         };
         EnrollmentDetail: {
             addons: components["schemas"]["EnrollmentRef"][];
-            attendance: components["schemas"]["AttendanceCount"][];
             /** @description Gli addebiti dell'iscrizione (anche annullati), da mostrare con i pagamenti della persona. */
             charge_ids: string[];
             choices: components["schemas"]["ChosenChoice"][];
@@ -12767,6 +12795,36 @@ export interface components {
             withdrawal_reason?: string | null;
             /** Format: date-time */
             withdrawn_at?: string | null;
+        };
+        /** @description Una lezione dell'iscrizione con la presenza della persona. */
+        EnrollmentLesson: {
+            /** @description La lezione si svolge (o è ancora da registrare): solo qui la presenza ha senso. */
+            active: boolean;
+            /** @description Chi guarda può segnare la presenza: insegna la lezione o ha `occurrence.record`. */
+            can_record: boolean;
+            /** Format: date-time */
+            ends_at: string;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            /** @description La famiglia ha avvisato dell'assenza dal portale. */
+            notified: boolean;
+            /** @description `schedule`, `recovery`, `extra`. */
+            origin: string;
+            space_name?: string | null;
+            staff_name?: string | null;
+            /** Format: date-time */
+            starts_at: string;
+            /** @description Lo stato della lezione nel registro; null = da registrare. */
+            state?: string | null;
+            state_label?: string | null;
+            /** @description Il codice della presenza, se segnata. */
+            status?: string | null;
+        };
+        EnrollmentLessons: {
+            lessons: components["schemas"]["EnrollmentLesson"][];
+            /** @description Gli stati di presenza del tipo di offerta (o i predefiniti), nell'ordine del tipo. */
+            states: components["schemas"]["AttendanceState"][];
         };
         EnrollmentPage: {
             data: components["schemas"]["ApiEnrollment"][];
@@ -24492,6 +24550,94 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollment_attendance.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentLessons"];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollment_attendance.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceChanges"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `occurrence.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description iscrizione o lezione che non si vede o non si registra */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `occurrence.staff_busy` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

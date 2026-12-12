@@ -9196,7 +9196,7 @@
         "tags": [
           "offers"
         ],
-        "summary": "Un'iscrizione con ciò che la riguarda: offerta, insegnante, scelte, requisiti, kit,\nsospensioni, presenze e addebiti. Permesso `person.read`.",
+        "summary": "Un'iscrizione con ciò che la riguarda: offerta, insegnante, scelte, requisiti, kit,\nsospensioni e addebiti. Permesso `person.read`.",
         "operationId": "enrollments.show",
         "parameters": [
           {
@@ -9494,6 +9494,131 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/enrollments/{enrollment}/attendance": {
+      "get": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Le lezioni dell'iscrizione, dalla più vecchia, con la presenza, la nota e l'avviso d'assenza.\nPermesso `person.read`.",
+        "operationId": "enrollment_attendance.index",
+        "parameters": [
+          {
+            "name": "enrollment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentLessons"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Segna (o toglie) la presenza della persona in una o più lezioni passate dell'iscrizione, con i\npermessi e i controlli del registro: chi insegna la lezione o ha `occurrence.record`, uno stato\ndi presenza dell'offerta, una lezione svolta o da registrare (che diventa svolta). Tutto o\nniente: un errore annulla anche le altre.",
+        "operationId": "enrollment_attendance.update",
+        "parameters": [
+          {
+            "name": "enrollment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`occurrence.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "iscrizione o lezione che non si vede o non si registra",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`occurrence.staff_busy`",
             "content": {
               "application/json": {
                 "schema": {
@@ -39627,27 +39752,43 @@
           }
         }
       },
-      "AttendanceCount": {
+      "AttendanceChange": {
         "type": "object",
-        "description": "Le presenze registrate per uno stato del registro.",
+        "description": "La presenza di una lezione.",
         "required": [
-          "status",
-          "count"
+          "occurrence_id"
         ],
         "properties": {
-          "count": {
-            "type": "integer",
-            "format": "int64"
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "label": {
+          "occurrence_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
             "type": [
               "string",
               "null"
             ],
-            "description": "L'etichetta dello stato nel tipo di offerta, se c'è."
-          },
-          "status": {
-            "type": "string"
+            "description": "Codice di uno stato di presenza dell'offerta; null toglie la presenza."
+          }
+        }
+      },
+      "AttendanceChanges": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceChange"
+            }
           }
         }
       },
@@ -44898,7 +45039,6 @@
           "requirements",
           "kit_missing",
           "suspensions",
-          "attendance",
           "charge_ids"
         ],
         "properties": {
@@ -44906,12 +45046,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EnrollmentRef"
-            }
-          },
-          "attendance": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttendanceCount"
             }
           },
           "charge_ids": {
@@ -45120,6 +45254,109 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "EnrollmentLesson": {
+        "type": "object",
+        "description": "Una lezione dell'iscrizione con la presenza della persona.",
+        "required": [
+          "id",
+          "origin",
+          "starts_at",
+          "ends_at",
+          "active",
+          "notified",
+          "can_record"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "La lezione si svolge (o è ancora da registrare): solo qui la presenza ha senso."
+          },
+          "can_record": {
+            "type": "boolean",
+            "description": "Chi guarda può segnare la presenza: insegna la lezione o ha `occurrence.record`."
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notified": {
+            "type": "boolean",
+            "description": "La famiglia ha avvisato dell'assenza dal portale."
+          },
+          "origin": {
+            "type": "string",
+            "description": "`schedule`, `recovery`, `extra`."
+          },
+          "space_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "staff_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo stato della lezione nel registro; null = da registrare."
+          },
+          "state_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il codice della presenza, se segnata."
+          }
+        }
+      },
+      "EnrollmentLessons": {
+        "type": "object",
+        "required": [
+          "states",
+          "lessons"
+        ],
+        "properties": {
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnrollmentLesson"
+            }
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceState"
+            },
+            "description": "Gli stati di presenza del tipo di offerta (o i predefiniti), nell'ordine del tipo."
           }
         }
       },
