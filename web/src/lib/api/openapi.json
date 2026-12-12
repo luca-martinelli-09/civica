@@ -51148,6 +51148,21 @@
             "type": "string",
             "format": "date"
           },
+          "enrollment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "L'iscrizione al corso che comprende la quota, quando il periodo non ha un suo addebito."
+          },
+          "enrollment_offer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome dell'offerta di quell'iscrizione, nella lingua dell'ente."
+          },
           "id": {
             "type": "string",
             "format": "uuid"

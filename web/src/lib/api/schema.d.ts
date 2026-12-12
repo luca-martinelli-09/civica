@@ -14876,6 +14876,13 @@ export interface components {
             charge_id?: string | null;
             /** Format: date */
             ends_on: string;
+            /**
+             * Format: uuid
+             * @description L'iscrizione al corso che comprende la quota, quando il periodo non ha un suo addebito.
+             */
+            enrollment_id?: string | null;
+            /** @description Nome dell'offerta di quell'iscrizione, nella lingua dell'ente. */
+            enrollment_offer_name?: string | null;
             /** Format: uuid */
             id: string;
             /** @description `cash`, `bank_transfer`, `pos`, `check`, `other`, … dell'ultimo incasso. */

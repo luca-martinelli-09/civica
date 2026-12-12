@@ -853,6 +853,53 @@ async fn tessera_inclusa_nell_iscrizione(app: laravel::Application) {
             .count(),
         1
     );
+
+    // la quota compresa nel corso: il periodo senza addebito porta l'iscrizione e il nome dell'offerta;
+    // cancellata l'iscrizione (qui una vecchia, ritirata), il periodo resta senza collegamento
+    let (in_course, old) = app::tenancy::run(ctx.tenant(&ctx.a).await, async || -> laravel::Result<_> {
+        let enrollment: Uuid = app::sql::query("select id from enrollment where person_id = $1")
+            .bind(Uuid::parse_str(&leo).unwrap())
+            .scalar_one()
+            .await?;
+        let old: Uuid = app::sql::query(
+            "insert into enrollment (offer_id, person_id, status)
+             select offer_id, person_id, 'withdrawn' from enrollment where id = $1 returning id",
+        )
+        .bind(enrollment)
+        .scalar_one()
+        .await?;
+        let period = "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, enrollment_id)
+             select id, membership_type_id, $2, $3, $4 from membership where id = $1";
+        let leo_m = Uuid::parse_str(&leo_m).unwrap();
+        let day = |d: &str| NaiveDate::parse_from_str(d, "%Y-%m-%d").unwrap();
+        for (from, to, e) in [("2023-01-01", "2023-12-31", enrollment), ("2022-01-01", "2022-12-31", old)] {
+            app::sql::query(period).bind(leo_m).bind(day(from)).bind(day(to)).bind(e).exec().await?;
+        }
+        app::sql::query("delete from enrollment where id = $1").bind(old).exec().await?;
+        Ok((enrollment, old))
+    })
+    .await
+    .unwrap();
+    let leo_detail = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{leo_m}"), None).await);
+    let by_start = |d: &str| {
+        leo_detail["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["starts_on"] == d)
+            .unwrap()
+            .clone()
+    };
+    let p = by_start("2023-01-01");
+    assert_eq!(p["enrollment_id"], in_course.to_string());
+    assert_eq!(p["enrollment_offer_name"], "Sarabanda");
+    assert!(p["charge_id"].is_null());
+    let p = by_start("2022-01-01");
+    assert!(
+        p["enrollment_id"].is_null() && p["enrollment_offer_name"].is_null(),
+        "{p} {old}"
+    );
+    assert!(by_start("2025-01-01")["enrollment_id"].is_null());
 }
 
 /// Il numero socio si cambia a mano (la numerazione delle tessere di prima), unico nell'entità; i

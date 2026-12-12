@@ -3385,6 +3385,7 @@
 	"ms_fee_free": "Senza importo",
 	"ms_fee_unpaid": "Da pagare",
 	"ms_fee_imported": "Importata",
+	"ms_fee_in_course": "Compresa nel corso",
 	"ms_see_payments": "Nei pagamenti",
 	"ms_fee_edit": "Correggi il periodo",
 	"ms_fee_edit_hint": "Si correggono solo le date. Per cambiare importo o metodo annulla l'incasso dai pagamenti e registra di nuovo la quota.",

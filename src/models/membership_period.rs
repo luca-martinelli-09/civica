@@ -19,4 +19,6 @@ pub struct MembershipPeriod {
     #[default]
     pub created_at: Timestamp,
     pub charge_id: Option<Uuid>,
+    /// L'iscrizione al corso che comprende la quota, quando non ha un suo addebito.
+    pub enrollment_id: Option<Uuid>,
 }

@@ -236,6 +236,16 @@
 		</a>
 	{:else if p.charge_id}
 		<Badge variant="outline">{m.ms_fee_unpaid()}</Badge>
+	{:else if p.enrollment_id}
+		<a
+			class="text-primary underline-offset-4 hover:underline"
+			href={resolve('/(app)/iscrizioni/[id]', { id: p.enrollment_id })}
+		>
+			{m.ms_fee_in_course()}
+		</a>
+		{#if p.enrollment_offer_name}
+			<span class="text-muted-foreground">· {p.enrollment_offer_name}</span>
+		{/if}
 	{:else if p.source === 'import'}
 		<span class="text-muted-foreground">{m.ms_fee_imported()}</span>
 	{:else}
