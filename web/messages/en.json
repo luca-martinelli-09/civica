@@ -4181,5 +4181,22 @@
 	"portal_paid": "Paid",
 	"portal_next_bookings": "Upcoming bookings",
 	"portal_all_bookings": "See all ({count})",
-	"portal_family": "Family"
+	"portal_family": "Family",
+	"portal_offer_search": "Search an activity",
+	"portal_offer_period": "from {from} to {to}",
+	"portal_offer_from": "from {date}",
+	"portal_offer_price": "from {amount}",
+	"portal_steps": "Enrolment steps",
+	"portal_step_of": "Step {n} of {total}",
+	"portal_step_who": "Who you enrol",
+	"portal_step_choices": "Choices",
+	"portal_step_notices": "Notices",
+	"portal_step_summary": "Summary",
+	"portal_next": "Next",
+	"portal_previous": "Back",
+	"portal_subtotal": "Total for this person",
+	"portal_total": "Total",
+	"portal_total_hint": "Each item is a separate charge. Discounts and age-based fees are applied on confirmation: you will find the exact total in Payments.",
+	"portal_go_payments": "Go to payments",
+	"portal_enroll_nobody": "There is nobody you can enrol."
 }

@@ -4181,5 +4181,22 @@
 	"portal_paid": "Pagato",
 	"portal_next_bookings": "Prossime prenotazioni",
 	"portal_all_bookings": "Vedi tutte ({count})",
-	"portal_family": "Famiglia"
+	"portal_family": "Famiglia",
+	"portal_offer_search": "Cerca un'attività",
+	"portal_offer_period": "dal {from} al {to}",
+	"portal_offer_from": "dal {date}",
+	"portal_offer_price": "da {amount}",
+	"portal_steps": "Passi dell'iscrizione",
+	"portal_step_of": "Passo {n} di {total}",
+	"portal_step_who": "Chi iscrivi",
+	"portal_step_choices": "Scelte",
+	"portal_step_notices": "Informative",
+	"portal_step_summary": "Riepilogo",
+	"portal_next": "Avanti",
+	"portal_previous": "Indietro",
+	"portal_subtotal": "Totale della persona",
+	"portal_total": "Totale",
+	"portal_total_hint": "Ogni voce è un pagamento a sé. Sconti e quote per età si applicano alla conferma: il totale giusto lo trovi poi in Pagamenti.",
+	"portal_go_payments": "Vai ai pagamenti",
+	"portal_enroll_nobody": "Non c'è nessuno che puoi iscrivere."
 }

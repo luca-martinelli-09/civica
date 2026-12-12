@@ -4181,5 +4181,22 @@
 	"portal_paid": "Bezahlt",
 	"portal_next_bookings": "Nächste Buchungen",
 	"portal_all_bookings": "Alle ansehen ({count})",
-	"portal_family": "Familie"
+	"portal_family": "Familie",
+	"portal_offer_search": "Aktivität suchen",
+	"portal_offer_period": "vom {from} bis {to}",
+	"portal_offer_from": "ab {date}",
+	"portal_offer_price": "ab {amount}",
+	"portal_steps": "Anmeldeschritte",
+	"portal_step_of": "Schritt {n} von {total}",
+	"portal_step_who": "Wen Sie anmelden",
+	"portal_step_choices": "Auswahl",
+	"portal_step_notices": "Hinweise",
+	"portal_step_summary": "Zusammenfassung",
+	"portal_next": "Weiter",
+	"portal_previous": "Zurück",
+	"portal_subtotal": "Summe für diese Person",
+	"portal_total": "Summe",
+	"portal_total_hint": "Jeder Posten ist eine eigene Zahlung. Rabatte und altersabhängige Beiträge werden bei der Bestätigung angewendet: den genauen Betrag finden Sie danach unter Zahlungen.",
+	"portal_go_payments": "Zu den Zahlungen",
+	"portal_enroll_nobody": "Es gibt niemanden, den Sie anmelden können."
 }
