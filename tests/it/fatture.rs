@@ -602,3 +602,97 @@ async fn invio_del_pdf_per_email(app: laravel::Application) {
         assert_eq!(r.status, 404, "{path}");
     }
 }
+
+#[laravel::test]
+async fn righe_e_collegamenti_dei_documenti(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let (c, entity, bar) = issuer(&ctx).await;
+    let body = json!({"legal_entity_id": entity, "party_id": bar, "lines": lines()});
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let invoice = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/invoices",
+        Some(body.clone()),
+    )
+    .await));
+    let note = ok(call(&ctx, &c, "POST", &format!("/api/fiscal-documents/{invoice}/credit-note"),
+        Some(json!({"reason": "Maglie non consegnate",
+            "lines": [{"description": "Sponsorizzazione maglie", "unit_cents": 10000, "vat_rate": 22}]}))).await);
+    let estimate = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/estimates",
+        Some(body.clone()),
+    )
+    .await));
+    let from_estimate = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/estimates/{estimate}/invoice"),
+        None,
+    )
+    .await);
+    let draft = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/invoice-drafts",
+        Some(body),
+    )
+    .await));
+    let get = |kind: &str, id: &str| {
+        let path = format!("/api/billing-documents/{kind}/{id}/lines");
+        let (ctx, c) = (&ctx, c.clone());
+        async move { call(ctx, &c, "GET", &path, None).await }
+    };
+
+    let inv = ok(get("fiscal_document", &invoice).await);
+    assert_eq!(inv["lines"][1]["quantity"], 2, "{inv}");
+    assert_eq!(inv["references"][0]["kind"], "credit_note");
+    assert_eq!(inv["references"][0]["number"], note["number"]);
+    let nc = ok(get("fiscal_document", note["id"].as_str().unwrap()).await);
+    assert_eq!(nc["lines"][0]["unit_cents"], 10000);
+    assert_eq!(
+        nc["references"][0]["id"],
+        invoice.as_str(),
+        "la fattura stornata"
+    );
+    let est = ok(get("estimate", &estimate).await);
+    assert_eq!(est["lines"].as_array().unwrap().len(), 2);
+    assert_eq!(est["references"][0]["kind"], "invoice");
+    let born = from_estimate["id"].as_str().unwrap();
+    assert_eq!(est["references"][0]["id"], born, "{from_estimate}");
+    let back = ok(get("fiscal_document", born).await);
+    assert_eq!(back["references"][0]["kind"], "estimate");
+    let dr = ok(get("invoice_draft", &draft).await);
+    assert_eq!(
+        (
+            dr["lines"].as_array().unwrap().len(),
+            dr["references"].as_array().unwrap().len()
+        ),
+        (2, 0)
+    );
+
+    // tipo sbagliato o documento di un altro tipo: non c'è
+    assert_eq!(get("estimate", &invoice).await.status, 404);
+    assert_eq!(get("receipt", &invoice).await.status, 404);
+    // da un altro ente nemmeno
+    let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let r = send(
+        &ctx.app,
+        "GET",
+        &ctx.b,
+        &format!("/api/billing-documents/fiscal_document/{invoice}/lines"),
+        Some(&bruno),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404, "{}", r.body);
+}

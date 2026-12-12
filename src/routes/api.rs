@@ -637,6 +637,7 @@ fn routes_4() -> Api {
         .merge(staff_routes())
         .merge(ledger_routes())
         .routes(routes!(billing_documents::index))
+        .routes(routes!(billing_documents::lines))
         .routes(routes!(invoices::index, invoices::store))
         .routes(routes!(invoice_drafts::index, invoice_drafts::store))
         .routes(routes!(invoice_drafts::update, invoice_drafts::destroy))

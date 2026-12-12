@@ -3125,6 +3125,62 @@
         ]
       }
     },
+    "/billing-documents/{kind}/{id}/lines": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Righe e collegamenti di una fattura o nota di credito elettronica (`fiscal_document`), di una\nbozza (`invoice_draft`) o di un preventivo (`estimate`). Permesso `person.read`.",
+        "operationId": "billing_documents.lines",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`fiscal_document`, `invoice_draft` o `estimate`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDocumentLines"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bodies": {
       "get": {
         "tags": [
@@ -37442,6 +37498,28 @@
           }
         }
       },
+      "BillingDocumentLines": {
+        "type": "object",
+        "description": "Le righe di un documento e i documenti collegati.",
+        "required": [
+          "lines",
+          "references"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentRef"
+            }
+          }
+        }
+      },
       "BillingDocumentPage": {
         "type": "object",
         "description": "Una pagina dei documenti, con la somma e i destinatari.",
@@ -41105,6 +41183,28 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "DocumentRef": {
+        "type": "object",
+        "description": "Un documento collegato: la nota che storna una fattura, la fattura stornata, il preventivo da\ncui è nata una fattura o la fattura nata da un preventivo.",
+        "required": [
+          "kind",
+          "id",
+          "number"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`invoice`, `credit_note` o `estimate`."
+          },
+          "number": {
+            "type": "string"
           }
         }
       },

@@ -919,6 +919,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing-documents/{kind}/{id}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Righe e collegamenti di una fattura o nota di credito elettronica (`fiscal_document`), di una
+         *     bozza (`invoice_draft`) o di un preventivo (`estimate`). Permesso `person.read`.
+         */
+        get: operations["billing_documents.lines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bodies": {
         parameters: {
             query?: never;
@@ -10293,6 +10313,11 @@ export interface components {
              */
             total: number;
         };
+        /** @description Le righe di un documento e i documenti collegati. */
+        BillingDocumentLines: {
+            lines: components["schemas"]["InvoiceLine"][];
+            references: components["schemas"]["DocumentRef"][];
+        };
         /** @description Una pagina dei documenti, con la somma e i destinatari. */
         BillingDocumentPage: {
             items: components["schemas"]["BillingDocumentRow"][];
@@ -11594,6 +11619,17 @@ export interface components {
             expires_on?: string | null;
             /** Format: date */
             issued_on?: string | null;
+        };
+        /**
+         * @description Un documento collegato: la nota che storna una fattura, la fattura stornata, il preventivo da
+         *     cui è nata una fattura o la fattura nata da un preventivo.
+         */
+        DocumentRef: {
+            /** Format: uuid */
+            id: string;
+            /** @description `invoice`, `credit_note` o `estimate`. */
+            kind: string;
+            number: string;
         };
         DocumentRequest: {
             /** Format: date-time */
@@ -19640,6 +19676,38 @@ export interface operations {
             };
             /** @description `request.invalid`: un filtro o un ordine che non si legge */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "billing_documents.lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `fiscal_document`, `invoice_draft` o `estimate` */
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDocumentLines"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

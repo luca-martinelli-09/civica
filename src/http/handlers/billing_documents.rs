@@ -6,14 +6,14 @@ use crate::http::Query;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::http::Json;
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::invoices::{CREDIT_NOTE_SERIES, InvoiceLine};
 use crate::actions::ledger::one_of;
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
 use crate::models::PaymentPolicy;
 use crate::pagination::PageQuery;
 use crate::support::time::to_naive;
@@ -249,5 +249,77 @@ pub async fn index(
         per_page: page.per_page(),
         total_cents,
         recipients,
+    }))
+}
+
+/// Un documento collegato: la nota che storna una fattura, la fattura stornata, il preventivo da
+/// cui è nata una fattura o la fattura nata da un preventivo.
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct DocumentRef {
+    /// `invoice`, `credit_note` o `estimate`.
+    pub kind: String,
+    pub id: Uuid,
+    pub number: String,
+}
+
+/// Le righe di un documento e i documenti collegati.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct BillingDocumentLines {
+    pub lines: Vec<InvoiceLine>,
+    pub references: Vec<DocumentRef>,
+}
+
+/// Righe e collegamenti di una fattura o nota di credito elettronica (`fiscal_document`), di una
+/// bozza (`invoice_draft`) o di un preventivo (`estimate`). Permesso `person.read`.
+#[utoipa::path(get, path = "/billing-documents/{kind}/{id}/lines", tag = "money",
+    params(("kind" = String, Path, description = "`fiscal_document`, `invoice_draft` o `estimate`"), ("id" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 200, body = BillingDocumentLines), (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn lines(
+    current: CurrentAccount,
+    Params((kind, id)): Params<(String, Uuid)>,
+) -> laravel::Result<Json<BillingDocumentLines>> {
+    current.authorize(PaymentPolicy::view_any, ()).await?;
+    let sql = match kind.as_str() {
+        "fiscal_document" => {
+            "select lines from fiscal_document where id = $1 and (kind = 'invoice' or (kind = 'credit_note' and series = $2))"
+        }
+        "invoice_draft" => "select lines from invoice_draft where id = $1",
+        "estimate" => "select lines from estimate where id = $1",
+        _ => return Err(AppError::NotFound.into()),
+    };
+    let query = crate::sql::query_built(sql).bind(id);
+    let query = if kind == "fiscal_document" {
+        query.bind(CREDIT_NOTE_SERIES)
+    } else {
+        query
+    };
+    let lines: sqlx::types::Json<Vec<InvoiceLine>> =
+        query.scalar_optional().await?.ok_or(AppError::NotFound)?;
+    // SQL: i collegamenti nei due versi, con i numeri come nell'elenco
+    let references: Vec<DocumentRef> = crate::sql::query(
+        "select 'credit_note' as kind, n.id, 'NC' || n.year || '/' || lpad(n.number::text, greatest(4, length(n.number::text)), '0') as number
+         from fiscal_document n
+         where $2 = 'fiscal_document' and n.related_document_id = $1 and n.kind = 'credit_note' and n.series = $3
+         union all
+         select 'invoice', r.id, r.year || '/' || lpad(r.number::text, greatest(4, length(r.number::text)), '0')
+         from fiscal_document d join fiscal_document r on r.id = d.related_document_id
+         where $2 = 'fiscal_document' and d.id = $1 and d.kind = 'credit_note' and r.kind = 'invoice'
+         union all
+         select 'estimate', e.id, 'P' || e.year || '/' || lpad(e.number::text, greatest(4, length(e.number::text)), '0')
+         from estimate e where $2 = 'fiscal_document' and e.invoice_id = $1
+         union all
+         select 'invoice', d.id, d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0')
+         from estimate e join fiscal_document d on d.id = e.invoice_id where $2 = 'estimate' and e.id = $1
+         order by 3",
+    )
+    .bind(id)
+    .bind(&kind)
+    .bind(CREDIT_NOTE_SERIES)
+    .all()
+    .await?;
+    Ok(Json(BillingDocumentLines {
+        lines: lines.0,
+        references,
     }))
 }

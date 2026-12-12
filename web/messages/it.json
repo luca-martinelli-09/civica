@@ -3578,6 +3578,8 @@
 	"docs_search": "Cerca numero o destinatario",
 	"docs_recipient": "Destinatario",
 	"docs_lines": "Righe",
+	"doc_lines_unit": "Prezzo unitario",
+	"doc_lines_refs": "Collegati",
 	"docs_net": "Imponibile {amount}",
 	"docs_open_pdf": "Apri il PDF",
 	"docs_download_xml": "Scarica l'XML FatturaPA",

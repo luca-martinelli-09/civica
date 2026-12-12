@@ -5,6 +5,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import DocumentLines from '#lib/components/accounting/document-lines.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { date } from '#lib/format.js';
@@ -96,6 +97,9 @@
 		</Badge>
 	{/if}
 {/snippet}
+{#snippet details(d: Doc)}
+	<DocumentLines kind={d.kind === 'estimate' ? 'estimate' : 'fiscal_document'} id={d.id} />
+{/snippet}
 {#snippet menu(d: Doc)}
 	<Button
 		variant="ghost"
@@ -121,6 +125,7 @@
 			label={m.docs_history_title()}
 			{columns}
 			{menu}
+			{details}
 			empty={{ title: m.docs_history_empty() }}
 		/>
 	{/if}

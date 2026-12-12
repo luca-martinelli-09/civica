@@ -3578,6 +3578,8 @@
 	"docs_search": "Nummer oder Empfänger suchen",
 	"docs_recipient": "Empfänger",
 	"docs_lines": "Positionen",
+	"doc_lines_unit": "Einzelpreis",
+	"doc_lines_refs": "Verknüpft",
 	"docs_net": "Netto {amount}",
 	"docs_open_pdf": "PDF öffnen",
 	"docs_download_xml": "FatturaPA-XML herunterladen",

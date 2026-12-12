@@ -3578,6 +3578,8 @@
 	"docs_search": "Search number or recipient",
 	"docs_recipient": "Recipient",
 	"docs_lines": "Lines",
+	"doc_lines_unit": "Unit price",
+	"doc_lines_refs": "Linked",
 	"docs_net": "Taxable {amount}",
 	"docs_open_pdf": "Open PDF",
 	"docs_download_xml": "Download FatturaPA XML",

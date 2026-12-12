@@ -10,6 +10,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
+	import DocumentLines from '#lib/components/accounting/document-lines.svelte';
 	import DocumentEmailDialog, {
 		type EmailTarget
 	} from '#lib/components/accounting/document-email-dialog.svelte';
@@ -242,6 +243,16 @@
 		>{statusLabel[r.status]?.() ?? r.status}</Badge
 	>
 {/snippet}
+{#snippet details(r: Row)}
+	<DocumentLines
+		kind={r.kind === 'draft'
+			? 'invoice_draft'
+			: r.kind === 'estimate'
+				? 'estimate'
+				: 'fiscal_document'}
+		id={r.id}
+	/>
+{/snippet}
 {#snippet newInvoice()}
 	<Button size="sm" variant="outline" onclick={() => create('invoice')}>
 		{m.invoice_new()}
@@ -258,6 +269,7 @@
 		name={(r) => r.number ?? m.invoice_draft()}
 		{columns}
 		{menu}
+		{details}
 		paged
 		showTotals
 		empty={{
