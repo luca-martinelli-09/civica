@@ -247,6 +247,12 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
                 "auth-magic-link",
                 json!({"name": "Ada", "tenant": "Ente", "secret_link": "https://x/accesso?token=abc"}),
             ),
+            // già inviata: il link segreto per gestire la prenotazione è stato tolto
+            (
+                "booking",
+                json!({"name": "Ada", "status": "confirmed", "space": "Campo", "when": "martedì",
+                "code": "X1", "amount": "", "reason": "", "tenant": "Ente"}),
+            ),
         ] {
             sql::query(
                 "insert into message (person_id, channel, recipient, template, locale, payload, status)
@@ -263,13 +269,19 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
     .unwrap();
 
     let center = ok(call(&ctx, &a, "GET", "/api/notifications", None).await);
-    assert_eq!(center["unread"], 1, "{center}");
-    let items = center["items"].as_array().unwrap();
-    assert_eq!(items.len(), 1, "il link di accesso non si rimostra");
-    assert_eq!(
-        (items[0]["template"].as_str(), items[0]["unread"].as_bool()),
-        (Some("enrollments-digest"), Some(true))
+    assert_eq!(center["unread"], 2, "{center}");
+    let all = center["items"].as_array().unwrap();
+    assert_eq!(all.len(), 2, "il link di accesso non si rimostra");
+    let pick = |t: &str| all.iter().find(|i| i["template"] == t).unwrap().clone();
+    assert!(
+        pick("booking")["excerpt"]
+            .as_str()
+            .unwrap()
+            .contains("è confermata"),
+        "il testo si compone anche senza il link tolto dopo l'invio: {center}"
     );
+    let items = [pick("enrollments-digest")];
+    assert_eq!(items[0]["unread"].as_bool(), Some(true));
     assert!(
         !items[0]["excerpt"]
             .as_str()

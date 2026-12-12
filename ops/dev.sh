@@ -9,6 +9,8 @@ trap 'trap - EXIT; kill 0; docker ps -q --filter label=gestionale-laravel-dev | 
 DOCKER_LABEL=gestionale-laravel-dev ops/cargo.sh run &
 # il worker e lo scheduler aspettano che la prima compilazione finisca (lucchetto di cargo)
 DOCKER_LABEL=gestionale-laravel-dev ops/cargo.sh run -- queue:work &
-DOCKER_LABEL=gestionale-laravel-dev ops/cargo.sh run -- schedule:work &
+# lo scheduler rilancia il proprio eseguibile a ogni giro: se una compilazione lo sostituisce
+# (test, clippy) esce con «No such file or directory»; si riavvia da solo invece di fermare tutto
+(while :; do DOCKER_LABEL=gestionale-laravel-dev ops/cargo.sh run -- schedule:work || true; sleep 5; done) &
 npm --prefix web run dev &
 wait -n

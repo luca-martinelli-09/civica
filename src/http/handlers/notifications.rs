@@ -63,8 +63,11 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Notification
     let items = rows
         .into_iter()
         .map(|(id, template, locale, mut payload, queued_at, unread)| {
-            // il link per disiscriversi resta nell'email
+            // il link per disiscriversi e quello segreto (tolto dopo l'invio) restano nell'email
             payload["secret_unsubscribe"] = serde_json::json!("");
+            if payload.get("secret_link").is_none() {
+                payload["secret_link"] = serde_json::json!("");
+            }
             let (subject, body) = crate::messages::render(&template, &locale, &payload);
             let excerpt = excerpt(&template, &body);
             Notification {
