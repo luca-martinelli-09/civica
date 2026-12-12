@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -71,11 +72,12 @@
 		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
 		{ label: m.revenue_title(), href: back }
 	];
-	const save = () =>
-		api('/installment-plans', {
+	async function save() {
+		const code = data.plan?.code ?? slug(name);
+		await api('/installment-plans', {
 			method: 'PUT',
 			body: {
-				code: data.plan?.code ?? slug(name),
+				code,
 				name,
 				lines: lines.map((l) => ({
 					share_bp: Math.round(l.percent * 100),
@@ -85,11 +87,18 @@
 				}))
 			} satisfies Schemas['InstallmentPlan']
 		});
+		// il piano nuovo apre la sua pagina, al posto del modulo vuoto
+		if (!data.plan)
+			await goto(resolve('/(app)/impostazioni/entrate/piani/[code]', { code }), {
+				replaceState: true,
+				invalidateAll: true
+			});
+	}
 </script>
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+<FormPage {title} {crumbs} cancelHref={p ? undefined : back} value={[name, lines]} onsubmit={save}>
 	<FormSection title={m.booking_section_general()}>
 		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="plan-name">{m.org_name()}</Field.FieldLabel>

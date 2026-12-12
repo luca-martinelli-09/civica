@@ -72,7 +72,7 @@
 		{ label: project.name, href: back }
 	]}
 >
-	<FormPage cancelHref={back} doneHref={back} onsubmit={save}>
+	<FormPage value={[name, description, archived, color, icon]} onsubmit={save}>
 		<FormSection title={m.offers_section_general()}>
 			<Field.Field class="md:col-span-2">
 				<Field.FieldLabel for="project-name">{m.projects_name()}</Field.FieldLabel>

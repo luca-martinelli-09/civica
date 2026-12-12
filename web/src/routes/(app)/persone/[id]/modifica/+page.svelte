@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
@@ -18,7 +17,6 @@
 				body: { values }
 			});
 		}
-		await goto(detail, { invalidateAll: true });
 	}
 </script>
 
@@ -39,7 +37,6 @@
 		custom={data.custom.values as Record<string, unknown>}
 		hidden={data.custom.hidden}
 		submitLabel={m.save()}
-		cancelHref={detail}
 		onsubmit={update}
 	/>
 </FormLayout>

@@ -126,10 +126,13 @@
 			disposed_on: form.disposed_on || null,
 			disposal_reason: form.disposal_reason || null
 		} satisfies Schemas['AssetInput'];
-		const id = asset
-			? (await api(`/assets/${asset.id}`, { method: 'PUT', body }), asset.id)
-			: (await api<Schemas['Saved']>('/assets', { method: 'POST', body })).id;
-		await goto(resolve('/(app)/inventario/[id]', { id }), { invalidateAll: true });
+		if (asset) return api(`/assets/${asset.id}`, { method: 'PUT', body });
+		const { id } = await api<Schemas['Saved']>('/assets', { method: 'POST', body });
+		// il bene nuovo apre la sua scheda, al posto del modulo vuoto
+		await goto(resolve('/(app)/inventario/[id]', { id }), {
+			replaceState: true,
+			invalidateAll: true
+		});
 	}
 </script>
 
@@ -137,9 +140,8 @@
 	{title}
 	{crumbs}
 	{current}
-	cancelHref={asset
-		? resolve('/(app)/inventario/[id]', { id: asset.id })
-		: resolve('/(app)/inventario')}
+	cancelHref={asset ? undefined : resolve('/(app)/inventario')}
+	value={[form, custom]}
 	onsubmit={save}
 >
 	<FormSection title={m.inventory_data()}>

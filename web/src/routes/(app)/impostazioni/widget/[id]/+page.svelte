@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormPage from '#lib/components/app/form-page.svelte';
@@ -71,10 +72,15 @@
 	const body = $derived({ ...form, target: target || null });
 	const preview = $derived(`/widget/w/anteprima?w=${encodeURIComponent(JSON.stringify(body))}`);
 
-	const save = () =>
-		widget
-			? api(`/widgets/${widget.id}`, { method: 'PUT', body })
-			: api('/widgets', { method: 'POST', body });
+	async function save() {
+		if (widget) return api(`/widgets/${widget.id}`, { method: 'PUT', body });
+		const { id } = await api<Schemas['Widget']>('/widgets', { method: 'POST', body });
+		// il widget nuovo apre la sua pagina, al posto del modulo vuoto
+		await goto(resolve('/(app)/impostazioni/widget/[id]', { id }), {
+			replaceState: true,
+			invalidateAll: true
+		});
+	}
 	const back = resolve('/(app)/impostazioni/widget');
 	const crumbs = [
 		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
@@ -85,7 +91,13 @@
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+<FormPage
+	{title}
+	{crumbs}
+	cancelHref={widget ? undefined : back}
+	value={[form, target]}
+	onsubmit={save}
+>
 	<FormSection title={m.booking_section_general()}>
 		<Field.Field>
 			<Field.FieldLabel for="wg-name">{m.org_name()}</Field.FieldLabel>

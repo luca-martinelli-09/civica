@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -64,27 +65,38 @@
 		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
 		{ label: m.ms_title(), href: back }
 	]);
-	const save = () =>
-		api(`/membership-types${data.type ? `/${data.type.id}` : ''}`, {
-			method: data.type ? 'PUT' : 'POST',
-			body: {
-				...form,
-				legal_entity_id: data.entity,
-				fee_cents: form.fee != null && String(form.fee) !== '' ? Math.round(form.fee * 100) : null,
-				fixed_start: form.period_kind === 'fixed' ? form.fixed_start : null,
-				rollover_day: form.rollover_day || null,
-				categories: form.categories
-					.filter((c) => c.code)
-					.map((c) => ({ code: c.code, name: c.name.trim() || c.code })),
-				minor_categories: form.minor_categories.filter((c) => codes.includes(c)),
-				adult_category: codes.includes(form.adult_category) ? form.adult_category : null
-			} satisfies Schemas['MembershipTypeInput']
-		});
+	async function save() {
+		const saved = await api<Schemas['Saved'] | undefined>(
+			`/membership-types${t ? `/${t.id}` : ''}`,
+			{
+				method: t ? 'PUT' : 'POST',
+				body: {
+					...form,
+					legal_entity_id: data.entity,
+					fee_cents:
+						form.fee != null && String(form.fee) !== '' ? Math.round(form.fee * 100) : null,
+					fixed_start: form.period_kind === 'fixed' ? form.fixed_start : null,
+					rollover_day: form.rollover_day || null,
+					categories: form.categories
+						.filter((c) => c.code)
+						.map((c) => ({ code: c.code, name: c.name.trim() || c.code })),
+					minor_categories: form.minor_categories.filter((c) => codes.includes(c)),
+					adult_category: codes.includes(form.adult_category) ? form.adult_category : null
+				} satisfies Schemas['MembershipTypeInput']
+			}
+		);
+		// il tipo nuovo apre la sua pagina, al posto del modulo vuoto
+		if (!t && saved)
+			await goto(resolve('/(app)/impostazioni/tesseramento/tipi/[id]', { id: saved.id }), {
+				replaceState: true,
+				invalidateAll: true
+			});
+	}
 </script>
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+<FormPage {title} {crumbs} cancelHref={t ? undefined : back} value={form} onsubmit={save}>
 	<FormSection title={m.booking_section_general()}>
 		<Field.Field>
 			<Field.FieldLabel for="mt-name">{m.org_name()}</Field.FieldLabel>

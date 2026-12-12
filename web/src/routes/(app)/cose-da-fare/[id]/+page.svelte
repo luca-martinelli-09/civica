@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
@@ -104,6 +106,17 @@
 			assignees = [...assignees, { id: p.id, name: `${p.first_name} ${p.last_name}` }];
 	}
 
+	// nella nuova lo stato arriva dopo, dagli stati del progetto: non è una modifica di chi scrive
+	const formValue = $derived([
+		title,
+		description,
+		d && statusId,
+		dueOn,
+		projectId,
+		contacts,
+		assignees
+	]);
+
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- `back` è un percorso interno, controllato nel load
 	const leave = () => goto(back, { invalidateAll: true });
 
@@ -118,19 +131,25 @@
 			persons: contacts.filter((c) => c.kind === 'person').map((c) => c.id),
 			organizations: contacts.filter((c) => c.kind === 'organization').map((c) => c.id)
 		} satisfies Schemas['TaskInput'];
-		if (detail) await api(`/tasks/${detail.id}`, { method: 'PUT', body });
-		else await api('/tasks', { method: 'POST', body });
-		// spostata in attesa o chiusa: si propone di registrare il contatto avuto, poi si torna
-		const was = detail?.status_id;
+		if (!detail) {
+			const { id } = await api<Schemas['Saved']>('/tasks', { method: 'POST', body });
+			// la nuova apre la sua scheda (con la stessa pagina d'arrivo), al posto del modulo vuoto
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- parte da resolve(), più la query di adesso
+			return goto(`${resolve('/(app)/cose-da-fare/[id]', { id })}${page.url.search}`, {
+				replaceState: true,
+				invalidateAll: true
+			});
+		}
+		await api(`/tasks/${detail.id}`, { method: 'PUT', body });
+		// spostata in attesa o chiusa: si propone di registrare il contatto avuto
+		const was = detail.status_id;
 		const category = statuses.find((s) => s.id === statusId)?.category;
-		if (was && was !== statusId && category !== 'open' && contacts.length > 0) {
+		if (was !== statusId && category !== 'open' && contacts.length > 0) {
 			logOnClose = true;
 			logOpen = true;
-		} else await leave();
+		}
+		detail = { ...detail, status_id: statusId };
 	}
-	$effect(() => {
-		if (logOnClose && !logOpen) untrack(leave);
-	});
 
 	async function remove() {
 		await api(`/tasks/${detail!.id}`, { method: 'DELETE' });
@@ -184,10 +203,12 @@
 </svelte:head>
 
 <FormPage
-	title={d?.title ?? m.tasks_new()}
+	title={data.task?.title ?? m.tasks_new()}
 	description={projectName ?? m.tasks_no_project()}
 	crumbs={[{ label: backLabel, href: back }]}
-	cancelHref={back}
+	cancelHref={d ? undefined : back}
+	value={formValue}
+	redraw={false}
 	onsubmit={save}
 >
 	{#snippet header()}

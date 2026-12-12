@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -90,7 +91,7 @@
 			: [])
 	]);
 
-	const save = () => {
+	async function save() {
 		const body = {
 			code,
 			name,
@@ -102,10 +103,14 @@
 				condition: write(r)
 			}))
 		} satisfies Schemas['PriceListInput'];
-		return list
-			? api(`/price-lists/${list.id}`, { method: 'PUT', body })
-			: api('/price-lists', { method: 'POST', body });
-	};
+		if (list) return api(`/price-lists/${list.id}`, { method: 'PUT', body });
+		const { id } = await api<Schemas['PriceList']>('/price-lists', { method: 'POST', body });
+		// il tariffario nuovo apre la sua pagina, al posto del modulo vuoto
+		await goto(resolve('/(app)/prenotazioni/tariffari/[id]', { id }), {
+			replaceState: true,
+			invalidateAll: true
+		});
+	}
 	const back = resolve('/(app)/prenotazioni/tariffari');
 	const title = list ? m.price_list_edit({ name: list.name }) : m.price_list_new();
 </script>
@@ -121,8 +126,8 @@
 			: [{ label: m.price_list_title(), href: back }])
 	]}
 	current={list ? m.edit() : undefined}
-	cancelHref={back}
-	doneHref={back}
+	cancelHref={list ? undefined : back}
+	value={[name, code, rows]}
 	onsubmit={save}
 >
 	<FormSection title={m.booking_section_general()}>

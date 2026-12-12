@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -93,11 +94,18 @@
 		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
 		{ label: m.revenue_title(), href: back }
 	];
-	function save() {
+	async function save() {
 		if (form.kind === 'formula' && previewed !== form.formula) {
 			throw new UserError(m.prule_formula_preview_first());
 		}
-		return api('/price-rules', { method: 'PUT', body: rule() });
+		const body = rule();
+		await api('/price-rules', { method: 'PUT', body });
+		// la regola nuova apre la sua pagina, al posto del modulo vuoto
+		if (!data.rule)
+			await goto(resolve('/(app)/impostazioni/entrate/regole/[code]', { code: body.code }), {
+				replaceState: true,
+				invalidateAll: true
+			});
 	}
 
 	// anteprima: la regola com'è nel modulo, sulle ultime iscrizioni, senza salvarla
@@ -128,7 +136,7 @@
 
 <svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
-<FormPage {title} {crumbs} cancelHref={back} doneHref={back} onsubmit={save}>
+<FormPage {title} {crumbs} cancelHref={r ? undefined : back} value={form} onsubmit={save}>
 	<FormSection title={m.booking_section_general()}>
 		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="rule-name">{m.org_name()}</Field.FieldLabel>

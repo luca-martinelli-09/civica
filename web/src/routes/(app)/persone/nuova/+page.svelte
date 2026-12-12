@@ -26,7 +26,9 @@
 			} catch (e) {
 				toast(e instanceof ApiError ? e.message : m.error_internal());
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- parte da resolve()
-				return goto(`${resolve('/(app)/persone/[id]', { id: person.id })}?sezione=campi`);
+				return goto(`${resolve('/(app)/persone/[id]', { id: person.id })}?sezione=campi`, {
+					replaceState: true
+				});
 			}
 		}
 		const [guardian_id, ward_id] = wardOf ? [person.id, wardOf] : [guardianOf, person.id];
@@ -36,7 +38,10 @@
 				body: { guardian_id, ward_id, ...defaultRights() } satisfies Schemas['NewGuardianship']
 			});
 		}
-		await goto(resolve('/(app)/persone/[id]', { id: wardOf ?? guardianOf ?? person.id }));
+		// la scheda prende il posto del modulo: Indietro non torna al modulo vuoto
+		await goto(resolve('/(app)/persone/[id]', { id: wardOf ?? guardianOf ?? person.id }), {
+			replaceState: true
+		});
 	}
 </script>
 

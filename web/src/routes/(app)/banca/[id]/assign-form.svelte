@@ -16,7 +16,7 @@
 	/** «Assegna come…»: la riga dell'estratto conto diventa il movimento che è davvero. */
 	let {
 		transaction,
-		doneHref,
+		cancelHref,
 		account,
 		accounts,
 		units,
@@ -24,7 +24,8 @@
 		categories
 	}: {
 		transaction: Schemas['BankTransaction'];
-		doneHref: string;
+		/** Dove porta Annulla; assegnata, la riga resta aperta e mostra il movimento. */
+		cancelHref: string;
 		account: Schemas['BankAccount'];
 		accounts: Schemas['BankAccount'][];
 		units: Schemas['Unit'][];
@@ -132,7 +133,7 @@
 	}
 </script>
 
-<FormPage cancelHref={doneHref} {doneHref} onsubmit={save}>
+<FormPage {cancelHref} onsubmit={save}>
 	<FormSection title={m.bank_assign()} columns={1}>
 		{#if loadError}<ErrorAlert message={loadError} />{/if}
 		<Field.Field>

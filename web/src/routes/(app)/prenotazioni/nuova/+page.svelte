@@ -7,7 +7,7 @@
 	import DeskBooking from '../desk-booking.svelte';
 	import type { PageProps } from './$types';
 
-	/** Prenotazione allo sportello, su una pagina sua; fatta, si torna all'elenco del giorno. */
+	/** Prenotazione allo sportello, su una pagina sua; fatta, si apre la prenotazione. */
 	let { data }: PageProps = $props();
 	// svelte-ignore state_referenced_locally
 	let day = $state(data.day ?? new Date().toLocaleDateString('sv'));
@@ -21,9 +21,9 @@
 		<DeskBooking
 			spaces={data.spaces}
 			bind:day
-			onbooked={() =>
-				// eslint-disable-next-line svelte/no-navigation-without-resolve -- l'elenco viene da resolve()
-				goto(`${list}?${new URLSearchParams({ dal: day, al: day })}`)}
+			onbooked={({ id }) =>
+				// al posto del modulo: Indietro non riporta al modulo vuoto
+				goto(resolve('/(app)/prenotazioni/[id]', { id }), { replaceState: true })}
 		/>
 	</FormSection>
 </FormLayout>

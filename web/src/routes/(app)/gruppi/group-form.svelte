@@ -45,10 +45,10 @@
 			...form,
 			position_list_id: form.position_list_id || null
 		} satisfies Schemas['GroupInput'];
-		const id = group
-			? (await api(`/standing-groups/${group.id}`, { method: 'PUT', body }), group.id)
-			: (await api<Schemas['Saved']>('/standing-groups', { method: 'POST', body })).id;
-		await goto(resolve('/(app)/gruppi/[id]', { id }), { invalidateAll: true });
+		if (group) return api(`/standing-groups/${group.id}`, { method: 'PUT', body });
+		const { id } = await api<Schemas['Saved']>('/standing-groups', { method: 'POST', body });
+		// il gruppo nuovo apre la sua scheda, al posto del modulo vuoto
+		await goto(resolve('/(app)/gruppi/[id]', { id }), { replaceState: true, invalidateAll: true });
 	}
 </script>
 
@@ -56,7 +56,8 @@
 	{title}
 	{crumbs}
 	{current}
-	cancelHref={group ? resolve('/(app)/gruppi/[id]', { id: group.id }) : resolve('/(app)/gruppi')}
+	cancelHref={group ? undefined : resolve('/(app)/gruppi')}
+	value={form}
 	onsubmit={save}
 >
 	<FormSection title={m.offers_section_general()}>
