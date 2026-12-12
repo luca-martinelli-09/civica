@@ -161,7 +161,6 @@ pub async fn store(
                     .await?
                     .ok_or(AppError::NotFound)?,
                 two_factor_setup_required: false,
-                operator_id: None,
             };
             crate::actions::profiles::install(&state, &current, profile).await?;
         }

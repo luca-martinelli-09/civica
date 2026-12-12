@@ -2451,40 +2451,6 @@
         }
       }
     },
-    "/auth/support": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "L'ingresso di un accesso di supporto sul dominio dell'ente: apre la sessione dell'operatore come\nl'account scelto, fino alla fine dell'accesso, una volta sola.",
-        "operationId": "support_accesses.claim",
-        "parameters": [
-          {
-            "name": "h",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "303": {
-            "description": "Al back-office"
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/bank/accounts": {
       "get": {
         "tags": [
@@ -26451,41 +26417,6 @@
         }
       }
     },
-    "/platform/tenants/{tenant}/accounts": {
-      "get": {
-        "tags": [
-          "platform"
-        ],
-        "summary": "Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza.",
-        "operationId": "platform_tenant_accounts.index",
-        "parameters": [
-          {
-            "name": "tenant",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TenantAccount"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/platform/tenants/{tenant}/recovery": {
       "post": {
         "tags": [
@@ -26569,58 +26500,6 @@
         "responses": {
           "204": {
             "description": ""
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/platform/tenants/{tenant}/support": {
-      "post": {
-        "tags": [
-          "platform"
-        ],
-        "summary": "Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile\nall'ente.",
-        "operationId": "support_accesses.store",
-        "parameters": [
-          {
-            "name": "tenant",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SupportInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SupportLink"
-                }
-              }
-            }
           },
           "400": {
             "description": "",
@@ -33398,35 +33277,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/support-accesses": {
-      "get": {
-        "tags": [
-          "platform"
-        ],
-        "summary": "Gli accessi di supporto all'ente, con motivo e scritture fatte. Permesso `role.manage`.",
-        "operationId": "support_accesses.index",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SupportAccess"
-                  }
                 }
               }
             }
@@ -46986,13 +46836,6 @@
             },
             "description": "Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi)."
           },
-          "support_operator": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "L'operatore della piattaforma che sta usando questa sessione per assistenza."
-          },
           "tenant_locale": {
             "type": "string",
             "description": "Lingua predefinita dell'ente, per chi non ne ha scelta una."
@@ -53098,8 +52941,7 @@
           "slug",
           "name",
           "status",
-          "created_at",
-          "support_accesses"
+          "created_at"
         ],
         "properties": {
           "created_at": {
@@ -53119,10 +52961,6 @@
           "status": {
             "type": "string",
             "description": "`active` o `inactive` (sola lettura)."
-          },
-          "support_accesses": {
-            "type": "integer",
-            "format": "int64"
           }
         }
       },
@@ -57354,93 +57192,6 @@
           }
         }
       },
-      "SupportAccess": {
-        "type": "object",
-        "required": [
-          "id",
-          "operator_name",
-          "account_email",
-          "reason",
-          "started_at",
-          "ends_at",
-          "changes"
-        ],
-        "properties": {
-          "account_email": {
-            "type": "string"
-          },
-          "changes": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Scritture fatte durante l'accesso, dall'audit."
-          },
-          "claimed_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "ends_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "operator_name": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "started_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "SupportInput": {
-        "type": "object",
-        "required": [
-          "account_id",
-          "reason",
-          "minutes"
-        ],
-        "properties": {
-          "account_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "minutes": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Durata, da 5 a 60 minuti."
-          },
-          "reason": {
-            "type": "string",
-            "description": "Perché si entra (almeno 10 caratteri): l'ente lo legge."
-          }
-        }
-      },
-      "SupportLink": {
-        "type": "object",
-        "required": [
-          "url",
-          "ends_at"
-        ],
-        "properties": {
-          "ends_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "url": {
-            "type": "string",
-            "description": "Il link d'ingresso nell'ente: vale una volta."
-          }
-        }
-      },
       "Suspended": {
         "type": "object",
         "required": [
@@ -58309,33 +58060,6 @@
           "version": {
             "type": "integer",
             "format": "int32"
-          }
-        }
-      },
-      "TenantAccount": {
-        "type": "object",
-        "required": [
-          "id",
-          "email",
-          "name",
-          "roles"
-        ],
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         }
       },

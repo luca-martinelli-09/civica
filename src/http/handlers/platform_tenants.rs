@@ -22,7 +22,6 @@ pub struct PlatformTenant {
     pub status: String,
     #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
-    pub support_accesses: i64,
 }
 
 #[laravel::query]
@@ -41,10 +40,9 @@ pub async fn index(
     _operator: Operator,
     Query(q): Query<TenantQuery>,
 ) -> laravel::Result<Json<Vec<PlatformTenant>>> {
-    // SQL: ricerca facoltativa, conteggio da sottoquery, date chrono del contratto
+    // SQL: ricerca facoltativa, date chrono del contratto
     let rows = crate::sql::query(
-        "select t.id, t.slug, t.name, t.status, t.created_at,
-                (select count(*) from platform.support_access s where s.tenant_id = t.id) as support_accesses
+        "select t.id, t.slug, t.name, t.status, t.created_at
          from platform.tenant t
          where $1::text is null or t.slug ilike '%' || $1 || '%' or t.name ilike '%' || $1 || '%'
          order by t.created_at desc limit 100",
@@ -54,7 +52,8 @@ pub async fn index(
             .map(str::trim)
             .filter(|q| !q.is_empty())
             .map(crate::actions::persons::like_escape),
-    ).all()
+    )
+    .all()
     .await?;
     Ok(Json(rows))
 }

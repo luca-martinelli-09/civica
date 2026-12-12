@@ -1,5 +1,4 @@
 <script lang="ts">
-	import LifeBuoyIcon from '@lucide/svelte/icons/life-buoy';
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import GlobalSearch from '#lib/components/app/global-search.svelte';
@@ -68,13 +67,6 @@
 					<Alert.Description>
 						<p>{m.readonly_banner_hint()}</p>
 					</Alert.Description>
-				</Alert.Root>
-			{/if}
-			{#if data.me.support_operator}
-				<Alert.Root role="status">
-					<LifeBuoyIcon />
-					<Alert.Title>{m.support_banner({ name: data.me.support_operator })}</Alert.Title>
-					<Alert.Description>{m.support_banner_hint()}</Alert.Description>
 				</Alert.Root>
 			{/if}
 			<SectionTabs hidden={data.me.hidden_modules} />

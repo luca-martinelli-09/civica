@@ -6,7 +6,6 @@ use argon2::PasswordVerifier as _;
 use axum::http::request::Parts;
 use rand::RngCore;
 use rand::rngs::OsRng;
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -99,8 +98,6 @@ pub struct CurrentAccount {
     pub tenant: Tenant,
     /// Ha un ruolo, l'ente chiede la verifica in due passaggi e non l'ha ancora attivata.
     pub two_factor_setup_required: bool,
-    /// Sessione aperta da un operatore della piattaforma per assistenza.
-    pub operator_id: Option<Uuid>,
 }
 
 impl CurrentAccount {
@@ -110,7 +107,7 @@ impl CurrentAccount {
         &self,
         work: impl AsyncFnOnce() -> Result<T, E>,
     ) -> Result<T, E> {
-        crate::tenancy::run_by(self.tenant.id, Some(self.id), self.operator_id, work).await
+        crate::tenancy::run_by(self.tenant.id, Some(self.id), None, work).await
     }
 }
 
@@ -127,27 +124,14 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
             return Err(AppError::Forbidden("mcp.write"));
         }
         // l'account: quello del token per un tool MCP, quello della sessione di Laravel altrimenti
-        let (account, operator_id) = match mcp {
-            Some(call) => (call.account_id, None),
-            None => {
-                let auth = Auth::<crate::models::Account>::from_request_parts(parts, s)
-                    .await
-                    .map_err(|_| AppError::Unauthenticated)?;
-                let account = auth.id().await?.ok_or(AppError::Unauthenticated)?;
-                let session = laravel::session::Session::from_request_parts(parts, s)
-                    .await
-                    .map_err(|_| AppError::Unauthenticated)?;
-                // l'accesso di supporto di un operatore vale fino alla fine dell'accesso
-                let support: Option<Support> = session.get(SUPPORT);
-                if support
-                    .as_ref()
-                    .is_some_and(|s| s.until <= chrono::Utc::now())
-                {
-                    auth.logout().await?;
-                    return Err(AppError::Unauthenticated);
-                }
-                (account, support.map(|s| s.operator))
-            }
+        let account = match mcp {
+            Some(call) => call.account_id,
+            None => Auth::<crate::models::Account>::from_request_parts(parts, s)
+                .await
+                .map_err(|_| AppError::Unauthenticated)?
+                .id()
+                .await?
+                .ok_or(AppError::Unauthenticated)?,
         };
         let row = db::table("account as a")
             .select((
@@ -165,17 +149,12 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
             .await?;
         let (id, person_id, two_factor_enabled, has_roles) =
             row.ok_or(AppError::Unauthenticated)?;
-        crate::tenancy::act_as(id, operator_id).await?;
+        crate::tenancy::act_as(id, None).await?;
         let current = Self {
             id,
             person_id,
-            // l'operatore entra come l'account, senza la sua verifica in due passaggi
-            two_factor_setup_required: operator_id.is_none()
-                && tenant.require_staff_2fa
-                && has_roles
-                && !two_factor_enabled,
+            two_factor_setup_required: tenant.require_staff_2fa && has_roles && !two_factor_enabled,
             tenant,
-            operator_id,
         };
         // Chi ha un ruolo senza la verifica in due passaggi può solo attivarla (o uscire).
         // Da Laravel il percorso ha il prefisso /api, dai tool MCP no.
@@ -240,15 +219,6 @@ pub(crate) async fn log_in(
         })
         .await?;
     Ok(())
-}
-
-/// Nella sessione: l'accesso è di un operatore della piattaforma, per assistenza, fino a `until`.
-pub(crate) const SUPPORT: &str = "support";
-
-#[derive(Serialize, Deserialize)]
-pub(crate) struct Support {
-    pub operator: Uuid,
-    pub until: chrono::DateTime<chrono::Utc>,
 }
 
 /// Il cookie della sessione di un operatore della piattaforma (solo su `/api/platform`).

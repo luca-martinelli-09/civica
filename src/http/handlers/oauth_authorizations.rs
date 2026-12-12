@@ -158,10 +158,6 @@ pub async fn store(
     let d: AuthorizeDecision = serde_json::from_value(request.json()?)
         .map_err(|e| AppError::RequestInvalid(e.to_string()))?;
     let iss = issuer(&state, &headers);
-    // gli operatori della piattaforma non autorizzano client a nome dell'account
-    if current.operator_id.is_some() {
-        return Err(AppError::Forbidden("oauth.authorize").into());
-    }
     let (client, _, asked) = check(&d.params, &iss).await?;
     let scope = if d.read_only { "read" } else { asked };
     let p = &d.params;

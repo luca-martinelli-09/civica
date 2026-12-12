@@ -17,16 +17,10 @@ use crate::permissions::DATA_EXPORT;
 use crate::sql::Fetch as _;
 
 /// Le righe della piattaforma che riguardano l'ente.
-const PLATFORM: &[(&str, &str)] = &[
-    (
-        "platform_support_access",
-        "select to_jsonb(s) - 'handoff_hash' from platform.support_access s where s.tenant_id = $1",
-    ),
-    (
-        "platform_tenant_domain",
-        "select to_jsonb(d) from platform.tenant_domain d where d.tenant_id = $1",
-    ),
-];
+const PLATFORM: &[(&str, &str)] = &[(
+    "platform_tenant_domain",
+    "select to_jsonb(d) from platform.tenant_domain d where d.tenant_id = $1",
+)];
 
 /// Tutti i dati dell'ente in un ZIP di file JSON Lines. Permesso `data.export`.
 #[utoipa::path(get, path = "/tenant-export", tag = "structure", security(("session" = [])),

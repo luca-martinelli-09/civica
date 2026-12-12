@@ -24,8 +24,6 @@ pub struct Me {
     /// Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi).
     #[sqlx(json)]
     pub roles: Vec<MyRole>,
-    /// L'operatore della piattaforma che sta usando questa sessione per assistenza.
-    pub support_operator: Option<String>,
     /// L'ente è in sola lettura per un abbonamento non pagato.
     pub read_only: bool,
     /// Moduli che l'ente ha tolto dal menu.
@@ -47,8 +45,7 @@ pub async fn show(account: CurrentAccount) -> laravel::Result<Json<Me>> {
     // SQL: ruoli di oggi in un `jsonb_agg` e campi da tabelle della piattaforma
     let me = crate::sql::query(
         "select a.id as account_id, a.email, a.locale, p.first_name, p.last_name, $2 as tenant_slug,
-                (select o.name from platform.operator o where o.id = $4) as support_operator,
-                $5 as read_only, $6 as tenant_locale,
+                $4 as read_only, $5 as tenant_locale,
                 (select t.hidden_modules from platform.tenant t where t.id = a.tenant_id) as hidden_modules,
                 a.totp_enabled_at is not null as two_factor_enabled, $3 as two_factor_setup_required,
                 coalesce((select jsonb_agg(distinct jsonb_build_object('id', r.id, 'name',
@@ -64,7 +61,6 @@ pub async fn show(account: CurrentAccount) -> laravel::Result<Json<Me>> {
     .bind(account.id)
     .bind(&account.tenant.slug)
     .bind(account.two_factor_setup_required)
-    .bind(account.operator_id)
     .bind(account.tenant.read_only)
     .bind(&account.tenant.default_locale)
     .one::<Me>()
