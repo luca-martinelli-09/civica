@@ -11,6 +11,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -36,7 +37,7 @@
 	let open = $state(false);
 	let types = $state<Schemas['RelationshipType'][]>([]);
 	let error = $state<string | null>(null);
-	let form = $state({ type: '', from: '', guardian: '', note: '' });
+	let form = $state({ type: '', from: '', guardians: [] as string[], note: '' });
 	let custom = $state<Record<string, unknown>>({});
 	let editing = $state<Schemas['PersonRelationship'] | null>(null);
 	let editOpen = $state(false);
@@ -90,7 +91,8 @@
 		form = {
 			type: types[0]?.id ?? '',
 			from: today(),
-			guardian: signers[0]?.person_id ?? '',
+			// tutti i tutori che possono firmare: chi non autorizza si toglie
+			guardians: signers.map((g) => g.person_id),
 			note: ''
 		};
 		open = true;
@@ -103,8 +105,7 @@
 				relationship_type_id: form.type,
 				person_id: person.id,
 				valid_from: form.from || null,
-				guardian_consent_person_id:
-					chosen?.guardian_consent_under != null && form.guardian ? form.guardian : null,
+				guardian_consent_person_ids: chosen?.guardian_consent_under != null ? form.guardians : [],
 				note: form.note || null,
 				custom: given(custom) as Schemas['NewRelationship']['custom']
 			} satisfies Schemas['NewRelationship']
@@ -145,13 +146,17 @@
 {#snippet typeCell(r: R)}
 	<span class="flex flex-col gap-1">
 		<span class="font-medium">{r.type_name}</span>
-		{#if shown(r).length > 0 || r.guardian_consent_name}
+		{#if shown(r).length > 0 || r.guardian_consents.length > 0}
 			<span class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
 				{#each shown(r) as v (v.key)}
 					{#if v.flag}<Badge variant="outline">{v.text}</Badge>{:else}<span>{v.text}</span>{/if}
 				{/each}
-				{#if r.guardian_consent_name}
-					<span>{m.rel_authorized_by({ name: r.guardian_consent_name })}</span>
+				{#if r.guardian_consents.length > 0}
+					<span
+						>{m.rel_authorized_by({
+							name: r.guardian_consents.map((g) => g.name).join(', ')
+						})}</span
+					>
 				{/if}
 			</span>
 		{/if}
@@ -223,20 +228,32 @@
 			<DatePicker id="rel-from" bind:value={form.from} />
 		</Field.Field>
 		{#if chosen?.guardian_consent_under != null}
-			<Field.Field>
-				<Field.FieldLabel for="rel-guardian">{m.rel_guardian()}</Field.FieldLabel>
-				<Choice
-					id="rel-guardian"
-					items={[
-						{ value: '', label: '—' },
-						...signers.map((g) => ({ value: g.person_id, label: `${g.first_name} ${g.last_name}` }))
-					]}
-					bind:value={form.guardian}
-				/>
+			<Field.FieldSet>
+				<Field.FieldLegend variant="label">{m.rel_guardian()}</Field.FieldLegend>
 				<Field.FieldDescription>
 					{m.rel_guardian_hint({ age: chosen.guardian_consent_under })}
 				</Field.FieldDescription>
-			</Field.Field>
+				<Field.FieldGroup class="gap-3">
+					{#each signers as g (g.person_id)}
+						<Field.Field orientation="horizontal">
+							<Checkbox
+								id="rel-guardian-{g.person_id}"
+								checked={form.guardians.includes(g.person_id)}
+								onCheckedChange={(on) =>
+									(form.guardians = on
+										? [...form.guardians, g.person_id]
+										: form.guardians.filter((id) => id !== g.person_id))}
+							/>
+							<Field.FieldLabel for="rel-guardian-{g.person_id}" class="font-normal">
+								{g.first_name}
+								{g.last_name}
+							</Field.FieldLabel>
+						</Field.Field>
+					{:else}
+						<Field.FieldDescription>{m.rel_no_guardians()}</Field.FieldDescription>
+					{/each}
+				</Field.FieldGroup>
+			</Field.FieldSet>
 		{/if}
 		<Field.Field>
 			<Field.FieldLabel for="rel-note">{m.access_note()}</Field.FieldLabel>

@@ -93,11 +93,13 @@
 	const sum = (p: Schemas['PortalPerson']) => lines(p).reduce((s, l) => s + l.amount, 0);
 	const total = $derived(picked.reduce((s, p) => s + sum(p), 0));
 
-	// la dichiarazione sull'altro genitore serve solo se un figlio accetta un'informativa che la chiede
+	// la dichiarazione sull'altro genitore serve solo se un figlio che ha un altro tutore accetta
+	// un'informativa che la chiede
 	const needsDeclaration = $derived(
 		picked.some(
 			(p) =>
 				p.relation === 'ward' &&
+				p.other_guardian &&
 				data.notices.some(
 					(n) => n.guardian_signature_rule === 'one_with_declaration' && plans[p.id].answers[n.id]
 				)

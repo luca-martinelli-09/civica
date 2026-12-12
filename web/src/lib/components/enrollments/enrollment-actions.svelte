@@ -222,7 +222,7 @@
 			method: 'POST',
 			body: {
 				guardian_id: signature.guardian,
-				declaration: signature.declaration
+				declaration: guardians.length > 1 && signature.declaration
 			} satisfies Schemas['SignatureInput']
 		});
 
@@ -470,16 +470,16 @@
 					bind:value={signature.guardian}
 				/>
 			</Field.Field>
-			<Field.Field orientation="horizontal">
-				<Checkbox
-					id="sign-declaration"
-					checked={signature.declaration}
-					onCheckedChange={(v) => (signature.declaration = v)}
-				/>
-				<Field.FieldLabel for="sign-declaration" class="font-normal">
-					{m.signatures_declaration()}
-				</Field.FieldLabel>
-			</Field.Field>
+			{#if guardians.length > 1}<Field.Field orientation="horizontal">
+					<Checkbox
+						id="sign-declaration"
+						checked={signature.declaration}
+						onCheckedChange={(v) => (signature.declaration = v)}
+					/>
+					<Field.FieldLabel for="sign-declaration" class="font-normal">
+						{m.signatures_declaration()}
+					</Field.FieldLabel>
+				</Field.Field>{/if}
 		</Field.FieldGroup>
 	{/if}
 </FormDialog>
