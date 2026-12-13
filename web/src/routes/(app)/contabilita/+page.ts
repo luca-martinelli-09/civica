@@ -1,5 +1,6 @@
 import { api, type Schemas } from '#lib/api.js';
 import { pageParams, sortParam } from '#lib/filters.js';
+import { today } from '#lib/format.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`, i nomi di MoneyTable) nel parametro `sort` dell'API. */
@@ -52,7 +53,13 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (filters.sort) query.set('sort', filters.sort);
 	const [accounts, movements, tags, centers, entities, expenses, payments, categories] =
 		await Promise.all([
-			api<Schemas['CashAccounts']>(`/cash-accounts?on=${filters.to}`, { fetch }),
+			// i saldi a fine periodo, ma non oltre oggi: a metà anno «al 31 dic» non è un saldo vero
+			api<Schemas['CashAccounts']>(
+				`/cash-accounts?on=${filters.to < today() ? filters.to : today()}`,
+				{
+					fetch
+				}
+			),
 			api<Schemas['MovementPage']>(`/movements?${query}${pageParams(url)}`, { fetch }),
 			api<Schemas['Tag'][]>('/tags', { fetch }),
 			api<Schemas['CostCenter'][]>('/cost-centers', { fetch }),
