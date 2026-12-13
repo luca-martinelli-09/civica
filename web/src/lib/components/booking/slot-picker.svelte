@@ -98,7 +98,9 @@
 					queued = !whole.free && picked !== null;
 					return;
 				}
-				const at = r.findIndex((x) => x.starts_at === picked);
+				// la scelta di prima può venire scritta in un altro formato (dal calendario): conta l'istante
+				const at = picked ? r.findIndex((x) => +new Date(x.starts_at) === +new Date(picked!)) : -1;
+				if (at >= 0) picked = r[at].starts_at;
 				const run = at < 0 ? [] : r.slice(at, at + count);
 				const still = run.length === count && (queued || run.every((x) => x.free));
 				if (!still) {

@@ -6,6 +6,8 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
+	import TableIcon from '@lucide/svelte/icons/table';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
 	import DoorOpenIcon from '@lucide/svelte/icons/door-open';
 	import EuroIcon from '@lucide/svelte/icons/euro';
@@ -13,6 +15,7 @@
 	import ScanLineIcon from '@lucide/svelte/icons/scan-line';
 	import ShapesIcon from '@lucide/svelte/icons/shapes';
 	import TagIcon from '@lucide/svelte/icons/tag';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Schemas } from '#lib/api.js';
@@ -24,6 +27,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { answersText } from '#lib/participation.js';
+	import BookingCalendar from './booking-calendar.svelte';
 	import type { PageProps } from './$types';
 
 	/** Tutte le prenotazioni di spazi ed eventi in un periodo, coi filtri; quelle nuove allo sportello. */
@@ -83,6 +87,21 @@
 		{ key: 'entrata', label: m.lc_booking_checked_in(), icon: ScanLineIcon, kind: 'bool' }
 	]);
 	const q = $derived(page.url.searchParams);
+
+	// tabella e calendario si scambiano periodo e filtri comuni; quelli della sola tabella cadono
+	function switchTo(calendar: boolean) {
+		const next = new URLSearchParams(); // eslint-disable-line svelte/prefer-svelte-reactivity
+		for (const k of ['spazio', 'tipo', 'stato']) if (q.get(k)) next.set(k, q.get(k)!);
+		if (calendar) {
+			next.set('vista', 'settimana');
+			next.set('giorno', data.from);
+		} else {
+			next.set('dal', data.from);
+			next.set('al', data.to);
+		}
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve()
+		goto(`${resolve('/(app)/prenotazioni')}?${next}`);
+	}
 	const where = $derived(q.get('spazio') ?? '');
 
 	const columns = $derived<Column<Schemas['Booking']>[]>([
@@ -193,37 +212,69 @@
 	description={m.bookings_description()}
 >
 	{@render add('default')}
+	{#snippet toolbar()}
+		<div
+			role="group"
+			aria-label={m.bookings_view()}
+			class="flex self-start rounded-md border p-0.5"
+		>
+			{#each [{ calendar: false, label: m.att_view_table(), icon: TableIcon }, { calendar: true, label: m.att_view_calendar(), icon: CalendarDaysIcon }] as v (v.calendar)}
+				<Button
+					size="sm"
+					variant={!!data.view === v.calendar ? 'secondary' : 'ghost'}
+					aria-pressed={!!data.view === v.calendar}
+					onclick={() => !!data.view !== v.calendar && switchTo(v.calendar)}
+				>
+					<v.icon data-icon="inline-start" />
+					{v.label}
+				</Button>
+			{/each}
+		</div>
+	{/snippet}
 </PageHeader>
 
-<div class="flex flex-col gap-4">
-	<FilterBar fields={filterFields} searchLabel={m.lc_booking_search()}>
-		{#snippet actions()}
-			{#if data.spaces.length}
-				<ExportLink
-					list="bookings"
-					params={{ space_id: where || data.spaces[0].id, from: data.from, to: data.to }}
-				/>
-			{/if}
-		{/snippet}
-	</FilterBar>
+{#if data.view && data.anchor && data.span}
+	<div class="flex flex-col gap-4">
+		<BookingCalendar
+			spaces={data.spaces}
+			bookings={data.bookings}
+			view={data.view}
+			anchor={data.anchor}
+			span={data.span}
+			hours={data.hours}
+		/>
+	</div>
+{:else}
+	<div class="flex flex-col gap-4">
+		<FilterBar fields={filterFields} searchLabel={m.lc_booking_search()}>
+			{#snippet actions()}
+				{#if data.spaces.length}
+					<ExportLink
+						list="bookings"
+						params={{ space_id: where || data.spaces[0].id, from: data.from, to: data.to }}
+					/>
+				{/if}
+			{/snippet}
+		</FilterBar>
 
-	<DataTable
-		rows={data.bookings.items}
-		key={(b) => b.id}
-		label={m.bookings_title()}
-		{columns}
-		menu={rowMenu}
-		muted={(b) => CLOSED.includes(b.status)}
-		name={(b) => b.person_name}
-		empty={{
-			title: m.bookings_empty_title(),
-			description: m.bookings_none_period(),
-			action: add
-		}}
-		filtered={filtering(q, filterFields, ['cerca'])}
-		onclear={() => clearFilters(filterFields, ['cerca'])}
-		defaultSort="quando"
-		paged
-	/>
-	<Pagination total={data.bookings.total} perPage={data.bookings.per_page} />
-</div>
+		<DataTable
+			rows={data.bookings.items}
+			key={(b) => b.id}
+			label={m.bookings_title()}
+			{columns}
+			menu={rowMenu}
+			muted={(b) => CLOSED.includes(b.status)}
+			name={(b) => b.person_name}
+			empty={{
+				title: m.bookings_empty_title(),
+				description: m.bookings_none_period(),
+				action: add
+			}}
+			filtered={filtering(q, filterFields, ['cerca'])}
+			onclear={() => clearFilters(filterFields, ['cerca'])}
+			defaultSort="quando"
+			paged
+		/>
+		<Pagination total={data.bookings.total} perPage={data.bookings.per_page} />
+	</div>
+{/if}
