@@ -330,7 +330,10 @@
 						)}
 						style="top: {y(t.start)}px; height: {Math.max(y(t.end) - y(t.start), 18)}px"
 					>
-						{hhmm(t.start)}–{hhmm(t.end)}{t.problem ? ` · ${problems[t.problem]()}` : ''}
+						<!-- su fondo pieno, per leggerla sopra la prenotazione che copre -->
+						<span class="rounded bg-card px-1 shadow-sm"
+							>{hhmm(t.start)}–{hhmm(t.end)}{t.problem ? ` · ${problems[t.problem]()}` : ''}</span
+						>
 					</div>
 				{/if}
 				{#if c.day === today}
