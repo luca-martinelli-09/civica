@@ -3787,7 +3787,9 @@ async fn incasso_stripe_senza_webhook(app: laravel::Application) {
         (format!("cs_paid_{run}"), 5),
         (format!("cs_expired_{run}"), 5),
         (format!("cs_open_{run}"), 5),
-        (format!("cs_paid_new_{run}"), 0),
+        // aperta "fra un'ora": sotto carico il test dura più dei due minuti dopo cui una sessione
+        // si controlla, e una aperta adesso diventerebbe controllabile prima del secondo giro
+        (format!("cs_paid_new_{run}"), -60),
     ];
     tenancy::run(tenant, async || {
         for (session, minutes) in &sessions {
