@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -38,7 +38,7 @@
 		} finally {
 			busy = false;
 			if (input) input.value = '';
-			await invalidateAll();
+			await reload();
 		}
 	}
 
@@ -46,7 +46,7 @@
 		error = null;
 		try {
 			await api(`/asset-files/${f.id}`, { method: 'DELETE' });
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = failed(e);
 		}

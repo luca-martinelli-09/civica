@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -60,7 +60,7 @@
 				method: 'POST',
 				body: { status_id: status.id, position } satisfies Schemas['MoveInput']
 			});
-			await invalidateAll();
+			await reload();
 			if (task.status_id !== status.id && status.category !== 'open' && task.contacts.length > 0)
 				prompt = {
 					task,

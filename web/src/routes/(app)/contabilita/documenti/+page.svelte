@@ -6,7 +6,7 @@
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import UserIcon from '@lucide/svelte/icons/user';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
@@ -123,7 +123,7 @@
 		try {
 			await api(path, { method: 'POST', body });
 			toast(m.done());
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today as todayIso } from '#lib/format.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
 	import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
@@ -14,7 +15,7 @@
 	let { family }: { family: Schemas['PortalPerson'][] } = $props();
 
 	const wards = $derived(family.filter((p) => p.relation === 'ward'));
-	const today = new Date().toLocaleDateString('sv');
+	const today = todayIso();
 
 	let childOpen = $state(false);
 	let child = $state({ first_name: '', last_name: '', birth_date: '', tax_code: '' });

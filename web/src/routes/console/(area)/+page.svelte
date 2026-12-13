@@ -65,7 +65,8 @@
 <svelte:head><title>{m.console_nav_tenants()} · {m.console_title()}</title></svelte:head>
 
 {#snippet nameCell(t: Row)}
-	<span class="block font-medium">{t.name}</span>
+	<!-- il link apre la riga anche da tastiera; il clic sulla riga è una scorciatoia -->
+	<a class="block font-medium underline-offset-4 hover:underline" href={href(t)}>{t.name}</a>
 	<span class="block text-xs text-muted-foreground">{t.slug}</span>
 {/snippet}
 {#snippet createdCell(t: Row)}<span class="tabular-nums">{date(t.created_at)}</span>{/snippet}

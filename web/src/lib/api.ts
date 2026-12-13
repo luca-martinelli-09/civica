@@ -53,6 +53,20 @@ export async function apiRaw(path: string, init: Init = {}): Promise<Response> {
 	return res;
 }
 
+/** Il testo da mostrare per un errore qualsiasi: quello tradotto dell'API o «errore interno». */
+export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : m.error_internal());
+
+/**
+ * Per un `.catch` dove chi non ha il permesso vede la pagina senza quella parte: il 403 diventa
+ * `empty`, ogni altro errore (rete, 500, sessione scaduta) resta un errore e si mostra.
+ */
+export const unlessForbidden =
+	<T>(empty: T) =>
+	(e: unknown): T => {
+		if (e instanceof ApiError && e.status === 403) return empty;
+		throw e;
+	};
+
 export async function api<T>(path: string, init: Init = {}): Promise<T> {
 	const res = await apiRaw(path, init);
 	return (res.status === 204 ? undefined : await res.json()) as T;

@@ -22,7 +22,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -121,7 +121,7 @@
 								? { after_days: Number(form.feeAfter), percent: Number(form.feeValue) }
 								: {
 										after_days: Number(form.feeAfter),
-										amount_cents: Math.round(Number(form.feeValue) * 100)
+										amount_cents: toCents(form.feeValue)
 									}
 							: null
 				}

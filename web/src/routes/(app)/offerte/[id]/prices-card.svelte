@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -60,7 +60,7 @@
 				...prices,
 				{ ...p, code: `${p.code}-${n}`, label: m.prices_copy_label({ name: p.label }) }
 			]);
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -41,7 +41,7 @@
 				body: { code: value } satisfies Schemas['ScanInput']
 			});
 			code = '';
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

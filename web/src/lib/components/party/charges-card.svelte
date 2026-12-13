@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { today as localDay } from '#lib/format.js';
-	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import BanknoteIcon from '@lucide/svelte/icons/banknote';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -30,15 +29,11 @@
 	import { day, methodLabel, paymentState, type State } from '#lib/movements.js';
 	import { downloadCsv, euros } from '#lib/csv.js';
 	import { api, type Schemas } from '#lib/api.js';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import ChargeCancelDialog from './charge-cancel-dialog.svelte';
+	import DonationDialog from './donation-dialog.svelte';
+	import PaymentDialog, { type CheckoutLink, type OpenInstallment } from './payment-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import Choice from '#lib/components/app/choice.svelte';
-	import Combobox, { type ComboItem } from '#lib/components/app/combobox.svelte';
-	import { searchOrganizations } from '#lib/search.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -79,7 +74,6 @@
 
 	let actions = $state<PaymentActions>();
 
-	type Open = Schemas['Installment'] & { label: string; left: number; charge: string };
 	// rate ancora da pagare, dalla più vecchia
 	const open = $derived(
 		charges
@@ -87,7 +81,7 @@
 			.flatMap((c) =>
 				c.installments
 					.filter((i) => !i.cancelled && i.paid_cents < i.amount_cents)
-					.map((i): Open => ({
+					.map((i): OpenInstallment => ({
 						...i,
 						label: c.installments.length > 1 ? `${c.description} · ${i.seq}` : c.description,
 						charge: c.id,
@@ -418,44 +412,16 @@
 		]);
 	}
 
-	let dialog = $state(false);
-	let picked = $state<string[]>([]);
-	let form = $state({
-		payer: '',
-		method: 'cash',
-		euros: 0,
-		on: today,
-		note: '',
-		receipt: true,
-		email: true
-	});
-
-	// erogazione liberale della persona: ricevuta a parte, detraibile se tracciabile
-	let donateOpen = $state(false);
-	let entities = $state<{ id: string; name: string }[]>([]);
-	let gift = $state({
-		entity: '',
-		euros: null as number | null,
-		method: 'bank_transfer',
-		on: today
-	});
-	async function startDonation() {
-		const branding = await api<Schemas['Branding'][]>('/branding');
-		entities = branding.map((b) => ({ id: b.legal_entity_id, name: b.name }));
-		gift = { entity: entities[0]?.id ?? '', euros: null, method: 'bank_transfer', on: today };
-		donateOpen = true;
+	// «Registra incasso»: le rate proposte le sceglie il dialogo, dagli addebiti indicati
+	let payOpen = $state(false);
+	let payChosen = $state<string[] | undefined>();
+	function start(chosen?: string[]) {
+		payChosen = chosen;
+		payOpen = true;
 	}
-	const donate = () =>
-		api('/donations', {
-			method: 'POST',
-			body: {
-				legal_entity_id: gift.entity,
-				donor_person_id: person,
-				amount_cents: Math.round((gift.euros ?? 0) * 100),
-				method: gift.method,
-				received_on: gift.on
-			} satisfies Schemas['DonationInput']
-		});
+	// erogazione liberale della persona
+	let donateOpen = $state(false);
+	const startDonation = () => (donateOpen = true);
 
 	// addebito a mano, fuori da un'offerta (un libro, un rimborso spese): poi si incassa come gli altri
 	let chargeOpen = $state(false);
@@ -474,12 +440,6 @@
 	// annullo di un addebito a mano senza incassi
 	let cancelling = $state<Schemas['Charge'] | null>(null);
 	let cancelOpen = $state(false);
-	let cancelReason = $state('');
-	const cancelCharge = () =>
-		api(`/charges/${cancelling?.id}/cancellation`, {
-			method: 'POST',
-			body: { reason: cancelReason } satisfies Schemas['ChargeCancellationInput']
-		});
 	// da dove viene un addebito: dove si apre e da dove si chiude. L'API dà l'offerta ma non l'id
 	// dell'origine, perciò si apre la sezione della scheda che la elenca.
 	type Origin = { href?: string; open: string; reason: string };
@@ -532,67 +492,8 @@
 	const seePayments = () =>
 		document.getElementById('incassi')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-	const pickedLeft = $derived(
-		open.filter((i) => picked.includes(i.id)).reduce((s, i) => s + i.left, 0)
-	);
-
-	function start(chosen?: string[]) {
-		// proposte: le rate degli addebiti scelti, oppure le scadute e la prossima
-		const next = open.find((i) => i.due_date >= today);
-		picked = chosen?.length
-			? open.filter((i) => chosen.includes(i.charge)).map((i) => i.id)
-			: open.filter((i) => i.due_date < today || i.id === next?.id).map((i) => i.id);
-		form = {
-			payer: payers[0]?.id ?? person,
-			method: 'cash',
-			euros: 0,
-			on: today,
-			note: '',
-			receipt: true,
-			email: true
-		};
-		form.euros = pickedLeft / 100;
-		dialog = true;
-	}
-
-	function toggle(id: string, on: boolean) {
-		picked = on ? [...picked, id] : picked.filter((x) => x !== id);
-		form.euros = pickedLeft / 100;
-	}
-
-	// voucher: la quota la paga un'organizzazione (Comune, Regione), senza ricevuta alla famiglia
-	let voucherOrg = $state<ComboItem | null>(null);
-
-	// l'ente paga da sé (ma può pagare anche una persona per lui)
-	const entityPays = $derived(organization && form.payer === person);
-
 	// pagamento online: nasce in attesa, il link va a chi paga
-	let link = $state<(Schemas['Checkout'] & { emailed: boolean }) | null>(null);
-	const save = () =>
-		form.method === 'online'
-			? api<Schemas['Checkout']>('/payments/online', {
-					method: 'POST',
-					body: {
-						payer_person_id: form.payer,
-						installment_ids: picked,
-						provider: 'auto',
-						send_email: form.email
-					} satisfies Schemas['CheckoutInput']
-				}).then((c) => (link = { ...c, emailed: form.email }))
-			: api('/payments', {
-					method: 'POST',
-					body: {
-						payer_person_id: form.method === 'voucher' || entityPays ? null : form.payer,
-						payer_organization_id:
-							form.method === 'voucher' ? (voucherOrg?.value ?? null) : entityPays ? person : null,
-						method: form.method,
-						amount_cents: Math.round(form.euros * 100),
-						received_on: form.on,
-						note: form.note || null,
-						installment_ids: picked,
-						issue_receipt: form.receipt
-					} satisfies Schemas['PaymentInput']
-				});
+	let link = $state<CheckoutLink | null>(null);
 </script>
 
 {#snippet chargeMenu(row: MoneyRow<Row>)}
@@ -668,7 +569,7 @@
 					{:else}
 						<DropdownMenu.Item
 							variant="destructive"
-							onSelect={() => ((cancelling = r.charge), (cancelReason = ''), (cancelOpen = true))}
+							onSelect={() => ((cancelling = r.charge), (cancelOpen = true))}
 						>
 							{m.charge_cancel()}
 						</DropdownMenu.Item>
@@ -924,149 +825,17 @@
 	kind={amountKind}
 />
 
-<FormDialog
-	bind:open={cancelOpen}
-	destructive
-	title={m.charge_cancel_title({ name: cancelling?.description ?? '' })}
-	description={m.charge_cancel_hint()}
-	submitLabel={m.charge_cancel()}
-	onsubmit={cancelCharge}
->
-	<Field.Field>
-		<Field.FieldLabel for="cancel-reason">{m.members_reason()}</Field.FieldLabel>
-		<Input id="cancel-reason" required maxlength={200} bind:value={cancelReason} />
-	</Field.Field>
-</FormDialog>
+<ChargeCancelDialog bind:open={cancelOpen} charge={cancelling} />
 
-<FormDialog bind:open={donateOpen} title={m.donation_new()} onsubmit={donate}>
-	<Field.FieldGroup>
-		{#if entities.length > 1}
-			<Field.Field>
-				<Field.FieldLabel for="gift-entity">{m.ms_entity()}</Field.FieldLabel>
-				<Choice
-					id="gift-entity"
-					items={entities.map((e) => ({ value: e.id, label: e.name }))}
-					bind:value={gift.entity}
-				/>
-			</Field.Field>
-		{/if}
-		<div class="grid gap-4 sm:grid-cols-3">
-			<Field.Field>
-				<Field.FieldLabel for="gift-amount">{m.prices_amount()}</Field.FieldLabel>
-				<Input
-					id="gift-amount"
-					type="number"
-					min="0.01"
-					step="0.01"
-					required
-					bind:value={gift.euros}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="gift-method">{m.payments_method()}</Field.FieldLabel>
-				<Choice
-					id="gift-method"
-					items={['bank_transfer', 'pos', 'check', 'cash'].map((method) => ({
-						value: method,
-						label: methodLabel(method)
-					}))}
-					bind:value={gift.method}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="gift-on">{m.payments_on()}</Field.FieldLabel>
-				<DatePicker id="gift-on" required bind:value={gift.on} />
-			</Field.Field>
-		</div>
-		<Field.FieldDescription>{m.donation_hint()}</Field.FieldDescription>
-	</Field.FieldGroup>
-</FormDialog>
+<DonationDialog bind:open={donateOpen} {person} />
 
-<FormDialog bind:open={dialog} title={m.payments_new()} onsubmit={save}>
-	<Field.FieldGroup>
-		<Field.FieldSet>
-			<Field.FieldLegend variant="label">{m.payments_installments()}</Field.FieldLegend>
-			{#each open as i (i.id)}
-				<Field.Field orientation="horizontal">
-					<Checkbox
-						id="pay-{i.id}"
-						checked={picked.includes(i.id)}
-						onCheckedChange={(v) => toggle(i.id, v)}
-					/>
-					<Field.FieldLabel for="pay-{i.id}" class="flex-1 font-normal">
-						<span class="flex-1">{i.label} · {day(i.due_date)}</span>
-						<span class="tabular-nums">{money(i.left)}</span>
-					</Field.FieldLabel>
-				</Field.Field>
-			{/each}
-		</Field.FieldSet>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="pay-amount">{m.prices_amount()}</Field.FieldLabel>
-				<Input
-					id="pay-amount"
-					type="number"
-					min="0.01"
-					step="0.01"
-					required
-					bind:value={form.euros}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pay-on">{m.payments_on()}</Field.FieldLabel>
-				<DatePicker id="pay-on" required bind:value={form.on} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pay-method">{m.payments_method()}</Field.FieldLabel>
-				<Choice
-					id="pay-method"
-					items={organization
-						? Object.entries(methods)
-								.filter(([code]) => code !== 'credit')
-								.map(([code, label]) => ({ value: code, label: label() }))
-						: [
-								...Object.entries(methods).map(([code, label]) => ({
-									value: code,
-									label: label()
-								})),
-								{ value: 'online', label: m.payment_method_online() }
-							]}
-					bind:value={form.method}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="pay-payer">{m.payments_payer()}</Field.FieldLabel>
-				{#if form.method === 'voucher'}
-					<Combobox id="pay-payer" search={searchOrganizations} bind:value={voucherOrg} />
-				{:else}
-					<Choice
-						id="pay-payer"
-						items={payers.map((p) => ({ value: p.id, label: p.name }))}
-						bind:value={form.payer}
-					/>
-				{/if}
-			</Field.Field>
-		</div>
-		<Field.Field>
-			<Field.FieldLabel for="pay-note">{m.payments_note()}</Field.FieldLabel>
-			<Input id="pay-note" bind:value={form.note} />
-		</Field.Field>
-		{#if form.method === 'voucher'}
-			<Field.FieldDescription>{m.payments_voucher_hint()}</Field.FieldDescription>
-		{/if}
-		{#if form.method === 'online'}
-			<Field.Field orientation="horizontal">
-				<Checkbox id="pay-email" bind:checked={form.email} />
-				<Field.FieldLabel for="pay-email" class="font-normal"
-					>{m.online_link_email()}</Field.FieldLabel
-				>
-			</Field.Field>
-		{/if}
-		<Field.Field orientation="horizontal">
-			<Checkbox id="pay-receipt" disabled={form.method === 'voucher'} bind:checked={form.receipt} />
-			<Field.FieldLabel for="pay-receipt" class="font-normal"
-				>{m.receipts_with_payment()}</Field.FieldLabel
-			>
-		</Field.Field>
-	</Field.FieldGroup>
-</FormDialog>
+<PaymentDialog
+	bind:open={payOpen}
+	{person}
+	{organization}
+	installments={open}
+	{payers}
+	{methods}
+	chosen={payChosen}
+	onlink={(l) => (link = l)}
+/>

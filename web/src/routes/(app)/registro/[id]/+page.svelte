@@ -7,7 +7,8 @@
 	import { changed, snapshot } from '#lib/dirty.js';
 	import { redrawForm } from '#lib/form-view.svelte.js';
 	import { toast } from '#lib/toast.svelte.js';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -81,7 +82,7 @@
 				method: 'POST',
 				body: { person_id: person }
 			});
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError
@@ -123,7 +124,7 @@
 			// inviata si resta sulla lezione, coi dati ricaricati
 			if (outcome === 'sent') {
 				toast(m.saved());
-				await invalidateAll();
+				await reload();
 				saved = snapshot([chosen, marks, content, note]);
 				busy = false;
 				return;

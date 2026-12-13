@@ -17,7 +17,7 @@
 
 	/** Il riquadro dei pagamenti: quanto resta da pagare e quanto è già scaduto. */
 	export function moneyTile(charges: Schemas['Charge'][], href: string): SummaryTile {
-		const today = new Date().toLocaleDateString('sv');
+		const today = todayIso();
 		const open = charges
 			.filter((c) => !c.cancelled)
 			.flatMap((c) => c.installments.filter((i) => !i.cancelled && i.paid_cents < i.amount_cents));
@@ -35,7 +35,7 @@
 
 <script lang="ts">
 	import { api } from '#lib/api.js';
-	import { dateTime } from '#lib/format.js';
+	import { dateTime, today as todayIso } from '#lib/format.js';
 
 	/**
 	 * Il riassunto della panoramica di una persona o di un'organizzazione: un riquadro cliccabile

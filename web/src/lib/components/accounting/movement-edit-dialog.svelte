@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { api, type Schemas } from '#lib/api.js';
+	import { toCents } from '#lib/revenue.js';
+	import { api, errorText, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import Combobox, { type ComboItem } from '#lib/components/app/combobox.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
@@ -36,9 +37,13 @@
 		description: ''
 	});
 	let impact = $state<Schemas['MovementImpact'] | null>(null);
+	let impactError = $state<string | null>(null);
 	let done = $state<string | undefined>();
 	$effect(() => {
 		impact = null;
+		impactError = null;
+		// chiuso o cambiato movimento, la risposta di prima non scrive più
+		let stale = false;
 		done = undefined;
 		const mv = movement;
 		if (!open || !mv) return;
@@ -51,14 +56,15 @@
 			description: mv.description
 		};
 		impactOf([mv])
-			.then(([i]) => (impact = i))
-			.catch(() => {});
+			.then(([i]) => !stale && (impact = i))
+			.catch((err) => !stale && (impactError = errorText(err)));
+		return () => (stale = true);
 	});
 
 	async function save() {
 		const mv = movement;
 		if (!mv || !fields) return;
-		const cents = Math.round(form.euros * 100);
+		const cents = toCents(form.euros);
 		const body: Schemas['MovementEdit'] = {};
 		if (fields.day && form.day !== mv.day) body.day = form.day;
 		if (cents !== Math.abs(mv.amount_cents)) body.amount_cents = cents;
@@ -86,7 +92,7 @@
 	onsubmit={save}
 >
 	<Field.FieldGroup>
-		<MovementImpact {impact} />
+		<MovementImpact {impact} error={impactError} />
 		{#if fields?.description}
 			<Field.Field>
 				<Field.FieldLabel for="mv-desc"

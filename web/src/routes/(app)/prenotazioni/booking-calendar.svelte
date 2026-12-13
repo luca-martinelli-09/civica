@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
@@ -348,7 +349,7 @@
 				{/if}
 			</section>
 		{:else}
-			<p class="text-sm text-muted-foreground">{m.bookings_none_period()}</p>
+			<EmptyState compact title={m.bookings_none_period()} />
 		{/each}
 	</div>
 {/if}

@@ -1,5 +1,6 @@
 import { resolve } from '$app/paths';
-import { api, type Schemas } from '#lib/api.js';
+import { api, type Schemas, unlessForbidden } from '#lib/api.js';
+import { localPath } from '#lib/local-path.js';
 import type { PageLoad } from './$types';
 
 /**
@@ -18,17 +19,15 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
 		task ? api<Schemas['ContactLog'][]>(`/contact-logs?task_id=${task.id}`, { fetch }) : [],
 		task || projectId
 			? []
-			: api<Schemas['ProjectSummary'][]>('/projects', { fetch }).catch(() => []),
+			: api<Schemas['ProjectSummary'][]>('/projects', { fetch }).catch(unlessForbidden([])),
 		personId ? api<Schemas['Person']>(`/persons/${personId}`, { fetch }) : null
 	]);
-	const da = q.get('da');
 	const back =
-		da && /^\/(?![/\\])/.test(da)
-			? da
-			: projectId
-				? resolve('/(app)/progetti/[id]', { id: projectId })
-				: personId
-					? resolve('/(app)/persone/[id]', { id: personId })
-					: resolve('/(app)/cose-da-fare');
+		localPath(q.get('da'), url.origin) ??
+		(projectId
+			? resolve('/(app)/progetti/[id]', { id: projectId })
+			: personId
+				? resolve('/(app)/persone/[id]', { id: personId })
+				: resolve('/(app)/cose-da-fare'));
 	return { task, logs, projects, projectId, person, back };
 };

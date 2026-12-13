@@ -1,4 +1,4 @@
-import { api, type Schemas } from '#lib/api.js';
+import { api, type Schemas, unlessForbidden } from '#lib/api.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
@@ -6,11 +6,17 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		api<Schemas['Booking']>(`/bookings/${params.id}`, { fetch }),
 		api<Schemas['BookableSpace'][]>('/bookable-spaces', { fetch }),
 		// il registro è della segreteria: chi non lo vede ha la pagina senza
-		api<Schemas['ActivityEntry'][]>(`/bookings/${params.id}/activity`, { fetch }).catch(() => []),
+		api<Schemas['ActivityEntry'][]>(`/bookings/${params.id}/activity`, { fetch }).catch(
+			unlessForbidden([])
+		),
 		// le note sono degli operatori che vedono le persone: chi no, ha la pagina senza
-		api<Schemas['NoteItem'][]>(`/bookings/${params.id}/notes`, { fetch }).catch(() => null),
+		api<Schemas['NoteItem'][]>(`/bookings/${params.id}/notes`, { fetch }).catch(
+			unlessForbidden(null)
+		),
 		// firme dei tutori e consensi dei minori, per la segreteria: chi non li vede ha la pagina senza
-		api<Schemas['MinorSigning'][]>(`/bookings/${params.id}/signatures`, { fetch }).catch(() => [])
+		api<Schemas['MinorSigning'][]>(`/bookings/${params.id}/signatures`, { fetch }).catch(
+			unlessForbidden([])
+		)
 	]);
 	// i pagamenti come nella scheda della persona, solo per l'addebito della prenotazione
 	const person = <T>(path: string) => api<T>(`/persons/${booking.person_id}${path}`, { fetch });

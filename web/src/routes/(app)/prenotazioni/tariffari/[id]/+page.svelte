@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -99,7 +100,7 @@
 			items: rows.map((r) => ({
 				code: r.code || slug(r.label),
 				label: r.label,
-				amount_cents: Math.round((Number(r.euros) || 0) * 100),
+				amount_cents: toCents(r.euros),
 				capacity: Number(r.capacity) || null,
 				condition: write(r)
 			}))

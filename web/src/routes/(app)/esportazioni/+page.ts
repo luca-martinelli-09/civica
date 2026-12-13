@@ -1,4 +1,5 @@
-import { api, ApiError, type Schemas } from '#lib/api.js';
+import { toCents } from '#lib/revenue.js';
+import { api, ApiError, type Schemas, unlessForbidden } from '#lib/api.js';
 import { pageParams } from '#lib/filters.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { PageLoad } from './$types';
@@ -6,7 +7,8 @@ import { BOOL_KEYS, CENTS_KEYS, LIST_KEYS, type ListKey } from './keys.js';
 
 /** L'elenco scelto (`?elenco=`) con i suoi filtri, l'anteprima e i modelli salvati. */
 export const load: PageLoad = async ({ fetch, url }) => {
-	const optional = <T>(path: string, fallback: T) => api<T>(path, { fetch }).catch(() => fallback);
+	const optional = <T>(path: string, fallback: T) =>
+		api<T>(path, { fetch }).catch(unlessForbidden(fallback));
 	const [lists, exports, structure] = await Promise.all([
 		api<Schemas['ListInfo'][]>('/lists', { fetch }),
 		optional<Schemas['Exports'] | null>(`/exports?${pageParams(url).slice(1)}`, null),
@@ -22,7 +24,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		if (!value) continue;
 		params[key] = value;
 		if (BOOL_KEYS.includes(key)) query[key] = String(value === '1' || value === 'true');
-		else if (CENTS_KEYS.includes(key)) query[key] = String(Math.round(Number(value) * 100));
+		else if (CENTS_KEYS.includes(key)) query[key] = String(toCents(value));
 		else query[key] = value;
 	}
 	const page = url.searchParams.get('pagina') ?? '1';
@@ -55,7 +57,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 					fetch
 				})
 					.then((p) => p.subjects)
-					.catch(() => [])
+					.catch(unlessForbidden([]))
 			: [],
 		list && !url.searchParams.get('vista')
 			? api<Schemas['ListPreview']>(

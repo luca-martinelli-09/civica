@@ -1,3 +1,4 @@
+import { toCents } from '#lib/revenue.js';
 import { api, type Schemas } from '#lib/api.js';
 import { pageParams, sortParam } from '#lib/filters.js';
 import { today } from '#lib/format.js';
@@ -34,7 +35,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		document: p.get('documento') ?? '',
 		sort: sortParam(p, SORTS)
 	};
-	const cents = (v: string) => String(Math.round(Number(v) * 100));
+	const cents = (v: string) => String(toCents(v));
 	const bool = (v: string) => String(v === '1');
 	const query = new URLSearchParams({ from: filters.from, to: filters.to });
 	if (filters.account) query.set('cash_account_id', filters.account);

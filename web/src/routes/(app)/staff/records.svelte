@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -44,7 +44,7 @@
 				method: 'POST',
 				body: { approve: true, reason: null } satisfies Schemas['ClaimDecision']
 			});
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

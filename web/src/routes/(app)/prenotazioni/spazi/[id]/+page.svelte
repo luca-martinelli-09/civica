@@ -1,13 +1,15 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, errorText, type Schemas } from '#lib/api.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
@@ -26,9 +28,10 @@
 	import { emptyForm, withKeys } from '#lib/participation.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 	import { slug } from '#lib/slug.js';
 	import PeriodDialog from '../period-dialog.svelte';
+	import RatesSection, { type RateRow } from './rates-section.svelte';
 	import type { PageProps } from './$types';
 
 	/** Prenotabilità di uno spazio: chi prenota, posti, orari di apertura, regole e tariffe per fascia. */
@@ -42,31 +45,8 @@
 		return name.charAt(0).toUpperCase() + name.slice(1);
 	};
 	type Day = { open: boolean; bands: { from: string; to: string }[] };
-	type RateRow = {
-		label: string;
-		mode: string;
-		euros: number;
-		from: string;
-		to: string;
-		members: boolean;
-		/** Condizione diversa da "solo soci", scritta nel file di configurazione: resta com'è. */
-		other: unknown;
-		formula: string;
-		cap: number | null;
-	};
 	const MEMBERS = { field: 'booking.member', op: 'eq', value: true };
 	const isMembers = (c: unknown) => JSON.stringify(c) === JSON.stringify(MEMBERS);
-	const newRate = (): RateRow => ({
-		label: '',
-		mode: 'per_slot',
-		euros: 0,
-		from: '',
-		to: '',
-		members: false,
-		other: null,
-		formula: '',
-		cap: null
-	});
 	/** La condizione che la pagina sa scrivere: iscritti a un'offerta. Le altre restano com'erano. */
 	const enrolledIn = (c: unknown): string | null => {
 		const x = c as { field?: string; op?: string; value?: unknown } | null;
@@ -158,6 +138,8 @@
 		capacity: number | null;
 	};
 	const isDate = (p: Schemas['SpacePeriod']) => p.kind === 'open' && p.code.startsWith('data-');
+	// le date e la modalità partono dai periodi salvati, una volta sola: poi le cambia il modulo
+	// svelte-ignore state_referenced_locally
 	let dates = $state<DateRow[]>(
 		periods.filter(isDate).flatMap((p) =>
 			(Object.values(p.hours as Record<string, DateBand[]>)[0] ?? []).map((b) => ({
@@ -170,19 +152,25 @@
 		)
 	);
 	const noHours = !Object.keys(hours).length;
+	// svelte-ignore state_referenced_locally
 	let mode = $state<'weekly' | 'dates'>(
 		noHours && (dates.length > 0 || (!periods.length && s.kind === 'event')) ? 'dates' : 'weekly'
 	);
 	// posti presi e liberi delle date già salvate, come li vede chi prenota
 	let booked = $state<Record<string, Schemas['SpaceDay']>>({});
+	let bookedError = $state<string | null>(null);
 	$effect(() => {
+		bookedError = null;
 		api<Schemas['SpaceDay'][]>(`/spaces/${data.space.id}/days`)
 			.then((list) => (booked = Object.fromEntries(list.map((d) => [d.day, d]))))
-			.catch(() => (booked = {}));
+			.catch((e) => {
+				booked = {};
+				bookedError = errorText(e);
+			});
 	});
 	function addDate() {
 		const last = dates.at(-1)?.day;
-		const base = Date.parse(`${last ?? new Date().toLocaleDateString('sv')}T12:00:00`);
+		const base = Date.parse(`${last ?? todayIso()}T12:00:00`);
 		dates.push({
 			day: new Date(base + (last ? 7 : 1) * 86_400_000).toLocaleDateString('sv'),
 			allDay: true,
@@ -237,10 +225,6 @@
 			periods.push({ ...p, code });
 		} else periods[periodAt] = { ...p, code: periods[periodAt].code };
 	}
-	function movePeriod(i: number, by: number) {
-		const [p] = periods.splice(i, 1);
-		periods.splice(i + by, 0, p);
-	}
 	// un periodo che torna ogni anno si legge senza l'anno
 	const shortDate = (iso: string, yearly: boolean) =>
 		yearly
@@ -249,11 +233,6 @@
 					month: 'short'
 				})
 			: date(iso);
-	const periodColumns: Column<Schemas['SpacePeriod']>[] = [
-		{ label: m.org_name(), cell: periodName, primary: true },
-		{ label: m.economics_kind(), cell: periodKind_, from: 'lg' },
-		{ label: m.period_col_dates(), cell: periodDates }
-	];
 
 	const back = resolve('/(app)/prenotazioni/spazi');
 	const save = () =>
@@ -282,12 +261,12 @@
 					code: slug(r.label) || 'tariffa',
 					label: r.label,
 					pricing_mode: r.mode,
-					amount_cents: Math.round(r.euros * 100),
+					amount_cents: toCents(r.euros),
 					from_time: r.from ? `${r.from}:00` : null,
 					to_time: r.to ? `${r.to}:00` : null,
 					condition: (r.members ? MEMBERS : r.other) as Schemas['Rate']['condition'],
 					formula: r.mode === 'formula' ? r.formula : null,
-					max_amount_cents: r.cap ? Math.round(r.cap * 100) : null,
+					max_amount_cents: r.cap ? toCents(r.cap) : null,
 					version: 0
 				})),
 				form: withKeys(participation),
@@ -305,7 +284,6 @@
 		});
 </script>
 
-{#snippet periodName(p: Schemas['SpacePeriod'])}<span class="font-medium">{p.name}</span>{/snippet}
 {#snippet periodKind_(p: Schemas['SpacePeriod'])}
 	<Badge variant={p.kind === 'open' ? 'secondary' : 'outline'}>
 		{p.kind === 'open' ? m.period_kind_open() : m.period_kind_closed()}
@@ -322,12 +300,6 @@
 		name={p.name}
 		actions={[
 			{ label: m.edit(), onselect: () => editPeriod(i) },
-			{ label: m.period_up(), disabled: i === 0, onselect: () => movePeriod(i, -1) },
-			{
-				label: m.period_down(),
-				disabled: i === periods.length - 1,
-				onselect: () => movePeriod(i, 1)
-			},
 			{ label: m.events_remove(), onselect: () => periods.splice(i, 1) }
 		]}
 	/>
@@ -512,8 +484,9 @@
 					{m.booking_dates_add()}
 				</Button>
 			{/snippet}
+			{#if bookedError}<ErrorAlert message={bookedError} />{/if}
 			{#if dates.length === 0}
-				<p class="text-sm text-muted-foreground">{m.booking_dates_empty()}</p>
+				<EmptyState compact title={m.booking_dates_empty()} />
 			{/if}
 			<div class="flex flex-col divide-y">
 				{#each dates as d, i (i)}
@@ -666,14 +639,19 @@
 				</Button>
 			{/snippet}
 			{#if periods.length}
-				<DataTable
-					rows={periods}
-					key={(p) => p.code}
-					name={(p) => p.name}
-					label={m.period_title()}
-					columns={periodColumns}
-					menu={periodMenu}
-				/>
+				<!-- l'ordine dei periodi si cambia trascinando la maniglia, come in ogni elenco -->
+				<SortableList bind:items={periods} name={(p) => p.name} class="gap-2">
+					{#snippet row(p)}
+						<div
+							class="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border p-3 text-sm"
+						>
+							<span class="font-medium">{p.name}</span>
+							{@render periodKind_(p)}
+							<span class="text-muted-foreground">{@render periodDates(p)}</span>
+							<span class="ml-auto">{@render periodMenu(p)}</span>
+						</div>
+					{/snippet}
+				</SortableList>
 			{/if}
 		</FormSection>
 	{/if}
@@ -820,81 +798,7 @@
 		</Field.FieldSet>
 	</FormSection>
 
-	<FormSection
-		title={m.booking_settings_rates()}
-		description={m.booking_settings_rates_hint()}
-		columns={1}
-	>
-		{#snippet action()}
-			<Button variant="outline" size="sm" onclick={() => rates.push(newRate())}>
-				<PlusIcon data-icon="inline-start" />
-				{m.booking_settings_rate_add()}
-			</Button>
-		{/snippet}
-		<SortableList bind:items={rates} name={(r) => r.label} class="gap-2">
-			{#snippet row(r, i)}
-				<div
-					class="grid flex-1 grid-cols-2 items-center gap-2 rounded-md border p-3 sm:grid-cols-[1fr_9rem_7rem_7rem_7rem_auto]"
-				>
-					<Input
-						aria-label={m.org_name()}
-						placeholder={m.org_name()}
-						required
-						bind:value={r.label}
-					/>
-					<Choice
-						aria-label={m.booking_settings_mode()}
-						items={[
-							{ value: 'per_slot', label: m.booking_settings_per_slot() },
-							{ value: 'per_person', label: m.booking_settings_per_person() },
-							{ value: 'formula', label: m.booking_settings_formula() }
-						]}
-						bind:value={r.mode}
-					/>
-					<Input
-						type="number"
-						min="0"
-						step="0.01"
-						aria-label={m.invoice_price()}
-						placeholder={m.invoice_price()}
-						required
-						bind:value={r.euros}
-					/>
-					<Input type="time" aria-label={m.booking_settings_rate_from()} bind:value={r.from} />
-					<Input type="time" aria-label={m.booking_settings_rate_to()} bind:value={r.to} />
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.booking_settings_rate_remove()}
-						onclick={() => rates.splice(i, 1)}
-					>
-						<Trash2Icon />
-					</Button>
-					{#if r.mode === 'formula'}
-						<Input
-							class="col-span-2 font-mono sm:col-span-5"
-							aria-label={m.booking_settings_formula()}
-							placeholder="base + max(0, booking.people - 4) * 500"
-							required
-							bind:value={r.formula}
-						/>
-					{/if}
-					<label class="col-span-1 flex min-h-9 items-center gap-2 text-sm sm:col-span-2">
-						<Checkbox bind:checked={r.members} />
-						{m.booking_settings_members()}
-					</label>
-					<Input
-						type="number"
-						min="0"
-						step="0.01"
-						aria-label={m.booking_settings_cap()}
-						placeholder={m.booking_settings_cap()}
-						bind:value={r.cap}
-					/>
-				</div>
-			{/snippet}
-		</SortableList>
-	</FormSection>
+	<RatesSection bind:rates />
 
 	<FormSection title={m.pform_title()} description={m.pform_hint()} columns={1}>
 		<div>

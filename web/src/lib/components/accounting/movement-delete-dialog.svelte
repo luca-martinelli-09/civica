@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, errorText, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -18,14 +18,19 @@
 	} = $props();
 
 	let impact = $state<Schemas['MovementImpact'] | null>(null);
+	let impactError = $state<string | null>(null);
 	let done = $state<string | undefined>();
 	$effect(() => {
 		impact = null;
+		impactError = null;
+		// chiuso o cambiato movimento, la risposta di prima non scrive più
+		let stale = false;
 		done = undefined;
 		if (open && movement)
 			impactOf([movement])
-				.then(([i]) => (impact = i))
-				.catch(() => {});
+				.then(([i]) => !stale && (impact = i))
+				.catch((err) => !stale && (impactError = errorText(err)));
+		return () => (stale = true);
 	});
 
 	async function remove() {
@@ -54,5 +59,5 @@
 	doneMessage={done}
 	onsubmit={remove}
 >
-	<MovementImpact {impact} removing />
+	<MovementImpact {impact} error={impactError} removing />
 </FormDialog>

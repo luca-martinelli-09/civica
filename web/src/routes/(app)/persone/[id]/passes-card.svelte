@@ -2,13 +2,13 @@
 	import type { Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** I carnet e gli abbonamenti della persona, con gli ingressi usati. */
 	let { passes }: { passes: Schemas['Pass'][] } = $props();
 	type P = Schemas['Pass'];
-	const today = new Date().toLocaleDateString('sv');
+	const today = todayIso();
 	const columns: Column<P>[] = [
 		{ label: m.enrolled_offer(), cell: offerCell, primary: true },
 		{ label: m.cards_validity(), cell: validityCell },

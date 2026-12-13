@@ -3,7 +3,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -18,9 +18,9 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import FilesCard from './files-card.svelte';
 	import type { PageProps } from './$types';
 
@@ -74,11 +74,11 @@
 			method: 'POST',
 			body: { accessories } satisfies Schemas['AccessoriesBack']
 		});
-		await invalidateAll();
+		await reload();
 	}
 	async function markSigned() {
 		await api(`/asset-loans/${current!.id}/signed`, { method: 'POST' });
-		await invalidateAll();
+		await reload();
 	}
 	// passaggio diretto a un'altra persona e addebito dei danni a chi lo ha
 	let passOpen = $state(false);
@@ -105,7 +105,7 @@
 			method: 'POST',
 			body: {
 				description: harm.what,
-				amount_cents: Math.round((harm.euros ?? 0) * 100)
+				amount_cents: toCents(harm.euros)
 			} satisfies Schemas['LoanDamage']
 		});
 	let maintOpen = $state(false);
@@ -122,7 +122,7 @@
 			body: {
 				done_on: maint.done_on,
 				provider: maint.provider || null,
-				cost_cents: maint.euros != null ? Math.round(maint.euros * 100) : null,
+				cost_cents: maint.euros != null ? toCents(maint.euros) : null,
 				outcome: maint.outcome || null,
 				next_due: maint.next || null
 			} satisfies Schemas['MaintenanceInput']
@@ -285,7 +285,7 @@
 							variant="outline"
 							onclick={() => (
 								(back = {
-									on: new Date().toLocaleDateString('sv'),
+									on: todayIso(),
 									condition: a.condition,
 									missing: []
 								}),
@@ -324,7 +324,7 @@
 					variant="outline"
 					onclick={() => (
 						(maint = {
-							done_on: new Date().toLocaleDateString('sv'),
+							done_on: todayIso(),
 							provider: '',
 							euros: null,
 							outcome: '',

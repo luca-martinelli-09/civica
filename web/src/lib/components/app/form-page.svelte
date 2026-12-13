@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { changesForm, clearFieldErrors, formError } from '#lib/field-errors.js';
 	import { onMount, tick, type Snippet } from 'svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
 	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
 	import { toast } from '#lib/toast.svelte.js';
@@ -101,7 +102,7 @@
 			if (doneHref) return await goto(doneHref, { invalidateAll: true });
 			// restando sulla pagina (o passando dal modulo nuovo a quello dell'oggetto) si riparte dal salvato
 			if (page.url.href === from) {
-				await invalidateAll();
+				await reload();
 				if (!redraw) {
 					saved = snapshot(value);
 					leaving = false;

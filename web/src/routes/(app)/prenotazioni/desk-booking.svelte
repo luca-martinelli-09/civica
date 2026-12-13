@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { today as todayIso } from '#lib/format.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import PassChoice from '#lib/components/booking/pass-choice.svelte';
@@ -25,7 +26,7 @@
 	 * partecipanti e la quota divisa, il modulo. */
 	let {
 		spaces,
-		day = $bindable(new Date().toLocaleDateString('sv')),
+		day = $bindable(todayIso()),
 		space: first = '',
 		at = null,
 		onbooked
@@ -101,7 +102,7 @@
 			attendees = [];
 			booker = null;
 			picked = null;
-			await invalidateAll();
+			await reload();
 			onbooked?.(booking);
 		} catch (e) {
 			error = failed(e);

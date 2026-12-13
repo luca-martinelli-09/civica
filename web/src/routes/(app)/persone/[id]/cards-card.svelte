@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
@@ -10,11 +10,11 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 
 	/** Le tessere di affiliazione della persona, con correzione ed eliminazione. */
 	let { cards }: { cards: Schemas['Card'][] } = $props();
-	const today = new Date().toLocaleDateString('sv');
+	const today = todayIso();
 
 	let editing = $state<Schemas['Card'] | null>(null);
 	let form = $state({ number: '', type: '', from: '', to: '', insurance: '' });
@@ -38,7 +38,7 @@
 				valid_to: form.to,
 				insurance: form.insurance || null
 			} satisfies Schemas['CardChange']
-		}).then(() => invalidateAll());
+		}).then(() => reload());
 
 	type C = Schemas['Card'];
 	const columns: Column<C>[] = [

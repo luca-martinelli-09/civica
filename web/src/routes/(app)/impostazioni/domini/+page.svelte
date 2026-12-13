@@ -3,7 +3,7 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -35,10 +35,10 @@
 		error = null;
 		try {
 			await action();
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
-			await invalidateAll();
+			await reload();
 		} finally {
 			pending = null;
 		}

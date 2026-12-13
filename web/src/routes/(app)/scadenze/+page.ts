@@ -1,3 +1,4 @@
+import { toCents } from '#lib/revenue.js';
 import { api, type Schemas } from '#lib/api.js';
 import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
@@ -12,7 +13,7 @@ const SORTS: Record<string, string> = {
 
 export const load: PageLoad = async ({ fetch, url }) => {
 	const get = (k: string) => url.searchParams.get(k) ?? '';
-	const cents = (v: string) => String(Math.round(Number(v) * 100));
+	const cents = (v: string) => String(toCents(v));
 	const query = new URLSearchParams(
 		Object.entries({
 			within_days: String(Number(get('entro')) || 30),

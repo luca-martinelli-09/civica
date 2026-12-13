@@ -2,7 +2,8 @@
 	import { page } from '$app/state';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -21,10 +22,10 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { date as day } from '#lib/format.js';
+	import { date as day, today as todayIso } from '#lib/format.js';
 	import { categoryName } from '#lib/membership.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 
 	/** Un'adesione della persona: riepilogo, quote pagate, storico e azioni del socio. */
 	let { member, types }: { member: Schemas['Member']; types: Schemas['MembershipType'][] } =
@@ -54,8 +55,8 @@
 		methods.find((x) => x.value === code)?.label ?? code ?? '—';
 
 	const date = (iso: string) => day(iso.slice(0, 10));
-	const today = new Date().toLocaleDateString('sv');
-	const soon = new Date(Date.now() + 30 * 864e5).toLocaleDateString('sv');
+	const today = todayIso();
+	const soon = todayIso(30);
 
 	async function load(memberId: string) {
 		error = null;
@@ -78,7 +79,7 @@
 	});
 	// dopo ogni modifica: la scheda (stato, copertura) e il dettaglio
 	const refresh = async () => {
-		await invalidateAll();
+		await reload();
 		await load(id);
 	};
 
@@ -98,7 +99,7 @@
 			method: 'POST',
 			body: {
 				paid_on: fee.on,
-				amount_cents: Math.round(Number(fee.euros || 0) * 100),
+				amount_cents: toCents(fee.euros),
 				method: fee.method,
 				issue_receipt: fee.receipt
 			} satisfies Schemas['FeeInput']
@@ -202,7 +203,7 @@
 		api(`${periodPath(charging!)}/charge`, {
 			method: 'POST',
 			body: {
-				amount_cents: Math.round(Number(periodFee.euros || 0) * 100),
+				amount_cents: toCents(periodFee.euros),
 				paid_on: periodFee.pay ? periodFee.on : null,
 				method: periodFee.pay ? periodFee.method : null,
 				issue_receipt: periodFee.receipt
@@ -268,8 +269,8 @@
 	});
 	const dot = {
 		start: 'bg-primary',
-		fee: 'bg-emerald-600',
-		status: 'bg-amber-500',
+		fee: 'bg-success',
+		status: 'bg-warning',
 		end: 'bg-destructive'
 	};
 
@@ -424,7 +425,7 @@
 						class={[
 							'tabular-nums',
 							!ended && c < today && 'font-medium text-destructive',
-							!ended && c >= today && c <= soon && 'font-medium text-amber-700 dark:text-amber-400'
+							!ended && c >= today && c <= soon && 'font-medium text-warning-foreground'
 						]}
 					>
 						{date(c)}
@@ -432,10 +433,7 @@
 					{#if !ended && c < today}
 						<Badge variant="destructive" class="ml-1">{m.ms_expired()}</Badge>
 					{:else if !ended && c <= soon}
-						<Badge
-							variant="outline"
-							class="ml-1 border-amber-600/40 text-amber-700 dark:text-amber-400"
-						>
+						<Badge variant="outline" class="ml-1 border-warning/40 text-warning-foreground">
 							{m.ms_expiring()}
 						</Badge>
 					{/if}

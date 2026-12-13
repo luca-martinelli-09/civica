@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -29,7 +29,7 @@
 		error = null;
 		try {
 			await api(path, { method: 'POST' });
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}

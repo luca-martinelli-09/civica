@@ -13,6 +13,7 @@
 	import { isCancelled, passkeysSupported, signInWithPasskey } from '#lib/passkey.js';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { localPath } from '#lib/local-path.js';
 
 	let email = $state('');
 	let password = $state('');
@@ -28,10 +29,10 @@
 	onMount(async () => {
 		providers = await api<Schemas['SsoProvider'][]>('/auth/sso/providers').catch(() => []);
 	});
-	const next = page.url.searchParams.get('next') ?? '/';
+	const next = localPath(page.url.searchParams.get('next'), page.url.origin);
 	/** Dopo l'accesso: la pagina da cui si veniva (per esempio il consenso di un client MCP), solo se di questo sito. */
-	// eslint-disable-next-line svelte/no-navigation-without-resolve -- percorso locale controllato qui
-	const afterLogin = () => goto(/^\/(?![/\\])/.test(next) ? next : resolve('/(app)'));
+	// eslint-disable-next-line svelte/no-navigation-without-resolve -- percorso locale controllato da localPath
+	const afterLogin = () => goto(next ?? resolve('/(app)'));
 	/** Si sa solo nel browser: il pulsante compare dopo il caricamento. */
 	let passkeys = $state(false);
 	onMount(() => (passkeys = passkeysSupported()));
@@ -145,7 +146,7 @@
 				<Button
 					variant="outline"
 					class="w-full"
-					href={`/api/auth/sso/${provider.id}/start?${new URLSearchParams({ next })}`}
+					href={`/api/auth/sso/${provider.id}/start?${new URLSearchParams({ next: next ?? '/' })}`}
 					data-sveltekit-reload
 				>
 					{m.login_with({ provider: provider.label })}

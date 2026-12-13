@@ -39,9 +39,9 @@
 	} = $props();
 
 	const tones = {
-		success: 'border-emerald-700/30 bg-emerald-600/15 text-emerald-800 dark:text-emerald-300',
+		success: 'border-success/30 bg-success/15 text-success-foreground',
 		danger: 'border-destructive/30 bg-destructive/10 text-destructive',
-		warning: 'border-amber-600/30 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+		warning: 'border-warning/30 bg-warning/15 text-warning-foreground'
 	};
 	const period = $derived(range('mese', month));
 	const list = $derived(days(period.from, period.to));

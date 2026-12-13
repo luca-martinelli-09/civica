@@ -68,6 +68,7 @@
 	</div>
 {:else}
 	<FormPage
+		value={form}
 		title={m.apikey_new()}
 		description={m.apikey_new_hint()}
 		{crumbs}

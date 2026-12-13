@@ -1,10 +1,69 @@
-import { api, ApiError, type Schemas } from '#lib/api.js';
+import { api, type Schemas, unlessForbidden } from '#lib/api.js';
 import { allPages } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent }) => {
 	const { me } = await parent();
 	const get = <T>(path: string) => api<T>(`/persons/${params.id}${path}`, { fetch });
+	// tutte le richieste partono insieme, non una dopo l'altra (ognuna sarebbe un giro di rete)
+	const hidden = (module: string) => me.hidden_modules.includes(module);
+	const year = 365 * 86_400_000;
+	const modules = Promise.all([
+		// il tesseramento: senza il permesso dei soci la sezione non c'è
+		hidden('members')
+			? null
+			: Promise.all([
+					api<Schemas['Member'][]>(`/memberships?include_ended=true&person_id=${params.id}`, {
+						fetch
+					}),
+					api<Schemas['MembershipType'][]>('/membership-types', { fetch })
+				])
+					.then(([members, types]) => ({ members, types }))
+					.catch(unlessForbidden(null)),
+		// le prenotazioni di un anno prima e uno dopo; senza il modulo o il permesso nessuna
+		hidden('bookings')
+			? ([] as Schemas['Booking'][])
+			: api<Schemas['Booking'][]>(
+					`/bookings?${new URLSearchParams({
+						from: new Date(Date.now() - year).toISOString(),
+						to: new Date(Date.now() + year).toISOString(),
+						person_id: params.id,
+						closed: 'true'
+					})}`,
+					{ fetch }
+				).catch(unlessForbidden<Schemas['Booking'][]>([])),
+		get<Schemas['Pass'][]>('/passes'),
+		// le cose da fare: senza il modulo o il permesso la scheda non c'è
+		hidden('projects')
+			? null
+			: api<Schemas['TaskSummary'][]>(`/tasks?person_id=${params.id}`, { fetch }).catch(
+					unlessForbidden(null)
+				),
+		// incarichi, compensi e rimborsi: senza il modulo o il permesso la sezione non c'è
+		hidden('staff')
+			? null
+			: Promise.all([
+					allPages<Schemas['Engagement']>(`/engagements?person_id=${params.id}`, { fetch }),
+					api<Schemas['Compensation'][]>(`/compensations?person_id=${params.id}`, { fetch }),
+					api<Schemas['ExpenseClaim'][]>(`/expense-claims?person_id=${params.id}`, { fetch })
+				])
+					.then(([engagements, compensations, claims]) => ({ engagements, compensations, claims }))
+					.catch(unlessForbidden(null)),
+		// le iscrizioni e le lezioni degli ultimi tre mesi; senza il permesso nessuna
+		get<Schemas['PersonEnrollment'][]>('/enrollments').catch(
+			unlessForbidden<Schemas['PersonEnrollment'][]>([])
+		),
+		hidden('register')
+			? ([] as Schemas['FamilyLesson'][])
+			: get<Schemas['FamilyLesson'][]>(
+					`/register?${new URLSearchParams({
+						from: new Date(Date.now() - 90 * 86_400_000).toISOString(),
+						to: new Date().toISOString()
+					})}`
+				).catch(unlessForbidden<Schemas['FamilyLesson'][]>([]))
+	]);
+	// se fallisce prima l'altro gruppo, l'errore di questo non resta senza gestione
+	modules.catch(() => {});
 	const [
 		person,
 		family,
@@ -56,75 +115,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		api<Schemas['ContactLog'][]>(`/contact-logs?person_id=${params.id}`, { fetch }),
 		api<Schemas['NoteItem'][]>(`/parties/${params.id}/notes`, { fetch })
 	]);
-	// il tesseramento: senza il permesso dei soci la sezione non c'è
-	const membership = me.hidden_modules.includes('members')
-		? null
-		: await Promise.all([
-				api<Schemas['Member'][]>(`/memberships?include_ended=true&person_id=${params.id}`, {
-					fetch
-				}),
-				api<Schemas['MembershipType'][]>('/membership-types', { fetch })
-			])
-				.then(([members, types]) => ({ members, types }))
-				.catch((e) => {
-					if (e instanceof ApiError && e.status === 403) return null;
-					throw e;
-				});
-	// le prenotazioni di un anno prima e uno dopo; senza il modulo o il permesso nessuna
-	const year = 365 * 86_400_000;
-	const bookings = me.hidden_modules.includes('bookings')
-		? []
-		: await api<Schemas['Booking'][]>(
-				`/bookings?${new URLSearchParams({
-					from: new Date(Date.now() - year).toISOString(),
-					to: new Date(Date.now() + year).toISOString(),
-					person_id: params.id,
-					closed: 'true'
-				})}`,
-				{ fetch }
-			).catch((e) => {
-				if (e instanceof ApiError && e.status === 403) return [];
-				throw e;
-			});
-	const passes = await get<Schemas['Pass'][]>('/passes');
-	// le cose da fare: senza il modulo o il permesso la scheda non c'è
-	const tasks = me.hidden_modules.includes('projects')
-		? null
-		: await api<Schemas['TaskSummary'][]>(`/tasks?person_id=${params.id}`, { fetch }).catch((e) => {
-				if (e instanceof ApiError && e.status === 403) return null;
-				throw e;
-			});
-	// incarichi, compensi e rimborsi: senza il modulo o il permesso la sezione non c'è
-	const staff = me.hidden_modules.includes('staff')
-		? null
-		: await Promise.all([
-				allPages<Schemas['Engagement']>(`/engagements?person_id=${params.id}`, { fetch }),
-				api<Schemas['Compensation'][]>(`/compensations?person_id=${params.id}`, { fetch }),
-				api<Schemas['ExpenseClaim'][]>(`/expense-claims?person_id=${params.id}`, { fetch })
-			])
-				.then(([engagements, compensations, claims]) => ({ engagements, compensations, claims }))
-				.catch((e) => {
-					if (e instanceof ApiError && e.status === 403) return null;
-					throw e;
-				});
-	// le iscrizioni e le lezioni degli ultimi tre mesi; senza il permesso nessuna
-	const forbidden =
-		<T>(empty: T) =>
-		(e: unknown) => {
-			if (e instanceof ApiError && e.status === 403) return empty;
-			throw e;
-		};
-	const enrollments = await get<Schemas['PersonEnrollment'][]>('/enrollments').catch(
-		forbidden<Schemas['PersonEnrollment'][]>([])
-	);
-	const lessons = me.hidden_modules.includes('register')
-		? []
-		: await get<Schemas['FamilyLesson'][]>(
-				`/register?${new URLSearchParams({
-					from: new Date(Date.now() - 90 * 86_400_000).toISOString(),
-					to: new Date().toISOString()
-				})}`
-			).catch(forbidden<Schemas['FamilyLesson'][]>([]));
+	const [membership, bookings, passes, tasks, staff, enrollments, lessons] = await modules;
 	return {
 		enrollments,
 		lessons,

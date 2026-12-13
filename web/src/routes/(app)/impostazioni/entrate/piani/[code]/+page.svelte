@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -84,7 +85,7 @@
 					share_bp: Math.round(l.percent * 100),
 					// regola libera nello schema: il backend la valida
 					due_rule: rule(l) as unknown as Record<string, never>,
-					min_amount_cents: l.min == null ? null : Math.round(l.min * 100)
+					min_amount_cents: l.min == null ? null : toCents(l.min)
 				}))
 			} satisfies Schemas['InstallmentPlan']
 		});

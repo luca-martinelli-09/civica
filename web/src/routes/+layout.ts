@@ -5,9 +5,11 @@ import type { LayoutLoad } from './$types';
 export const ssr = false;
 
 /** Ente del dominio: nome e se da qui si apre il back-office. */
-export const load: LayoutLoad = async ({ fetch, url }) => ({
+// Il percorso si legge senza farne una dipendenza (`untrack`): altrimenti SvelteKit rifarebbe questo
+// load, e con lui quelli che chiamano `parent()`, a ogni cambio di pagina.
+export const load: LayoutLoad = async ({ fetch, url, untrack }) => ({
 	// console, attivazione e testi legali sono della piattaforma, non di un ente
-	site: ['/console', '/attiva', '/legale'].some((p) => url.pathname.startsWith(p))
+	site: untrack(() => ['/console', '/attiva', '/legale'].some((p) => url.pathname.startsWith(p)))
 		? ({
 				name: 'Console',
 				backoffice: false,

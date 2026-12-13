@@ -1,3 +1,4 @@
+import { toCents } from '#lib/revenue.js';
 import { m } from '#lib/paraglide/messages.js';
 import { time } from '#lib/format.js';
 import { dayName, daysOf } from '#lib/weekdays.js';
@@ -304,7 +305,7 @@ function optionFilters(p: Params) {
 
 /** Euro dell'indirizzo in centesimi; vuoto se non c'è. */
 export const cents = (v: string | null) =>
-	v && Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 100)) : '';
+	v && Number.isFinite(Number(v)) ? String(toCents(v)) : '';
 
 /** I parametri dell'API `/enrollments` dai filtri dell'indirizzo (salvo stato, offerta e pagina). */
 export function apiParams(p: Params, query: URLSearchParams) {

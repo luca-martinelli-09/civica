@@ -4,7 +4,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -37,7 +37,7 @@
 				method: 'POST',
 				body: { approve: true, reason: null } satisfies Schemas['DocumentRequestDecision']
 			});
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

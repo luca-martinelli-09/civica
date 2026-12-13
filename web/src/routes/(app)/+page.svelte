@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { searchShortcut } from '#lib/search-dialog.svelte.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import { shown } from '#lib/modules.js';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ClipboardPenIcon from '@lucide/svelte/icons/clipboard-pen';
@@ -77,7 +78,7 @@
 			body: { widgets: null } satisfies Schemas['HomeLayout']
 		});
 		open = false;
-		await invalidateAll();
+		await reload();
 	}
 	// apre la ricerca del menu, la stessa di Ctrl K
 	const openSearch = () =>
@@ -100,7 +101,7 @@
 	<Button variant="outline" onclick={openSearch}>
 		<SearchIcon data-icon="inline-start" />
 		{m.home_quick_search()}
-		<kbd class="ml-1 hidden text-xs text-muted-foreground sm:inline">Ctrl K</kbd>
+		<kbd class="ml-1 hidden text-xs text-muted-foreground sm:inline">{searchShortcut()}</kbd>
 	</Button>
 	{#if shown('/(app)/persone', data.me.hidden_modules)}
 		<Button variant="outline" href={resolve('/(app)/persone/nuova')}>

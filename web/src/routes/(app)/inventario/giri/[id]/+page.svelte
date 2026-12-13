@@ -3,7 +3,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -41,7 +41,7 @@
 				method: 'POST',
 				body: { code: read, condition: condition || null } satisfies Schemas['StocktakeScan']
 			});
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

@@ -5,7 +5,7 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -20,7 +20,7 @@
 	import { date, dateTime as when } from '#lib/format.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -30,7 +30,7 @@
 	let note = $state('');
 	let error = $state<string | null>(null);
 	let busy = $state(false);
-	const difference = $derived(counted == null ? 0 : Math.round(counted * 100) - expected);
+	const difference = $derived(counted == null ? 0 : toCents(counted) - expected);
 
 	// con più enti la cassa è di uno solo alla volta
 	const filterFields = $derived<FilterField[]>(
@@ -123,13 +123,13 @@
 				method: 'POST',
 				body: {
 					legal_entity_id: data.entity,
-					counted_cents: Math.round((counted ?? 0) * 100),
+					counted_cents: toCents(counted),
 					note: note || null
 				} satisfies Schemas['ClosingInput']
 			});
 			counted = null;
 			note = '';
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		} finally {

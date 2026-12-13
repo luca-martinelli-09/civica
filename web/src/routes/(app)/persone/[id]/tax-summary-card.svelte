@@ -1,6 +1,6 @@
 <script lang="ts">
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -32,7 +32,7 @@
 				body: { year } satisfies Schemas['TaxDocumentInput']
 			});
 			issued = { year, id };
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		} finally {

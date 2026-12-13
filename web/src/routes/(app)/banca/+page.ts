@@ -1,4 +1,5 @@
-import { api, type Schemas } from '#lib/api.js';
+import { toCents } from '#lib/revenue.js';
+import { api, type Schemas, unlessForbidden } from '#lib/api.js';
 import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
@@ -12,7 +13,7 @@ const SORTS: Record<string, string> = {
 
 export const load: PageLoad = async ({ fetch, url }) => {
 	// etichette e categorie servono solo ad «Assegna come…»: senza il permesso restano vuote
-	const optional = <T>(path: string) => api<T[]>(path, { fetch }).catch(() => [] as T[]);
+	const optional = <T>(path: string) => api<T[]>(path, { fetch }).catch(unlessForbidden([] as T[]));
 	const [accounts, entities, structure, tags, categories] = await Promise.all([
 		api<Schemas['BankAccount'][]>('/bank/accounts', { fetch }),
 		api<Schemas['Branding'][]>('/branding', { fetch }),
@@ -23,7 +24,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const banks = accounts.filter((a) => a.kind === 'bank');
 	const account = banks.find((a) => a.id === url.searchParams.get('conto')) ?? banks[0];
 	const get = (k: string) => url.searchParams.get(k) ?? '';
-	const cents = (v: string) => String(Math.round(Number(v) * 100));
+	const cents = (v: string) => String(toCents(v));
 	const query = new URLSearchParams(
 		Object.entries({
 			cash_account_id: account?.id ?? '',

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
 	import { ApiError, UserError } from '#lib/api.js';
@@ -32,7 +32,7 @@
 		error = null;
 		try {
 			await uploadFile(path, file);
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

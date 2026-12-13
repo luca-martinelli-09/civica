@@ -1,3 +1,4 @@
+import { toCents } from '#lib/revenue.js';
 import { api, type Schemas } from '#lib/api.js';
 import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
@@ -24,7 +25,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const p = url.searchParams;
 	const query = new URLSearchParams();
 	for (const [k, name] of FILTERS) if (p.get(k)) query.set(name, p.get(k)!);
-	const cents = (v: string) => String(Math.round(Number(v) * 100));
+	const cents = (v: string) => String(toCents(v));
 	if (p.get('importo_da')) query.set('amount_min', cents(p.get('importo_da')!));
 	if (p.get('importo_a')) query.set('amount_max', cents(p.get('importo_a')!));
 	if (p.get('email')) query.set('emailed', String(p.get('email') === '1'));

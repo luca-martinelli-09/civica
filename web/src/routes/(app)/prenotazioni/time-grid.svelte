@@ -340,12 +340,12 @@
 					{@const min = now.getHours() * 60 + now.getMinutes()}
 					{#if min >= view.from * 60 && min <= view.to * 60}
 						<div
-							class="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-red-500"
+							class="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-destructive"
 							style="top: {y(min)}px"
 							role="img"
 							aria-label={m.bookings_cal_now({ time: hhmm(min) })}
 						>
-							<span class="absolute -top-1 -left-1 size-2.5 rounded-full bg-red-500"></span>
+							<span class="absolute -top-1 -left-1 size-2.5 rounded-full bg-destructive"></span>
 						</div>
 					{/if}
 				{/if}

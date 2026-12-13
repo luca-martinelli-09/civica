@@ -8,7 +8,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { date as day, time } from '#lib/format.js';
+	import { date as day, time, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DAYS, dayName, daysOf, weekly } from '#lib/weekdays.js';
 
@@ -37,7 +37,7 @@
 		if (!enrollment) return;
 		const id = enrollment.id;
 		form = {
-			day: new Date().toLocaleDateString('sv'),
+			day: todayIso(),
 			time: '16:00',
 			minutes: 30,
 			days: [],

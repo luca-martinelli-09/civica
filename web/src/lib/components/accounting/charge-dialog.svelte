@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { today as localDay } from '#lib/format.js';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import Choice, { type ChoiceItem } from '#lib/components/app/choice.svelte';
@@ -79,7 +80,7 @@
 			body: {
 				legal_entity_id: manual.entity,
 				description: manual.description,
-				amount_cents: Math.round((manual.euros ?? 0) * 100),
+				amount_cents: toCents(manual.euros),
 				revenue_category: manual.revenue.startsWith('c:') ? manual.revenue.slice(2) : null,
 				revenue_nature: manual.revenue.startsWith('n:') ? manual.revenue.slice(2) : null,
 				due_on: manual.due

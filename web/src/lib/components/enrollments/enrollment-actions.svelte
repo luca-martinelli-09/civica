@@ -14,7 +14,7 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import type { RowAction } from '#lib/components/app/row-menu.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import { api, ApiError } from '#lib/api.js';
@@ -59,7 +59,7 @@
 		error = null;
 		try {
 			await work();
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}

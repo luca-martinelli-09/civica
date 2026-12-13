@@ -13,6 +13,7 @@
 
 <script lang="ts">
 	import InfoIcon from '@lucide/svelte/icons/info';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -23,8 +24,14 @@
 	 */
 	let {
 		impact,
-		removing = false
-	}: { impact: Schemas['MovementImpact'] | null; removing?: boolean } = $props();
+		removing = false,
+		error = null
+	}: {
+		impact: Schemas['MovementImpact'] | null;
+		removing?: boolean;
+		/** Gli avvisi non si sono potuti leggere: lo si dice, invece di tacere le conseguenze. */
+		error?: string | null;
+	} = $props();
 
 	const lines = $derived.by(() => {
 		if (!impact) return [];
@@ -48,6 +55,7 @@
 	});
 </script>
 
+{#if error}<ErrorAlert message={error} />{/if}
 {#if lines.length}
 	<Alert.Root>
 		<InfoIcon />

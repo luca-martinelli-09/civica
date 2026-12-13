@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import { localPath } from '#lib/local-path.js';
 	import { api, type Schemas } from '#lib/api.js';
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -14,10 +15,7 @@
 
 	/** Dove si torna, come il `success_url`/`cancel_url` di un provider vero: solo un percorso di
 	 * questo sito, mai un altro indirizzo. */
-	const back = $derived.by(() => {
-		const b = page.url.searchParams.get('back');
-		return b && b.startsWith('/') && !b.startsWith('//') && !b.includes('\\') ? b : null;
-	});
+	const back = $derived(localPath(page.url.searchParams.get('back'), page.url.origin));
 	const backTo = (outcome: 'ok' | 'annullato') =>
 		`${back}${back!.includes('?') ? '&' : '?'}pagamento=${outcome}`;
 

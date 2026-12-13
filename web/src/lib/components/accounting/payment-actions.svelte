@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -11,7 +11,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import { toast } from '#lib/toast.svelte.js';
 
 	/**
@@ -42,7 +42,7 @@
 		try {
 			await api(`/payments/${p.id}/receipt`, { method: 'POST' });
 			toast(m.done());
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			receiptError = e instanceof ApiError ? e.message : m.error_internal();
 		}
@@ -57,7 +57,7 @@
 		api(`/payments/${current!.id}/refund`, {
 			method: 'POST',
 			body: {
-				amount_cents: Math.round((euros ?? 0) * 100),
+				amount_cents: toCents(euros),
 				method: refundMethod,
 				reason
 			} satisfies Schemas['RefundInput']
@@ -72,7 +72,7 @@
 			method: 'POST',
 			body: {
 				reason,
-				amount_cents: euros ? Math.round(euros * 100) : null
+				amount_cents: euros ? toCents(euros) : null
 			} satisfies Schemas['CreditNoteInput']
 		});
 	const voidPayment = () =>

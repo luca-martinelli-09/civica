@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
@@ -58,7 +58,7 @@
 				method: 'POST',
 				body: { person_id: pair.a.id, other_person_id: pair.b.id } satisfies Schemas['PersonPair']
 			});
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}

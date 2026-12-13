@@ -21,7 +21,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { alertLabel } from '#lib/components/inventory/loan-labels.js';
 	import CategoriesDialog from './categories-dialog.svelte';
@@ -35,7 +35,7 @@
 	let categoryOpen = $state(false);
 	const locations = $derived(data.options.locations);
 	// revisione entro 30 giorni o già passata
-	const today = new Date().toLocaleDateString('sv');
+	const today = todayIso();
 	const soon = new Date(Date.now() + 30 * 86_400_000).toLocaleDateString('sv');
 	const statusLabel = (code: string) =>
 		data.options.statuses.find((s) => s.code === code)?.label ?? code;

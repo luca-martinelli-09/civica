@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { dayParts, placesLeft, turns } from '#lib/booking.js';
 	import { byDayPart, commonPrice, stretch } from '#lib/booking-pick.js';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, errorText, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { time } from '#lib/format.js';
@@ -65,6 +65,7 @@
 	let slots = $state<Schemas['Slot'][]>([]);
 	// null mentre legge, poi se la lettura è riuscita
 	let loaded = $state<boolean | null>(null);
+	let loadError = $state<string>(m.error_internal());
 	// cambiando spazio o giorno la scelta riparte; cambiando le persone resta se il turno è
 	// ancora libero. All'inizio la scelta ritrovata (una bozza) resta, se gli orari la ammettono.
 	let where: string | null = null;
@@ -87,8 +88,11 @@
 			return;
 		}
 		const base = endpoint ?? `${open ? '/public' : ''}/spaces/${s}/slots`;
+		// cambiando giorno, spazio o persone, la risposta di prima non scrive più
+		let stale = false;
 		api<Schemas['Slot'][]>(`${base}${base.includes('?') ? '&' : '?'}day=${d}&party=${p}`)
 			.then((r) => {
+				if (stale) return;
 				slots = r;
 				loaded = true;
 				if (r.length === 1 && r[0].all_day) {
@@ -109,10 +113,13 @@
 					queued = false;
 				}
 			})
-			.catch(() => {
+			.catch((e) => {
+				if (stale) return;
 				slots = [];
 				loaded = false;
+				loadError = errorText(e);
 			});
+		return () => (stale = true);
 	});
 	$effect(() => {
 		const at = slots.find((x) => x.starts_at === picked) ?? slots.find((x) => x.free) ?? slots[0];
@@ -185,7 +192,7 @@
 		</div>
 	</div>
 {:else if loaded === false}
-	<ErrorAlert message={m.error_internal()} />
+	<ErrorAlert message={loadError} />
 {:else if slots.length === 0}
 	<p class="text-sm text-muted-foreground">{m.booking_closed()}</p>
 {:else if whole}

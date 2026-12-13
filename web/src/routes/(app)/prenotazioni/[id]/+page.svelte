@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -98,7 +98,7 @@
 			throw e;
 		}
 		const refund = closes && refundAfter ? refundable[0]?.id : undefined;
-		await invalidateAll();
+		await reload();
 		// l'incasso com'è dopo l'annullo, con il disponibile da rimborsare
 		const fresh = data.allPayments.find((p) => p.id === refund);
 		if (fresh && fresh.available_cents > 0) actions?.start('refund', fresh);

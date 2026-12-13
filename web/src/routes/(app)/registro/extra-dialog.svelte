@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today as todayIso } from '#lib/format.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -31,7 +32,7 @@
 		form = {
 			offer: '',
 			pupil: '',
-			day: new Date().toLocaleDateString('sv'),
+			day: todayIso(),
 			time: '16:00',
 			minutes: 60
 		};

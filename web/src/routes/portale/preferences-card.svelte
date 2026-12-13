@@ -1,15 +1,20 @@
 <script lang="ts">
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, errorText, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Le comunicazioni facoltative: si spengono qui; solleciti, ricevute e accessi arrivano sempre. */
 	let items = $state<Schemas['Preference'][]>([]);
+	let loadError = $state<string | null>(null);
 	$effect(() => {
 		api<Schemas['Preference'][]>('/portal/notification-preferences')
 			.then((p) => (items = p))
-			.catch(() => (items = []));
+			.catch((e) => {
+				if (e instanceof ApiError && e.status === 403) items = [];
+				else loadError = errorText(e);
+			});
 	});
 	const labels: Record<string, [() => string, () => string]> = {
 		digest: [m.pref_digest, m.pref_digest_hint]
@@ -23,6 +28,7 @@
 	}
 </script>
 
+{#if loadError}<ErrorAlert message={loadError} />{/if}
 {#if items.length}
 	<Card.Root>
 		<Card.Header>

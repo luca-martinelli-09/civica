@@ -17,7 +17,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
-	import { dateTime } from '#lib/format.js';
+	import { dateTime, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 
@@ -91,7 +91,7 @@
 		created = null;
 		error = null;
 		// fino a stanotte
-		newAccess = { label: '', until: `${new Date().toLocaleDateString('sv')}T23:59` };
+		newAccess = { label: '', until: `${todayIso()}T23:59` };
 		accesses = await api<Schemas['CheckinAccess'][]>(`/checkin-lists/${l.id}/accesses`);
 	}
 	async function addAccess(e: SubmitEvent) {

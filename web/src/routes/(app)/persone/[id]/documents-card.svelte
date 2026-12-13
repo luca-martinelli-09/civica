@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
@@ -74,7 +74,7 @@
 			if (link || form.hidden) await put(created, link, form.hidden);
 			if (file?.[0]) await uploadFile(`/documents/${created}/file`, file[0]);
 		} catch (e) {
-			await invalidateAll(); // il documento esiste già: la lista lo mostra
+			await reload(); // il documento esiste già: la lista lo mostra
 			throw e;
 		}
 	}
@@ -99,7 +99,7 @@
 		error = null;
 		try {
 			await api(`/documents/${id}/verify`, { method: 'POST' });
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}

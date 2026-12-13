@@ -2,7 +2,8 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -228,7 +229,7 @@
 	bodies={data.bodies}
 	body={data.body}
 	title={m.cards_new()}
-	ondone={(o) => ((outcome = o), invalidateAll())}
+	ondone={(o) => ((outcome = o), reload())}
 />
 
 <FormDialog bind:open={bodyOpen} title={m.cards_body_new()} onsubmit={saveBody}>

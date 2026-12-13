@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -20,7 +21,7 @@
 		moneyTile,
 		type SummaryTile
 	} from '#lib/components/party/party-summary.svelte';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
@@ -84,9 +85,7 @@
 							sub: active?.covered_until
 								? `${m.members_covered()} ${date(active.covered_until)}`
 								: undefined,
-							alert:
-								!!active?.covered_until &&
-								active.covered_until < new Date().toLocaleDateString('sv'),
+							alert: !!active?.covered_until && active.covered_until < todayIso(),
 							href: tabHref('tesseramento')
 						}
 					]
@@ -115,7 +114,7 @@
 		restoreError = null;
 		try {
 			await api(`/organizations/${id}/restore`, { method: 'POST' });
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			restoreError = e instanceof ApiError ? e.message : m.error_internal();
 		}

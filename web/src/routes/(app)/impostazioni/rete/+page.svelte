@@ -4,7 +4,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -31,7 +31,7 @@
 		error = null;
 		try {
 			await fn();
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			fail(e);
 		}

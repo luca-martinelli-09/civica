@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -90,7 +91,7 @@
 			? undefined
 			: form.retention_unit === 'pct'
 				? { percent: value }
-				: { amount_cents: Math.round(value * 100) };
+				: { amount_cents: toCents(value) };
 		return { mode: 'pro_rata_time', unit: form.refund_mode, ...(retention ? { retention } : {}) };
 	}
 

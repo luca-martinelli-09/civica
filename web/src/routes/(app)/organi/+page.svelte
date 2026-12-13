@@ -2,7 +2,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -15,9 +15,9 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { date as day } from '#lib/format.js';
+	import { date as day, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import { slug } from '#lib/slug.js';
 	import GrantsDialog from './grants-dialog.svelte';
 	import WarningsCard from './warnings-card.svelte';
@@ -69,7 +69,7 @@
 				starts_on: office.from || null,
 				term_ends_on: office.until || null,
 				appointed_by: office.by || null,
-				compensation_cents: office.euros == null ? null : Math.round(office.euros * 100)
+				compensation_cents: office.euros == null ? null : toCents(office.euros)
 			} satisfies Schemas['OfficeInput']
 		});
 	async function publish(id: string, published: boolean) {
@@ -77,7 +77,7 @@
 			method: 'PUT',
 			body: { published } satisfies Schemas['BodyPublished']
 		});
-		await invalidateAll();
+		await reload();
 	}
 	// fine della carica: resta nello storico dell'organo
 	let ending = $state<Schemas['Office'] | null>(null);
@@ -137,11 +137,7 @@
 		actions={[
 			{
 				label: m.gov_end_office(),
-				onselect: () => (
-					(ending = o),
-					(end = { on: new Date().toLocaleDateString('sv'), reason: '' }),
-					(endOpen = true)
-				)
+				onselect: () => ((ending = o), (end = { on: todayIso(), reason: '' }), (endOpen = true))
 			}
 		]}
 	/>

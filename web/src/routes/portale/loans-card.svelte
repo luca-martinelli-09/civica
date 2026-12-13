@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -30,8 +30,14 @@
 			api<Schemas['PortalPerson'][]>('/portal/family')
 		]);
 	}
+	let loadError = $state<string | null>(null);
 	$effect(() => {
-		load().catch(() => (loans = []));
+		loadError = null;
+		load().catch((e) => {
+			// senza il permesso la card non c'è; un altro errore si dice
+			if (e instanceof ApiError && e.status === 403) loans = [];
+			else loadError = errorText(e);
+		});
 	});
 
 	function open() {
@@ -70,6 +76,7 @@
 	};
 </script>
 
+{#if loadError}<ErrorAlert message={loadError} />{/if}
 {#if loans.length || requests.length || categories.length}
 	<section class="flex flex-col gap-3">
 		<h2 class="type-section">{m.loan_portal_title()}</h2>

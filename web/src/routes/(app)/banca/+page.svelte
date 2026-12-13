@@ -5,7 +5,8 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import ArrowDownUpIcon from '@lucide/svelte/icons/arrow-down-up';
@@ -113,7 +114,7 @@
 					payer_person_id: items[0].payer_person_id
 				} satisfies Schemas['MatchInput']
 			});
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}

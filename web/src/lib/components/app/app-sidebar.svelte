@@ -31,7 +31,7 @@
 	import { onMount } from 'svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import { searchDialog } from '#lib/search-dialog.svelte.js';
+	import { searchDialog, searchShortcut } from '#lib/search-dialog.svelte.js';
 	import NotificationBell from './notification-bell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { menuGroups, SETTINGS, sections, visibleTabs } from '#lib/modules.js';
@@ -210,7 +210,7 @@
 								>
 									<SearchIcon />
 									<span>{m.search_open()}</span>
-									<kbd class="ml-auto hidden text-xs md:inline">Ctrl K</kbd>
+									<kbd class="ml-auto hidden text-xs md:inline">{searchShortcut()}</kbd>
 								</Sidebar.MenuButton>
 							</Sidebar.MenuItem>
 						{/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -56,7 +56,7 @@
 		error = null;
 		try {
 			await work();
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

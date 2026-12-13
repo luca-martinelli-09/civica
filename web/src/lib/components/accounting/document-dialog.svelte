@@ -12,7 +12,7 @@
 	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import { searchParties } from '#lib/search.js';
 
 	/** Nuova fattura elettronica (in bozza) o nuovo preventivo, oppure una bozza o un preventivo
@@ -76,13 +76,11 @@
 		lines.map((l) => ({
 			description: l.description,
 			quantity: l.quantity,
-			unit_cents: Math.round((l.euros ?? 0) * 100),
+			unit_cents: toCents(l.euros),
 			vat_rate: l.vat.startsWith('N') ? 0 : Number(l.vat),
 			vat_nature: l.vat.startsWith('N') ? l.vat : null
 		}));
-	const net = $derived(
-		lines.reduce((s, l) => s + Math.round((l.euros ?? 0) * 100) * (l.quantity || 0), 0)
-	);
+	const net = $derived(lines.reduce((s, l) => s + toCents(l.euros) * (l.quantity || 0), 0));
 
 	function save() {
 		if (kind === 'invoice')

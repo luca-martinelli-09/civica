@@ -1,6 +1,7 @@
 <script lang="ts">
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
-	import { api, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -16,8 +17,15 @@
 	const load = async () => {
 		data = await api<Schemas['PortalRequests']>('/portal/document-requests');
 	};
+	let loadError = $state<string | null>(null);
 	$effect(() => {
-		load().catch(() => (data = { requests: [], enrollments: [], people: [] }));
+		loadError = null;
+		load().catch((e) => {
+			// senza il permesso la card non c'è; un altro errore si dice
+			if (e instanceof ApiError && e.status === 403)
+				data = { requests: [], enrollments: [], people: [] };
+			else loadError = errorText(e);
+		});
 	});
 	const statuses: Record<string, () => string> = {
 		requested: m.req_status_requested,
@@ -61,6 +69,7 @@
 	}
 </script>
 
+{#if loadError}<ErrorAlert message={loadError} />{/if}
 <Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.req_portal_title()}</h2></Card.Title>

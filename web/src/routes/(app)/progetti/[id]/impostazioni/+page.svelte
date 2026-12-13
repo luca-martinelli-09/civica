@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
@@ -23,7 +23,7 @@
 	let { data }: PageProps = $props();
 	const project = $derived(data.project);
 
-	// il modulo nasce dal progetto caricato: invalidateAll() dopo l'immagine non lo sovrascrive
+	// il modulo nasce dal progetto caricato: reload() dopo l'immagine non lo sovrascrive
 	const p = untrack(() => data.project);
 	let name = $state(p.name);
 	let description = $state(p.description ?? '');
@@ -48,7 +48,7 @@
 	const imagePath = () => `/projects/${project.id}/image`;
 	const sendImage = async (blob: Blob) => {
 		await api(imagePath(), { method: 'PUT', body: blob });
-		await invalidateAll();
+		await reload();
 	};
 	// togliere l'immagine chiede conferma
 	let confirmation = $state<Confirmation | null>(null);

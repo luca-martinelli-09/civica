@@ -83,11 +83,17 @@
 		return () => (stale = true);
 	});
 
+	// i soci dell'ente giuridico, chiesti una volta sola: un elenco vuoto non li richiede di nuovo
+	let membersOf: string | null = null;
 	$effect(() => {
-		if (kind === 'membership' && members.length === 0)
-			api<Schemas['Member'][]>(`/memberships?legal_entity_id=${account.legal_entity_id}`)
-				.then((list) => (members = list))
-				.catch(failed);
+		const entity = account.legal_entity_id;
+		if (kind !== 'membership' || membersOf === entity) return;
+		membersOf = entity;
+		let stale = false;
+		api<Schemas['Member'][]>(`/memberships?legal_entity_id=${entity}`)
+			.then((list) => !stale && (members = list))
+			.catch((e) => !stale && failed(e));
+		return () => (stale = true);
 	});
 
 	const installments = $derived(
@@ -133,7 +139,22 @@
 	}
 </script>
 
-<FormPage {cancelHref} onsubmit={save}>
+<FormPage
+	{cancelHref}
+	onsubmit={save}
+	value={{
+		kind,
+		person: person?.id,
+		picked,
+		membership,
+		description,
+		unit,
+		category,
+		tag,
+		supplier,
+		other
+	}}
+>
 	<FormSection title={m.bank_assign()} columns={1}>
 		{#if loadError}<ErrorAlert message={loadError} />{/if}
 		<Field.Field>
