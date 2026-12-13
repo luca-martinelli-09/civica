@@ -264,3 +264,57 @@ export function dropProblem(
 
 /** L'istante di un giorno `AAAA-MM-GG` ai minuti dati, in ora locale. */
 export const instantAt = (day: string, min: number) => new Date(`${day}T${hhmm(min)}:00`);
+
+/** Dove arriva una prenotazione trascinata in un altro spazio o giorno, e cosa non va. */
+export type Landing = {
+	space_id: string;
+	starts_at: string;
+	ends_at: string;
+	slots: number;
+	problem: DropProblem | null;
+};
+
+/**
+ * Una prenotazione trascinata in `space` il giorno `day`, allo stesso orario: i turni delle fasce
+ * di quel giorno, le altre prenotazioni che tengono il posto lì (la lista d'attesa non ne prende),
+ * i posti se lo spazio li ha. `capacity` sono i posti dello spazio (`null` = esclusivo).
+ */
+export function landingAt<T extends BookingLike & { id: string }>(
+	b: T,
+	space: string,
+	day: string,
+	hours: Hours[],
+	items: Item<T>[],
+	capacity: number | null,
+	now = new Date()
+): Landing {
+	const own = dayOf(b.starts_at);
+	const [start, end] = [minuteIn(b.starts_at, own), minuteIn(b.ends_at, own)];
+	const bands = hours.filter((h) => h.space_id === space && h.day === day);
+	const slots = runLength(slotsOf(bands), start, end);
+	const others =
+		b.status === 'waitlist'
+			? []
+			: items
+					.filter((i) => spaceOf(i) === space && dayOf(startOf(i)) === day)
+					.flatMap((i) => (i.booking ? [i.booking] : i.slot!.bookings))
+					.filter((o) => o.id !== b.id && HOLDING.includes(o.status))
+					.map((o) => ({
+						start: minuteIn(o.starts_at, day),
+						end: minuteIn(o.ends_at, day),
+						party: o.party_size
+					}));
+	const at = instantAt(day, start);
+	return {
+		space_id: space,
+		starts_at: at.toISOString(),
+		ends_at: instantAt(day, end).toISOString(),
+		slots: slots ?? 0,
+		problem: dropProblem(
+			{ start, end, slots, past: at <= now },
+			others,
+			b.party_size,
+			capacity == null ? null : (bands[0]?.capacity ?? capacity)
+		)
+	};
+}

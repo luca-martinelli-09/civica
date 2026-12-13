@@ -7,6 +7,7 @@ import {
 	hourWindow,
 	instantAt,
 	itemsOf,
+	landingAt,
 	lanes,
 	movable,
 	moveTo,
@@ -157,4 +158,45 @@ test('si spostano solo le aperte non ancora iniziate', () => {
 		movable({ status: 'confirmed', starts_at: instantAt('2026-12-13', 600).toISOString() }, now),
 		false
 	);
+});
+
+test('un altro giorno allo stesso orario: chiuso, occupato, passato o libero', () => {
+	const now = new Date(2026, 11, 13, 12);
+	const at = (day: string, min: number) => instantAt(day, min).toISOString();
+	const b = {
+		id: 'b',
+		space_id: 's',
+		starts_at: at('2026-12-14', 600),
+		ends_at: at('2026-12-14', 660),
+		status: 'confirmed',
+		party_size: 1
+	};
+	const open = (day: string): Hours => ({
+		space_id: 's',
+		day,
+		from: '09:00',
+		to: '12:00',
+		slot_minutes: 60,
+		all_day: false
+	});
+	const hours = [open('2026-12-14'), open('2026-12-16'), open('2026-12-12')];
+	const other = { ...b, id: 'o', starts_at: at('2026-12-16', 630), ends_at: at('2026-12-16', 690) };
+	const items = [{ booking: b }, { booking: other }];
+	const land = (day: string, list = items) => landingAt(b, 's', day, hours, list, null, now);
+	assert.deepEqual(land('2026-12-14'), {
+		space_id: 's',
+		starts_at: b.starts_at,
+		ends_at: b.ends_at,
+		slots: 1,
+		problem: null
+	});
+	assert.equal(land('2026-12-15').problem, 'closed');
+	assert.equal(land('2026-12-16').problem, 'busy');
+	assert.equal(land('2026-12-16', [{ booking: b }]).problem, null);
+	assert.equal(land('2026-12-12').problem, 'past');
+	// in lista d'attesa non prende il posto: le altre non contano
+	const waiting = { ...b, status: 'waitlist' };
+	assert.equal(landingAt(waiting, 's', '2026-12-16', hours, items, null, now).problem, null);
+	// coi posti: c'è posto finché la somma non supera
+	assert.equal(landingAt(b, 's', '2026-12-16', hours, items, 2, now).problem, null);
 });

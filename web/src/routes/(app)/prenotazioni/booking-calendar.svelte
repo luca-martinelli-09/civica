@@ -10,18 +10,22 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Schemas } from '#lib/api.js';
-	import { spaceKinds } from '#lib/booking.js';
+	import { allDay, spaceKinds } from '#lib/booking.js';
 	import {
 		CAL_VIEWS,
 		capacityAt,
 		colorOf,
 		dayOf,
 		itemsOf,
+		landingAt,
+		movable,
 		spaceOf,
 		startOf,
 		type CalView,
+		type DropProblem,
 		type Hours,
-		type Item
+		type Item,
+		type Landing
 	} from '#lib/booking-calendar.js';
 	import { days, iso, shift, type View } from '#lib/calendar.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -30,9 +34,10 @@
 	import MonthGrid from '#lib/components/app/month-grid.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { FilterField } from '#lib/filters.js';
-	import { weekdayDate } from '#lib/format.js';
+	import { time, weekdayDate } from '#lib/format.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { pointerDrag } from '#lib/pointer-drag.js';
 	import CalendarEntry from './calendar-entry.svelte';
 	import MoveDialog, { type MoveTarget } from './move-dialog.svelte';
 	import SpaceWeek from './space-week.svelte';
@@ -42,7 +47,8 @@
 	 * Il calendario delle prenotazioni: giorno (una colonna per spazio), settimana (per giorno o per
 	 * spazio) e mese (colori degli spazi, con la legenda). Vista, giorno e filtri stanno
 	 * nell'indirizzo; sul telefono giorno e settimana sono un'agenda, col giorno filtrabile per spazio.
-	 * Nella griglia (non sul telefono) le prenotazioni si trascinano: rilasciando si conferma.
+	 * Nella griglia e nel mese (non sul telefono) le prenotazioni si trascinano: rilasciando si
+	 * conferma. Nel mese su un altro giorno, nello stesso spazio e allo stesso orario.
 	 */
 	let {
 		spaces,
@@ -180,6 +186,40 @@
 	let moving = $state<{ booking: Schemas['Booking']; target: MoveTarget } | null>(null);
 	const onmove = (booking: Schemas['Booking'], target: MoveTarget) =>
 		(moving = { booking, target });
+
+	// nel mese: trascinata su un altro giorno, stesso spazio e stesso orario
+	let monthDrag = $state<{ id: string; day: string; target: Landing | null } | null>(null);
+	const problems: Record<DropProblem, () => string> = {
+		past: m.booking_move_past,
+		closed: m.booking_move_closed,
+		busy: m.booking_move_busy
+	};
+	function grab(e: PointerEvent, b: Schemas['Booking']) {
+		const cap = all.find((s) => s.id === b.space_id)?.shared_capacity ?? null;
+		pointerDrag(e, {
+			move: (ev) => {
+				const day = document
+					.elementFromPoint(ev.clientX, ev.clientY)
+					?.closest<HTMLElement>('[data-day]')?.dataset.day;
+				monthDrag = {
+					id: b.id,
+					day: day ?? '',
+					target: day ? landingAt(b, b.space_id, day, hours, items, cap) : null
+				};
+			},
+			drop: () => {
+				const d = monthDrag;
+				monthDrag = null;
+				if (!d?.target || d.target.problem || d.day === dayOf(b.starts_at)) return;
+				onmove(b, d.target);
+			},
+			cancel: () => (monthDrag = null)
+		});
+	}
+	const draggable = (i: Item<Schemas['Booking']>) =>
+		i.booking && movable(i.booking) && !allDay(i.booking.starts_at, i.booking.ends_at)
+			? i.booking
+			: null;
 	const newHref = (day: string, space?: string) =>
 		`${resolve('/(app)/prenotazioni/nuova')}?giorno=${day}${space ? `&spazio=${space}` : ''}`;
 </script>
@@ -259,9 +299,25 @@
 		at={startOf}
 		{key}
 		onday={(day) => open({ view: 'giorno', day })}
+		mark={(day) => {
+			const t = monthDrag?.day === day ? monthDrag.target : null;
+			return t
+				? {
+						label: `${time(t.starts_at)}–${time(t.ends_at)}${t.problem ? ` · ${problems[t.problem]()}` : ''}`,
+						bad: !!t.problem
+					}
+				: null;
+		}}
 	>
 		{#snippet entry(i)}
-			<CalendarEntry item={i} color={color(spaceOf(i))} space />
+			{@const b = draggable(i)}
+			<CalendarEntry
+				item={i}
+				color={color(spaceOf(i))}
+				space
+				dragging={!!b && monthDrag?.id === b.id}
+				onpointerdown={b ? (e) => grab(e, b) : undefined}
+			/>
 		{/snippet}
 	</MonthGrid>
 {:else}

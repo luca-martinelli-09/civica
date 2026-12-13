@@ -19,6 +19,7 @@
 		key,
 		entry,
 		onday,
+		mark,
 		shown = 3
 	}: {
 		from: Date;
@@ -31,6 +32,8 @@
 		key: (item: T) => string;
 		entry: Snippet<[T]>;
 		onday: (day: string) => void;
+		/** Il giorno d'arrivo di un trascinamento (`data-day`), col testo e se lì non va. */
+		mark?: (day: string) => { label: string; bad: boolean } | null;
 		shown?: number;
 	} = $props();
 
@@ -55,13 +58,17 @@
 	{#each list as d, i (iso(d))}
 		{@const day = iso(d)}
 		{@const dayItems = byDay[day] ?? []}
+		{@const t = mark?.(day)}
 		<div
 			class={cn(
 				'flex min-h-16 min-w-0 flex-col gap-0.5 p-1 sm:min-h-28',
 				i % 7 !== 6 && 'border-r',
 				i < list.length - 7 && 'border-b',
-				d.getMonth() !== month && 'bg-muted/40 text-muted-foreground'
+				d.getMonth() !== month && 'bg-muted/40 text-muted-foreground',
+				t && 'outline-2 -outline-offset-2 outline-dashed',
+				t && (t.bad ? 'bg-destructive/10 outline-destructive' : 'outline-primary')
 			)}
+			data-day={day}
 		>
 			<button
 				type="button"
@@ -74,6 +81,11 @@
 			>
 				{d.getDate()}
 			</button>
+			{#if t}
+				<span class={cn('text-xs font-medium', t.bad ? 'text-destructive' : 'text-primary')}>
+					{t.label}
+				</span>
+			{/if}
 			{#if dayItems.length}
 				<button
 					type="button"

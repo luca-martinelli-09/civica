@@ -5,18 +5,14 @@
 	import { allDay } from '#lib/booking.js';
 	import {
 		dayOf,
-		dropProblem,
-		HOLDING,
-		instantAt,
-		minuteIn,
+		landingAt,
 		movable,
-		runLength,
-		slotsOf,
 		spaceOf,
 		startOf,
 		type DropProblem,
 		type Hours,
-		type Item
+		type Item,
+		type Landing as BaseLanding
 	} from '#lib/booking-calendar.js';
 	import { iso } from '#lib/calendar.js';
 	import { date, time } from '#lib/format.js';
@@ -60,7 +56,7 @@
 	const key = (i: Item<Schemas['Booking']>) => i.booking?.id ?? `${spaceOf(i)}|${startOf(i)}`;
 
 	// il trascinamento: la prenotazione e la casella d'arrivo, con cosa non va
-	type Landing = MoveTarget & { cell: string; problem: DropProblem | null };
+	type Landing = BaseLanding & { cell: string };
 	let drag = $state<{ id: string; target: Landing | null } | null>(null);
 	const problems: Record<DropProblem, () => string> = {
 		past: m.booking_move_past,
@@ -69,38 +65,17 @@
 	};
 
 	/** Allo stesso orario nella casella: i turni delle fasce, le altre prenotazioni, i posti. */
-	function landing(b: Schemas['Booking'], space: string, day: string): Landing {
-		const own = dayOf(b.starts_at);
-		const [start, end] = [minuteIn(b.starts_at, own), minuteIn(b.ends_at, own)];
-		const bands = hours.filter((h) => h.space_id === space && h.day === day);
-		const slots = runLength(slotsOf(bands), start, end);
-		const others =
-			b.status === 'waitlist'
-				? []
-				: cell(space, day)
-						.flatMap((i) => (i.booking ? [i.booking] : i.slot!.bookings))
-						.filter((o) => o.id !== b.id && HOLDING.includes(o.status))
-						.map((o) => ({
-							start: minuteIn(o.starts_at, day),
-							end: minuteIn(o.ends_at, day),
-							party: o.party_size
-						}));
-		const cap = spaces.find((s) => s.id === space)?.shared_capacity ?? null;
-		const at = instantAt(day, start);
-		return {
-			cell: `${space}|${day}`,
-			space_id: space,
-			starts_at: at.toISOString(),
-			ends_at: instantAt(day, end).toISOString(),
-			slots: slots ?? 0,
-			problem: dropProblem(
-				{ start, end, slots, past: at <= new Date() },
-				others,
-				b.party_size,
-				cap == null ? null : (bands[0]?.capacity ?? cap)
-			)
-		};
-	}
+	const landing = (b: Schemas['Booking'], space: string, day: string): Landing => ({
+		...landingAt(
+			b,
+			space,
+			day,
+			hours,
+			items,
+			spaces.find((s) => s.id === space)?.shared_capacity ?? null
+		),
+		cell: `${space}|${day}`
+	});
 
 	function grab(e: PointerEvent, b: Schemas['Booking']) {
 		pointerDrag(e, {
