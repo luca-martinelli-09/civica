@@ -17,8 +17,13 @@ export function fitParent(main: HTMLElement | undefined): (() => void) | undefin
 /** Il codice da incollare nel sito per un widget (`/widget/...`), con l'altezza che si adatta. */
 export function embedCode(path: string, title: string): string {
 	const origin = location.origin;
+	const safeTitle = title
+		.replaceAll('&', '&amp;')
+		.replaceAll('"', '&quot;')
+		.replaceAll('<', '&lt;')
+		.replaceAll('>', '&gt;');
 	return (
-		`<iframe id="gestionale-widget" src="${origin}${path}" title="${title}" style="width:100%;height:600px;border:0" loading="lazy"></iframe>\n` +
+		`<iframe id="gestionale-widget" src="${origin}${path}" title="${safeTitle}" style="width:100%;height:600px;border:0" loading="lazy"></iframe>\n` +
 		`<script>addEventListener('message', (e) => { if (e.origin === '${origin}' && e.data?.type === 'gestionale-widget') document.getElementById('gestionale-widget').style.height = e.data.height + 'px'; });<` +
 		`/script>`
 	);
@@ -58,21 +63,33 @@ export const textOn = (color: string) =>
 
 /** Il widget dell'anteprima dalle impostazioni (`?w=` in JSON), non salvato. */
 export function previewWidget(json: string | null): Schemas['Widget'] {
-	const w = JSON.parse(json ?? '{}') as Partial<Schemas['WidgetInput']>;
-	const style = {
-		primary: '#161616',
-		background: '#ffffff',
-		radius: 'medium',
-		font: 'sans',
-		title: false,
-		...w.style
+	// un indirizzo scritto a mano o tagliato non deve rompere la pagina: si mostra il widget base
+	let w: Partial<Schemas['WidgetInput']> = {};
+	try {
+		const parsed: unknown = JSON.parse(json ?? '{}');
+		if (parsed && typeof parsed === 'object') w = parsed as Partial<Schemas['WidgetInput']>;
+	} catch {
+		// resta il widget base
+	}
+	const hex = (v: unknown, fallback: string) =>
+		typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fallback;
+	const pick = <K extends string>(v: unknown, allowed: Record<K, unknown>, fallback: K): K =>
+		typeof v === 'string' && v in allowed ? (v as K) : fallback;
+	const given = (w.style ?? {}) as Partial<Schemas['WidgetStyle']>;
+	const style: Schemas['WidgetStyle'] = {
+		...given,
+		primary: hex(given.primary, '#161616'),
+		background: hex(given.background, '#ffffff'),
+		radius: pick(given.radius, widgetRadius, 'medium'),
+		font: pick(given.font, widgetFonts, 'sans'),
+		title: given.title === true
 	};
 	return {
 		id: '',
 		code: 'anteprima',
-		name: w.name ?? '',
-		kind: w.kind ?? 'events',
-		target: w.target ?? null,
+		name: typeof w.name === 'string' ? w.name : '',
+		kind: typeof w.kind === 'string' ? w.kind : 'events',
+		target: typeof w.target === 'string' ? w.target : null,
 		style,
 		text_on_primary: textOn(style.primary)
 	};
