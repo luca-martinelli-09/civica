@@ -9,9 +9,9 @@ use laravel::http::{Json, NoContent};
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 
+use crate::actions::imports::ImportKind;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::http::handlers::imports::ImportKind;
 use crate::models::ImportPolicy;
 
 #[laravel::input]

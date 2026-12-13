@@ -35,6 +35,7 @@ pub mod fiscal;
 pub mod gdpr;
 pub mod governance;
 pub mod holidays;
+pub mod imports;
 pub mod inventory;
 pub mod invoices;
 pub mod ledger;
