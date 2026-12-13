@@ -82,10 +82,10 @@
 	{/snippet}
 	<ul class="-my-2 flex flex-col divide-y">
 		<li class="flex min-h-14 items-center gap-3 py-2">
-			{@render row('email', p.email ?? '—', m.contacts_primary())}
+			{@render row('email', p.email ?? '—', p.email ? m.contacts_primary() : null)}
 		</li>
 		<li class="flex min-h-14 items-center gap-3 py-2">
-			{@render row('phone', p.phone ?? '—', m.contacts_primary())}
+			{@render row('phone', p.phone ?? '—', p.phone ? m.contacts_primary() : null)}
 		</li>
 		{#each p.contact_points as c (c.id)}
 			<li class="flex min-h-14 items-center gap-3 py-2">
