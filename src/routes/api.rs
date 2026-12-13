@@ -76,10 +76,10 @@ use crate::http::handlers::{
     person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
     person_photos, person_register, person_relation_endings, person_relations,
     person_relationship_customs, person_relationship_endings, person_relationships,
-    person_restorations, person_standing_groups, person_tax_summary, person_tax_summary_documents,
-    persons, places, platform_operators, platform_other_sessions, platform_profile,
-    platform_profile_passwords, platform_profile_sessions, platform_recovery_codes,
-    platform_sessions, platform_tenant_archives, platform_tenant_exports,
+    person_restorations, person_standing_groups, person_summaries, person_tax_summary,
+    person_tax_summary_documents, persons, places, platform_operators, platform_other_sessions,
+    platform_profile, platform_profile_passwords, platform_profile_sessions,
+    platform_recovery_codes, platform_sessions, platform_tenant_archives, platform_tenant_exports,
     platform_tenant_restorations, platform_tenant_statuses, platform_tenants,
     platform_two_factor_confirmations, platform_two_factor_setups,
     platform_two_factor_verifications, portal_absences, portal_asset_categories,
@@ -807,6 +807,7 @@ fn routes_4() -> Api {
         .routes(routes!(consistency_checks::update))
         .routes(routes!(consistency_check_people::index))
         .routes(routes!(person_checks::index))
+        .routes(routes!(person_summaries::show))
         .routes(routes!(branding::index))
         .routes(routes!(branding::update))
         .routes(routes!(branding_logos::update, branding_logos::destroy))

@@ -316,6 +316,7 @@ pub mod person_relationship_endings;
 pub mod person_relationships;
 pub mod person_restorations;
 pub mod person_standing_groups;
+pub mod person_summaries;
 pub mod person_tax_summary;
 pub mod person_tax_summary_documents;
 pub mod persons;

@@ -18,6 +18,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import PartySummary, {
+		chargeTotals,
 		moneyTile,
 		type SummaryTile
 	} from '#lib/components/party/party-summary.svelte';
@@ -90,7 +91,7 @@
 						}
 					]
 				: []),
-			moneyTile(data.charges, tabHref('pagamenti')),
+			moneyTile(chargeTotals(data.charges), tabHref('pagamenti')),
 			{
 				label: m.relations_title(),
 				value: related.length > 0 ? related.join(', ') : m.orgs_relations_empty(),

@@ -15,19 +15,26 @@
 		href: string;
 	};
 
-	/** Il riquadro dei pagamenti: quanto resta da pagare e quanto è già scaduto. */
-	export function moneyTile(charges: Schemas['Charge'][], href: string): SummaryTile {
+	/** Quanto resta da pagare sulle rate non annullate e, di quello, quanto è già scaduto. */
+	export type MoneyTotals = { open_cents: number; overdue_cents: number };
+
+	/** I totali di `MoneyTotals` dagli addebiti con le rate. */
+	export function chargeTotals(charges: Schemas['Charge'][]): MoneyTotals {
 		const today = todayIso();
 		const open = charges
 			.filter((c) => !c.cancelled)
 			.flatMap((c) => c.installments.filter((i) => !i.cancelled && i.paid_cents < i.amount_cents));
 		const left = (list: typeof open) => list.reduce((s, i) => s + i.amount_cents - i.paid_cents, 0);
-		const overdue = left(open.filter((i) => i.due_date < today));
+		return { open_cents: left(open), overdue_cents: left(open.filter((i) => i.due_date < today)) };
+	}
+
+	/** Il riquadro dei pagamenti: quanto resta da pagare e quanto è già scaduto. */
+	export function moneyTile({ open_cents, overdue_cents }: MoneyTotals, href: string): SummaryTile {
 		return {
 			label: m.person_tab_payments(),
-			value: money(left(open)),
-			sub: overdue > 0 ? `${m.pay_sum_overdue()} ${money(overdue)}` : m.pay_sum_open(),
-			alert: overdue > 0,
+			value: money(open_cents),
+			sub: overdue_cents > 0 ? `${m.pay_sum_overdue()} ${money(overdue_cents)}` : m.pay_sum_open(),
+			alert: overdue_cents > 0,
 			href
 		};
 	}

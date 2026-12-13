@@ -232,14 +232,13 @@ pub(crate) async fn states_of(
     Ok((occ, att))
 }
 
-/// Chi partecipa all'occorrenza, con l'iscrizione: gli iscritti vivi quel giorno (in ora locale:
-/// chi si ritira dal 10 non c'è il 10) e non sospesi; per un recupero, chi ne usa il diritto.
-/// `$1` è l'occorrenza, `$2` gli stati di chi frequenta (`Enrollment::ATTENDING`).
-pub(crate) const ENROLLED: &str = "with o as (select offer_id, origin, assignment_id, enrollment_id, ((starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date as day
-                    from occurrence where id = $1),
-     enrolled as (
-       select e.person_id, e.id as enrollment_id from enrollment e, o
-       where o.origin <> 'recovery' and e.offer_id = o.offer_id
+/// Le condizioni per cui l'iscrizione `e` è nell'elenco dell'occorrenza `o` (con `o.day`, il suo
+/// giorno in ora locale): `$2` sono gli stati di chi frequenta (`Enrollment::ATTENDING`). In una
+/// macro perché `ENROLLED` e il conteggio delle lezioni della scheda (`person_summaries`) la
+/// compongano con `concat!`.
+macro_rules! enrolled_in {
+    () => {
+        "o.origin <> 'recovery' and e.offer_id = o.offer_id
          and (o.assignment_id is null or e.id = (select a.enrollment_id from assignment a where a.id = o.assignment_id))
          and (o.enrollment_id is null or e.id = o.enrollment_id)
          -- nelle lezioni collettive non c'è chi ha scelto una formula senza (es. «Solo individuale»)
@@ -252,10 +251,26 @@ pub(crate) const ENROLLED: &str = "with o as (select offer_id, origin, assignmen
          and not exists (select 1 from enrollment_suspension s
                          where s.enrollment_id = e.id and s.starts_on <= o.day
                            and (s.ends_on is null or s.ends_on >= o.day)
-                           and (s.resumed_at is null or ((s.resumed_at at time zone 'UTC') at time zone 'Europe/Rome')::date > o.day))
+                           and (s.resumed_at is null or ((s.resumed_at at time zone 'UTC') at time zone 'Europe/Rome')::date > o.day))"
+    };
+}
+pub(crate) use enrolled_in;
+
+/// Chi partecipa all'occorrenza, con l'iscrizione: gli iscritti vivi quel giorno (in ora locale:
+/// chi si ritira dal 10 non c'è il 10) e non sospesi; per un recupero, chi ne usa il diritto.
+/// `$1` è l'occorrenza, `$2` gli stati di chi frequenta (`Enrollment::ATTENDING`).
+pub(crate) const ENROLLED: &str = concat!(
+    "with o as (select offer_id, origin, assignment_id, enrollment_id, ((starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date as day
+                    from occurrence where id = $1),
+     enrolled as (
+       select e.person_id, e.id as enrollment_id from enrollment e, o
+       where ",
+    enrolled_in!(),
+    "
        union
        select e.person_id, e.id from recovery_credit r join enrollment e on e.tenant_id = r.tenant_id and e.id = r.enrollment_id
-       where r.used_by_occurrence_id = $1)";
+       where r.used_by_occurrence_id = $1)"
+);
 
 pub(crate) async fn roster(occurrence: Uuid) -> Result<Vec<RosterEntry>, AppError> {
     // SQL: CTE (`ENROLLED`), `union` e il semaforo dei documenti

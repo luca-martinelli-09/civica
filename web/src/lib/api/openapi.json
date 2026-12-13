@@ -26975,6 +26975,63 @@
         ]
       }
     },
+    "/persons/{person}/summary": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Riepilogo della scheda di una persona. Permesso `person.read`; prenotazioni e titoli d'ingresso\ncon le regole dei loro elenchi.",
+        "operationId": "person_summaries.show",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/persons/{person}/tax-summary": {
       "get": {
         "tags": [
@@ -57503,6 +57560,118 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PersonSummary": {
+        "type": "object",
+        "description": "I numeri della scheda, contati come gli elenchi delle sezioni. Le sezioni che l'account non\npuò leggere sono nulle.",
+        "required": [
+          "cards",
+          "standing_groups",
+          "enrollments",
+          "lessons",
+          "running",
+          "staff",
+          "charges",
+          "open_cents",
+          "overdue_cents",
+          "documents",
+          "family"
+        ],
+        "properties": {
+          "bookings": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Prenotazioni di un anno prima e uno dopo; nullo per chi non le vede (come `bookings.index`)."
+          },
+          "cards": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "charges": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enrollments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "family": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tutori, minori e rapporti con l'ente."
+          },
+          "lessons": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lezioni degli ultimi 90 giorni."
+          },
+          "membership": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Member",
+                "description": "Il rapporto associativo in corso; assente se la persona non è socia."
+              }
+            ]
+          },
+          "next_booking_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "La prossima prenotazione non annullata, fra quelle contate."
+          },
+          "next_booking_space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "open_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ancora da pagare sulle rate non annullate."
+          },
+          "overdue_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Di quello, già scaduto."
+          },
+          "passes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Titoli d'ingresso vivi; nullo per chi non vede quelli della persona (come `person_passes.index`)."
+          },
+          "running": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Le attività in corso: le offerte con l'iscrizione attiva, poi i gruppi senza fine."
+          },
+          "staff": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Incarichi, compensi e rimborsi spese."
+          },
+          "standing_groups": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

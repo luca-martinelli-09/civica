@@ -101,8 +101,9 @@ Controlli: `svelte-check` 0 errori e 0 avvisi, `eslint` e `prettier` puliti, 47 
 - Coerenza: periodi degli spazi con trascinamento (tolte «Sposta su/giù» e le loro chiavi), `value` in
   tutti i `FormPage`, `EmptyState`, colori `warning`/`success` dal tema, ⌘K su Mac,
   `convenzioni-interfaccia.md` aggiornato.
-- **Non fatta** l'ottimizzazione 1 (scheda persona che carica solo la sezione aperta): la barra delle
-  sezioni mostra il conteggio di ciascuna e la Panoramica ne riassume i dati, quindi senza un endpoint
-  di riepilogo nel backend (conteggi e totali in una risposta) si perderebbero. È un lavoro backend + web.
+- Ottimizzazione 1 fatta poi sul branch `scheda`: `GET /persons/{person}/summary` (`person_summaries.show`)
+  dà in una query i conteggi della barra e i riassunti della panoramica (prenotazioni e titoli d'ingresso
+  nulli per chi non li vede, come i loro elenchi); il `load` chiede persona, fusioni, riepilogo e la sola
+  sezione aperta (`sections.ts`), le altre si caricano al primo clic e `reload()` rifà riepilogo e sezione aperta.
 - **Non fatta** la prova nel browser: il browser integrato non era raggiungibile da questo thread e la VM
   delle cartelle non vede l'API sul computer di Luca.

@@ -6988,6 +6988,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persons/{person}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Riepilogo della scheda di una persona. Permesso `person.read`; prenotazioni e titoli d'ingresso
+         *     con le regole dei loro elenchi.
+         */
+        get: operations["person_summaries.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persons/{person}/tax-summary": {
         parameters: {
             query?: never;
@@ -16813,6 +16833,66 @@ export interface components {
             /** @description Indirizzo della foto; cambia a ogni nuova foto. */
             photo_url?: string | null;
             tax_code?: string | null;
+        };
+        /**
+         * @description I numeri della scheda, contati come gli elenchi delle sezioni. Le sezioni che l'account non
+         *     può leggere sono nulle.
+         */
+        PersonSummary: {
+            /**
+             * Format: int64
+             * @description Prenotazioni di un anno prima e uno dopo; nullo per chi non le vede (come `bookings.index`).
+             */
+            bookings?: number | null;
+            /** Format: int64 */
+            cards: number;
+            /** Format: int64 */
+            charges: number;
+            /** Format: int64 */
+            documents: number;
+            /** Format: int64 */
+            enrollments: number;
+            /**
+             * Format: int64
+             * @description Tutori, minori e rapporti con l'ente.
+             */
+            family: number;
+            /**
+             * Format: int64
+             * @description Lezioni degli ultimi 90 giorni.
+             */
+            lessons: number;
+            membership?: null | components["schemas"]["Member"];
+            /**
+             * Format: date-time
+             * @description La prossima prenotazione non annullata, fra quelle contate.
+             */
+            next_booking_at?: string | null;
+            next_booking_space?: string | null;
+            /**
+             * Format: int64
+             * @description Ancora da pagare sulle rate non annullate.
+             */
+            open_cents: number;
+            /**
+             * Format: int64
+             * @description Di quello, già scaduto.
+             */
+            overdue_cents: number;
+            /**
+             * Format: int64
+             * @description Titoli d'ingresso vivi; nullo per chi non vede quelli della persona (come `person_passes.index`).
+             */
+            passes?: number | null;
+            /** @description Le attività in corso: le offerte con l'iscrizione attiva, poi i gruppi senza fine. */
+            running: string[];
+            /**
+             * Format: int64
+             * @description Incarichi, compensi e rimborsi spese.
+             */
+            staff: number;
+            /** Format: int64 */
+            standing_groups: number;
         };
         /** @enum {string} */
         Pick: "kept" | "merged";
@@ -35222,6 +35302,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupMember"][];
+                };
+            };
+        };
+    };
+    "person_summaries.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonSummary"];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

@@ -386,3 +386,108 @@ async fn foto_della_persona(app: Application) {
         );
     }
 }
+
+#[laravel::test]
+async fn riepilogo_della_scheda(app: Application) {
+    use crate::common::{login, send};
+    use crate::progetti::account;
+    use app::sql::{self, Fetch as _};
+    use axum::http::StatusCode;
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    // Mario: socio, con un tutore, un addebito annullato e uno aperto con una rata scaduta
+    let mario = tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        let mario = create!(Person::factory() { first_name: "Mario" }).await?.id;
+        let lucia = create!(Person::factory() { first_name: "Lucia" }).await?.id;
+        let le: Uuid = sql::query(
+            "insert into legal_entity (name, tax_code, code, legal_form)
+             values ('Banda', '00000000000', 'banda', 'aps') returning id",
+        )
+        .scalar_one()
+        .await?;
+        sql::query(
+            "insert into membership (legal_entity_id, member_number, category, admitted_on, person_id)
+             values ($1, 7, 'ordinario', '2026-01-10', $2)",
+        )
+        .bind(le)
+        .bind(mario)
+        .exec()
+        .await?;
+        sql::query("insert into guardianship (guardian_id, ward_id) values ($1, $2)")
+            .bind(lucia)
+            .bind(mario)
+            .exec()
+            .await?;
+        sql::query(
+            "insert into charge (legal_entity_id, description, list_amount_cents, person_id, cancelled_at)
+             values ($1, 'Annullato', 500, $2, now() at time zone 'utc')",
+        )
+        .bind(le)
+        .bind(mario)
+        .exec()
+        .await?;
+        let charge: Uuid = sql::query(
+            "insert into charge (legal_entity_id, description, list_amount_cents, person_id)
+             values ($1, 'Retta', 3000, $2) returning id",
+        )
+        .bind(le)
+        .bind(mario)
+        .scalar_one()
+        .await?;
+        sql::query(
+            "insert into installment (charge_id, seq, due_date, amount_cents)
+             values ($1, 1, (now() at time zone 'Europe/Rome')::date - 1, 1000),
+                    ($1, 2, (now() at time zone 'Europe/Rome')::date + 30, 2000)",
+        )
+        .bind(charge)
+        .exec()
+        .await?;
+        Ok::<_, laravel::Error>(mario)
+    })
+    .await
+    .unwrap();
+    let summary = |sid: String, id: Uuid| {
+        let ctx = &ctx;
+        async move {
+            let path = format!("/api/persons/{id}/summary");
+            send(&ctx.app, "GET", &ctx.a, &path, Some(&sid), None).await
+        }
+    };
+
+    let s = summary(c.clone(), mario).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.body);
+    let s = s.body;
+    assert_eq!(s["membership"]["member_number"], 7, "{s}");
+    assert_eq!(s["charges"], 2);
+    assert_eq!(s["open_cents"], 3000);
+    assert_eq!(s["overdue_cents"], 1000);
+    assert_eq!(s["family"], 1);
+    assert_eq!(s["bookings"], 0);
+    assert_eq!(s["passes"], 0);
+    assert_eq!(
+        (s["cards"].clone(), s["documents"].clone()),
+        (0.into(), 0.into())
+    );
+
+    // chi legge le persone senza la segreteria non vede prenotazioni né titoli d'ingresso altrui
+    let (_, lia) = account(&ctx, &c, "Lia", &["person.read"]).await;
+    let s = summary(lia, mario).await.body;
+    assert!(s["bookings"].is_null() && s["passes"].is_null(), "{s}");
+    assert!(s["next_booking_at"].is_null());
+    assert_eq!(s["charges"], 2);
+    // senza `person.read` nessun riepilogo
+    let (_, teo) = account(&ctx, &c, "Teo", &["project.read"]).await;
+    assert_eq!(summary(teo, mario).await.status, StatusCode::FORBIDDEN);
+
+    // una persona dell'altro ente non esiste
+    let other = tenancy::run(ctx.tenant(&ctx.b).await, async || {
+        create!(Person::factory() { first_name: "Bruno" }).await
+    })
+    .await
+    .unwrap()
+    .id;
+    assert_eq!(summary(c, other).await.status, StatusCode::NOT_FOUND);
+}

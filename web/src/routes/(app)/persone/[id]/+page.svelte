@@ -11,7 +11,7 @@
 	import MergeIcon from '@lucide/svelte/icons/merge';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import { api, ApiError } from '#lib/api.js';
+	import { api, ApiError, errorText } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -60,10 +60,14 @@
 		moneyTile,
 		type SummaryTile
 	} from '#lib/components/party/party-summary.svelte';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import type { PageProps } from './$types';
+	import { loadSection, type Section } from './sections.js';
 
 	let { data }: PageProps = $props();
 	const p = $derived(data.person);
+	const s = $derived(data.summary);
+	const hidden = (module: string) => data.me.hidden_modules.includes(module);
 	let confirmDelete = $state(false);
 	let deceasedOpen = $state(false);
 	let deceasedOn = $state(today());
@@ -109,56 +113,59 @@
 		return query ? `?${query}` : '';
 	}
 	const listSearch = $derived(searchWith(null));
+	// le sezioni caricate: quella del `load` e quelle aperte dopo, finché il `load` non si rifà
+	let sections = $derived(data.sections);
+	let sectionError = $state<string | null>(null);
+	const pano = $derived(sections.panoramica);
 	// i gruppi con almeno un campo che l'account legge: vanno nella panoramica, con le card di testa
 	const customGroups = $derived(
-		data.groups.filter((g) => g.fields.some((f) => f.active && !data.custom.hidden.includes(f.key)))
+		pano?.groups.filter((g) =>
+			g.fields.some((f) => f.active && !pano.custom.hidden.includes(f.key))
+		) ?? []
 	);
 	// ordine fisso: le sezioni senza dati restano, attenuate; spariscono solo i moduli spenti o
 	// non permessi. Accanto al nome quante cose ci sono.
 	const tabs = $derived<PartyTab[]>([
 		{ id: 'panoramica', label: m.person_tab_overview() },
-		...(data.membership || data.cards.length > 0
-			? [{ id: 'tesseramento', label: m.person_tab_membership(), count: data.cards.length }]
+		...(!hidden('members') || s.cards > 0
+			? [{ id: 'tesseramento', label: m.person_tab_membership(), count: s.cards }]
 			: []),
 		{
 			id: 'attivita',
 			label: m.nav_activities(),
 			count:
-				data.standingGroups.length +
-				data.passes.length +
-				data.enrollments.length +
-				data.lessons.length
+				s.standing_groups + (s.passes ?? 0) + s.enrollments + (hidden('register') ? 0 : s.lessons)
 		},
-		{ id: 'prenotazioni', label: m.bookings_title(), count: data.bookings.length },
-		...(data.me.hidden_modules.includes('inventory')
-			? []
-			: [{ id: 'inventario', label: m.nav_inventory() }]),
-		...(data.staff
-			? [
-					{
-						id: 'collaborazioni',
-						label: m.person_tab_staff(),
-						count:
-							data.staff.engagements.length +
-							data.staff.compensations.length +
-							data.staff.claims.length
-					}
-				]
-			: []),
-		{ id: 'pagamenti', label: m.person_tab_payments(), count: data.charges.length },
-		{ id: 'documenti', label: m.person_tab_documents(), count: data.documents.length },
 		{
-			id: 'famiglia',
-			label: m.person_tab_family(),
-			count: data.family.guardians.length + data.family.wards.length + data.relationships.length
+			id: 'prenotazioni',
+			label: m.bookings_title(),
+			count: hidden('bookings') ? 0 : (s.bookings ?? 0)
 		},
+		...(hidden('inventory') ? [] : [{ id: 'inventario', label: m.nav_inventory() }]),
+		...(hidden('staff')
+			? []
+			: [{ id: 'collaborazioni', label: m.person_tab_staff(), count: s.staff }]),
+		{ id: 'pagamenti', label: m.person_tab_payments(), count: s.charges },
+		{ id: 'documenti', label: m.person_tab_documents(), count: s.documents },
+		{ id: 'famiglia', label: m.person_tab_family(), count: s.family },
 		{ id: 'accesso', label: m.person_tab_access() },
 		{ id: 'storico', label: m.person_tab_history() },
 		{ id: 'registro', label: m.party_tab_changes() }
 	]);
 	const tab = $derived(
-		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'panoramica'
+		(tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'panoramica') as Section
 	);
+	// una sezione aperta per la prima volta: solo i suoi dati, gli altri restano quelli che sono
+	$effect(() => {
+		const open = tab;
+		if (open in sections) return;
+		let stale = false;
+		sectionError = null;
+		loadSection(open, { id: p.id, me: data.me })
+			.then((loaded) => !stale && (sections = { ...sections, ...loaded }))
+			.catch((e) => !stale && (sectionError = errorText(e)));
+		return () => (stale = true);
+	});
 	const tabHref = (id: string) =>
 		`${resolve('/(app)/persone/[id]', { id: p.id })}${searchWith(id === 'panoramica' ? null : id)}`;
 	const address = $derived(
@@ -170,12 +177,12 @@
 		[p.postal_code, p.city, p.province && `(${p.province})`].filter(Boolean).join(' ')
 	);
 
-	// il riassunto della panoramica: un riquadro per sezione, con i dati già caricati
+	// il riassunto della panoramica: un riquadro per sezione, coi numeri del riepilogo
 	const summary = $derived.by<SummaryTile[]>(() => {
 		const out: SummaryTile[] = [];
 		const has = (id: string) => tabs.some((t) => t.id === id);
-		if (data.membership) {
-			const active = data.membership.members.find((x) => !x.ended_on);
+		if (!hidden('members')) {
+			const active = s.membership;
 			const covered = active?.covered_until;
 			const expired = !!covered && covered < today();
 			out.push({
@@ -188,10 +195,7 @@
 				href: tabHref('tesseramento')
 			});
 		}
-		const running = [
-			...data.enrollments.filter((e) => e.status === 'active').map((e) => e.offer_name),
-			...data.standingGroups.filter((g) => !g.valid_to).map((g) => g.group_name)
-		];
+		const running = s.running;
 		out.push({
 			label: m.nav_activities(),
 			value:
@@ -199,23 +203,29 @@
 			empty: running.length === 0,
 			href: tabHref('attivita')
 		});
-		out.push(moneyTile(data.charges, tabHref('pagamenti')));
+		out.push(moneyTile(s, tabHref('pagamenti')));
 		if (has('prenotazioni')) {
-			const now = new Date().toISOString();
-			const next = data.bookings
-				.filter((b) => b.starts_at > now && b.status !== 'cancelled')
-				.sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+			const next = hidden('bookings') ? null : s.next_booking_at;
 			out.push({
 				label: m.bookings_title(),
-				value: next ? dateTime(next.starts_at) : m.person_overview_no_bookings(),
+				value: next ? dateTime(next) : m.person_overview_no_bookings(),
 				empty: !next,
-				sub: next?.space_name,
+				sub: (next && s.next_booking_space) || undefined,
 				href: tabHref('prenotazioni')
 			});
 		}
 		return out;
 	});
 </script>
+
+<!-- una sezione che si sta caricando, o il suo errore -->
+{#snippet pending()}
+	{#if sectionError}
+		<ErrorAlert message={sectionError} />
+	{:else}
+		<div class="flex justify-center py-8" role="status"><Spinner /></div>
+	{/if}
+{/snippet}
 
 {#snippet sectionEmpty(title: string, text: string, href: string, label: string)}
 	<PageSection {title}>
@@ -371,95 +381,105 @@
 	<!-- una colonna: ogni sezione dispone le sue card in righe di pari altezza -->
 	<div class="grid gap-4">
 		{#if tab === 'panoramica'}
-			{#if data.checks.length > 0}
-				<Alert.Root class="col-span-full">
-					<TriangleAlertIcon />
-					<Alert.Title>{m.person_checks_title()}</Alert.Title>
-					<Alert.Description>
-						<ul class="flex flex-col gap-1">
-							{#each data.checks as f (f.check_id)}
-								<li class="flex flex-wrap items-center gap-2">
-									<Badge variant={severityVariant(f.severity)}>{severityLabel(f.severity)}</Badge>
-									{f.message}
-								</li>
-							{/each}
-						</ul>
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
-			<!-- i dati di testa in tre card, poi il riassunto delle altre sezioni -->
-			<div class="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
-				<PageSection title={m.person_section_identity()}>
-					{#snippet action()}
-						{#if p.tax_code_status === 'to_verify'}
-							<Badge variant="destructive">
-								{m.people_tax_code()}: {m.person_tax_code_to_verify().toLowerCase()}
-							</Badge>
+			{#if !pano}
+				{@render pending()}
+			{:else}
+				{#if pano.checks.length > 0}
+					<Alert.Root class="col-span-full">
+						<TriangleAlertIcon />
+						<Alert.Title>{m.person_checks_title()}</Alert.Title>
+						<Alert.Description>
+							<ul class="flex flex-col gap-1">
+								{#each pano.checks as f (f.check_id)}
+									<li class="flex flex-wrap items-center gap-2">
+										<Badge variant={severityVariant(f.severity)}>{severityLabel(f.severity)}</Badge>
+										{f.message}
+									</li>
+								{/each}
+							</ul>
+						</Alert.Description>
+					</Alert.Root>
+				{/if}
+				<!-- i dati di testa in tre card, poi il riassunto delle altre sezioni -->
+				<div class="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
+					<PageSection title={m.person_section_identity()}>
+						{#snippet action()}
+							{#if p.tax_code_status === 'to_verify'}
+								<Badge variant="destructive">
+									{m.people_tax_code()}: {m.person_tax_code_to_verify().toLowerCase()}
+								</Badge>
+							{/if}
+						{/snippet}
+						<DescList
+							items={[
+								{ label: m.people_tax_code(), value: p.tax_code },
+								{ label: m.person_birth_date(), value: p.birth_date && date(p.birth_date) },
+								{
+									label: m.person_birth_place(),
+									value: [
+										p.birth_place,
+										p.birth_country && p.birth_country !== 'IT' && countryName(p.birth_country)
+									]
+										.filter(Boolean)
+										.join(', ')
+								},
+								{ label: m.person_citizenship(), value: countryName(p.citizenship) }
+							]}
+						/>
+					</PageSection>
+					<ContactPointsCard
+						class="md:order-last md:col-span-2 xl:order-none xl:col-span-1"
+						owner={{ person_id: p.id }}
+						points={pano.points}
+						primary={{ email: p.email, phone: p.phone, emailSuppressed: p.email_suppressed }}
+					/>
+					<PageSection title={m.person_section_address()}>
+						{#if address}
+							<address class="text-sm not-italic">
+								{#if p.street}{p.street}<br />{/if}{locality}{#if p.country !== 'IT'}<br
+									/>{countryName(p.country)}{/if}
+							</address>
+						{:else}
+							<p class="text-sm text-muted-foreground">—</p>
 						{/if}
-					{/snippet}
-					<DescList
-						items={[
-							{ label: m.people_tax_code(), value: p.tax_code },
-							{ label: m.person_birth_date(), value: p.birth_date && date(p.birth_date) },
-							{
-								label: m.person_birth_place(),
-								value: [
-									p.birth_place,
-									p.birth_country && p.birth_country !== 'IT' && countryName(p.birth_country)
-								]
-									.filter(Boolean)
-									.join(', ')
-							},
-							{ label: m.person_citizenship(), value: countryName(p.citizenship) }
-						]}
-					/>
-				</PageSection>
-				<ContactPointsCard
-					class="md:order-last md:col-span-2 xl:order-none xl:col-span-1"
-					owner={{ person_id: p.id }}
-					points={data.points}
-					primary={{ email: p.email, phone: p.phone, emailSuppressed: p.email_suppressed }}
-				/>
-				<PageSection title={m.person_section_address()}>
-					{#if address}
-						<address class="text-sm not-italic">
-							{#if p.street}{p.street}<br />{/if}{locality}{#if p.country !== 'IT'}<br
-								/>{countryName(p.country)}{/if}
-						</address>
-					{:else}
-						<p class="text-sm text-muted-foreground">—</p>
-					{/if}
-				</PageSection>
-				{#each customGroups as group (group.id)}
-					<CustomFieldsCard
-						{group}
-						values={data.custom.values as Record<string, unknown>}
-						hidden={data.custom.hidden}
-						lists={data.lists}
-						save={(values) =>
-							api(`/persons/${p.id}/custom`, {
-								method: 'PUT',
-								body: { values }
-							})}
-					/>
-				{/each}
-			</div>
-			{#if !p.deleted_at && !p.merged_into_person_id}
-				<PartySummary party={p.id} tiles={summary} changesHref={tabHref('registro')} />
+					</PageSection>
+					{#each customGroups as group (group.id)}
+						<CustomFieldsCard
+							{group}
+							values={pano.custom.values as Record<string, unknown>}
+							hidden={pano.custom.hidden}
+							lists={pano.lists}
+							save={(values) =>
+								api(`/persons/${p.id}/custom`, {
+									method: 'PUT',
+									body: { values }
+								})}
+						/>
+					{/each}
+				</div>
+				{#if !p.deleted_at && !p.merged_into_person_id}
+					<PartySummary party={p.id} tiles={summary} changesHref={tabHref('registro')} />
+				{/if}
 			{/if}
 		{:else if tab === 'tesseramento'}
-			{#if data.membership}
-				{@const types = data.membership.types}
-				{#each data.membership.members as member (member.id)}
-					<MembershipCard {member} {types} />
-				{:else}
-					<PageSection title={m.person_tab_membership()}>
-						<EmptyState title={m.person_not_member()} />
-					</PageSection>
-				{/each}
+			{@const sec = sections.tesseramento}
+			{#if !sec}
+				{@render pending()}
+			{:else}
+				{#if sec.membership}
+					{@const types = sec.membership.types}
+					{#each sec.membership.members as member (member.id)}
+						<MembershipCard {member} {types} />
+					{:else}
+						<PageSection title={m.person_tab_membership()}>
+							<EmptyState title={m.person_not_member()} />
+						</PageSection>
+					{/each}
+				{/if}
+				<CardsCard cards={sec.cards} />
 			{/if}
-			<CardsCard cards={data.cards} />
 		{:else if tab === 'attivita'}
+			{@const sec = sections.attivita}
 			{#if tabs.find((t) => t.id === 'attivita')?.count === 0}
 				{@render sectionEmpty(
 					m.nav_activities(),
@@ -467,19 +487,24 @@
 					resolve('/(app)/offerte'),
 					m.person_empty_activities_action()
 				)}
+			{:else if !sec}
+				{@render pending()}
 			{:else}
 				<!-- due per riga; l'ultima, se dispari, prende tutta la riga -->
 				<div
 					class="grid items-stretch gap-4 xl:grid-cols-2 xl:[&>*:last-child:nth-child(odd)]:col-span-2"
 				>
-					{#if data.enrollments.length > 0}<EnrollmentsCard enrollments={data.enrollments} />{/if}
-					{#if data.lessons.length > 0}<LessonsCard lessons={data.lessons} />{/if}
-					{#if data.standingGroups.length > 0}<GroupsCard groups={data.standingGroups} />{/if}
-					{#if data.passes.length > 0}<PassesCard passes={data.passes} />{/if}
+					{#if sec.enrollments.length > 0}<EnrollmentsCard enrollments={sec.enrollments} />{/if}
+					{#if sec.lessons.length > 0}<LessonsCard lessons={sec.lessons} />{/if}
+					{#if sec.standingGroups.length > 0}<GroupsCard groups={sec.standingGroups} />{/if}
+					{#if sec.passes.length > 0}<PassesCard passes={sec.passes} />{/if}
 				</div>
 			{/if}
 		{:else if tab === 'prenotazioni'}
-			{#if data.bookings.length === 0}
+			{@const sec = sections.prenotazioni}
+			{#if !sec}
+				{@render pending()}
+			{:else if sec.bookings.length === 0}
 				{@render sectionEmpty(
 					m.bookings_title(),
 					m.person_empty_bookings(),
@@ -487,12 +512,17 @@
 					m.person_empty_bookings_action()
 				)}
 			{:else}
-				<BookingsCard bookings={data.bookings} />
+				<BookingsCard bookings={sec.bookings} />
 			{/if}
 		{:else if tab === 'inventario'}
 			<LoansCard person={p.id} />
-		{:else if tab === 'collaborazioni' && data.staff}
-			{#if tabs.find((t) => t.id === 'collaborazioni')?.count === 0}
+		{:else if tab === 'collaborazioni'}
+			{@const staff = sections.collaborazioni?.staff}
+			{#if !sections.collaborazioni}
+				{@render pending()}
+			{:else if !staff}
+				<!-- senza il permesso la sezione non ha dati -->
+			{:else if tabs.find((t) => t.id === 'collaborazioni')?.count === 0}
 				{@render sectionEmpty(
 					m.person_tab_staff(),
 					m.person_empty_staff(),
@@ -500,61 +530,86 @@
 					m.person_empty_staff_action()
 				)}
 			{:else}
-				<StaffCard {...data.staff} />
+				<StaffCard {...staff} />
 			{/if}
 		{:else if tab === 'pagamenti'}
-			<ChargesCard
-				person={p.id}
-				charges={data.charges}
-				payments={data.payments}
-				credit={data.credit}
-				payers={[
-					{ id: p.id, name: `${p.first_name} ${p.last_name}` },
-					...data.family.guardians
-						.filter((g) => g.can_pay && !g.valid_to)
-						.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
-				]}
-			/>
-			<div class="grid items-stretch gap-4 lg:grid-cols-2">
-				<TaxSummaryCard person={p.id} />
-				<PayeeCard person={p.id} />
-			</div>
-			<DocumentsHistory party={p.id} />
-		{:else if tab === 'documenti'}
-			<div class="grid items-stretch gap-4 lg:grid-cols-2">
-				<DocumentsCard personId={p.id} documents={data.documents} />
-				<IssuedCard personId={p.id} issued={data.issued} />
-			</div>
-			<ConsentsCard personId={p.id} consents={data.consents} kinds={data.kinds} />
-		{:else if tab === 'famiglia'}
-			<div class="grid items-stretch gap-4 xl:grid-cols-3">
-				<FamilyCard person={p} family={data.family} />
-				<RelationshipsCard
-					person={p}
-					relationships={data.relationships}
-					guardians={data.family.guardians}
-					fieldGroups={data.relationshipFields}
-					lists={data.lists}
+			{@const sec = sections.pagamenti}
+			{#if !sec}
+				{@render pending()}
+			{:else}
+				<ChargesCard
+					person={p.id}
+					charges={sec.charges}
+					payments={sec.payments}
+					credit={sec.credit}
+					payers={[
+						{ id: p.id, name: `${p.first_name} ${p.last_name}` },
+						...sec.family.guardians
+							.filter((g) => g.can_pay && !g.valid_to)
+							.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
+					]}
 				/>
-				<RelationsCard person={p} relations={data.relations} />
-			</div>
-		{:else if tab === 'accesso'}
-			<div class="grid items-stretch gap-4 lg:grid-cols-2">
-				<AccessCard person={p} access={data.access} />
-				<PrivacyCard person={p} />
-			</div>
-		{:else if tab === 'storico'}
-			{#if data.tasks}<TasksCard person={{ id: p.id }} tasks={data.tasks} />{/if}
-			<!-- i contatti in tabella hanno bisogno di larghezza, le note sono un elenco stretto -->
-			<div class="grid items-stretch gap-4 lg:grid-cols-3">
-				<div class="grid lg:col-span-2">
-					<ContactsCard
-						party={{ kind: 'person', id: p.id, name: `${p.first_name} ${p.last_name}` }}
-						logs={data.logs}
-					/>
+				<div class="grid items-stretch gap-4 lg:grid-cols-2">
+					<TaxSummaryCard person={p.id} />
+					<PayeeCard person={p.id} />
 				</div>
-				<NotesCard path={`/parties/${p.id}/notes`} notes={data.notes} />
-			</div>
+				<DocumentsHistory party={p.id} />
+			{/if}
+		{:else if tab === 'documenti'}
+			{@const sec = sections.documenti}
+			{#if !sec}
+				{@render pending()}
+			{:else}
+				<div class="grid items-stretch gap-4 lg:grid-cols-2">
+					<DocumentsCard personId={p.id} documents={sec.documents} />
+					<IssuedCard personId={p.id} issued={sec.issued} />
+				</div>
+				<ConsentsCard personId={p.id} consents={sec.consents} kinds={sec.kinds} />
+			{/if}
+		{:else if tab === 'famiglia'}
+			{@const sec = sections.famiglia}
+			{#if !sec}
+				{@render pending()}
+			{:else}
+				<div class="grid items-stretch gap-4 xl:grid-cols-3">
+					<FamilyCard person={p} family={sec.family} />
+					<RelationshipsCard
+						person={p}
+						relationships={sec.relationships}
+						guardians={sec.family.guardians}
+						fieldGroups={sec.relationshipFields}
+						lists={sec.lists}
+					/>
+					<RelationsCard person={p} relations={sec.relations} />
+				</div>
+			{/if}
+		{:else if tab === 'accesso'}
+			{@const sec = sections.accesso}
+			{#if !sec}
+				{@render pending()}
+			{:else}
+				<div class="grid items-stretch gap-4 lg:grid-cols-2">
+					<AccessCard person={p} access={sec.access} />
+					<PrivacyCard person={p} />
+				</div>
+			{/if}
+		{:else if tab === 'storico'}
+			{@const sec = sections.storico}
+			{#if !sec}
+				{@render pending()}
+			{:else}
+				{#if sec.tasks}<TasksCard person={{ id: p.id }} tasks={sec.tasks} />{/if}
+				<!-- i contatti in tabella hanno bisogno di larghezza, le note sono un elenco stretto -->
+				<div class="grid items-stretch gap-4 lg:grid-cols-3">
+					<div class="grid lg:col-span-2">
+						<ContactsCard
+							party={{ kind: 'person', id: p.id, name: `${p.first_name} ${p.last_name}` }}
+							logs={sec.logs}
+						/>
+					</div>
+					<NotesCard path={`/parties/${p.id}/notes`} notes={sec.notes} />
+				</div>
+			{/if}
 		{:else if tab === 'registro'}
 			<ActivityCard party={p.id} />
 		{/if}

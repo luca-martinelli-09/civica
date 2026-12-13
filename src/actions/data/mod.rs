@@ -149,6 +149,7 @@ pub mod person_passes;
 pub mod person_relations;
 pub mod person_relationships;
 pub mod person_standing_groups;
+pub mod person_summaries;
 pub mod persons;
 pub mod platform_operators;
 pub mod platform_profile;
