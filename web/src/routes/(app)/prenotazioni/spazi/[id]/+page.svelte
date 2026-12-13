@@ -26,6 +26,7 @@
 	import { emptyForm, withKeys } from '#lib/participation.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { slug } from '#lib/slug.js';
 	import PeriodDialog from '../period-dialog.svelte';
 	import type { PageProps } from './$types';
@@ -239,12 +240,14 @@
 		const [p] = periods.splice(i, 1);
 		periods.splice(i + by, 0, p);
 	}
+	// un periodo che torna ogni anno si legge senza l'anno
 	const shortDate = (iso: string, yearly: boolean) =>
-		new Date(`${iso}T12:00:00`).toLocaleDateString(getLocale(), {
-			day: 'numeric',
-			month: 'short',
-			...(yearly ? {} : { year: 'numeric' })
-		});
+		yearly
+			? new Date(`${iso}T12:00:00`).toLocaleDateString(getLocale(), {
+					day: 'numeric',
+					month: 'short'
+				})
+			: date(iso);
 	const periodColumns: Column<Schemas['SpacePeriod']>[] = [
 		{ label: m.org_name(), cell: periodName, primary: true },
 		{ label: m.economics_kind(), cell: periodKind_, from: 'lg' },

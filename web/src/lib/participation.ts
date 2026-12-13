@@ -1,6 +1,6 @@
 import type { Schemas } from '#lib/api.js';
 import { m } from '#lib/paraglide/messages.js';
-import { getLocale } from '#lib/paraglide/runtime.js';
+import { date } from '#lib/format.js';
 import { slug } from '#lib/slug.js';
 
 /** Moduli di partecipazione di eventi e spazi: campi in più per ordine o per partecipante. */
@@ -49,11 +49,7 @@ export function withKeys(form: ParticipationForm): ParticipationForm {
 
 /** Il valore di una risposta come si legge. */
 export const shown = (f: FormField, v: unknown) =>
-	v === true
-		? m.pform_yes()
-		: f.type === 'date' && typeof v === 'string'
-			? new Date(`${v}T12:00:00`).toLocaleDateString(getLocale())
-			: String(v);
+	v === true ? m.pform_yes() : f.type === 'date' && typeof v === 'string' ? date(v) : String(v);
 
 /** Le risposte in una riga: «Taglia: M · Squadra: Leoni». */
 export function answersText(form: ParticipationForm | undefined, answers: unknown): string {

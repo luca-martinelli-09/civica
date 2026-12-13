@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
 	/** Le attività aperte alle iscrizioni, con il link per iscriversi dal portale (fuori dall'iframe). */
 	let { offers }: { offers: Schemas['PortalOffer'][] } = $props();
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 </script>
 
 {#if offers.length === 0}

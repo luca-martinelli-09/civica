@@ -3,12 +3,11 @@
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 </script>
 
 <AuthCard title={m.card_check_title()} description={m.verify_code({ code: data.code })}>

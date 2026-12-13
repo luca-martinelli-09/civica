@@ -13,13 +13,12 @@
 	import DocumentFile from '#lib/components/person/document-file.svelte';
 	import { ACCEPT, uploadFile } from '#lib/document-files.js';
 	import { UserError } from '#lib/api.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Documenti a scadenza della persona: la famiglia registra il nuovo, la segreteria lo verifica. */
 	let { person, docs }: { person: string; docs: Schemas['PortalDocuments'] } = $props();
 
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const lights: Record<
 		string,
 		{ label: () => string; variant: 'outline' | 'secondary' | 'destructive' }
