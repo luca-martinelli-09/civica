@@ -20,7 +20,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { flush, pending } from '#lib/register-queue.js';
-	import { iso, shift, VIEWS, type View } from './calendar.js';
+	import { iso, shift, VIEWS, type View } from '#lib/calendar.js';
 	import ExtraDialog from './extra-dialog.svelte';
 	import GridViews from './grid-views.svelte';
 	import OccurrenceRow from './occurrence-row.svelte';
