@@ -148,7 +148,7 @@ pub(crate) async fn create(
         .form
         .fill(&b.answers, &b.attendees, party_size as usize)
         .map_err(invalid)?;
-    let now = Utc::now();
+    let now = crate::support::time::now_utc();
     if let (Some(max), false) = (rules.max_per_person, via.office) {
         // due richieste insieme della stessa persona contano una dopo l'altra
         models::Person::query()

@@ -237,7 +237,12 @@ pub async fn login_from_provider(
                 AppError::SsoFailed
             })?
     };
-    let identity = check_claims(p, &claims, &pending.nonce, chrono::Utc::now().timestamp())?;
+    let identity = check_claims(
+        p,
+        &claims,
+        &pending.nonce,
+        crate::support::time::now_utc().timestamp(),
+    )?;
 
     crate::tenancy::run(pending.tenant_id, async || {
         let two_factor = || db::raw!("totp_enabled_at is not null").alias("two_factor");

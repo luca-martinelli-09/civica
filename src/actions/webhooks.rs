@@ -185,7 +185,7 @@ pub async fn deliver(
         if row.0 != "pending" || row.1 != planned {
             return Ok(None);
         }
-        if Utc::now() - row.1 > chrono::Duration::minutes(row.6.into()) {
+        if crate::support::time::now_utc() - row.1 > chrono::Duration::minutes(row.6.into()) {
             update!(models::WebhookDelivery::query().filter(models::WebhookDelivery::id.eq(delivery)) {
                 status: "skipped",
                 error: "troppo in ritardo",
@@ -224,7 +224,7 @@ pub async fn deliver(
             .header("content-type", "application/json")
             .header(
                 "gestionale-signature",
-                sign(&secret, Utc::now().timestamp(), &body),
+                sign(&secret, crate::support::time::now_utc().timestamp(), &body),
             )
             .header("gestionale-delivery", delivery.to_string())
             .body(body)

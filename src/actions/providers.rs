@@ -416,7 +416,7 @@ pub async fn poll_pending(
                 event_id: &format!("poll:{reference}:{kind}"),
                 provider_ref: &reference,
                 kind,
-                created_at: Utc::now(),
+                created_at: crate::support::time::now_utc(),
                 fee_cents,
             };
             let origin = site_origin(&tenant, base_domain, secure);

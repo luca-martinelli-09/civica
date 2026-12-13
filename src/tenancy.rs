@@ -402,7 +402,7 @@ pub async fn today() -> laravel::Result<chrono::NaiveDate> {
 
 /// Come `today`, dove non c'è una connessione a portata di mano.
 pub fn today_offline() -> chrono::NaiveDate {
-    chrono::Utc::now()
+    crate::support::time::now_utc()
         .with_timezone(&chrono_tz::Europe::Rome)
         .date_naive()
 }

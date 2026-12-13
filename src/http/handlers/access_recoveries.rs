@@ -236,7 +236,7 @@ pub async fn complete(
     if objected.is_some() {
         return Err(AppError::RecoveryObjected.into());
     }
-    if to_utc(wait_until) > Utc::now() {
+    if to_utc(wait_until) > crate::support::time::now_utc() {
         return Err(AppError::RecoveryWaiting.into());
     }
     let tenant: Tenant = crate::tenancy::by_id(tenant_id)

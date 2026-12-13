@@ -371,6 +371,7 @@ pub async fn sweep_older_than(age: Duration) -> laravel::Result<usize> {
         .await?
         .into_iter()
         .collect();
+    // l'ora del sistema e non `laravel::now()`: si confronta con la data di modifica dei file
     let limit = SystemTime::now() - age;
     let mut removed = 0;
     let mut disks: Vec<&str> = Collection::ALL.iter().map(|c| c.disk()).collect();

@@ -93,7 +93,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Response> {
         &json!({
             "tenant": current.tenant.slug,
             "name": current.tenant.name,
-            "exported_at": chrono::Utc::now(),
+            "exported_at": crate::support::time::now_utc(),
             "format": crate::support::EXPORT_FORMAT,
             "description": "JSON Lines, un file per tabella; istanti ISO 8601 in UTC, importi in centesimi",
             "rows": counts,

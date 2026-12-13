@@ -880,7 +880,9 @@ pub async fn undo(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     if status != "done" {
         return Err(AppError::ImportUndoBlocked("l'import non è attivo".into()).into());
     }
-    if imported_at.is_some_and(|t| t + chrono::Duration::days(UNDO_DAYS) < Utc::now()) {
+    if imported_at
+        .is_some_and(|t| t + chrono::Duration::days(UNDO_DAYS) < crate::support::time::now_utc())
+    {
         return Err(AppError::ImportUndoBlocked(format!("passati {UNDO_DAYS} giorni")).into());
     }
     let rows: Vec<(i32, String, Uuid)> = db::table("import_row")

@@ -2,8 +2,6 @@
 //! Il segreto si salva cifrato con la chiave dell'ente; i codici di recupero solo come hash. Gli
 //! handler sono in `two_factor`.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use laravel::db::{self, col, values};
 use rand::Rng;
 use sha2::{Digest, Sha256};
@@ -36,11 +34,7 @@ pub fn totp(secret: Vec<u8>, issuer: &str, email: &str) -> Result<TOTP, AppError
 }
 
 pub(crate) fn now_step() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("orologio dopo il 1970")
-        .as_secs()
-        / STEP_SECONDS
+    laravel::now().timestamp().as_second().unsigned_abs() / STEP_SECONDS
 }
 
 /// Intervallo del codice, se vale per l'istante attuale (con un intervallo di tolleranza per parte).

@@ -3,7 +3,7 @@
 
 use crate::http::Valid;
 use crate::sql::Fetch as _;
-use chrono::{NaiveDateTime, Utc};
+use chrono::NaiveDateTime;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
@@ -85,7 +85,12 @@ pub async fn store(
     }
     let dtstart = to_naive_datetime(c.dtstart);
     // la regola si prova subito, così un errore non arriva alla generazione
-    starts(dtstart, c.rrule.as_deref(), Utc::now(), Utc::now())?;
+    starts(
+        dtstart,
+        c.rrule.as_deref(),
+        crate::support::time::now_utc(),
+        crate::support::time::now_utc(),
+    )?;
     crate::actions::register::require_course(&current, offer, c.staff_person_id).await?;
     // SQL: insert con `returning id`
     let id: Uuid = crate::sql::query(

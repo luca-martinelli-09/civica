@@ -87,7 +87,7 @@ pub(crate) async fn notify(
     a: &AbsenceInput,
 ) -> Result<AbsenceNoticed, AppError> {
     let (offer, enrollment, starts_at, day) = facts(a.occurrence_id, person).await?;
-    let now = Utc::now();
+    let now = crate::support::time::now_utc();
     if starts_at <= now {
         return Err(AppError::OccurrenceInvalid(
             "la lezione è già iniziata".into(),

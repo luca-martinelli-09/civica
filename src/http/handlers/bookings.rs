@@ -6,7 +6,7 @@ use crate::http::Query;
 use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
-use chrono::{Duration, Utc};
+use chrono::Duration;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Inject, Params};
 
@@ -153,7 +153,7 @@ pub async fn cancel(
     may_book(&current, person).await?;
     if !has(current.id, PAYMENT_RECORD).await? {
         let rules = rules_of(space).await?;
-        if starts_at - Duration::hours(rules.cancel_hours) < Utc::now() {
+        if starts_at - Duration::hours(rules.cancel_hours) < crate::support::time::now_utc() {
             return Err(invalid(format!(
                 "si annulla fino a {} ore prima",
                 rules.cancel_hours

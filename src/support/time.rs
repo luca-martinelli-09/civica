@@ -41,6 +41,11 @@ pub fn from_utc(at: DateTime<Utc>) -> Timestamp {
         .expect("un istante valido resta valido")
 }
 
+/// L'ora di adesso dall'orologio di Laravel (`laravel::now()`), che i test possono spostare.
+pub fn now_utc() -> DateTime<Utc> {
+    to_utc(laravel::now().timestamp())
+}
+
 pub fn to_utc(at: Timestamp) -> DateTime<Utc> {
     DateTime::from_timestamp(at.as_second(), at.subsec_nanosecond().unsigned_abs())
         .expect("un istante valido resta valido")

@@ -284,7 +284,7 @@ pub async fn enroll(
     let today = crate::tenancy::today().await?;
     let facts: Facts = conditions::person_facts(input.person_id, today).await?;
     if online {
-        let now = Utc::now();
+        let now = crate::support::time::now_utc();
         let open = o.windows.as_array().is_some_and(|ws| {
             ws.is_empty()
                 || ws.iter().any(|w| {
