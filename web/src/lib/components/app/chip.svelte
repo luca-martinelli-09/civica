@@ -16,9 +16,9 @@
 	const tones = {
 		accent: 'border-primary/25 bg-primary/8 text-primary',
 		muted: 'border-border bg-muted text-muted-foreground',
-		warning: 'border-amber-600/30 bg-amber-500/10 text-amber-800 dark:text-amber-300',
+		warning: 'border-warning/30 bg-warning/10 text-warning-foreground',
 		danger: 'border-destructive/30 bg-destructive/8 text-destructive',
-		success: 'border-emerald-700/30 bg-emerald-600/10 text-emerald-800 dark:text-emerald-300'
+		success: 'border-success/30 bg-success/10 text-success-foreground'
 	};
 </script>
 

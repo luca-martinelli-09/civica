@@ -9,7 +9,7 @@
 {#if light === 'expired'}
 	<Badge variant="destructive">{m.doc_expired()}</Badge>
 {:else if light === 'expiring'}
-	<Badge variant="outline" class="border-amber-500 text-amber-700 dark:text-amber-400">
+	<Badge variant="outline" class="border-warning text-warning-foreground">
 		{m.doc_expiring()}
 	</Badge>
 {/if}

@@ -44,6 +44,11 @@
 	--sidebar-ring: #1f45b4;
 	--surface-list: #efe9da;
 	--selected: #e2d9c2;
+	/* stati: avviso (in scadenza, pochi posti) e riuscita (pagato, aperto); il testo ha il suo tono leggibile */
+	--warning: #f59e0b;
+	--warning-foreground: #92400e;
+	--success: #059669;
+	--success-foreground: #065f46;
 	/* pastelli per sezioni ed etichette di stato */
 	--pastel-lilac: #cdb8f5;
 	--pastel-peach: #f8af8f;
@@ -90,6 +95,10 @@
 	--sidebar-ring: #93b8f2;
 	--surface-list: #1b1815;
 	--selected: #3f3528;
+	--warning: #f59e0b;
+	--warning-foreground: #fcd34d;
+	--success: #059669;
+	--success-foreground: #6ee7b7;
 }
 
 @theme inline {
@@ -97,6 +106,10 @@
 	--font-display: 'Newsreader Variable', Georgia, serif;
 	--color-surface-list: var(--surface-list);
 	--color-selected: var(--selected);
+	--color-warning: var(--warning);
+	--color-warning-foreground: var(--warning-foreground);
+	--color-success: var(--success);
+	--color-success-foreground: var(--success-foreground);
 	--color-pastel-lilac: var(--pastel-lilac);
 	--color-pastel-peach: var(--pastel-peach);
 	--color-pastel-sky: var(--pastel-sky);

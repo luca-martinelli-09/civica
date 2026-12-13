@@ -169,7 +169,7 @@
 			{#if addressInvalid}
 				<p class="text-sm text-destructive">{m.error_organization_address_format()}</p>
 			{:else if provinceMissing}
-				<p class="text-sm text-amber-700 dark:text-amber-400">{m.org_address_no_province()}</p>
+				<p class="text-sm text-warning-foreground">{m.org_address_no_province()}</p>
 			{/if}
 		</Field.Field>
 	</FormSection>
