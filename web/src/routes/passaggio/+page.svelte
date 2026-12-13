@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { localPath } from '#lib/local-path.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -14,7 +15,7 @@
 	// così un collegamento mandato da altri non apre la loro sessione a nostra insaputa.
 	// Il token sta dopo `#`, che il browser non manda al server.
 	const token = new URLSearchParams(page.url.hash.slice(1)).get('token');
-	const next = page.url.searchParams.get('next') ?? '/';
+	const next = localPath(page.url.searchParams.get('next'), page.url.origin);
 	let email = $state<string | null>(null);
 	let error = $state<string | null>(token ? null : m.link_missing());
 	let busy = $state(false);
@@ -42,8 +43,8 @@
 				method: 'POST',
 				body: { token } satisfies Schemas['TokenRequest']
 			});
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- percorso locale controllato qui
-			await goto(/^\/(?![/\\])/.test(next) ? next : resolve('/(app)'), { replace: true });
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- percorso locale controllato da localPath
+			await goto(next ?? resolve('/(app)'), { replace: true });
 		} catch (e) {
 			failed(e);
 		} finally {
