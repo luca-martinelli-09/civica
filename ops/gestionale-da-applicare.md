@@ -14,3 +14,17 @@ migrazioni (anch'esse idempotenti) e le registra.
 | 2 | `dev-db-party-notes.sql` | 0017_note_del_soggetto | note anche per le organizzazioni (`organization_id`, `party_id`) | da applicare |
 | 3 | `dev-db-invoice-drafts.sql` | 0018_bozze_delle_fatture | fatture in bozza (`invoice_draft`), senza numero fino all'emissione | da applicare |
 | 4 | `dev-db-document-emails.sql` | 0019_invii_dei_documenti | invii per email di fatture, note di credito e preventivi (`document_email`) | da applicare |
+
+## Revisione del backend (branch `revisione-backend`)
+
+- Migrazione `0100_indici_delle_chiavi_esterne` (192 indici `(tenant_id, colonna)` sulle chiavi
+  esterne): **applicata a `gestionale` il 13/12/2026**, dopo il backup
+  `~/backup/gestionale/gestionale-20261213-145645.dump` (letto con `pg_restore -l`).
+- Liste predefinite degli enti creati prima della revisione (canali dei contatti, ruoli dello
+  staff, cariche, liste dell'inventario, stati delle cose da fare, tipi di pratica, modelli dei
+  documenti): oggi nascono con l'ente e non più alla prima lettura. Sul database di sviluppo
+  mancano per `ente-a`, `ente-b` e in parte `esempio-oratorio`. Il comando è idempotente
+  (`on conflict do nothing`), ma scrive dati: **da lanciare con l'ok dell'utente e un backup**,
+  con le API ferme o sul codice di `revisione-backend`:
+
+      ops/cargo.sh run -- tenants:defaults
