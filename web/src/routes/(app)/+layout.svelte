@@ -69,8 +69,10 @@
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
-			<!-- un modulo salvato o annullato ridisegna la pagina dai dati caricati -->
-			{#key formView.key}{@render children()}{/key}
+			<!-- un modulo salvato o annullato ridisegna la pagina dai dati caricati; passando a un altro
+			     oggetto della stessa pagina (da /persone/A a /persone/B) si riparte da zero, così nessuno
+			     stato preso dai dati di prima resta indietro -->
+			{#key `${page.url.pathname}#${formView.key}`}{@render children()}{/key}
 		</div>
 	</Sidebar.Inset>
 </Sidebar.Provider>
