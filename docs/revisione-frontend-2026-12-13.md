@@ -83,3 +83,26 @@ che manda in loop le richieste** nell'abbinamento dei movimenti bancari, e in un
 4. CSV sicuro, `localPath()` unico, widget e service worker (punti 5, 9, 10, 11).
 5. Coerenza: drag & drop dei periodi, `FormPage value`, `EmptyState`, link nelle righe di `DataTable`, `cents()`, `today()`, chiave del `{#key}`.
 6. Quando si tocca il file: dialoghi fuori dai tre componenti grandi, `ui/pagination` tolto.
+
+## Stato delle correzioni (13/12, sera)
+
+Tutto sul branch `revisione-frontend`, 22 commit dopo il documento, **non unito** in `integrazione` e senza push.
+Controlli: `svelte-check` 0 errori e 0 avvisi, `eslint` e `prettier` puliti, 47 test unitari verdi
+(nuovi: `csv`, `local-path`, `revenue`), traduzioni complete, `vite build` riuscita.
+
+- Problemi 1–11: tutti corretti (`assign-form` senza loop, layout con `untrack` e `/me` + `/terms` insieme,
+  scheda persona in un solo giro, `reload()` al posto di `invalidateAll()`, `safeCell` nel CSV,
+  `unlessForbidden`/`errorText` al posto dei `catch` silenziosi, guardie `stale`, link nelle righe,
+  `localPath()`, una sola conchiglia nella cache del service worker, anteprima del widget robusta).
+- Ottimizzazioni 2–7 fatte: cache di un minuto delle origini dei widget, `{#key}` anche sul percorso,
+  `toCents()` unico, `today()` col giorno di calendario (36 copie tolte), dialoghi estratti
+  (`charges-card` 1.072 → 841 righe, contabilità 962 → 847, spazi 913 → 817 con la sezione tariffe),
+  `ui/pagination` tolto.
+- Coerenza: periodi degli spazi con trascinamento (tolte «Sposta su/giù» e le loro chiavi), `value` in
+  tutti i `FormPage`, `EmptyState`, colori `warning`/`success` dal tema, ⌘K su Mac,
+  `convenzioni-interfaccia.md` aggiornato.
+- **Non fatta** l'ottimizzazione 1 (scheda persona che carica solo la sezione aperta): la barra delle
+  sezioni mostra il conteggio di ciascuna e la Panoramica ne riassume i dati, quindi senza un endpoint
+  di riepilogo nel backend (conteggi e totali in una risposta) si perderebbero. È un lavoro backend + web.
+- **Non fatta** la prova nel browser: il browser integrato non era raggiungibile da questo thread e la VM
+  delle cartelle non vede l'API sul computer di Luca.
