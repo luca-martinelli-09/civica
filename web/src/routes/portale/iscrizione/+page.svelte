@@ -6,7 +6,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { longDate } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
@@ -22,9 +22,9 @@
 	);
 	const period = (o: (typeof data.offers)[number]) =>
 		o.starts_on && o.ends_on
-			? m.portal_offer_period({ from: longDate(o.starts_on), to: longDate(o.ends_on) })
+			? m.portal_offer_period({ from: date(o.starts_on), to: date(o.ends_on) })
 			: o.starts_on
-				? m.portal_offer_from({ date: longDate(o.starts_on) })
+				? m.portal_offer_from({ date: date(o.starts_on) })
 				: '';
 </script>
 

@@ -20,7 +20,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { columnLabel } from '#lib/person-columns.js';
-	import { longDate as when } from '#lib/format.js';
+	import { date as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';

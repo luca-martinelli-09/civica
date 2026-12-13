@@ -7,7 +7,7 @@
 	import { alertLabel } from '#lib/components/inventory/loan-labels.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import { longDate } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Cosa ha avuto la persona e cosa ha ancora: beni, divise, kit. */
@@ -43,7 +43,7 @@
 {/snippet}
 {#snippet kindCell(l: L)}{l.kind_label}{/snippet}
 {#snippet periodCell(l: L)}
-	{longDate(l.starts_on)} – {l.returned_on ? longDate(l.returned_on) : m.inventory_still_out()}
+	{date(l.starts_on)} – {l.returned_on ? date(l.returned_on) : m.inventory_still_out()}
 {/snippet}
 {#snippet alertsCell(l: L)}
 	<span class="flex flex-wrap gap-1">

@@ -3,7 +3,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { longDate } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { classLabel, rateLabel, type Rate } from '../../staff/staff.js';
@@ -50,12 +50,12 @@
 {#snippet classCell(e: E)}{classLabel(e.classification)}{/snippet}
 {#snippet sectionCell(e: E)}{e.section_name}{/snippet}
 {#snippet engagementPeriodCell(e: E)}
-	{longDate(e.valid_from)}{e.valid_to ? ` – ${longDate(e.valid_to)}` : ''}
+	{date(e.valid_from)}{e.valid_to ? ` – ${date(e.valid_to)}` : ''}
 {/snippet}
 {#snippet rateCell(e: E)}{rateLabel(e.rate as Rate)}{/snippet}
 
 {#snippet compensationPeriodCell(c: P)}
-	{longDate(c.period_start)} – {longDate(c.period_end)}
+	{date(c.period_start)} – {date(c.period_end)}
 {/snippet}
 {#snippet compensationAmountCell(c: P)}{money(c.amount_cents)}{/snippet}
 {#snippet compensationStatusCell(c: P)}
@@ -70,7 +70,7 @@
 		{/if}
 	</span>
 {/snippet}
-{#snippet claimDateCell(c: C)}{longDate(c.incurred_on)}{/snippet}
+{#snippet claimDateCell(c: C)}{date(c.incurred_on)}{/snippet}
 {#snippet claimStatusCell(c: C)}
 	<Badge variant={c.status === 'approved' ? 'secondary' : 'outline'}>
 		{c.paid ? m.staff_claim_paid() : claimStatus[c.status]?.()}

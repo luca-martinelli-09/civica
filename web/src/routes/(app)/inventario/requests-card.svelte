@@ -7,7 +7,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { longDate } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Le richieste di un bene arrivate dal portale: evase (dopo la consegna) o rifiutate. */
@@ -63,7 +63,7 @@
 	>
 {/snippet}
 {#snippet categoryCell(r: Schemas['LoanRequest'])}{r.category_name}{/snippet}
-{#snippet dateCell(r: Schemas['LoanRequest'])}{longDate(r.created_at)}{/snippet}
+{#snippet dateCell(r: Schemas['LoanRequest'])}{date(r.created_at)}{/snippet}
 {#snippet noteCell(r: Schemas['LoanRequest'])}{r.note ?? ''}{/snippet}
 {#snippet answerCell(r: Schemas['LoanRequest'])}
 	<Input

@@ -12,7 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { longDate } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -76,9 +76,7 @@
 
 {#snippet periodCell(h: H)}
 	<span class="tabular-nums">
-		{h.starts_on === h.ends_on
-			? longDate(h.starts_on)
-			: `${longDate(h.starts_on)} – ${longDate(h.ends_on)}`}
+		{h.starts_on === h.ends_on ? date(h.starts_on) : `${date(h.starts_on)} – ${date(h.ends_on)}`}
 	</span>
 {/snippet}
 {#snippet nameCell(h: H)}{h.name}{/snippet}

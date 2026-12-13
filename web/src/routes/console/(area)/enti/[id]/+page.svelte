@@ -17,7 +17,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { dateTime, longDate, number } from '#lib/format.js';
+	import { date, dateTime, number } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import ActionFeed from '../../action-feed.svelte';
@@ -119,10 +119,10 @@
 	<PageSection title={m.console_archived_title()}>
 		{#snippet description()}
 			{t.archive_expired
-				? m.console_archived_expired({ date: longDate(t.archived_at!) })
+				? m.console_archived_expired({ date: date(t.archived_at!) })
 				: m.console_archived_until({
-						date: longDate(t.archived_at!),
-						until: longDate(restoreUntil!)
+						date: date(t.archived_at!),
+						until: date(restoreUntil!)
 					})}
 		{/snippet}
 		{#snippet action()}
@@ -172,7 +172,7 @@
 		<DescList
 			items={[
 				{ label: m.signup_slug(), value: t.slug },
-				{ label: m.console_created(), value: longDate(t.created_at) },
+				{ label: m.console_created(), value: date(t.created_at) },
 				{ label: m.console_legal_name(), value: t.legal_name },
 				{ label: m.signup_legal_form(), value: t.legal_form ? legalForm : null },
 				{ label: m.signup_tax_code(), value: t.tax_code },

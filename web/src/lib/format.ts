@@ -7,17 +7,20 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 const parse = (iso: string | Date) =>
 	iso instanceof Date ? iso : new Date(iso.length === 10 ? `${iso}T00:00` : iso);
 
-/** 11/12/2026: nelle tabelle e negli elenchi. */
+// l'inglese di `en` scrive «Dec 11, 2026»: quello britannico tiene il giorno prima del mese come it e de
+const dayLocale = () => (getLocale() === 'en' ? 'en-GB' : getLocale());
+
+/**
+ * 11 dic 2026 (en 11 Dec 2026, de 11. Dez. 2026): l'unico formato del giorno, ovunque. Gli spazi
+ * sono indivisibili, così nelle colonne strette una data non va mai a capo a metà.
+ */
 export const date = (iso: string | Date) =>
-	parse(iso).toLocaleDateString(getLocale(), { dateStyle: 'short' });
+	parse(iso)
+		.toLocaleDateString(dayLocale(), { day: 'numeric', month: 'short', year: 'numeric' })
+		.replace(/\s/g, '\u00a0');
 
-/** 11 dic 2026: nei testi e nelle testate. */
-export const longDate = (iso: string | Date) =>
-	parse(iso).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
-
-/** 11/12/2026, 09:45. */
-export const dateTime = (iso: string | Date) =>
-	parse(iso).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' });
+/** 11 dic 2026, 09:45: il giorno di `date` e l'ora di `time`. */
+export const dateTime = (iso: string | Date) => `${date(iso)}, ${time(iso)}`;
 
 /** 09:45. */
 export const time = (iso: string | Date) =>

@@ -4,7 +4,7 @@
 	import type { Schemas } from '#lib/api.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
-	import { longDate as day } from '#lib/format.js';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Avvisi: un solo amministratore, mandati in scadenza, persone da invitare. */

@@ -22,7 +22,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { countryName } from '#lib/countries.js';
-	import { longDate as date, date as shortDate, dateTime, today } from '#lib/format.js';
+	import { date, dateTime, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel, severityVariant } from '#lib/severity.js';
 	import AccessCard from './access-card.svelte';
@@ -182,7 +182,7 @@
 				value: active
 					? (active.status_label ?? active.type_name ?? m.members_title())
 					: m.person_overview_not_member(),
-				sub: covered ? `${m.members_covered()} ${shortDate(covered)}` : undefined,
+				sub: covered ? `${m.members_covered()} ${date(covered)}` : undefined,
 				alert: expired,
 				href: tabHref('tesseramento')
 			});
