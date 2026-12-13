@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
-	import { DateFormatter, parseDate, today, type DateValue } from '@internationalized/date';
+	import { parseDate, today, type DateValue } from '@internationalized/date';
+	import { date } from '#lib/format.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Calendar } from '#lib/components/ui/calendar/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
@@ -57,11 +58,7 @@
 	const selected = $derived(parse(value));
 	const minValue = $derived(parse(min) ?? (birth ? parseDate('1900-01-01') : undefined));
 	const maxValue = $derived(parse(max) ?? (birth ? today('Europe/Rome') : undefined));
-	const label = $derived(
-		selected
-			? new DateFormatter(getLocale(), { dateStyle: 'medium' }).format(selected.toDate('UTC'))
-			: ''
-	);
+	const label = $derived(selected ? date(selected.toString()) : '');
 
 	// all'apertura il focus va sul giorno scelto (o su oggi), non sul primo pulsante: le frecce muovono subito
 	function focusDay(e: Event) {

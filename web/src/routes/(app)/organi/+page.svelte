@@ -15,7 +15,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { longDate as day } from '#lib/format.js';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { slug } from '#lib/slug.js';

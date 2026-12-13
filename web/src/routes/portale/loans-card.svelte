@@ -7,7 +7,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -63,7 +63,6 @@
 			busy = false;
 		}
 	}
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	const statuses: Record<string, () => string> = {
 		open: m.loan_request_open,
 		fulfilled: m.loan_request_fulfilled,

@@ -10,7 +10,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { longDate } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -85,7 +85,7 @@
 		});
 </script>
 
-<PageSection title={m.ledger_accounts({ date: longDate(accounts.on) })}>
+<PageSection title={m.ledger_accounts({ date: date(accounts.on) })}>
 	{#snippet description()}{m.ledger_accounts_hint()}{/snippet}
 	{#snippet action()}<Button size="sm" variant="outline" onclick={() => start(null)}
 			>{m.ledger_new_account()}</Button
@@ -123,7 +123,7 @@
 						onclick={() => startOpening(a)}
 					>
 						{a.opening_on
-							? m.ledger_opening({ amount: money(a.opening_cents), date: longDate(a.opening_on) })
+							? m.ledger_opening({ amount: money(a.opening_cents), date: date(a.opening_on) })
 							: m.ledger_set_opening()}
 					</button>
 					<span class="text-muted-foreground">

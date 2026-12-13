@@ -17,7 +17,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
-	import { longDate as day } from '#lib/format.js';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { stateLabel } from './practice.js';

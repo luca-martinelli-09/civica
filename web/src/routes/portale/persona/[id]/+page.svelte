@@ -8,7 +8,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { enrollmentStatus } from '../../../(app)/offerte/status.js';
@@ -20,7 +20,6 @@
 
 	let { data }: PageProps = $props();
 	const d = $derived(data.detail);
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 
 	const due = $derived(dues([d]));
 	const total = $derived(due.reduce((s, i) => s + i.left, 0));

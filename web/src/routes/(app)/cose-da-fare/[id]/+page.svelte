@@ -25,7 +25,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { ACCEPT, uploadFile } from '#lib/document-files.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { longDate as day } from '#lib/format.js';
+	import { date as day } from '#lib/format.js';
 	import type { PageProps } from './$types';
 
 	/** La scheda di una cosa da fare: dati, allegati e contatti collegati. */

@@ -5,14 +5,13 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
 	/** Contributi pubblici incassati nell'anno e responsabile della tutela dei minori. */
 	let { data }: PageProps = $props();
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	const now = new Date().getFullYear();
 	const years = Array.from({ length: 6 }, (_, i) => now - i);
 	function pick(year: string) {
@@ -135,7 +134,7 @@
 												{#if o.ended_on}
 													<span class="text-muted-foreground"
 														>· {m.transparency_office_until({
-															date: new Date(o.ended_on).toLocaleDateString(getLocale())
+															date: day(o.ended_on)
 														})}</span
 													>
 												{/if}

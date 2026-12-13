@@ -25,7 +25,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
-	import { longDate as day } from '#lib/format.js';
+	import { date as day } from '#lib/format.js';
 	import { number } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';

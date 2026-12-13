@@ -5,6 +5,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Le lezioni delle ultime settimane e delle prossime: presenza, argomento, compiti. */
@@ -24,7 +25,6 @@
 		absence_with_notice: m.portal_recovery_absence,
 		granted: m.portal_recovery_granted
 	};
-	const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(getLocale());
 
 	// l'avviso non si ritira dal portale: si conferma prima, nella finestra con l'errore dentro
 	let asking = $state<Schemas['FamilyLesson'] | null>(null);

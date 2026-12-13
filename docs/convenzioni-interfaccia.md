@@ -75,7 +75,7 @@ della piattaforma, che hanno un'impaginazione propria. Il portale delle famiglie
 | Cosa | Come |
 |---|---|
 | Importi | `money(cents)` da `lib/revenue.ts`. |
-| Date e orari | `lib/format.ts`: `date` (11/12/2026, tabelle), `longDate` (11 dic 2026, testi e testate), `dateTime`, `time`. Mai un `toLocaleDateString` nella pagina. |
+| Date e orari | `lib/format.ts`, un solo formato del giorno in tutta l'app: `date` (it «11 dic 2026», en «11 Dec 2026», de «11. Dez. 2026», spazi indivisibili, in tabelle e testi), `dateTime` (lo stesso giorno + «, 09:45»), `time` (09:45), `weekdayDate` (agende: «lunedì 11 dicembre»); la prenotazione ha `bookingWhen` (`lib/booking.ts`). Mai un `toLocaleDateString`/`Intl.DateTimeFormat` nella pagina per un giorno o un istante; restano nella pagina solo i giorni della settimana, i mesi («dicembre 2026»), le intestazioni dei calendari e i formati macchina (`'sv'`, cioè `today()`). |
 | Numeri | `number(n, cifre)` da `lib/format.ts`. |
 | Conteggi da scrivere | `NumberField` (`ui/number-field`: −, valore, +) per quantità, posti, persone, turni, giorni e numeri di rate. Restano `Input` gli importi, le percentuali, le età, i mesi, le durate in minuti o ore, i giorni del mese e i numeri che sono codici (tessera). |
 | Testi | Sempre dai messaggi (`web/messages/*.json`, it/en/de). |

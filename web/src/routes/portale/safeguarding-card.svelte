@@ -10,7 +10,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -28,8 +28,6 @@
 	$effect(() => {
 		load().catch(() => (channels = []));
 	});
-	const when = (d: string) =>
-		new Date(d).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 	const statuses: Record<string, () => string> = {
 		received: m.safeguarding_received,
 		in_progress: m.safeguarding_in_progress,

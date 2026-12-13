@@ -20,7 +20,7 @@
 		missingLabels
 	} from '#lib/components/enrollments/enrollments.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { date, dateTime, longDate } from '#lib/format.js';
+	import { date, dateTime } from '#lib/format.js';
 	import { money } from '#lib/revenue.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { daysOf } from '#lib/weekdays.js';
@@ -186,7 +186,7 @@
 				key: s.id,
 				at: s.starts_on,
 				title: m.enrollment_status_suspended(),
-				note: [s.ends_on ? `→ ${longDate(s.ends_on)}` : '', s.reason].filter(Boolean).join(' · ')
+				note: [s.ends_on ? `→ ${date(s.ends_on)}` : '', s.reason].filter(Boolean).join(' · ')
 			});
 		return steps.sort((a, b) => b.at.localeCompare(a.at));
 	});

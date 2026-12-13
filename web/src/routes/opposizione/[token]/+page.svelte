@@ -4,20 +4,13 @@
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	let done = $state(false);
-	const until = $derived(
-		data.info
-			? new Date(data.info.wait_until).toLocaleString(getLocale(), {
-					dateStyle: 'long',
-					timeStyle: 'short'
-				})
-			: ''
-	);
+	const until = $derived(data.info ? dateTime(data.info.wait_until) : '');
 	async function object() {
 		await api(`/public/access-recovery/${encodeURIComponent(data.token)}/object`, {
 			method: 'POST'

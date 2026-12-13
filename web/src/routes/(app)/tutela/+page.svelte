@@ -14,7 +14,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { longDate as day } from '#lib/format.js';
+	import { date as day } from '#lib/format.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { m } from '#lib/paraglide/messages.js';

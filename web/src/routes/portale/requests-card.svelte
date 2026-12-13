@@ -8,7 +8,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Attestati di frequenza: si chiedono qui, la segreteria li approva e il PDF compare. */
@@ -19,7 +19,6 @@
 	$effect(() => {
 		load().catch(() => (data = { requests: [], enrollments: [], people: [] }));
 	});
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	const statuses: Record<string, () => string> = {
 		requested: m.req_status_requested,
 		approved: m.req_status_approved,

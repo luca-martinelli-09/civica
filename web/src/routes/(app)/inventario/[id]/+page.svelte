@@ -18,7 +18,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { longDate } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import FilesCard from './files-card.svelte';
@@ -45,7 +45,7 @@
 							? m.yes()
 							: m.no()
 						: f.type === 'date'
-							? longDate(String(v))
+							? date(String(v))
 							: Array.isArray(v)
 								? v.map(item).join(', ')
 								: f.type === 'choice'
@@ -158,7 +158,7 @@
 			donation: m.inventory_acq_donation,
 			grant: m.inventory_acq_grant
 		}[q?.kind ?? ''];
-		return kind && [kind(), q?.supplier, q?.date && longDate(q.date)].filter(Boolean).join(' · ');
+		return kind && [kind(), q?.supplier, q?.date && date(q.date)].filter(Boolean).join(' · ');
 	});
 	const facts = $derived(
 		[
@@ -172,7 +172,7 @@
 			[m.inventory_acquisition(), acquisition],
 			[
 				m.inventory_disposed_on(),
-				a.disposed_on ? `${longDate(a.disposed_on)} · ${a.disposal_reason ?? ''}` : null
+				a.disposed_on ? `${date(a.disposed_on)} · ${a.disposal_reason ?? ''}` : null
 			]
 		].filter(([, v]) => v) as [string, string][]
 	);
@@ -184,7 +184,7 @@
 	>{/snippet}
 {#snippet loanKind(l: Schemas['LoanHistory'])}{label(data.options.loan_kinds, l.kind)}{/snippet}
 {#snippet loanPeriod(l: Schemas['LoanHistory'])}
-	{longDate(l.starts_on)} – {l.returned_on ? longDate(l.returned_on) : m.inventory_still_out()}
+	{date(l.starts_on)} – {l.returned_on ? date(l.returned_on) : m.inventory_still_out()}
 {/snippet}
 {#snippet loanMissing(l: Schemas['LoanHistory'])}
 	{#if l.accessories_missing.length}
@@ -193,11 +193,11 @@
 		</Badge>
 	{/if}
 {/snippet}
-{#snippet maintWhen(x: Schemas['Maintenance'])}{longDate(x.done_on)}{x.provider
+{#snippet maintWhen(x: Schemas['Maintenance'])}{date(x.done_on)}{x.provider
 		? ` · ${x.provider}`
 		: ''}{/snippet}
 {#snippet maintOutcome(x: Schemas['Maintenance'])}{x.outcome ?? ''}{/snippet}
-{#snippet maintNext(x: Schemas['Maintenance'])}{x.next_due ? longDate(x.next_due) : ''}{/snippet}
+{#snippet maintNext(x: Schemas['Maintenance'])}{x.next_due ? date(x.next_due) : ''}{/snippet}
 {#snippet maintCost(x: Schemas['Maintenance'])}
 	<span class="tabular-nums">{x.cost_cents != null ? money(x.cost_cents) : ''}</span>
 {/snippet}
@@ -258,13 +258,13 @@
 					<span>
 						{m.loan_current({
 							kind: label(data.options.loan_kinds, current.kind),
-							date: longDate(current.starts_on)
+							date: date(current.starts_on)
 						})}
-						{current.due_on ? ` · ${m.loan_until({ date: longDate(current.due_on) })}` : ''}
+						{current.due_on ? ` · ${m.loan_until({ date: date(current.due_on) })}` : ''}
 					</span>
 					<span class="text-muted-foreground">
 						{current.signed_received_on
-							? m.loan_signed_on({ date: longDate(current.signed_received_on) })
+							? m.loan_signed_on({ date: date(current.signed_received_on) })
 							: m.loan_not_signed()}
 					</span>
 					<div class="flex flex-wrap gap-2">

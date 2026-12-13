@@ -10,7 +10,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { date, longDate } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { bookingWhen } from '#lib/booking.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -89,7 +89,7 @@
 		items={[
 			{ label: m.portal_enrollment_who(), value: `${person.first_name} ${person.last_name}` },
 			{ label: m.portal_enrollment_choices(), value: e.choices.join(' · ') },
-			{ label: m.portal_enrollment_since(), value: longDate(e.created_at) }
+			{ label: m.portal_enrollment_since(), value: date(e.created_at) }
 		].filter((i) => i.value)}
 	/>
 	<p class="text-sm text-muted-foreground">
