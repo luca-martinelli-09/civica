@@ -113,10 +113,8 @@ where
                 // la sessione fuori dalla transazione dell'ente: si salva anche se la richiesta
                 // finisce con un errore che ha annullato la transazione
                 match (session, tenant) {
-                    (true, true) => {
-                        registered.middleware((laravel::session::StartSession, in_tenant()))
-                    }
-                    (true, false) => registered.middleware(laravel::session::StartSession),
+                    (true, true) => registered.middleware((page_session(), in_tenant())),
+                    (true, false) => registered.middleware(page_session()),
                     (false, true) => registered.middleware(in_tenant()),
                     (false, false) => registered,
                 };
@@ -231,6 +229,31 @@ impl Api {
 pub struct InProcess(pub axum::Router);
 
 /// L'ente della richiesta dal dominio, con la sua transazione (`tenancy::resolve_tenant`).
+/// La sessione delle pagine (`StartSession`), ma non per una richiesta con una chiave `gak_`
+/// (`actions::api_keys::through`): ogni chiamata lascerebbe una riga in `sessions` e il cookie
+/// `sid`, con cui al giro dopo la chiave verrebbe rifiutata («chiave e sessione insieme»).
+fn page_session() -> PageSession {
+    PageSession
+}
+
+struct PageSession;
+
+impl laravel::http::Middleware for PageSession {
+    async fn handle(
+        &self,
+        request: laravel::http::Request,
+        next: laravel::http::Next,
+    ) -> laravel::Result<laravel::http::Response> {
+        if request
+            .bearer_token()
+            .is_some_and(|t| t.starts_with("gak_"))
+        {
+            return Ok(next.run(request).await);
+        }
+        laravel::session::StartSession.handle(request, next).await
+    }
+}
+
 pub(crate) fn in_tenant() -> impl laravel::http::IntoMiddleware {
     layer(axum::middleware::from_fn(tenancy::resolve_tenant))
 }

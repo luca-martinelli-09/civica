@@ -35,7 +35,10 @@ la stessa tabella: ogni chiave ha un livello per area in `api_key.levels` (jsonb
   le scritture su `/me`) più `/api-keys` (una chiave non crea chiavi); dati sanitari e tutela
   esclusi (`permissions::has`), qualunque ruolo abbia l'account;
 - solo Bearer: una richiesta con la chiave **e** il cookie della sessione è un 400
-  (`api_key.invalid`), una chiave sbagliata è un 401 e non ripiega mai sulla sessione;
+  (`api_key.invalid`), una chiave sbagliata è un 401 e non ripiega mai sulla sessione; per una
+  richiesta con la chiave la sessione delle pagine non parte (`PageSession` in `routes/mod.rs`):
+  niente cookie `sid` né righe in `sessions`, così un client che tiene i cookie non si fa
+  rifiutare la chiamata dopo;
 - 120 richieste al minuto per chiave (`platform.rate_limit`, `api_key|<id>`), contate a parte da
   quelle di `/v1`;
 - una riga `api_key` nel registro per ogni richiesta (autore l'account, `entity_id` la chiave,
@@ -55,6 +58,12 @@ La tabella è `AREAS` in `src/actions/oauth.rs`, l'unico posto da cambiare. Si c
 segmenti (`*` è un segmento qualunque, es. l'id) e vale il percorso più lungo che combacia: così
 `/persons/{id}/charges` è contabilità anche se `/persons` è anagrafica. Un percorso che non è in
 nessuna area è di **Impostazioni**.
+
+Le sotto-risorse nate dai verbi (`docs/rotte-sotto-risorse.md`, es. `/invoice-drafts/{id}/issuance`,
+`/person-relations/{id}/ending`, `/bank/imports`) stanno sotto il percorso del padre e restano
+nella sua area: nessuna delle 137 rotte cambiate ha cambiato area (lo controlla anche il test
+`aree_dei_percorsi`). I tool generici (`list_operations`, `describe_operation`, `call_operation`)
+leggono il contratto, quindi vedono già i percorsi nuovi; `/v1` è rimasto com'era.
 
 | Area (`chiave`) | Percorsi |
 |---|---|

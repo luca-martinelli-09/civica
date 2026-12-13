@@ -735,3 +735,29 @@ async fn la_chiave_sull_api_interna_ha_il_suo_limite(app: laravel::Application) 
         (429, Some("api_key.rate_limited"))
     );
 }
+
+#[laravel::test]
+async fn la_chiave_non_apre_sessioni(app: laravel::Application) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use tower::ServiceExt;
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let key = new_key(&ctx, &c, json!({ "registry": "read" })).await;
+    // un client che tiene i cookie: senza `sid` nella risposta, la seconda chiamata passa ancora
+    for _ in 0..2 {
+        let req = Request::builder()
+            .uri("/api/persons")
+            .header(header::HOST, format!("{}.localhost:5173", ctx.a))
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .body(Body::empty())
+            .unwrap();
+        let res = ctx.app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), 200);
+        // né cookie né riga in `sessions`: per la chiave `StartSession` non gira
+        assert!(res.headers().get(header::SET_COOKIE).is_none());
+    }
+}

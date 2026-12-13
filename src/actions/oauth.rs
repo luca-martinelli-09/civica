@@ -326,6 +326,14 @@ mod tests {
         assert_eq!(name("/persons-x"), "settings");
         assert_eq!(name("/movements/1"), "accounting");
         assert_eq!(name("/roles"), "settings");
+        // le sotto-risorse nate dai verbi (docs/rotte-sotto-risorse.md) restano nell'area del padre
+        assert_eq!(name("/invoice-drafts/1/issuance"), "accounting");
+        assert_eq!(name("/bank/imports"), "accounting");
+        assert_eq!(name("/person-relations/1/ending"), "registry");
+        assert_eq!(name("/standing-group-members/1/ending"), "registry");
+        assert_eq!(name("/conditions/person/checks"), "activities");
+        assert_eq!(name("/bookings/1/status"), "bookings");
+        assert_eq!(name("/persons/1/summary"), "registry");
         let mut read = [Level::Read; AREAS.len()];
         assert!(allows(&read, &Method::GET, "/persons"));
         assert!(!allows(&read, &Method::POST, "/persons"));
