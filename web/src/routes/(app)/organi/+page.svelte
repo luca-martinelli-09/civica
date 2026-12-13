@@ -2,7 +2,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -77,7 +77,7 @@
 			method: 'PUT',
 			body: { published } satisfies Schemas['BodyPublished']
 		});
-		await invalidateAll();
+		await reload();
 	}
 	// fine della carica: resta nello storico dell'organo
 	let ending = $state<Schemas['Office'] | null>(null);

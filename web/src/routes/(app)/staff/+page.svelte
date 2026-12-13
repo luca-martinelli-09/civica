@@ -8,7 +8,7 @@
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import ScaleIcon from '@lucide/svelte/icons/scale';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -43,7 +43,7 @@
 		error = null;
 		try {
 			await api(`/engagements/${e.id}/letter`, { method: 'POST' });
-			await invalidateAll();
+			await reload();
 		} catch (err) {
 			error = failed(err);
 		}

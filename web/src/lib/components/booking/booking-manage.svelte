@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DayChoice from '#lib/components/booking/day-choice.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -75,7 +75,7 @@
 		error = null;
 		try {
 			await work();
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

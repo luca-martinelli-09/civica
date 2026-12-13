@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
@@ -38,7 +38,7 @@
 				valid_to: form.to,
 				insurance: form.insurance || null
 			} satisfies Schemas['CardChange']
-		}).then(() => invalidateAll());
+		}).then(() => reload());
 
 	type C = Schemas['Card'];
 	const columns: Column<C>[] = [

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { clearFieldErrors, formError } from '#lib/field-errors.js';
 	import type { Snippet } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import LeaveGuard from '#lib/components/app/leave-guard.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { toast } from '#lib/toast.svelte.js';
@@ -71,7 +71,7 @@
 			dirty = false;
 			open = false;
 			toast(doneMessage ?? (destructive ? m.done() : m.saved()));
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = formError(e, form);
 		} finally {

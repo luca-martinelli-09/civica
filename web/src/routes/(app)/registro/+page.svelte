@@ -2,7 +2,8 @@
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -35,7 +36,7 @@
 	async function send() {
 		const before = pending();
 		waiting = await flush();
-		if (waiting < before) await invalidateAll();
+		if (waiting < before) await reload();
 	}
 
 	// la vista scelta resta per la volta dopo, su questo dispositivo

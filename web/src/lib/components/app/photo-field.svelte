@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api } from '#lib/api.js';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import SquareImageInput from '#lib/components/app/square-image-input.svelte';
@@ -17,11 +17,11 @@
 
 	const send = async (blob: Blob) => {
 		await api(path!, { method: 'PUT', body: blob });
-		await invalidateAll();
+		await reload();
 	};
 	const remove = async () => {
 		await api(path!, { method: 'DELETE' });
-		await invalidateAll();
+		await reload();
 	};
 </script>
 

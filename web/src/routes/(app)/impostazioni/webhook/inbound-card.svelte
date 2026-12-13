@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -55,7 +55,7 @@
 				method: 'PUT',
 				body: { active } satisfies Schemas['InboundHookActive']
 			});
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			fail(e);
 		}

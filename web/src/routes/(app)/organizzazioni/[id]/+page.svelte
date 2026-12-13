@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -115,7 +116,7 @@
 		restoreError = null;
 		try {
 			await api(`/organizations/${id}/restore`, { method: 'POST' });
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			restoreError = e instanceof ApiError ? e.message : m.error_internal();
 		}

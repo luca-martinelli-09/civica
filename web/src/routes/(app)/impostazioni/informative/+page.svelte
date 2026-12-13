@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -83,7 +83,7 @@
 		error = null;
 		try {
 			await api(`/notices/${n.id}/publish`, { method: 'POST' });
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}

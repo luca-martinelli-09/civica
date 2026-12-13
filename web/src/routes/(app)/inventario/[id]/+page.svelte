@@ -3,7 +3,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -74,11 +74,11 @@
 			method: 'POST',
 			body: { accessories } satisfies Schemas['AccessoriesBack']
 		});
-		await invalidateAll();
+		await reload();
 	}
 	async function markSigned() {
 		await api(`/asset-loans/${current!.id}/signed`, { method: 'POST' });
-		await invalidateAll();
+		await reload();
 	}
 	// passaggio diretto a un'altra persona e addebito dei danni a chi lo ha
 	let passOpen = $state(false);

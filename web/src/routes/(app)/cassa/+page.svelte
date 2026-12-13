@@ -5,7 +5,7 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -129,7 +129,7 @@
 			});
 			counted = null;
 			note = '';
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		} finally {

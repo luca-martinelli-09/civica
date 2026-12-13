@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -34,7 +34,7 @@
 		error = null;
 		try {
 			await api(`/export-templates/${id}/runs`, { method: 'POST' });
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
@@ -114,7 +114,7 @@
 <PageSection bare title={m.exp_runs()}>
 	{#snippet description()}{m.exp_runs_hint()}{/snippet}
 	{#snippet action()}
-		<Button size="sm" variant="outline" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>
+		<Button size="sm" variant="outline" onclick={() => reload()}>{m.exp_refresh()}</Button>
 	{/snippet}
 	<DataTable
 		rows={exports.runs.items}

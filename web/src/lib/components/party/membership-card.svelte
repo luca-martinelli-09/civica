@@ -2,7 +2,8 @@
 	import { page } from '$app/state';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -78,7 +79,7 @@
 	});
 	// dopo ogni modifica: la scheda (stato, copertura) e il dettaglio
 	const refresh = async () => {
-		await invalidateAll();
+		await reload();
 		await load(id);
 	};
 

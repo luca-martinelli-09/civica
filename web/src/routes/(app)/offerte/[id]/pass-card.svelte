@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -39,7 +39,7 @@
 		});
 	const remove = () =>
 		api(`/offers/${offer}/pass-rule`, { method: 'PUT', body: null }).then(
-			() => ((open = false), invalidateAll())
+			() => ((open = false), reload())
 		);
 </script>
 

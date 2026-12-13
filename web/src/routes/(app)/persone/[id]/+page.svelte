@@ -1,7 +1,8 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
@@ -73,7 +74,7 @@
 		restoreError = null;
 		try {
 			await action();
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			restoreError = e instanceof ApiError ? e.message : m.error_internal();
 		}

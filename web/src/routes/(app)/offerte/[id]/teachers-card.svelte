@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -25,7 +25,7 @@
 				body: { person_ids: ids } satisfies Schemas['TeachersInput']
 			});
 			picked = null;
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}

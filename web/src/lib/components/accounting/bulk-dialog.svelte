@@ -6,7 +6,7 @@
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { ApiError } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -84,7 +84,7 @@
 		for (const item of skipped) outcomes.push({ label: item.label, ok: false, message: item.skip });
 		phase = 'done';
 		ondone?.();
-		await invalidateAll();
+		await reload();
 	}
 	const done = $derived(outcomes.filter((o) => o.ok).length);
 </script>

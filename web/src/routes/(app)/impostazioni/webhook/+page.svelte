@@ -2,7 +2,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError } from '#lib/api.js';
@@ -46,7 +46,7 @@
 		error = null;
 		try {
 			await api(`/webhooks/${id}/test`, { method: 'POST' });
-			setTimeout(() => invalidateAll(), 1500);
+			setTimeout(() => reload(), 1500);
 		} catch (e) {
 			fail(e);
 		}
@@ -143,7 +143,7 @@
 <PageSection bare title={m.wh_log()}>
 	{#snippet description()}{m.wh_log_hint()}{/snippet}
 	{#snippet action()}
-		<Button size="sm" variant="outline" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>
+		<Button size="sm" variant="outline" onclick={() => reload()}>{m.exp_refresh()}</Button>
 	{/snippet}
 	<DataTable
 		rows={data.webhooks.deliveries}

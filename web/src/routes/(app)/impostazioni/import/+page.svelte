@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -142,7 +142,7 @@
 			});
 			if (!dryRun) {
 				upload = null;
-				await invalidateAll();
+				await reload();
 			}
 		} catch (e) {
 			fail(e);

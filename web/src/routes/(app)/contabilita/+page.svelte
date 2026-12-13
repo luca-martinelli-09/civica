@@ -9,7 +9,8 @@
 	import { page } from '$app/state';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -249,7 +250,7 @@
 				} satisfies Schemas['ClassifyInput']
 			});
 			selected = [];
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			failed(e);
 		}

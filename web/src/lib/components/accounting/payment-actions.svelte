@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -42,7 +42,7 @@
 		try {
 			await api(`/payments/${p.id}/receipt`, { method: 'POST' });
 			toast(m.done());
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			receiptError = e instanceof ApiError ? e.message : m.error_internal();
 		}

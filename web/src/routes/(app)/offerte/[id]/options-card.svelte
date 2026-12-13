@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -69,7 +69,7 @@
 				} satisfies Schemas['OptionsInput']
 			});
 			saved = true;
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

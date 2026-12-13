@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -61,7 +61,7 @@
 				moves: Object.fromEntries(removed.filter((r) => target(r)).map((r) => [r.id, target(r)]))
 			} satisfies Schemas['StatusesInput'];
 			await api(path, { method: 'PUT', body });
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error =
 				e instanceof ApiError

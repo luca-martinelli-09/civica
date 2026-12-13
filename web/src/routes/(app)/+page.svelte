@@ -4,7 +4,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import { shown } from '#lib/modules.js';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ClipboardPenIcon from '@lucide/svelte/icons/clipboard-pen';
@@ -77,7 +77,7 @@
 			body: { widgets: null } satisfies Schemas['HomeLayout']
 		});
 		open = false;
-		await invalidateAll();
+		await reload();
 	}
 	// apre la ricerca del menu, la stessa di Ctrl K
 	const openSearch = () =>
