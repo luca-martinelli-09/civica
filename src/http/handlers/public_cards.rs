@@ -1,13 +1,10 @@
 //! Verifica pubblica di una tessera dal QR: vale oggi o no. Nessun accesso.
 
-use laravel::db::{self, col};
 use laravel::http::Json;
 use laravel::prelude::Params;
 use serde::Serialize;
 
 use crate::error::{AppError, ErrorBody};
-use crate::http::handlers::portal_cards::{CARD_SELECT, PortalCard};
-use crate::sql::Fetch as _;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct CardCheck {
@@ -27,23 +24,11 @@ pub async fn show(
     tenant: crate::tenancy::Tenant,
     Params(code): Params<String>,
 ) -> laravel::Result<Json<CardCheck>> {
-    // SQL: come sopra (`CARD_SELECT`)
-    let card: Option<PortalCard> =
-        crate::sql::query_built(&format!("{CARD_SELECT} where m.card_code = $2"))
-            .bind(&tenant.default_locale)
-            .bind(code.to_uppercase())
-            .optional()
+    let card =
+        crate::actions::data::public_cards::find(&tenant.default_locale, &code.to_uppercase())
             .await?;
     let card = card.ok_or(AppError::NotFound)?;
-    let holder: String = db::table("membership as m")
-        .join(
-            "person as p",
-            col("p.tenant_id").eq(col("m.tenant_id")) & col("p.id").eq(col("m.person_id")),
-        )
-        .select([db::raw!("p.first_name || ' ' || left(p.last_name, 1) || '.'").alias("holder")])
-        .filter(col("m.card_code").eq(code.to_uppercase()))
-        .sole()
-        .await?;
+    let holder = crate::actions::data::public_cards::holder(&code.to_uppercase()).await?;
     Ok(Json(CardCheck {
         entity_name: card.entity_name,
         holder,

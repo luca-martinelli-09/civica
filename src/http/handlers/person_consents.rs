@@ -4,8 +4,6 @@
 //! consenso del tutore lo deve confermare.
 
 use crate::http::Valid;
-use chrono::{DateTime, Utc};
-use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
@@ -13,29 +11,10 @@ use uuid::Uuid;
 
 use crate::actions::consent_kinds::all;
 use crate::actions::consents::{ConsentInput, age_of, decides, record_act};
+use crate::actions::data::person_consents::{self as data, ConsentAct, CurrentNotice};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{ConsentPolicy, Person};
-use crate::sql::Fetch as _;
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct ConsentAct {
-    pub id: Uuid,
-    pub notice_id: Uuid,
-    #[serde(skip)]
-    pub legal_entity_id: Uuid,
-    #[serde(skip)]
-    pub kind: String,
-    pub version: String,
-    pub granted: bool,
-    /// Il tutore; assente = l'interessato.
-    pub given_by_person_id: Option<Uuid>,
-    pub given_by_name: Option<String>,
-    pub declaration: bool,
-    pub channel: String,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub recorded_at: DateTime<Utc>,
-}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct GuardianConsent {
@@ -67,17 +46,6 @@ pub struct PersonConsent {
     pub guardians: Vec<GuardianConsent>,
     /// Tutti gli atti, anche sulle versioni precedenti, dal più vecchio.
     pub history: Vec<ConsentAct>,
-}
-
-#[derive(sqlx::FromRow)]
-struct CurrentNotice {
-    id: Uuid,
-    legal_entity_id: Uuid,
-    kind: String,
-    version: String,
-    title: String,
-    self_consent_age: Option<i16>,
-    guardian_signature_rule: String,
 }
 
 /// Gli atti dall'ultima revoca in poi (tutti, se non ce n'è).
@@ -134,42 +102,9 @@ pub async fn index(
 /// sportello e per il portale. `locale` è la lingua dei nomi dei tipi.
 pub(crate) async fn consents_of(id: Uuid, locale: &str) -> Result<Vec<PersonConsent>, AppError> {
     let age = age_of(id).await?;
-    // SQL: `distinct on` per l'informativa in vigore di ogni tipo, nella lingua della persona se c'è
-    let current_notices: Vec<CurrentNotice> = crate::sql::query(
-        "select distinct on (n.legal_entity_id, n.kind)
-                n.id, n.legal_entity_id, n.kind, n.version, n.title, n.self_consent_age, n.guardian_signature_rule
-         from notice n, person p
-         where p.id = $1 and n.published_at is not null and n.retired_at is null
-         order by n.legal_entity_id, n.kind, (n.locale = coalesce(p.preferred_locale, 'it')) desc, n.locale",
-    )
-    .bind(id).all()
-    .await?;
-    // SQL: letta nella struttura del contratto, con le date di chrono che il query builder non decodifica
-    let acts: Vec<ConsentAct> = crate::sql::query(
-        "select c.id, c.notice_id, n.legal_entity_id, n.kind, n.version, c.granted, c.given_by_person_id,
-                g.first_name || ' ' || g.last_name as given_by_name, c.declaration, c.channel, c.recorded_at
-         from consent c
-         join notice n on n.tenant_id = c.tenant_id and n.id = c.notice_id
-         left join person g on g.tenant_id = c.tenant_id and g.id = c.given_by_person_id
-         where c.person_id = $1 order by c.recorded_at, c.id",
-    )
-    .bind(id).all()
-    .await?;
-    let guardians: Vec<(Uuid, String)> = db::table("guardianship as t")
-        .join(
-            "person as g",
-            col("g.tenant_id").eq(col("t.tenant_id")) & col("g.id").eq(col("t.guardian_id")),
-        )
-        .select(["g.id"])
-        .add_select([db::raw!("g.first_name || ' ' || g.last_name").alias("name")])
-        .filter(col("t.ward_id").eq(id) & col("t.can_sign").eq(true))
-        .filter(db::raw!(
-            "t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)"
-        ))
-        .order_by("g.last_name")
-        .order_by("g.first_name")
-        .get()
-        .await?;
+    let current_notices = data::current_notices(id).await?;
+    let acts = data::acts(id).await?;
+    let guardians = data::guardians(id).await?;
     let kinds = all(locale).await?;
     let archived: Vec<&str> = kinds
         .iter()
@@ -250,6 +185,7 @@ pub async fn store(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Utc;
 
     fn act(granted: bool, by: Option<Uuid>) -> ConsentAct {
         ConsentAct {

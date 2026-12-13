@@ -1,7 +1,6 @@
 //! Gli spazi che si possono prenotare, per chi accede, e i loro orari per il calendario.
 
 use crate::http::Query;
-use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::Json;
 use laravel::prelude::Authorizable as _;
@@ -89,14 +88,7 @@ pub async fn hours(
             "request.invalid",
         ));
     }
-    // SQL: gli spazi che si prenotano (come in `Schedule::load`), nell'ordine del nome
-    let spaces: Vec<(Uuid,)> = crate::sql::query(
-        "select id from space where active and booking_status in ('published', 'hidden')
-           and ($1::uuid is null or id = $1) order by name_i18n ->> 'it', id",
-    )
-    .bind(q.space_id)
-    .all()
-    .await?;
+    let spaces = crate::actions::data::bookable_spaces::bookable(q.space_id).await?;
     let mut out = vec![];
     for (space,) in spaces {
         let schedule = Schedule::load(space, rules_of(space).await?.slot_minutes).await?;

@@ -1,7 +1,6 @@
 //! Gli add-on di un'offerta.
 
 use crate::http::Valid;
-use laravel::db::{self, values};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
@@ -70,14 +69,7 @@ pub async fn update(
         .delete()
         .await?;
     if !a.addon_offer_ids.is_empty() {
-        // quelli che ci sono già restano (`on conflict do nothing`)
-        let rows: Vec<_> = a
-            .addon_offer_ids
-            .iter()
-            .map(|addon| values! { offer_id: offer, addon_offer_id: *addon })
-            .collect();
-        db::table("offer_addon")
-            .insert_or_ignore(rows)
+        crate::actions::data::offer_addons::add(offer, &a.addon_offer_ids)
             .await
             .map_err(|_| AppError::NotFound)?;
     }

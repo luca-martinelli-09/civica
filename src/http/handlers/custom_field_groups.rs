@@ -1,7 +1,6 @@
 //! Gruppi di campi personalizzati delle persone, delle organizzazioni, dei rapporti o dei beni.
 
 use crate::http::Valid;
-use laravel::db::{self, col, values};
 use laravel::http::{Created, NoContent};
 use laravel::model::create;
 use laravel::prelude::{Authorizable as _, Params};
@@ -54,9 +53,7 @@ pub async fn store(
         .await?;
     let category: Option<Uuid> = match category {
         Some(c) => Some(
-            db::table("asset_category")
-                .filter(col("code").eq(c))
-                .value("id")
+            crate::actions::data::custom_field_groups::asset_category_id(c)
                 .await?
                 .ok_or(AppError::NotFound)?,
         ),
@@ -100,25 +97,16 @@ pub async fn update(
     current
         .authorize(CustomFieldGroupPolicy::update, ())
         .await?;
-    let now: Option<String> = db::table("custom_field_group")
-        .filter(col("id").eq(group))
-        .value("entity")
-        .await?;
+    let now = crate::actions::data::custom_field_groups::entity(group).await?;
     match now.as_deref() {
         None => return Err(AppError::NotFound.into()),
         Some("person" | "organization" | "party") => {}
         Some(_) => return Err(AppError::CustomValueInvalid.into()),
     }
-    let special = db::table("custom_field_def")
-        .filter(col("group_id").eq(group) & col("privacy_class").eq("special"))
-        .exists()
-        .await?;
+    let special = crate::actions::data::custom_field_groups::has_special(group).await?;
     if special && input.entity != "person" {
         return Err(AppError::CustomValueInvalid.into());
     }
-    db::table("custom_field_group")
-        .filter(col("id").eq(group))
-        .update(values! { entity: &input.entity })
-        .await?;
+    crate::actions::data::custom_field_groups::set_entity(group, &input.entity).await?;
     Ok(NoContent)
 }

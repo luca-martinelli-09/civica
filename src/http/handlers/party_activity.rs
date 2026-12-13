@@ -14,7 +14,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::http::Query;
 use crate::models;
 use crate::permissions::PERSON_READ;
-use crate::sql::Fetch as _;
 
 const PAGE: i64 = 50;
 /// Colonne che non dicono niente a chi legge (chiavi, copie generate, istanti tecnici).
@@ -180,19 +179,6 @@ pub struct ActivityPage {
     pub next: Option<i64>,
 }
 
-#[derive(sqlx::FromRow)]
-struct Row {
-    id: i64,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    at: DateTime<Utc>,
-    author: Option<String>,
-    by_operator: bool,
-    action: String,
-    entity: String,
-    before: Option<sqlx::types::Json<Map<String, Value>>>,
-    after: Option<sqlx::types::Json<Map<String, Value>>>,
-}
-
 /// Registro delle modifiche di una persona o di un'organizzazione. Permesso `person.read`.
 #[utoipa::path(get, path = "/parties/{party}/activity", tag = "persons", params(("party" = Uuid, Path), ActivityQuery),
     security(("session" = [])),
@@ -221,51 +207,14 @@ pub async fn index(
         .flat_map(|c| c.entities().iter().copied())
         .collect(),
     };
-    // SQL: le righe collegate si riconoscono dalle tabelle vive e, per quelle eliminate, dalla
-    // copia intera che l'audit tiene alla cancellazione; un `update` registra solo i campi cambiati
-    // shortcut: i jsonb dell'audit si leggono senza indice, da rivedere se il registro cresce molto
-    let rows: Vec<Row> = crate::sql::query(
-        "with owned(entity, id) as (
-             select 'contact_point', id from contact_point where party_id = $1
-             union all select 'consent', id from consent where person_id = $1
-             union all select 'membership', id from membership where party_id = $1
-             union all select 'card', id from card where person_id = $1
-             union all select 'charge', id from charge where party_id = $1
-             union all select 'payment', id from payment where payer_party_id = $1
-             union all select 'person_document', id from person_document where person_id = $1
-             union all select 'enrollment', id from enrollment where person_id = $1
-             union all select 'guardianship', id from guardianship where $1 in (guardian_id, ward_id)
-             union all select 'person_relationship', id from person_relationship where person_id = $1
-             union all select 'person_relationship_guardian_consent', c.id from person_relationship_guardian_consent c
-              where c.guardian_id = $1 or c.relationship_id in (select id from person_relationship where person_id = $1)
-             union all select 'person_note', id from person_note where party_id = $1
-             union all select 'document_email', id from document_email where party_id = $1
-             union all select l.entity, l.entity_id from audit_log l
-              where l.action = 'delete' and l.entity <> all ('{person,organization}')
-                and $1::text in (l.before ->> 'person_id', l.before ->> 'organization_id', l.before ->> 'payer_person_id',
-                                 l.before ->> 'payer_organization_id', l.before ->> 'guardian_id', l.before ->> 'ward_id'))
-         select l.id, l.at,
-                (select p.first_name || ' ' || p.last_name from account a
-                 join person p on p.tenant_id = a.tenant_id and p.id = a.person_id where a.id = l.account_id) as author,
-                l.operator_id is not null as by_operator, l.action, l.entity, l.before, l.after
-         from audit_log l
-         where l.entity = any ($2)
-           and l.action in ('create', 'update', 'delete', 'restore', 'merge', 'undo', 'purge')
-           and ($3::bigint is null or l.id < $3)
-           and ($5::date is null or ((l.at at time zone 'UTC') at time zone 'Europe/Rome')::date >= $5)
-           and ($6::date is null or ((l.at at time zone 'UTC') at time zone 'Europe/Rome')::date <= $6)
-           and ((l.entity in ('person', 'organization') and l.entity_id = $1)
-                or (l.entity, l.entity_id) in (select entity, id from owned))
-         order by l.id desc
-         limit $4",
+    let rows = crate::actions::data::party_activity::entries(
+        party,
+        &entities,
+        query.before,
+        PAGE + 1,
+        query.from.map(crate::support::time::to_naive),
+        query.to.map(crate::support::time::to_naive),
     )
-    .bind(party)
-    .bind(&entities)
-    .bind(query.before)
-    .bind(PAGE + 1)
-    .bind(query.from.map(crate::support::time::to_naive))
-    .bind(query.to.map(crate::support::time::to_naive))
-    .all()
     .await?;
 
     let labels = custom_labels(&current.tenant.default_locale).await?;
@@ -299,7 +248,7 @@ pub async fn index(
 
 /// Il testo di una nota che non è «per tutti» si vede nel registro solo da chi l'ha scritta.
 fn hide_private_note(
-    r: &Row,
+    r: &crate::actions::data::party_activity::Row,
     account: Uuid,
     mut changes: Vec<ActivityChange>,
 ) -> Vec<ActivityChange> {
@@ -340,24 +289,7 @@ pub(crate) async fn name_references(
     if ids.is_empty() {
         return Ok(());
     }
-    // SQL: i nomi delle tabelle che le chiavi del registro possono puntare
-    let names: std::collections::HashMap<String, String> = crate::sql::query(
-        "select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from membership_type where id = any($1)
-         union all select id::text, code from season where id = any($1)
-         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from section where id = any($1)
-         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from offer where id = any($1)
-         union all select id::text, name from affiliation_body where id = any($1)
-         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from revenue_category where id = any($1)
-         union all select id::text, name from cash_account where id = any($1)
-         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from document_type where id = any($1)
-         union all select id::text, display_name from party where id = any($1)",
-    )
-    .bind(&ids)
-    .bind(locale)
-    .all::<(String, String)>()
-    .await?
-    .into_iter()
-    .collect();
+    let names = crate::actions::data::party_activity::reference_names(&ids, locale).await?;
     let named = |v: &mut Option<Value>| {
         if let Some(name) = v
             .as_ref()
@@ -386,14 +318,7 @@ pub(crate) struct CustomLabel {
 }
 
 pub(crate) async fn custom_labels(locale: &str) -> laravel::Result<Vec<CustomLabel>> {
-    // SQL: etichette tradotte dal jsonb con ripiego sull'italiano
-    let rows: Vec<(String, String, bool)> = crate::sql::query(
-        "select key, coalesce(label_i18n ->> $1, label_i18n ->> 'it', key), privacy_class <> 'common'
-         from custom_field_def",
-    )
-    .bind(locale)
-    .all()
-    .await?;
+    let rows = crate::actions::data::party_activity::custom_fields(locale).await?;
     Ok(rows
         .into_iter()
         .map(|(key, label, masked)| CustomLabel { key, label, masked })

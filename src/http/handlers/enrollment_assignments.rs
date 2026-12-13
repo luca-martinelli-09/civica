@@ -4,35 +4,19 @@
 //! chi lo sceglie la segreteria.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use chrono::{Days, Duration, NaiveDate, NaiveDateTime};
+use chrono::{Days, Duration};
 use laravel::http::{Created, Json};
 use laravel::model::update;
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::data::enrollment_assignments::{AssignmentInput, StaffAssignment};
 use crate::actions::register::{Generated, Skipped, Source, midnight};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Assignment, Enrollment, EnrollmentPolicy, Offer};
 use crate::permissions::ASSIGNMENT_WRITE;
 use crate::support::time::{from_naive, to_naive, to_naive_datetime};
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct StaffAssignment {
-    pub id: Uuid,
-    pub staff_person_id: Uuid,
-    pub staff_name: String,
-    pub space_id: Option<Uuid>,
-    pub space_name: Option<String>,
-    /// Assente = solo l'insegnante, l'orario lo mette lui.
-    pub dtstart: Option<NaiveDateTime>,
-    pub duration_minutes: Option<i32>,
-    pub rrule: Option<String>,
-    pub valid_from: NaiveDate,
-    pub valid_to: Option<NaiveDate>,
-}
 
 /// Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.
 /// Permesso `person.read`.
@@ -44,35 +28,12 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<StaffAssignment>>> {
     let enrollment = enrollment.id;
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
-    // SQL: join con persona e spazio, nome dal jsonb della lingua e orario `timestamp` del contratto (chrono)
-    let rows = crate::sql::query(
-        "select a.id, a.staff_person_id, concat_ws(' ', p.first_name, p.last_name) as staff_name, a.space_id,
-                coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it') as space_name, a.dtstart,
-                a.duration_minutes, a.rrule, a.valid_from, a.valid_to
-         from assignment a
-         join person p on p.tenant_id = a.tenant_id and p.id = a.staff_person_id
-         left join space s on s.tenant_id = a.tenant_id and s.id = a.space_id
-         where a.enrollment_id = $1 order by a.valid_from desc, a.created_at desc",
+    let rows = crate::actions::data::enrollment_assignments::list(
+        enrollment,
+        &current.tenant.default_locale,
     )
-    .bind(enrollment)
-    .bind(&current.tenant.default_locale).all()
     .await?;
     Ok(Json(rows))
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct AssignmentInput {
-    pub staff_person_id: Uuid,
-    pub space_id: Option<Uuid>,
-    /// Prima lezione, in ora locale; assente = solo l'insegnante, senza lezioni (l'orario si mette
-    /// dopo, anche dall'insegnante).
-    #[schema(value_type = Option<NaiveDateTime>)]
-    pub dtstart: Option<laravel::time::civil::DateTime>,
-    pub duration_minutes: Option<i32>,
-    /// Es. `FREQ=WEEKLY;BYDAY=MO`; vuota = una lezione sola.
-    pub rrule: Option<String>,
 }
 
 /// Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si
@@ -137,13 +98,7 @@ pub async fn store(
         .lock_for_update()
         .pluck(Assignment::id)
         .await?;
-    // SQL: `delete … returning`, le lezioni tolte liberano poi il loro spazio
-    let dropped: Vec<Uuid> = crate::sql::query(
-        "delete from occurrence where assignment_id = any($1) and starts_at >= $2 and state is null returning id",
-    )
-    .bind(&touched)
-    .bind(from).scalar_all()
-    .await?;
+    let dropped = crate::actions::data::enrollment_assignments::drop_future(&touched, from).await?;
     for o in dropped {
         crate::actions::spaces::release("occurrence", o).await?;
     }
@@ -158,20 +113,17 @@ pub async fn store(
         .delete()
         .await?;
 
-    // SQL: insert con `returning id`
-    let id: Uuid = crate::sql::query(
-        "insert into assignment (enrollment_id, staff_person_id, space_id, dtstart, duration_minutes, rrule, valid_from,
-                                 created_by_account_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
+    let id = crate::actions::data::enrollment_assignments::insert(
+        enrollment,
+        &a,
+        dtstart,
+        a.rrule
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty() && timing.is_some()),
+        from_day,
+        current.id,
     )
-    .bind(enrollment)
-    .bind(a.staff_person_id)
-    .bind(a.space_id)
-    .bind(dtstart)
-    .bind(a.duration_minutes)
-    .bind(a.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty() && timing.is_some()))
-    .bind(from_day)
-    .bind(current.id).scalar_one()
     .await?;
     let mut out = Generated {
         created: 0,

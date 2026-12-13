@@ -6,7 +6,6 @@
 //! intestata dell'entità.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use chrono::Datelike;
@@ -18,7 +17,7 @@ use uuid::Uuid;
 use laravel::model::{create, update};
 
 use crate::AppState;
-use crate::actions::estimates::{ESTIMATES, Estimate, file, one};
+use crate::actions::estimates::{Estimate, file, one};
 use crate::actions::invoices::{Invoice, InvoiceInput, InvoiceLine, check_lines, total};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -83,12 +82,7 @@ async fn party(e: &EstimateInput) -> Result<crate::actions::parties::Pair, AppEr
     responses((status = 200, body = Vec<Estimate>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Estimate>>> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: l'elenco dei preventivi
-    let rows = crate::sql::query_built(&format!(
-        "{ESTIMATES} order by x.issued_on desc, x.number desc"
-    ))
-    .all()
-    .await?;
+    let rows = crate::actions::data::estimates::list().await?;
     Ok(Json(rows))
 }
 
@@ -108,16 +102,7 @@ pub async fn store(
         None => crate::tenancy::today().await?,
     };
     let year = issued_on.year() as i16;
-    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
-    let number: i32 = crate::sql::query("select next_document_number($1, 'estimate', '', $2)")
-        .bind(e.legal_entity_id)
-        .bind(year)
-        .scalar_one()
-        .await
-        .map_err(|err| match crate::sql::db_error(&err) {
-            Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-            _ => err.into(),
-        })?;
+    let number = crate::actions::data::estimates::next_number(e.legal_entity_id, year).await?;
     let id = create!(models::Estimate {
         legal_entity_id: e.legal_entity_id,
         organization_id: party.organization_id,

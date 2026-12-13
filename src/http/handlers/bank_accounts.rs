@@ -5,8 +5,6 @@ use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::db::{self, col};
-
 use crate::auth::CurrentAccount;
 use crate::models::PaymentPolicy;
 
@@ -25,13 +23,7 @@ pub struct BankAccount {
     responses((status = 200, body = Vec<BankAccount>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<BankAccount>>> {
     current.authorize(PaymentPolicy::record, ()).await?;
-    let rows: Vec<(Uuid, Uuid, String, String)> = db::table("cash_account")
-        .select(["id", "legal_entity_id", "kind", "name"])
-        .filter(col("active").eq(true))
-        .order_by("kind")
-        .order_by("name")
-        .get()
-        .await?;
+    let rows = crate::actions::data::bank_accounts::active().await?;
     Ok(Json(
         rows.into_iter()
             .map(|(id, legal_entity_id, kind, name)| BankAccount {

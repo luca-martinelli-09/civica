@@ -1,9 +1,7 @@
 //! Distinte SEPA dei bonifici (pain.001) di compensi e rimborsi spese.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::response::{IntoResponse, Response};
-use chrono::NaiveDate;
 use laravel::http::{Created, Json};
 use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
@@ -63,20 +61,7 @@ pub async fn store(
         return Err(AppError::StaffInvalid("l'entità non ha l'IBAN da cui pagare".into()).into());
     }
     // le righe dei compensi da pagare si bloccano: una distinta alla volta
-    // SQL: `for update of c` con il conto valido in `left join`
-    let rows: Vec<(Uuid, String, i64, Option<Uuid>, bool)> = crate::sql::query(
-        "select c.id, p.first_name || ' ' || p.last_name, c.amount_cents, a.id, a.verified_at is not null
-         from compensation c
-         join engagement g on g.tenant_id = c.tenant_id and g.id = c.engagement_id
-         join section u on u.tenant_id = g.tenant_id and u.id = g.section_id
-         join person p on p.tenant_id = g.tenant_id and p.id = g.person_id
-         left join payee_bank_account a on a.tenant_id = g.tenant_id and a.person_id = g.person_id and a.valid_to is null
-         where u.legal_entity_id = $1 and c.payout_batch_id is null and c.amount_cents > 0
-         order by p.last_name, p.first_name
-         for update of c",
-    )
-    .bind(p.legal_entity_id).all()
-    .await?;
+    let rows = crate::actions::data::payout_batches::lock_compensations(p.legal_entity_id).await?;
     let id = create!(Batch {
         legal_entity_id: p.legal_entity_id,
         execution_date: p.execution_date,
@@ -114,18 +99,7 @@ pub async fn store(
         }
     }
     // i rimborsi spese approvati, con le stesse regole sull'IBAN
-    // SQL: `for update of c` con il conto valido in `left join`
-    let claims: Vec<(Uuid, String, i64, Option<Uuid>, bool)> = crate::sql::query(
-        "select c.id, p.first_name || ' ' || p.last_name || ' (rimborso)', c.amount_cents, a.id, a.verified_at is not null
-         from expense_claim c
-         join person p on p.tenant_id = c.tenant_id and p.id = c.person_id
-         left join payee_bank_account a on a.tenant_id = c.tenant_id and a.person_id = c.person_id and a.valid_to is null
-         where c.legal_entity_id = $1 and c.status = 'approved' and c.payout_batch_id is null
-         order by p.last_name, p.first_name
-         for update of c",
-    )
-    .bind(p.legal_entity_id).all()
-    .await?;
+    let claims = crate::actions::data::payout_batches::lock_claims(p.legal_entity_id).await?;
     for (claim, name, amount, account, verified) in claims {
         match (account, verified) {
             (Some(account), true) => {
@@ -169,35 +143,16 @@ pub async fn store(
     }))
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct PayoutBatch {
-    pub id: Uuid,
-    pub legal_entity_id: Uuid,
-    pub execution_date: NaiveDate,
-    pub status: String,
-    pub transfers: i64,
-    pub total_cents: i64,
-}
+pub use crate::actions::data::payout_batches::PayoutBatch;
 
 /// Le distinte dei bonifici. Permesso `payout.manage`.
 #[utoipa::path(get, path = "/payout-batches", tag = "staff", security(("session" = [])),
     responses((status = 200, body = Vec<PayoutBatch>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PayoutBatch>>> {
     current.authorize(StaffPolicy::pay, ()).await?;
-    // SQL: conteggi e somme di due tabelle per distinta, e il contratto in chrono
-    let rows = crate::sql::query(
-        "select b.id, b.legal_entity_id, b.execution_date, b.status,
-                (select count(*) from compensation c where c.payout_batch_id = b.id)
-                  + (select count(*) from expense_claim c where c.payout_batch_id = b.id) as transfers,
-                (select coalesce(sum(c.amount_cents), 0)::bigint from compensation c where c.payout_batch_id = b.id)
-                  + (select coalesce(sum(c.amount_cents), 0)::bigint from expense_claim c where c.payout_batch_id = b.id) as total_cents
-         from payout_batch b order by b.created_at desc",
-    ).all()
-    .await?;
+    let rows = crate::actions::data::payout_batches::list().await?;
     Ok(Json(rows))
 }
-
-type Transfer = (Uuid, String, Vec<u8>, String, i64);
 
 /// Il file pain.001.001.09 della distinta, da caricare nell'home banking dell'entità.
 /// Permesso `payout.manage`.
@@ -215,25 +170,7 @@ pub async fn xml(
     let entity = LegalEntity::find_or_fail(batch.legal_entity_id).await?;
     let (name, debtor_iban) = (entity.name, entity.sepa_iban);
     let (execution, created) = (to_naive(batch.execution_date), to_utc(batch.created_at));
-    // SQL: `union all` di compensi e rimborsi con le causali composte
-    let rows: Vec<Transfer> = crate::sql::query(
-        "select c.id, a.holder_name, a.iban_enc,
-                'Compenso ' || p.first_name || ' ' || p.last_name || ' dal ' || to_char(c.period_start, 'DD/MM/YYYY')
-                  || ' al ' || to_char(c.period_end, 'DD/MM/YYYY'), c.amount_cents
-         from compensation c join payee_bank_account a on a.tenant_id = c.tenant_id and a.id = c.paid_to_account_id
-         join engagement g on g.tenant_id = c.tenant_id and g.id = c.engagement_id
-         join person p on p.tenant_id = g.tenant_id and p.id = g.person_id
-         where c.payout_batch_id = $1
-         union all
-         select c.id, a.holder_name, a.iban_enc, 'Rimborso spese ' || p.first_name || ' ' || p.last_name || ': ' || c.description,
-                c.amount_cents
-         from expense_claim c join payee_bank_account a on a.tenant_id = c.tenant_id and a.id = c.paid_to_account_id
-         join person p on p.tenant_id = c.tenant_id and p.id = c.person_id
-         where c.payout_batch_id = $1
-         order by 4",
-    )
-    .bind(id).all()
-    .await?;
+    let rows = crate::actions::data::payout_batches::transfers(id).await?;
     let mut transfers = String::new();
     let mut total = 0;
     for (line, holder, enc, text, amount) in &rows {

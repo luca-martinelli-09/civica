@@ -4,7 +4,6 @@
 //! legge nel portale.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::{Created, Json};
 use laravel::model::create;
 use uuid::Uuid;
@@ -12,7 +11,7 @@ use uuid::Uuid;
 use crate::actions::inventory::invalid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::http::handlers::loan_requests::{LoanRequest, REQUESTS};
+use crate::http::handlers::loan_requests::LoanRequest;
 use crate::http::handlers::structure::Saved;
 use crate::models::{self, AssetCategory};
 
@@ -75,13 +74,10 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<LoanRequ
         .into_iter()
         .map(|p| p.id)
         .collect();
-    // SQL: persona e categoria dalle loro tabelle, date del contratto
-    let rows = crate::sql::query_built(&format!(
-        "{REQUESTS} where r.person_id = any($2) order by r.created_at desc"
-    ))
-    .bind(&current.tenant.default_locale)
-    .bind(&family)
-    .all()
+    let rows = crate::actions::data::portal_loan_requests::of_family(
+        &current.tenant.default_locale,
+        &family,
+    )
     .await?;
     Ok(Json(rows))
 }

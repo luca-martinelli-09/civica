@@ -157,15 +157,6 @@ async fn photos(rows: &[models::Party]) -> laravel::Result<HashMap<Uuid, Uuid>> 
               (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn cities(current: CurrentAccount) -> laravel::Result<Json<Vec<String>>> {
     current.authorize(PersonPolicy::view_any, ()).await?;
-    // SQL: raggruppa su un'espressione
-    use crate::sql::Fetch;
-    let rows: Vec<(String,)> = crate::sql::query(
-        "select min(trim(city)) from person
-          where deleted_at is null and merged_into_person_id is null and archived_at is null
-            and coalesce(trim(city), '') <> ''
-          group by lower(trim(city)) order by count(*) desc, min(trim(city)) limit 500",
-    )
-    .all()
-    .await?;
+    let rows = crate::actions::data::parties::cities().await?;
     Ok(Json(rows.into_iter().map(|(c,)| c).collect()))
 }

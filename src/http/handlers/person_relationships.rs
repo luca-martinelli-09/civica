@@ -2,52 +2,23 @@
 //! inizio e si chiudono con una data.
 
 use crate::http::Valid;
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use laravel::db::{self, values};
+use chrono::{Datelike, NaiveDate};
+use laravel::db;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Request};
-use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::actions::custom_fields;
-use crate::actions::relationships::{ENTITY, NAME};
+use crate::actions::data::person_relationships::PersonRelationship;
+use crate::actions::relationships::ENTITY;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::http::handlers::relationship_types::RelationshipSaved;
 use crate::models::{self, PersonRelationshipPolicy};
-use crate::sql::Fetch as _;
 use crate::support::time::{from_naive, to_naive};
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct PersonRelationship {
-    pub id: Uuid,
-    pub type_name: String,
-    pub section_name: Option<String>,
-    pub valid_from: NaiveDate,
-    pub valid_to: Option<NaiveDate>,
-    /// I tutori che hanno autorizzato un minore.
-    #[schema(value_type = Vec<RelationshipConsent>)]
-    pub guardian_consents: sqlx::types::Json<Vec<RelationshipConsent>>,
-    pub note: Option<String>,
-    pub active: bool,
-    /// Campi personalizzati dei rapporti, solo quelli che l'account può leggere.
-    #[schema(value_type = Object)]
-    pub custom: Value,
-}
-
-/// Un tutore che ha autorizzato il rapporto di un minore, e quando.
-#[derive(Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct RelationshipConsent {
-    pub id: Uuid,
-    pub name: String,
-    pub consented_at: DateTime<Utc>,
-    /// Ha dichiarato che l'altro tutore è d'accordo.
-    #[serde(default)]
-    pub declaration: bool,
-}
 
 /// Rapporti di una persona con l'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/persons/{person}/relationships", tag = "persons", params(("person" = Uuid, Path)),
@@ -61,24 +32,9 @@ pub async fn index(
     current
         .authorize(PersonRelationshipPolicy::view_any, ())
         .await?;
-    // SQL: nomi dal jsonb i18n di tipo e sezione, in sottoquery correlate
-    let rows = crate::sql::query_built(&format!(
-        "select r.id,
-                (select {NAME} from relationship_type t where t.tenant_id = r.tenant_id and t.id = r.relationship_type_id) as type_name,
-                (select {NAME} from section s where s.tenant_id = r.tenant_id and s.id = r.section_id) as section_name,
-                r.valid_from, r.valid_to,
-                coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.first_name || ' ' || g.last_name,
-                                                              'consented_at', c.consented_at at time zone 'UTC', 'declaration', c.declaration) order by c.consented_at, g.last_name)
-                          from person_relationship_guardian_consent c
-                          join person g on g.tenant_id = c.tenant_id and g.id = c.guardian_id
-                          where c.tenant_id = r.tenant_id and c.relationship_id = r.id), '[]') as guardian_consents,
-                r.note, (r.valid_to is null or r.valid_to >= (now() at time zone 'Europe/Rome')::date) as active, r.custom
-         from person_relationship r where r.person_id = $2
-         order by 8 desc, r.valid_from desc"
-    ))
-    .bind(&current.tenant.default_locale)
-    .bind(person).all()
-    .await?;
+    let rows =
+        crate::actions::data::person_relationships::list(person, &current.tenant.default_locale)
+            .await?;
     let visible = custom_fields::visible_values(&current, ENTITY).await?;
     let rows = rows
         .into_iter()
@@ -215,15 +171,12 @@ pub async fn store(
         false => e.into(),
     })?
     .id;
-    let rows: Vec<_> = consents
-        .iter()
-        .map(|g| values! { relationship_id: id, guardian_id: *g, declaration: r.guardian_declaration })
-        .collect();
-    if !rows.is_empty() {
-        db::table("person_relationship_guardian_consent")
-            .insert(rows)
-            .await?;
-    }
+    crate::actions::data::person_relationships::record_consents(
+        id,
+        &consents,
+        r.guardian_declaration,
+    )
+    .await?;
     events::emit(
         "relationship.opened",
         "person_relationship",

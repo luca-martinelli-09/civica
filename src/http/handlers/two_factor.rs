@@ -4,12 +4,10 @@
 use crate::http::Valid;
 use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
-use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::Inject;
 use serde::Serialize;
 use totp_rs::Secret;
-use uuid::Uuid;
 
 use crate::AppState;
 use crate::actions::two_factor::{
@@ -18,7 +16,6 @@ use crate::actions::two_factor::{
 use crate::auth::{CurrentAccount, token_hash};
 use crate::crypto;
 use crate::error::{AppError, ErrorBody};
-use crate::sql::Fetch as _;
 use crate::tenancy::Tenant;
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -34,10 +31,7 @@ pub struct TwoFactorStatus {
     responses((status = 200, body = TwoFactorStatus)))]
 pub async fn show(current: CurrentAccount) -> laravel::Result<Json<TwoFactorStatus>> {
     let account = load(current.id).await?;
-    let left = db::table("recovery_code")
-        .filter(col("account_id").eq(current.id) & col("used_at").is_null())
-        .count()
-        .await?;
+    let left = crate::actions::data::two_factor::recovery_codes_left(current.id).await?;
     let mandatory = is_mandatory(&current).await?;
     Ok(Json(TwoFactorStatus {
         enabled: account.totp_enabled_at.is_some(),
@@ -71,10 +65,7 @@ pub async fn setup(
         .to_bytes()
         .map_err(|e| AppError::Internal(e.to_string()))?;
     let encrypted = crypto::encrypt(&state.master_key, current.tenant.id, CONTEXT, &secret).await?;
-    db::table("account")
-        .filter(col("id").eq(current.id))
-        .update(values! { totp_secret_enc: encrypted, totp_last_step: None::<i64> })
-        .await?;
+    crate::actions::data::two_factor::set_secret(current.id, encrypted).await?;
     let totp = totp(secret, &current.tenant.slug, &account.email)?;
     let otpauth_url = totp.get_url();
     let qr_svg = qrcode::QrCode::new(otpauth_url.as_bytes())
@@ -122,10 +113,7 @@ pub async fn enable(
     {
         return Err(AppError::InvalidCode.into());
     }
-    db::table("account")
-        .filter(col("id").eq(current.id))
-        .update(values! { totp_enabled_at: db::raw!("now()") })
-        .await?;
+    crate::actions::data::two_factor::enable(current.id).await?;
     let codes = replace_recovery_codes(current.id).await?;
     Ok(Json(RecoveryCodes {
         recovery_codes: codes,
@@ -148,18 +136,7 @@ pub async fn disable(
     if !check_code(&state, &current.tenant, current.id, &req.code).await? {
         return Err(AppError::InvalidCode.into());
     }
-    db::table("account")
-        .filter(col("id").eq(current.id))
-        .update(values! {
-            totp_secret_enc: None::<Vec<u8>>,
-            totp_enabled_at: None::<laravel::time::Timestamp>,
-            totp_last_step: None::<i64>,
-        })
-        .await?;
-    db::table("recovery_code")
-        .filter(col("account_id").eq(current.id))
-        .delete()
-        .await?;
+    crate::actions::data::two_factor::disable(current.id).await?;
     Ok(NoContent)
 }
 
@@ -188,34 +165,23 @@ pub async fn verify(
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Valid(req): Valid<VerifyRequest>,
 ) -> laravel::Result<(CookieJar, StatusCode)> {
-    // SQL: token valido col suo account attivo, scadenza confrontata con l'ora del database
-    let (token_id, account_id, email): (Uuid, Uuid, String) = crate::sql::query(
-        "select t.id, t.account_id, lower(a.email) from auth_token t
-         join account a on a.tenant_id = t.tenant_id and a.id = t.account_id
-         where t.token_hash = $1 and t.purpose = 'login_2fa' and t.used_at is null and t.expires_at > now()
-           and a.status = 'active'",
-    )
-    .bind(token_hash(&req.challenge)).optional()
-    .await?
-    .ok_or(AppError::TokenInvalid)?;
+    let (token_id, account_id, email) =
+        crate::actions::data::two_factor::challenge(token_hash(&req.challenge))
+            .await?
+            .ok_or(AppError::TokenInvalid)?;
     if crate::auth::login_locked(&email).await? {
         return Err(AppError::TooManyAttempts.into());
     }
     if !check_code(&state, &tenant, account_id, &req.code).await? {
         // il tentativo fallito resta anche se la risposta è un errore: fuori dalla richiesta
         crate::tenancy::run(tenant.id, async || {
-            db::table("login_attempt")
-                .insert(values! { email: &email })
-                .await
+            crate::actions::data::two_factor::record_attempt(&email).await
         })
         .await?;
         return Err(AppError::InvalidCode.into());
     }
     // il token vale una volta sola: lo consuma chi lo segna per primo
-    let used = db::table("auth_token")
-        .filter(col("id").eq(token_id) & col("used_at").is_null())
-        .update(values! { used_at: db::raw!("now()") })
-        .await?;
+    let used = crate::actions::data::two_factor::consume_token(token_id).await?;
     if used != 1 {
         return Err(AppError::TokenInvalid.into());
     }

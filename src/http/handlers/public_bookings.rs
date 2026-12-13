@@ -5,10 +5,8 @@
 
 use crate::http::Query;
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
-use laravel::db;
 use laravel::http::{Created, Json};
 use laravel::prelude::{Inject, Params};
 use serde::Serialize;
@@ -216,42 +214,19 @@ fn qr(code: &str) -> Option<String> {
 }
 
 pub(crate) async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError> {
-    type Row = (
-        String,
-        String,
-        Uuid,
-        DateTime<Utc>,
-        DateTime<Utc>,
-        String,
-        Option<DateTime<Utc>>,
-        i64,
-        bool,
-        Option<String>,
-        bool,
-    );
-    // SQL: pagato e posto libero da sottoquery su quote, incassi e intervalli `tsrange`
-    let (code, space_name, space, starts_at, ends_at, status, hold_expires_at, amount_cents, paid, reason, free): Row =
-        crate::sql::query_built(&format!(
-            "select b.code, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it'), b.space_id, b.starts_at at time zone 'UTC',
-                    b.ends_at at time zone 'UTC', b.status, b.hold_expires_at at time zone 'UTC', coalesce((b.rate_applied ->> 'total_cents')::bigint, 0),
-                    b.charge_id is not null and not exists (select 1 from charge c where c.id in {charges} and not {paid}),
-                    b.cancel_reason,
-                    not exists (select 1 from space_occupation o where o.space_id = b.space_id
-                                  and tsrange(o.starts_at, o.ends_at) && tsrange(b.starts_at, b.ends_at)
-                                  and not (s.shared_capacity is not null and o.source = 'shared'))
-                    and (s.shared_capacity is null
-                         or s.shared_capacity >= b.party_size + coalesce((select sum(x.party_size) from booking x
-                              where x.space_id = b.space_id and x.status in {active}
-                                and tsrange(x.starts_at, x.ends_at) && tsrange(b.starts_at, b.ends_at)), 0))
-             from booking b join space s on s.tenant_id = b.tenant_id and s.id = b.space_id
-             where b.id = $1",
-            charges = crate::booking_shares::CHARGES_OF,
-            paid = crate::booking_shares::PAID,
-            active = crate::booking_flow::ACTIVE
-        ))
-        .bind(booking)
-        .bind(locale).one()
-        .await?;
+    let (
+        code,
+        space_name,
+        space,
+        starts_at,
+        ends_at,
+        status,
+        hold_expires_at,
+        amount_cents,
+        paid,
+        reason,
+        free,
+    ) = crate::actions::data::public_bookings::managed_row(booking, locale).await?;
     let b = Booking::find_or_fail(booking).await?;
     let slots = b
         .rate_applied
@@ -268,17 +243,8 @@ pub(crate) async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBookin
         .map(|h| starts_at - chrono::Duration::hours(h));
     let valid = ["pending", "confirmed"].contains(&status.as_str());
     let qr_svg = valid.then(|| qr(&code)).flatten();
-    let rows: Vec<(String, String, bool)> = if valid {
-        db::table("booking_pass as p")
-            .select(["p.holder", "p.code"])
-            .add_select([db::raw!(
-                "exists (select 1 from checkin c where c.booking_pass_id = p.id and c.conflict is null)"
-            )
-            .alias("entered")])
-            .filter(db::col("p.booking_id").eq(booking))
-            .order_by("p.seq")
-            .get()
-            .await?
+    let rows = if valid {
+        crate::actions::data::public_bookings::passes(booking).await?
     } else {
         vec![]
     };

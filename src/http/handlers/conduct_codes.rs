@@ -1,7 +1,6 @@
 //! Le versioni del codice di condotta di un'entità.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::Created;
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
@@ -37,16 +36,12 @@ pub async fn store(
         return Err(AppError::SafeguardingInvalid("rinnovo".into()).into());
     }
     current.authorize(SafeguardingPolicy::manage, ()).await?;
-    // SQL: la versione successiva nella stessa istruzione dell'inserimento
-    let code: ConductCode = crate::sql::query(
-        "insert into conduct_code (legal_entity_id, version, title, body, renew_months)
-         values ($1, coalesce((select max(version) from conduct_code where legal_entity_id = $1), 0) + 1, $2, $3, $4)
-         returning id, legal_entity_id, version, title, body, published_on, renew_months",
+    let code = crate::actions::data::conduct_codes::create(
+        entity,
+        c.title.trim(),
+        c.body.trim(),
+        c.renew_months,
     )
-    .bind(entity)
-    .bind(c.title.trim())
-    .bind(c.body.trim())
-    .bind(c.renew_months).one()
     .await?;
     Ok(Created(code))
 }

@@ -5,7 +5,6 @@
 
 use crate::http::Valid;
 use axum_extra::extract::CookieJar;
-use laravel::db::{self, col, values};
 use laravel::http::Json;
 use laravel::prelude::Inject;
 use sha2::{Digest, Sha256};
@@ -13,6 +12,7 @@ use totp_rs::Secret;
 use uuid::Uuid;
 
 use crate::AppState;
+pub use crate::actions::data::platform_two_factor::load;
 use crate::actions::two_factor::{
     RECOVERY_CODES, matching_step, new_recovery_code, normalize_recovery, now_step, totp,
 };
@@ -23,24 +23,10 @@ use crate::http::handlers::platform_sessions::{
     OperatorMe, OperatorStage, count_attempt, open_session,
 };
 use crate::http::handlers::two_factor::{CodeRequest, RecoveryCodes, TwoFactorSetup};
-use crate::sql::Fetch as _;
 
 const CONTEXT: &str = "platform.operator.totp";
 /// L'emittente mostrato dall'app di autenticazione.
 const ISSUER: &str = "Gestionale console";
-
-/// Segreto cifrato e conferma dell'operatore.
-pub(crate) async fn load(operator_id: Uuid) -> laravel::Result<(Option<Vec<u8>>, bool)> {
-    Ok(db::table("platform.operator")
-        .select((
-            "totp_secret_enc",
-            db::raw!("totp_confirmed_at is not null").alias("confirmed"),
-        ))
-        .filter(col("id").eq(operator_id))
-        .first::<(Option<Vec<u8>>, bool)>()
-        .await?
-        .ok_or(AppError::Unauthenticated)?)
-}
 
 fn recovery_hash(code: &str) -> String {
     Sha256::digest(normalize_recovery(code).as_bytes())
@@ -66,27 +52,15 @@ pub(crate) async fn check_code(
             return Ok(false);
         };
         let step = step as i64;
-        let used = db::table("platform.operator")
-            .filter(
-                col("id").eq(operator_id)
-                    & (col("totp_last_step").is_null() | col("totp_last_step").lt(step)),
-            )
-            .update(values! { totp_last_step: step })
-            .await?;
+        let used = crate::actions::data::platform_two_factor::use_step(operator_id, step).await?;
         return Ok(used == 1);
     }
     if !recovery {
         return Ok(false);
     }
-    // SQL: il codice esce dall'array `jsonb` nella stessa istruzione che lo cerca
-    let used = crate::sql::query(
-        "update platform.operator set recovery_code_hashes = recovery_code_hashes - $2
-         where id = $1 and jsonb_exists(recovery_code_hashes, $2)",
-    )
-    .bind(operator_id)
-    .bind(recovery_hash(code))
-    .exec()
-    .await?;
+    let used =
+        crate::actions::data::platform_two_factor::use_recovery(operator_id, recovery_hash(code))
+            .await?;
     Ok(used == 1)
 }
 
@@ -104,10 +78,8 @@ async fn promote(
     client: &Client,
     session: &OperatorSession,
 ) -> laravel::Result<CookieJar> {
-    let ended = db::table("platform.operator_session")
-        .filter(col("id").eq(session.id) & col("stage").eq(session.stage.as_str()))
-        .delete()
-        .await?;
+    let ended =
+        crate::actions::data::platform_two_factor::end_session(session.id, &session.stage).await?;
     if ended != 1 {
         return Err(AppError::TokenInvalid.into());
     }
@@ -143,9 +115,7 @@ pub async fn setup(
                 .map_err(|e| AppError::Internal(e.to_string()))?;
             let enc =
                 crypto::encrypt_platform(&state.master_key, CONTEXT, session.operator_id, &secret);
-            db::table("platform.operator")
-                .filter(col("id").eq(session.operator_id) & col("totp_confirmed_at").is_null())
-                .update(values! { totp_secret_enc: enc, totp_last_step: None::<i64> })
+            crate::actions::data::platform_two_factor::store_secret(session.operator_id, enc)
                 .await?;
             secret
         }
@@ -198,16 +168,8 @@ pub async fn confirm(
         return Err(AppError::InvalidCode.into());
     }
     let (codes, hashes) = new_codes();
-    // SQL: conferma condizionata (una volta sola) con l'ora del database e array jsonb
-    let set = crate::sql::query(
-        "update platform.operator
-         set totp_confirmed_at = (now() at time zone 'utc'), recovery_code_hashes = $2
-         where id = $1 and totp_confirmed_at is null",
-    )
-    .bind(session.operator_id)
-    .bind(crate::sql::Jsonb(&hashes))
-    .exec()
-    .await?;
+    let set =
+        crate::actions::data::platform_two_factor::confirm(session.operator_id, &hashes).await?;
     if set != 1 {
         return Err(AppError::TwoFactorAlreadyEnabled.into());
     }

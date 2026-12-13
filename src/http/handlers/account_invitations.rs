@@ -4,7 +4,6 @@
 use crate::http::Valid;
 use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::CookieJar;
-use laravel::db::{self, col, values};
 use laravel::http::Created;
 use laravel::prelude::Inject;
 use serde::Serialize;
@@ -22,7 +21,6 @@ use crate::events;
 use crate::http::handlers::password_resets::NewPasswordRequest;
 use crate::models;
 use crate::permissions::ACCOUNT_INVITE;
-use crate::sql::Fetch as _;
 use crate::tenancy::{Tenant, origin};
 
 #[laravel::input]
@@ -99,19 +97,7 @@ pub async fn accept(
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;
     let account_id = consume(&req.token, Purpose::Invite).await?;
-    // SQL: `set_config` dell'autore per l'audit
-    crate::sql::query("select set_config('app.account_id', $1, true)")
-        .bind(account_id.to_string())
-        .exec()
-        .await?;
-    let activated = db::table("account")
-        .filter(col("id").eq(account_id) & col("status").eq("invited"))
-        .update(values! {
-            password_hash: hash,
-            status: "active",
-            email_verified_at: db::raw!("now()"),
-        })
-        .await?;
+    let activated = crate::actions::data::account_invitations::activate(account_id, hash).await?;
     if activated == 0 {
         return Err(AppError::TokenInvalid.into());
     }

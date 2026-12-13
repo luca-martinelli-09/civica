@@ -1,7 +1,6 @@
 //! Il controllo del proxy prima di emettere un certificato per un dominio.
 
 use crate::http::Query;
-use laravel::db::{self, col};
 use laravel::prelude::{Inject, StatusCode};
 
 use crate::AppState;
@@ -25,9 +24,7 @@ pub async fn show(state: Inject<AppState>, Query(q): Query<TlsAsk>) -> laravel::
         .filter(TenantDomain::host.eq(&host) & TenantDomain::status.eq("active"))
         .exists()
         .await?
-        || db::table("platform.tenant")
-            .filter(col("slug").eq(slug_from_host(&host, &state.base_domain)))
-            .exists()
+        || crate::actions::data::tls_ask::tenant_exists(slug_from_host(&host, &state.base_domain))
             .await?;
     Ok(if known {
         StatusCode::OK

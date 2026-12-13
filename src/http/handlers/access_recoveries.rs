@@ -5,21 +5,17 @@
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
-use chrono::{DateTime, Utc};
-use laravel::db::{self, col, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
 use laravel::prelude::{Inject, Params};
-use laravel::time::Timestamp;
-use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::data::access_recoveries::{AccessRecovery, AccessRecoveryInput};
 use crate::auth::{Operator, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
-use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 use crate::tenancy::Tenant;
 
@@ -36,42 +32,6 @@ pub(crate) fn origin(state: &AppState, headers: &HeaderMap, slug: &str) -> Strin
     };
     let port = crate::tenancy::link_port(headers);
     format!("{scheme}://{slug}.{}{port}", state.base_domain)
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct AccessRecoveryInput {
-    pub representative_name: String,
-    pub representative_tax_code: String,
-    /// L'operatore ha visto documento d'identità e atto di nomina.
-    pub document_checked: bool,
-    /// Il verbale della verifica (almeno 20 caratteri).
-    pub minutes: String,
-    pub new_admin_first_name: String,
-    pub new_admin_last_name: String,
-    pub new_admin_email: String,
-    /// Giorni d'attesa prima dell'invito, almeno 3 (predefiniti 7).
-    pub wait_days: Option<i32>,
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct AccessRecovery {
-    pub id: Uuid,
-    pub tenant_id: Uuid,
-    pub tenant_name: String,
-    pub representative_name: String,
-    pub new_admin_email: String,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub opened_at: DateTime<Utc>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub wait_until: DateTime<Utc>,
-    /// Vecchi amministratori avvisati.
-    pub notified: i32,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub objected_at: Option<DateTime<Utc>>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub completed_at: Option<DateTime<Utc>>,
 }
 
 /// Apre la pratica di recupero e avvisa i vecchi amministratori.
@@ -101,27 +61,7 @@ pub async fn store(
     let token = new_token();
     crate::tenancy::run(id, async || {
     // i vecchi amministratori: chi ha avuto il ruolo di sistema, anche scaduto
-    let admins: Vec<(Uuid, String, String)> = db::table("account as a")
-        .join(
-            "person as p",
-            col("p.tenant_id").eq(col("a.tenant_id")) & col("p.id").eq(col("a.person_id")),
-        )
-        .join(
-            "role_assignment as ra",
-            col("ra.tenant_id").eq(col("a.tenant_id")) & col("ra.account_id").eq(col("a.id")),
-        )
-        .join(
-            "role as r",
-            col("r.tenant_id").eq(col("ra.tenant_id"))
-                & col("r.id").eq(col("ra.role_id"))
-                & col("r.is_system").eq(true)
-                & col("r.key").eq("admin"),
-        )
-        .select(["p.id", "a.email", "p.first_name"])
-        .filter(col("a.status").ne("disabled"))
-        .distinct()
-        .get()
-        .await?;
+    let admins = crate::actions::data::access_recoveries::former_admins().await?;
     let link = format!(
         "{}/opposizione/{token}",
         origin(&state, &headers, &tenant.slug)
@@ -140,37 +80,17 @@ pub async fn store(
         )
         .await?;
     }
-    // SQL: `insert … returning` col nome dell'ente da una sottoquery e date chrono del contratto
-    let row: AccessRecovery = crate::sql::query(
-        "insert into platform.access_recovery (tenant_id, operator_id, representative_name, representative_tax_code,
-             document_checked, minutes, new_admin_first_name, new_admin_last_name, new_admin_email, wait_until,
-             notified, objection_hash)
-         values ($1, $2, $3, upper($4), true, $5, $6, $7, $8, now() + make_interval(days => $9), $10, $11)
-         returning id, tenant_id, (select name from platform.tenant where id = tenant_id) as tenant_name,
-                   representative_name, new_admin_email, opened_at, wait_until, notified, objected_at,
-                   completed_at",
+    let row = crate::actions::data::access_recoveries::open(
+        id,
+        operator.id,
+        &r,
+        &email,
+        wait,
+        admins.len() as i32,
+        &token_hash(&token),
     )
-    .bind(id)
-    .bind(operator.id)
-    .bind(r.representative_name.trim())
-    .bind(r.representative_tax_code.trim())
-    .bind(r.minutes.trim())
-    .bind(r.new_admin_first_name.trim())
-    .bind(r.new_admin_last_name.trim())
-    .bind(&email)
-    .bind(wait)
-    .bind(admins.len() as i32)
-    .bind(token_hash(&token)).one()
     .await?;
-    db::table("audit_log")
-        .insert(values! {
-            operator_id: operator.id,
-            action: "create",
-            entity: "access_recovery",
-            entity_id: row.id,
-            after: json!({ "new_admin": email }),
-        })
-        .await?;
+    crate::actions::data::access_recoveries::audit_open(operator.id, row.id, &email).await?;
     crate::actions::console::record(
         &operator,
         "access_recovery.open",
@@ -186,14 +106,7 @@ pub async fn store(
 #[utoipa::path(get, path = "/platform/recoveries", tag = "platform",
     responses((status = 200, body = Vec<AccessRecovery>)))]
 pub async fn index(_operator: Operator) -> laravel::Result<Json<Vec<AccessRecovery>>> {
-    // SQL: date chrono del contratto, col nome dell'ente
-    let rows = crate::sql::query(
-        "select r.id, r.tenant_id, t.name as tenant_name, r.representative_name, r.new_admin_email, r.opened_at,
-                r.wait_until, r.notified, r.objected_at, r.completed_at
-         from platform.access_recovery r join platform.tenant t on t.id = r.tenant_id
-         order by r.opened_at desc limit 100",
-    ).all()
-    .await?;
+    let rows = crate::actions::data::access_recoveries::list().await?;
     Ok(Json(rows))
 }
 
@@ -206,27 +119,7 @@ pub async fn complete(
     headers: HeaderMap,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
-    type Case = (
-        Uuid,
-        String,
-        String,
-        String,
-        Timestamp,
-        Option<Timestamp>,
-        Option<Timestamp>,
-    );
-    let case: Case = db::table("platform.access_recovery")
-        .select([
-            "tenant_id",
-            "new_admin_first_name",
-            "new_admin_last_name",
-            "new_admin_email",
-            "wait_until",
-            "objected_at",
-            "completed_at",
-        ])
-        .filter(col("id").eq(id))
-        .first()
+    let case = crate::actions::data::access_recoveries::case(id)
         .await?
         .ok_or(AppError::NotFound)?;
     let (tenant_id, first, last, email, wait_until, objected, completed) = case;
@@ -243,55 +136,36 @@ pub async fn complete(
         .await?
         .ok_or(AppError::NotFound)?;
     crate::tenancy::run_by(tenant_id, None, Some(operator.id), async || {
-    let known: Option<Uuid> = db::table("account")
-        .filter(db::raw!("lower(email) = {email}"))
-        .value("person_id")
+        let known = crate::actions::data::access_recoveries::person_of_email(&email).await?;
+        let person = match known {
+            Some(p) => p,
+            None => {
+                create!(crate::models::Person {
+                    first_name: &first,
+                    last_name: &last,
+                    email: Some(email.clone()),
+                })
+                .await?
+                .id
+            }
+        };
+        let account = crate::actions::accounts::invite_person(
+            &tenant,
+            person,
+            &email,
+            &origin(&state, &headers, &tenant.slug),
+        )
         .await?;
-    let person = match known {
-        Some(p) => p,
-        None => {
-            create!(crate::models::Person {
-                first_name: &first,
-                last_name: &last,
-                email: Some(email.clone()),
-            })
-            .await?
-            .id
-        }
-    };
-    let account = crate::actions::accounts::invite_person(
-        &tenant,
-        person,
-        &email,
-        &origin(&state, &headers, &tenant.slug),
-    )
-    .await?;
-    db::table("role")
-        .insert_or_ignore(values! {
-            key: "admin",
-            name_i18n: json!({ "it": "Amministratore", "en": "Administrator" }),
-            is_system: true,
-        })
+        crate::actions::data::access_recoveries::grant_admin(account).await?;
+        crate::actions::data::access_recoveries::mark_completed(id, operator.id).await?;
+        crate::actions::console::record(
+            &operator,
+            "access_recovery.complete",
+            Some(("tenant", tenant_id)),
+            json!({ "recovery": id, "new_admin": email }),
+        )
         .await?;
-    // SQL: `insert … select … where not exists`: il ruolo una volta sola, nella stessa istruzione
-    crate::sql::query(
-        "insert into role_assignment (account_id, role_id) select $1, id from role where key = 'admin'
-         and not exists (select 1 from role_assignment ra join role r on r.id = ra.role_id
-                         where ra.account_id = $1 and r.key = 'admin' and ra.valid_to is null)",
-    )
-    .bind(account).exec()
-    .await?;
-    db::table("platform.access_recovery")
-        .filter(col("id").eq(id))
-        .update(values! { completed_at: db::raw!("now()"), completed_by_operator_id: operator.id })
-        .await?;
-    crate::actions::console::record(
-        &operator,
-        "access_recovery.complete",
-        Some(("tenant", tenant_id)),
-        json!({ "recovery": id, "new_admin": email }),
-    )
-    .await?;
-    Ok(NoContent)
-}).await
+        Ok(NoContent)
+    })
+    .await
 }

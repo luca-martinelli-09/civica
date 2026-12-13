@@ -20,7 +20,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::models::{Media, Person, PersonMerge, PersonMergePolicy};
 use crate::permissions::PERSON_MERGE;
-use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 use crate::tenancy::start_operation;
 
@@ -137,36 +136,17 @@ pub async fn store(
         tax_code: None::<String>,
     })
     .await?;
-    // SQL: funzione del database che sposta i collegamenti della scheda unita
-    crate::sql::query("select merge_person_refs($1, $2)")
-        .bind(req.kept_id)
-        .bind(req.merged_id)
-        .exec()
-        .await
-        .map_err(|e| match crate::sql::db_error(&e) {
-            Some(db) if db.message() == "merge.both_accounts" => AppError::MergeBothAccounts,
-            Some(db) if db.is_unique_violation() || db.is_check_violation() => {
-                AppError::MergeConflict
-            }
-            _ => e.into(),
-        })?;
+    crate::actions::data::merges::move_refs(req.kept_id, req.merged_id).await?;
     crate::actions::persons::overwrite(req.kept_id, input).await?;
 
-    // SQL: `undo_until` a 30 giorni di calendario nel fuso dell'ente (`make_interval`), dallo stesso `now()`
-    let info: (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
-        "insert into person_merge (kept_person_id, merged_person_id, resolution, operation_id,
-                                   merged_by_account_id, undo_until)
-         values ($1, $2, $3, $4, $5,
-                 (((now() at time zone 'Europe/Rome') + make_interval(days => $6)) at time zone 'Europe/Rome') at time zone 'UTC')
-         returning id, merged_at at time zone 'UTC', undo_until at time zone 'UTC'",
+    let info = crate::actions::data::merges::record(
+        req.kept_id,
+        req.merged_id,
+        Value::Object(resolution),
+        operation,
+        current.id,
+        UNDO_DAYS,
     )
-    .bind(req.kept_id)
-    .bind(req.merged_id)
-    .bind(Value::Object(resolution))
-    .bind(operation)
-    .bind(current.id)
-    .bind(UNDO_DAYS)
-    .one()
     .await?;
     // la persona tenuta senza foto prende una copia di quella dell'altra; `media` non è nell'audit,
     // e `undo` la toglie dal `merge_id`
@@ -176,12 +156,7 @@ pub async fn store(
         && let Some(photo) = media::first(Collection::PartyPhoto, req.merged_id).await?
     {
         let copy = media::copy(&photo, req.kept_id).await?;
-        // SQL: il segno della fusione nelle proprietà della copia
-        crate::sql::query("update media set custom_properties = jsonb_build_object('merge_id', $2::text) where id = $1")
-            .bind(copy.id)
-            .bind(info.0)
-            .exec()
-            .await?;
+        crate::actions::data::merges::mark_photo_copy(copy.id, info.0).await?;
     }
     events::emit(
         "person.merged",
@@ -259,21 +234,9 @@ pub async fn undo(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     .await?;
     let (operation, kept) = (merge.operation_id, merge.kept_person_id);
     start_operation().await?;
-    // SQL: funzione del database che annulla le scritture dell'operazione
-    crate::sql::query("select undo_operation($1)")
-        .bind(operation)
-        .exec()
-        .await?;
+    crate::actions::data::merges::undo_operation(operation).await?;
     // la copia della foto fatta dalla fusione, che l'audit non vede
-    // SQL: le copie segnate con l'id della fusione
-    let copies: Vec<Uuid> = crate::sql::query(
-        "select id from media where model_type = $2 and collection = $3 and custom_properties->>'merge_id' = $1",
-    )
-    .bind(id.to_string())
-    .bind(Collection::PartyPhoto.model_type())
-    .bind(Collection::PartyPhoto.name())
-    .scalar_all()
-    .await?;
+    let copies = crate::actions::data::merges::photo_copies(id).await?;
     for copy in copies {
         if let Some(m) = Media::find(copy).await? {
             media::delete(m).await?;

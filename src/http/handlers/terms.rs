@@ -15,7 +15,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level};
 use crate::models::TERMS;
 use crate::models::{self, TermLabelPolicy};
-use crate::sql::Fetch as _;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct TermLabel {
@@ -107,22 +106,8 @@ pub async fn update(
         if singular.is_empty() || plural.is_empty() {
             return Err(AppError::NameRequired.into());
         }
-        // SQL: upsert che fonde le lingue nel jsonb (`labels || excluded.labels`)
-        crate::sql::query(
-            "insert into term_label (section_id, term, labels) values ($1, $2, jsonb_build_object($3::text, jsonb_build_array($4::text, $5::text)))
-             on conflict (tenant_id, section_id, term)
-             do update set labels = term_label.labels || excluded.labels",
-        )
-        .bind(t.section_id)
-        .bind(&t.term)
-        .bind(locale)
-        .bind(singular)
-        .bind(plural).exec()
-        .await
-        .map_err(|e| match crate::sql::db_error(&e) {
-            Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-            _ => e.into(),
-        })?;
+        crate::actions::data::terms::upsert_label(t.section_id, &t.term, locale, singular, plural)
+            .await?;
     }
     Ok(NoContent)
 }

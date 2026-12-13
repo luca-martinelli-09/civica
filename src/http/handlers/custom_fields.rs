@@ -3,18 +3,17 @@
 
 use crate::http::Query;
 use crate::http::Valid;
-use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::custom_fields::{FieldDef, FieldType, PrivacyClass, db_error, defs_of, scope};
+use crate::actions::custom_fields::{FieldDef, FieldType, PrivacyClass, db_error, defs_of};
+use crate::actions::data::custom_fields::FieldInput;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, CustomFieldGroupPolicy};
 use crate::permissions::STRUCTURE_MANAGE;
-use crate::sql::Fetch as _;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct FieldSaved {
@@ -57,19 +56,7 @@ pub async fn index(
         .authorize(CustomFieldGroupPolicy::view_any, ())
         .await?;
     let locale = &current.tenant.default_locale;
-    let category = db::table("asset_category as c")
-        .select(["c.code"])
-        .filter(col("c.id").eq(col("custom_field_group.asset_category_id")));
-    let groups: Vec<(Uuid, String, String, String, Option<String>)> =
-        db::table("custom_field_group")
-            .select(["id", "code", "entity"])
-            .add_select([models::name_in(locale).alias("name")])
-            .add_select([category.alias("asset_category")])
-            .filter(col("entity").is_in(scope(&entity)) & col("active").eq(true))
-            .order_by("sort")
-            .order_by("name")
-            .get()
-            .await?;
+    let groups = crate::actions::data::custom_fields::groups(locale, &entity).await?;
     let all = defs_of(locale, &entity).await?;
     Ok(Json(
         groups
@@ -84,28 +71,6 @@ pub async fn index(
             })
             .collect(),
     ))
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct FieldInput {
-    pub group_id: Uuid,
-    /// Chiave stabile nei valori; non si cambia dopo la creazione.
-    pub key: String,
-    #[validate(required.message("structure.name_required"))]
-    pub label: String,
-    pub help: Option<String>,
-    #[serde(rename = "type")]
-    pub field_type: FieldType,
-    pub option_list_id: Option<Uuid>,
-    #[serde(default)]
-    pub required: bool,
-    pub privacy_class: PrivacyClass,
-    #[serde(default)]
-    pub read_roles: Vec<String>,
-    #[serde(default = "crate::support::yes")]
-    pub active: bool,
 }
 
 fn check_field(f: &FieldInput) -> Result<(String, String), AppError> {
@@ -152,30 +117,9 @@ pub async fn store(
     special_only_on_people(f.group_id, f.privacy_class).await?;
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
-    // SQL: l'ordine è il successivo del gruppo
-    let id = crate::sql::query(
-        "insert into custom_field_def (group_id, key, label_i18n, help_i18n, type, option_list_id, required,
-                                       privacy_class, read_roles, active,
-                                       sort)
-         values ($1, $2, jsonb_build_object($3::text, $4::text),
-                 case when $5::text is null then null else jsonb_build_object($3::text, $5::text) end,
-                 $6, $7, $8, $9, $10, $11,
-                 (select coalesce(max(sort), 0) + 1 from custom_field_def where group_id = $1))
-         returning id",
-    )
-    .bind(f.group_id)
-    .bind(key)
-    .bind(locale)
-    .bind(label)
-    .bind(help)
-    .bind(f.field_type)
-    .bind(f.option_list_id)
-    .bind(f.required)
-    .bind(f.privacy_class)
-    .bind(serde_json::json!(f.read_roles))
-    .bind(f.active).scalar_one()
-    .await
-    .map_err(db_error)?;
+    let id = crate::actions::data::custom_fields::insert(&f, key, locale, label, help)
+        .await
+        .map_err(db_error)?;
     Ok(Created(FieldSaved { id }))
 }
 
@@ -191,34 +135,15 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     let (_, label) = check_field(&f)?;
     current.require(STRUCTURE_MANAGE).await?;
-    let group: Uuid = db::table("custom_field_def")
-        .filter(col("id").eq(id))
-        .value("group_id")
+    let group: Uuid = crate::actions::data::custom_fields::group_of(id)
         .await?
         .ok_or(AppError::NotFound)?;
     special_only_on_people(group, f.privacy_class).await?;
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
-    // SQL: etichetta e aiuto si fondono nei jsonb
-    let updated = crate::sql::query(
-        "update custom_field_def set label_i18n = label_i18n || jsonb_build_object($2::text, $3::text),
-                help_i18n = case when $4::text is null then help_i18n - $2
-                                 else coalesce(help_i18n, '{}') || jsonb_build_object($2::text, $4::text) end,
-                required = $5, privacy_class = $6, read_roles = $7, active = $8, option_list_id = coalesce($9, option_list_id)
-         where id = $1",
-    )
-    .bind(id)
-    .bind(locale)
-    .bind(label)
-    .bind(help)
-    .bind(f.required)
-    .bind(f.privacy_class)
-    .bind(serde_json::json!(f.read_roles))
-    .bind(f.active)
-    .bind(f.option_list_id).exec()
-    .await
-    .map_err(db_error)?
-    ;
+    let updated = crate::actions::data::custom_fields::update(id, &f, locale, label, help)
+        .await
+        .map_err(db_error)?;
     if updated == 0 {
         Err(AppError::NotFound.into())
     } else {

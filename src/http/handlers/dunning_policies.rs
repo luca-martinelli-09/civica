@@ -6,8 +6,6 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde_json::Value;
 use uuid::Uuid;
 
-use laravel::db::{self, col, values};
-
 use crate::actions::dunning::check;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -31,10 +29,7 @@ pub async fn show(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Json<Value>> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
-    let (policy,): (Option<Value>,) = db::table("legal_entity")
-        .select(["dunning_policy"])
-        .filter(col("id").eq(id))
-        .first()
+    let policy = crate::actions::data::dunning_policies::legal_entity_policy(id)
         .await?
         .ok_or(AppError::NotFound)?;
     Ok(Json(policy.unwrap_or(Value::Null)))
@@ -49,10 +44,7 @@ async fn set(
 ) -> laravel::Result<NoContent> {
     check(policy).map_err(AppError::PriceInvalid)?;
     current.require(permission).await?;
-    let done = db::table(table)
-        .filter(col("id").eq(id))
-        .update(values! { dunning_policy: Some(policy.clone()).filter(|p| !p.is_null()) })
-        .await?;
+    let done = crate::actions::data::dunning_policies::set(table, id, policy).await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
     }

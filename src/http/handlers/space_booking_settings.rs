@@ -2,23 +2,21 @@
 //! modulo.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use chrono::NaiveTime;
-use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::actions::bookings::{BookingRules, clean_tags, invalid};
+use crate::actions::bookings::invalid;
 use crate::actions::conditions;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::forms::ParticipationForm;
 use crate::models::SpacePolicy;
 use crate::permissions::has;
-use crate::space_rates::{Rate, rates_of};
+use crate::space_rates::rates_of;
+
+pub use crate::actions::data::space_booking_settings::BookingSettings;
 
 const DAYS: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
 
@@ -34,95 +32,6 @@ const KINDS: [&str; 8] = [
     "other",
 ];
 
-#[laravel::input]
-#[validate(anyone)]
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct BookingSettings {
-    /// `draft` (bozza), `published` (attivo: si prenota), `hidden` (si prenota solo col link
-    /// diretto, non compare negli elenchi), `closed` (concluso), `cancelled`.
-    #[serde(default = "draft")]
-    pub status: String,
-    /// La tipologia, solo per mostrarlo: `room`, `court`, `museum`, `tour`, `event`, `parking`,
-    /// `restaurant`, `other`.
-    #[serde(default = "room")]
-    pub kind: String,
-    #[serde(default)]
-    pub description: Option<String>,
-    /// Dove si trova (indirizzo, ritrovo).
-    #[serde(default)]
-    pub location: Option<String>,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    pub party_min: Option<i32>,
-    pub party_max: Option<i32>,
-    /// `{ "mo": [["16:00", "22:00"]], … }`.
-    #[schema(value_type = Option<Object>)]
-    pub opening_hours: Option<Value>,
-    /// Proprie dello spazio; assenti = dal padre.
-    pub booking_rules: Option<BookingRules>,
-    #[serde(default)]
-    pub rates: Vec<Rate>,
-    /// Campi da compilare quando si prenota, per prenotazione o per partecipante.
-    #[serde(default)]
-    pub form: ParticipationForm,
-    /// Chi prenota: `public` (tutti, anche senza account, dalla pagina pubblica), `registered`
-    /// (chi accede al portale) o `members` (i soci dell'ente dello spazio). La segreteria prenota
-    /// per chiunque.
-    #[serde(default = "registered")]
-    pub access: String,
-    /// Condizione in più sulla persona per cui si prenota.
-    #[schema(value_type = Option<Object>)]
-    pub condition: Option<Value>,
-    /// Spazio condiviso: più prenotazioni nello stesso orario, fino a questo numero di persone.
-    /// Assente = chi prenota ha lo spazio tutto per sé.
-    pub shared_capacity: Option<i32>,
-    /// Il tariffario con le tariffe a scelta (codice); assente = le tariffe dello spazio.
-    #[serde(default)]
-    pub price_list: Option<String>,
-    /// Periodi di apertura e di chiusura, nell'ordine in cui contano.
-    #[serde(default)]
-    pub periods: Vec<crate::space_periods::SpacePeriod>,
-    /// Nelle festività dell'ente lo spazio è chiuso.
-    #[serde(default)]
-    pub closed_on_holidays: bool,
-    /// Ogni persona della prenotazione ha il suo codice per l'ingresso.
-    #[serde(default)]
-    pub codes_per_person: bool,
-}
-
-fn draft() -> String {
-    "draft".into()
-}
-
-fn room() -> String {
-    "room".into()
-}
-
-fn registered() -> String {
-    "registered".into()
-}
-
-#[derive(sqlx::FromRow)]
-struct SettingsRow {
-    booking_status: String,
-    kind: String,
-    description: Option<String>,
-    location: Option<String>,
-    #[sqlx(json)]
-    tags: Vec<String>,
-    party_min: Option<i32>,
-    party_max: Option<i32>,
-    opening_hours: Option<Value>,
-    booking_rules: Option<Value>,
-    booking_form: sqlx::types::Json<ParticipationForm>,
-    booking_access: String,
-    booking_condition: Option<Value>,
-    shared_capacity: Option<i32>,
-    price_list: Option<String>,
-    closed_on_holidays: bool,
-    codes_per_person: bool,
-}
-
 /// Prenotabilità, orari, regole, tariffe e modulo di uno spazio. Permesso `structure.manage`.
 #[utoipa::path(get, path = "/spaces/{space}/booking-settings", tag = "bookings", params(("space" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = BookingSettings), (status = 404, body = ErrorBody)))]
@@ -131,16 +40,9 @@ pub async fn show(
     Params(space): Params<Uuid>,
 ) -> laravel::Result<Json<BookingSettings>> {
     current.authorize(SpacePolicy::manage, ()).await?;
-    // SQL: `tags` è un jsonb, che i modelli non hanno
-    let s: SettingsRow = crate::sql::query(
-        "select booking_status, kind, description, location, tags, party_min, party_max, opening_hours, booking_rules, booking_form, booking_access,
-                booking_condition, shared_capacity, (select l.code from price_list l where l.id = space.price_list_id) as price_list,
-                closed_on_holidays, codes_per_person
-         from space where id = $1",
-    )
-    .bind(space).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let s = crate::actions::data::space_booking_settings::settings(space)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let rates = rates_of(space).await?;
     let periods = crate::space_periods::of_space(space).await?;
     Ok(Json(BookingSettings {
@@ -239,51 +141,18 @@ pub async fn update(
     }
     let price_list: Option<Uuid> = match s.price_list.as_deref().filter(|c| !c.is_empty()) {
         Some(code) => Some(
-            db::table("price_list")
-                .filter(col("code").eq(code))
-                .value("id")
+            crate::actions::data::space_booking_settings::price_list_id(code)
                 .await?
                 .ok_or_else(|| invalid("tariffario sconosciuto"))?,
         ),
         None => None,
     };
-    // SQL: `tags` è un jsonb, che il query builder non lega
-    let done = crate::sql::query(
-        "update space set booking_status = $2, party_min = $3, party_max = $4, opening_hours = $5, booking_rules = $6,
-                          booking_form = $7, booking_access = $8, booking_condition = $9, shared_capacity = $10,
-                          price_list_id = $11, closed_on_holidays = $12, kind = $13, description = $14,
-                          location = $15, tags = $16, codes_per_person = $17
-         where id = $1",
-    )
-    .bind(space)
-    .bind(&s.status)
-    .bind(s.party_min)
-    .bind(s.party_max)
-    .bind(&s.opening_hours)
-    .bind(s.booking_rules.as_ref().map(|r| serde_json::to_value(r).expect("json")))
-    .bind(sqlx::types::Json(&s.form))
-    .bind(&s.access)
-    .bind(&s.condition)
-    .bind(s.shared_capacity)
-    .bind(price_list)
-    .bind(s.closed_on_holidays)
-    .bind(&s.kind)
-    .bind(s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()))
-    .bind(s.location.as_deref().map(str::trim).filter(|d| !d.is_empty()))
-    .bind(serde_json::json!(clean_tags(&s.tags)))
-    .bind(s.codes_per_person).exec()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_check_violation() => {
-            invalid("persone ammesse o posti dello spazio condiviso")
-        }
-        _ => e.into(),
-    })?;
+    let done = crate::actions::data::space_booking_settings::update(space, &s, price_list).await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
     }
     crate::space_rates::save(space, &s.rates).await?;
-    let lists: Vec<String> = db::table("price_list").pluck("code").await?;
+    let lists = crate::actions::data::space_booking_settings::price_list_codes().await?;
     crate::space_periods::check(&s.periods, &lists).map_err(invalid)?;
     crate::space_periods::save(space, &s.periods).await?;
     Ok(NoContent)

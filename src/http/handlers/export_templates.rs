@@ -4,43 +4,22 @@
 use crate::http::Valid;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use laravel::db::{self, values};
 use laravel::http::{Created, NoContent};
 use laravel::prelude::{Authorizable as _, Inject, Params};
-use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::data::export_templates as data;
+use crate::actions::data::export_templates::ExportTemplateInput;
 use crate::actions::exports::{build, file};
 use crate::actions::lists::ListParams;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
 use crate::models::ExportPolicy;
-use crate::sql::Fetch as _;
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::ExportInvalid(why.into())
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct ExportTemplateInput {
-    pub name: String,
-    pub dataset: String,
-    pub columns: Vec<String>,
-    #[schema(value_type = Object)]
-    #[serde(default = "empty")]
-    pub filters: Value,
-    pub format: String,
-    pub schedule_day: Option<i16>,
-    #[serde(default)]
-    pub recipients: Vec<String>,
-}
-
-fn empty() -> Value {
-    json!({})
 }
 
 /// Destinatari puliti e colonne del modello. Chi lo salva deve poter vedere i dati che contiene:
@@ -102,21 +81,7 @@ pub async fn store(
     current.authorize(ExportPolicy::manage, ()).await?;
     let (recipients, columns) = check(&t, &current).await?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
-    // SQL: colonne e destinatari sono array jsonb
-    let id = crate::sql::query(
-        "insert into export_template (name, dataset, columns, filters, format, schedule_day, recipients, origin, created_by_account_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
-    )
-    .bind(t.name.trim())
-    .bind(&t.dataset)
-    .bind(serde_json::json!(columns))
-    .bind(&t.filters)
-    .bind(&t.format)
-    .bind(t.schedule_day)
-    .bind(serde_json::json!(recipients))
-    .bind(origin)
-    .bind(current.id).scalar_one()
-    .await?;
+    let id = data::insert(&t, &columns, &recipients, origin, current.id).await?;
     Ok(Created(Saved { id }))
 }
 
@@ -134,22 +99,7 @@ pub async fn update(
     current.authorize(ExportPolicy::manage, ()).await?;
     let (recipients, columns) = check(&t, &current).await?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
-    // SQL: colonne e destinatari sono array jsonb
-    let done = crate::sql::query(
-        "update export_template set name = $2, dataset = $3, columns = $4, filters = $5, format = $6,
-                schedule_day = $7, recipients = $8, origin = $9
-         where id = $1",
-    )
-    .bind(id)
-    .bind(t.name.trim())
-    .bind(&t.dataset)
-    .bind(serde_json::json!(columns))
-    .bind(&t.filters)
-    .bind(&t.format)
-    .bind(t.schedule_day)
-    .bind(serde_json::json!(recipients))
-    .bind(origin).exec()
-    .await?;
+    let done = data::update(id, &t, &columns, &recipients, origin).await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
     }
@@ -165,13 +115,6 @@ pub async fn download(
 ) -> laravel::Result<Response> {
     current.authorize(ExportPolicy::manage, ()).await?;
     let (name, kind, data, _) = build(id, current.id).await?;
-    db::table("audit_log")
-        .insert(values! {
-            account_id: current.id,
-            action: "export",
-            entity: "export_template",
-            entity_id: id,
-        })
-        .await?;
+    data::audit_export(current.id, id).await?;
     Ok(file(name, kind, data))
 }

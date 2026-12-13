@@ -2,7 +2,6 @@
 
 use crate::http::Query;
 use axum::http::HeaderMap;
-use laravel::db::{self, col};
 use laravel::http::Json;
 use laravel::prelude::{Authorizable as _, Inject};
 use serde::Serialize;
@@ -40,13 +39,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<AssetLabel>>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let location = q.location.as_deref().filter(|l| !l.is_empty());
-    let rows: Vec<(String, String)> = db::table("asset")
-        .select(["code", "name"])
-        .filter(col("disposed_on").is_null())
-        .filter(location.map(|l| col("location").eq(l)))
-        .order_by("code")
-        .get()
-        .await?;
+    let rows = crate::actions::data::asset_labels::list(location).await?;
     let labels = rows
         .into_iter()
         .map(|(code, name)| {

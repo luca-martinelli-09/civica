@@ -22,6 +22,7 @@ pub mod console;
 pub mod contacts;
 pub mod credit;
 pub mod custom_fields;
+pub mod data;
 pub mod document_emails;
 pub mod document_files;
 pub mod document_templates;

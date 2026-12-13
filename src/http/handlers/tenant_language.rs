@@ -10,7 +10,6 @@ use serde::Serialize;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::LegalEntityPolicy;
-use crate::sql::Fetch as _;
 
 /// Lingue dell'interfaccia e dei testi del backend.
 pub const SUPPORTED: [&str; 3] = ["it", "en", "de"];
@@ -55,15 +54,7 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     check(&l.default_locale)?;
     current.authorize(LegalEntityPolicy::manage, ()).await?;
-    // SQL: platform.tenant non ha un modello; `locales` è un array jsonb a cui si aggiunge la lingua
-    crate::sql::query(
-        "update platform.tenant set locales = case when locales @> jsonb_build_array($2::text) then locales
-                                                   else locales || jsonb_build_array($2::text) end,
-                default_locale = $2
-         where id = $1",
-    )
-    .bind(current.tenant.id)
-    .bind(&l.default_locale).exec()
-    .await?;
+    crate::actions::data::tenant_language::set_default(current.tenant.id, &l.default_locale)
+        .await?;
     Ok(NoContent)
 }

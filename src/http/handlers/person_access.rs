@@ -1,16 +1,14 @@
 //! Account e ruoli di una persona.
 
-use chrono::NaiveDate;
 use laravel::http::Json;
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::data::person_access::Assignment;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
-use crate::http::handlers::roles::{NAME, SCOPE_NAME};
 use crate::models;
-use crate::sql::Fetch as _;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct AccountInfo {
@@ -18,20 +16,6 @@ pub struct AccountInfo {
     pub email: String,
     /// `invited`, `active`, `disabled`.
     pub status: String,
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Assignment {
-    pub id: Uuid,
-    pub role_id: Uuid,
-    pub role_name: String,
-    /// La sezione o il gruppo, per i ruoli limitati a una sezione o a un gruppo.
-    pub scope_name: Option<String>,
-    pub valid_from: NaiveDate,
-    pub valid_to: Option<NaiveDate>,
-    pub note: Option<String>,
-    /// Vale oggi.
-    pub active: bool,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -61,19 +45,11 @@ pub async fn show(
             email: a.email,
             status: a.status,
         });
-    // SQL: nomi del ruolo e dell'ambito dai jsonb i18n, date nel contratto
     let assignments = match &account {
-        Some(a) => crate::sql::query_built(&format!(
-            "select ra.id, ra.role_id,
-                    (select {NAME} from role r where r.tenant_id = ra.tenant_id and r.id = ra.role_id) as role_name,
-                    {SCOPE_NAME} as scope_name, ra.valid_from, ra.valid_to, ra.note,
-                    (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to) as active
-             from role_assignment ra where ra.account_id = $2
-             order by 8 desc, ra.valid_from desc"
-        ))
-        .bind(&current.tenant.default_locale)
-        .bind(a.id).all()
-        .await?,
+        Some(a) => {
+            crate::actions::data::person_access::assignments(&current.tenant.default_locale, a.id)
+                .await?
+        }
         None => vec![],
     };
     Ok(Json(Access {

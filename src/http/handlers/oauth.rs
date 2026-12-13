@@ -15,8 +15,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use chrono::{DateTime, Utc};
-use laravel::db::{self, col, values};
+use laravel::db::{self, values};
 use laravel::prelude::Inject;
 use serde::Deserialize;
 use serde_json::json;
@@ -24,11 +23,11 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::data::oauth::Stored;
 use crate::actions::oauth::issuer;
 use crate::auth::{new_token, token_hash};
 use crate::error::AppError;
 use crate::models::OauthGrant;
-use crate::sql::Fetch as _;
 use crate::tenancy::Tenant;
 
 const ACCESS_SECONDS: i32 = 3600;
@@ -169,14 +168,8 @@ pub(crate) async fn register(
         .take(100)
         .collect();
     let client_id = format!("gmc_{}", new_token());
-    // SQL: `redirect_uris` è un jsonb, che il query builder non lega
-    let issued: DateTime<Utc> = crate::sql::query(
-        "insert into oauth_client (client_id, client_name, redirect_uris) values ($1, $2, $3) returning created_at at time zone 'UTC'",
-    )
-    .bind(&client_id)
-    .bind(&name)
-    .bind(serde_json::json!(req.redirect_uris)).scalar_one()
-    .await?;
+    let issued =
+        crate::actions::data::oauth::register_client(&client_id, &name, &req.redirect_uris).await?;
     Ok((
         StatusCode::CREATED,
         Json(json!({
@@ -202,18 +195,6 @@ pub struct TokenRequest {
     pub refresh_token: Option<String>,
 }
 
-/// Codice o token di aggiornamento salvato, con la sua autorizzazione.
-#[derive(sqlx::FromRow)]
-struct Stored {
-    used: bool,
-    alive: bool,
-    grant_id: Uuid,
-    scope: String,
-    client_id: String,
-    redirect_uri: Option<String>,
-    code_challenge: Option<String>,
-}
-
 /// Token per un codice (con il verificatore PKCE) o per un token di aggiornamento, che si usa una
 /// volta sola: riusarlo vuol dire che è stato rubato, e si revoca tutta l'autorizzazione.
 pub(crate) async fn token(
@@ -231,20 +212,7 @@ pub(crate) async fn token(
     };
     let secret = secret.ok_or_else(|| OAuthError::bad("invalid_request", kind))?;
     let invalid = || OAuthError::bad("invalid_grant", "");
-    // SQL: il token bloccato (`for update of t`) con autorizzazione e client: due scambi dello
-    // stesso codice non passano entrambi
-    let row: Option<Stored> = crate::sql::query(
-        "select t.used_at is not null as used, t.expires_at > now() and g.revoked_at is null as alive,
-                g.id as grant_id, g.scope, c.client_id, t.redirect_uri, t.code_challenge
-         from oauth_token t
-         join oauth_grant g on g.tenant_id = t.tenant_id and g.id = t.grant_id
-         join oauth_client c on c.tenant_id = g.tenant_id and c.id = g.client_id
-         where t.token_hash = $1 and t.kind = $2
-         for update of t",
-    )
-    .bind(token_hash(secret))
-    .bind(kind).optional()
-    .await?;
+    let row = crate::actions::data::oauth::stored(&token_hash(secret), kind).await?;
     let Stored {
         used,
         alive,
@@ -273,34 +241,19 @@ pub(crate) async fn token(
         }
     }
     // la riga è bloccata dalla lettura qui sopra
-    db::table("oauth_token")
-        .filter(col("token_hash").eq(token_hash(secret)))
-        .update(values! { used_at: db::raw!("now()") })
-        .await?;
+    crate::actions::data::oauth::mark_used(token_hash(secret)).await?;
     // i token scaduti dell'autorizzazione non servono più
-    db::table("oauth_token")
-        .filter(col("grant_id").eq(grant) & db::raw!("expires_at < now() - interval '1 day'"))
-        .delete()
-        .await?;
+    crate::actions::data::oauth::prune_expired(grant).await?;
     let access = format!("gmcp_{}", new_token());
     let refresh = format!("gmcr_{}", new_token());
-    let (seconds, days) = (ACCESS_SECONDS, REFRESH_DAYS);
-    db::table("oauth_token")
-        .insert([
-            values! {
-                token_hash: token_hash(&access),
-                grant_id: grant,
-                kind: "access",
-                expires_at: db::raw!("now() + make_interval(secs => {seconds}::float8)"),
-            },
-            values! {
-                token_hash: token_hash(&refresh),
-                grant_id: grant,
-                kind: "refresh",
-                expires_at: db::raw!("now() + make_interval(days => {days}::int)"),
-            },
-        ])
-        .await?;
+    crate::actions::data::oauth::issue(
+        grant,
+        token_hash(&access),
+        token_hash(&refresh),
+        ACCESS_SECONDS,
+        REFRESH_DAYS,
+    )
+    .await?;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(json!({
@@ -333,12 +286,7 @@ pub(crate) async fn revoke(
     _tenant: Tenant,
     Form(req): Form<RevokeRequest>,
 ) -> Result<StatusCode, OAuthError> {
-    let grant: Option<Uuid> = db::table("oauth_token")
-        .filter(
-            col("token_hash").eq(token_hash(&req.token)) & col("kind").is_in(["access", "refresh"]),
-        )
-        .value("grant_id")
-        .await?;
+    let grant = crate::actions::data::oauth::grant_of(token_hash(&req.token)).await?;
     if let Some(grant) = grant {
         revoke_grant(grant).await?;
     }

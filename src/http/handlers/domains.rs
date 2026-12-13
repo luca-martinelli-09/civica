@@ -11,30 +11,15 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::data::domains::Domain;
 use crate::auth::{CurrentAccount, new_token};
 use crate::error::{AppError, ErrorBody};
 use crate::models::{TenantDomain, TenantDomainPolicy};
-use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 use crate::tenancy::slug_from_host;
 
 /// Nome del record TXT di verifica: `_verifica.<host>`.
 pub const TXT_PREFIX: &str = "_verifica.";
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Domain {
-    pub host: String,
-    /// `pending`, `active`, `failed`, `disabled`.
-    pub status: String,
-    /// Valore da pubblicare nel record TXT `_verifica.<host>`.
-    pub verification_token: String,
-    pub is_primary: bool,
-    pub allow_backoffice: bool,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub verified_at: Option<chrono::DateTime<chrono::Utc>>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub last_checked_at: Option<chrono::DateTime<chrono::Utc>>,
-}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct DomainList {
@@ -42,9 +27,6 @@ pub struct DomainList {
     /// Destinazione del CNAME da configurare per ogni dominio (es. `domini.piattaforma.it`).
     pub cname_target: Option<String>,
 }
-
-const COLUMNS: &str =
-    "host, status, verification_token, is_primary, allow_backoffice, verified_at, last_checked_at";
 
 impl From<TenantDomain> for Domain {
     fn from(d: TenantDomain) -> Self {
@@ -120,20 +102,10 @@ pub async fn store(
 ) -> laravel::Result<Created<Domain>> {
     let host = valid_host(&req.host, &state.base_domain).ok_or(AppError::DomainInvalid)?;
     current.authorize(TenantDomainPolicy::manage, ()).await?;
-    // SQL: upsert che riprende il dominio solo se non è attivo per un altro ente (`where`)
-    let domain = crate::sql::query_built(&format!(
-        "insert into platform.tenant_domain (host, tenant_id, verification_token) values ($1, $2, $3)
-         on conflict (host) do update
-            set tenant_id = excluded.tenant_id, verification_token = excluded.verification_token,
-                status = 'pending', verified_at = null, last_checked_at = null, is_primary = false
-            where platform.tenant_domain.status <> 'active' or platform.tenant_domain.tenant_id = excluded.tenant_id
-         returning {COLUMNS}"
-    ))
-    .bind(&host)
-    .bind(current.tenant.id)
-    .bind(format!("gestionale-verifica={}", &new_token()[..32])).optional::<Domain>()
-    .await?
-    .ok_or(AppError::DomainTaken)?;
+    let token = format!("gestionale-verifica={}", &new_token()[..32]);
+    let domain = crate::actions::data::domains::claim(&host, current.tenant.id, token)
+        .await?
+        .ok_or(AppError::DomainTaken)?;
     Ok(Created(domain))
 }
 

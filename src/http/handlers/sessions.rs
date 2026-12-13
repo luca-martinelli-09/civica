@@ -3,10 +3,8 @@
 use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
 use laravel::auth::Auth;
-use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::auth::{Checked, CurrentAccount, check_password, hash_password};
 use crate::error::{AppError, ErrorBody};
@@ -42,11 +40,7 @@ pub async fn store(
         return Err(AppError::TooManyAttempts.into());
     }
 
-    let account: Option<(Uuid, Option<String>, String)> = db::table("account")
-        .select(["id", "password_hash", "status"])
-        .filter(db::raw!("lower(email) = {email}"))
-        .first()
-        .await?;
+    let account = crate::actions::data::sessions::account_by_email(&email).await?;
 
     let hash = account.as_ref().and_then(|(_, hash, _)| hash.as_deref());
     let checked = check_password(&req.password, hash).await;
@@ -56,19 +50,18 @@ pub async fn store(
         _ => {
             // il tentativo fallito resta anche se la risposta è un errore: fuori dalla richiesta
             crate::tenancy::run(tenant.id, async || {
-                db::table("login_attempt")
-                    .insert(values! { email: &email })
-                    .await
+                crate::actions::data::sessions::record_failed_login(&email).await
             })
             .await?;
             return Err(AppError::InvalidCredentials.into());
         }
     };
     if checked == Checked::Rehash {
-        db::table("account")
-            .filter(col("id").eq(account_id))
-            .update(values! { password_hash: hash_password(&req.password).await? })
-            .await?;
+        crate::actions::data::sessions::set_password_hash(
+            account_id,
+            hash_password(&req.password).await?,
+        )
+        .await?;
     }
     let two_factor = crate::models::Account::find_or_fail(account_id)
         .await?

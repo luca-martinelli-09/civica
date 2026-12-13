@@ -7,7 +7,6 @@ use crate::actions::tenant_modules::MODULES;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::STRUCTURE_MANAGE;
-use crate::sql::Fetch as _;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -31,11 +30,6 @@ pub async fn update(
         return Err(AppError::ModuleUnknown.into());
     }
     current.require(STRUCTURE_MANAGE).await?;
-    // SQL: platform.tenant non ha un modello
-    crate::sql::query("update platform.tenant set hidden_modules = $2 where id = $1")
-        .bind(current.tenant.id)
-        .bind(serde_json::json!(s.hidden))
-        .exec()
-        .await?;
+    crate::actions::data::tenant_modules::set_hidden(current.tenant.id, &s.hidden).await?;
     Ok(NoContent)
 }

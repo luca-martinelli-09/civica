@@ -1,7 +1,6 @@
 //! Movimenti a mano della prima nota.
 
 use crate::http::Valid;
-use laravel::db::{self, col};
 use laravel::http::{Created, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
@@ -68,15 +67,14 @@ pub async fn update(
     }
     current.authorize(LedgerPolicy::manage, ()).await?;
     unlink_bank("cash_entry", id).await?;
-    let done = db::table("cash_entry")
-        .filter(col("id").eq(id))
-        .update(laravel::db::values! {
-            cash_account_id: e.cash_account_id,
-            entry_date: e.entry_date,
-            amount_cents: e.amount_cents,
-            description: e.description.trim(),
-        })
-        .await?;
+    let done = crate::actions::data::cash_entries::update(
+        id,
+        e.cash_account_id,
+        e.entry_date,
+        e.amount_cents,
+        e.description.trim(),
+    )
+    .await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
     }

@@ -6,9 +6,8 @@ use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::db::{self, col, values};
-
 use crate::AppState;
+use crate::actions::data::stripe_onboardings as data;
 use crate::actions::stripe::post;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -37,29 +36,16 @@ pub async fn store(
         .as_deref()
         .ok_or_else(|| AppError::PaymentInvalid("Stripe non configurato".into()))?;
     current.authorize(LegalEntityPolicy::manage, ()).await?;
-    if !db::table("legal_entity")
-        .filter(col("id").eq(entity))
-        .exists()
-        .await?
-    {
+    if !data::entity_exists(entity).await? {
         return Err(AppError::NotFound.into());
     }
-    let known: Option<String> = db::table("platform.stripe_account")
-        .filter(col("tenant_id").eq(current.tenant.id) & col("legal_entity_id").eq(entity))
-        .value("account_id")
-        .await?;
+    let known = data::account_of(current.tenant.id, entity).await?;
     let account = match known {
         Some(account) => account,
         None => {
             let created = post(stripe, "/accounts", None, &[("type", "standard".into())]).await?;
             let account = created["id"].as_str().unwrap_or_default().to_owned();
-            db::table("platform.stripe_account")
-                .insert(values! {
-                    account_id: account.as_str(),
-                    tenant_id: current.tenant.id,
-                    legal_entity_id: entity,
-                })
-                .await?;
+            data::insert_account(&account, current.tenant.id, entity).await?;
             account
         }
     };

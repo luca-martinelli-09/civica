@@ -1,10 +1,8 @@
 //! La disiscrizione in un clic dal link di un'email, senza accesso.
 
-use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::Params;
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::actions::notifications::set;
 use crate::auth::token_hash;
@@ -22,9 +20,7 @@ pub async fn show(
     _tenant: crate::tenancy::Tenant,
     Params(token): Params<String>,
 ) -> laravel::Result<Json<Unsubscribe>> {
-    let category: String = db::table("unsubscribe_token")
-        .filter(col("token_hash").eq(token_hash(&token)))
-        .value("category")
+    let category = crate::actions::data::public_unsubscribes::category(token_hash(&token))
         .await?
         .ok_or(AppError::NotFound)?;
     Ok(Json(Unsubscribe { category }))
@@ -38,10 +34,7 @@ pub async fn store(
     _tenant: crate::tenancy::Tenant,
     Params(token): Params<String>,
 ) -> laravel::Result<NoContent> {
-    let (person, category): (Uuid, String) = db::table("unsubscribe_token")
-        .select(["person_id", "category"])
-        .filter(col("token_hash").eq(token_hash(&token)))
-        .first()
+    let (person, category) = crate::actions::data::public_unsubscribes::find(token_hash(&token))
         .await?
         .ok_or(AppError::NotFound)?;
     set(person, &category, false).await?;

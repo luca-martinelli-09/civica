@@ -1,13 +1,12 @@
 //! Gli incarichi di chi accede, con la presa visione della lettera d'incarico.
 
-use crate::sql::Fetch as _;
 use laravel::http::{Json, NoContent};
 use laravel::prelude::Params;
 use uuid::Uuid;
 
 use laravel::model::update;
 
-use crate::actions::staff::{ENGAGEMENTS, Engagement};
+use crate::actions::staff::Engagement;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::Engagement as Assigned;
@@ -16,12 +15,10 @@ use crate::models::Engagement as Assigned;
 #[utoipa::path(get, path = "/portal/engagements", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<Engagement>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Engagement>>> {
-    // SQL: `ENGAGEMENTS`, vedi sopra
-    let rows = crate::sql::query_built(&format!(
-        "{ENGAGEMENTS} where g.person_id = $2 and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date) order by g.valid_from"
-    ))
-    .bind(&current.tenant.default_locale)
-    .bind(current.person_id).all()
+    let rows = crate::actions::data::portal_engagements::current_of(
+        &current.tenant.default_locale,
+        current.person_id,
+    )
     .await?;
     Ok(Json(rows))
 }

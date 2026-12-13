@@ -1,7 +1,6 @@
 //! Widget per i siti dell'ente (analisi F5): attività o spazi da prenotare, con il loro stile.
 
 use crate::http::Valid;
-use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::Authorizable as _;
@@ -85,14 +84,7 @@ async fn check(w: &WidgetInput) -> Result<(), AppError> {
         return Ok(());
     }
     let found = match w.kind.as_str() {
-        "spaces" => {
-            db::table("space")
-                .filter(col("code").eq(target.as_str()))
-                .filter(col("booking_status").is_in(["published", "hidden"]))
-                .filter(col("booking_access").eq("public"))
-                .exists()
-                .await?
-        }
+        "spaces" => crate::actions::data::widgets::public_space_exists(target.as_str()).await?,
         _ => return Err(invalid("le attività si mostrano tutte")),
     };
     if found {

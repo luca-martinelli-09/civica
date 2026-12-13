@@ -3,7 +3,7 @@
 
 use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::CookieJar;
-use laravel::db::{self, col, values};
+use laravel::db::{self, values};
 use laravel::http::Json;
 use laravel::prelude::Inject;
 use uuid::Uuid;
@@ -69,20 +69,10 @@ pub async fn store(
     let (account_id, credential_id) = webauthn
         .identify_discoverable_authentication(&signed)
         .map_err(failed)?;
-    let (passkey_id, credential): (Uuid, serde_json::Value) = db::table("account_passkey as p")
-        .join(
-            "account as a",
-            col("a.tenant_id").eq(col("p.tenant_id")) & col("a.id").eq(col("p.account_id")),
-        )
-        .select(["p.id", "p.credential"])
-        .filter(
-            col("p.credential_id").eq(credential_id)
-                & col("p.account_id").eq(account_id)
-                & col("a.status").eq("active"),
-        )
-        .first()
-        .await?
-        .ok_or(AppError::PasskeyFailed)?;
+    let (passkey_id, credential) =
+        crate::actions::data::passkey_logins::find_active(credential_id, account_id)
+            .await?
+            .ok_or(AppError::PasskeyFailed)?;
     let mut passkey: Passkey =
         serde_json::from_value(credential).map_err(|e| AppError::Internal(e.to_string()))?;
     let result = webauthn

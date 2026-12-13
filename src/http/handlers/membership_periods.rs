@@ -1,7 +1,6 @@
 //! Periodi coperti dalla quota, registrati a mano.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Params};
@@ -34,16 +33,10 @@ pub async fn store(
     Valid(q): Valid<QuotaInput>,
 ) -> laravel::Result<Created<Period>> {
     current.authorize(MembershipPolicy::admit, ()).await?;
-    // SQL: durata del tipo di tessera da un `interval`
-    let (type_id, kind, months, days, fixed_start, rollover): (Uuid, String, i32, i32, Option<String>, Option<String>) =
-        crate::sql::query(
-            "select t.id, t.period_kind, t.duration_months, 0, t.fixed_start, t.rollover_day
-             from membership m join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
-             where m.id = $1 and m.ended_on is null",
-        )
-        .bind(id).optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
+    let (type_id, kind, months, days, fixed_start, rollover) =
+        crate::actions::data::membership_periods::membership_type(id)
+            .await?
+            .ok_or(AppError::NotFound)?;
     let (starts_on, ends_on) = membership::period_for(
         kind == "rolling",
         Duration { months, days },
@@ -80,20 +73,9 @@ pub(crate) async fn locked(
     membership: Uuid,
     period: Uuid,
 ) -> laravel::Result<(MembershipPeriod, i64)> {
-    // SQL: lucchetto sul periodo (`for update of mp`) con l'incassato valido del suo addebito
-    let paid: i64 = crate::sql::query(
-        "select coalesce((select sum(pa.amount_cents) from installment i
-                          join payment_allocation pa on pa.tenant_id = i.tenant_id and pa.installment_id = i.id
-                          join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                          where i.charge_id = mp.charge_id and p.status not in ('failed', 'cancelled')), 0)::bigint
-         from membership_period mp where mp.id = $1 and mp.membership_id = $2
-         for update of mp",
-    )
-    .bind(period)
-    .bind(membership)
-    .scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let paid = crate::actions::data::membership_periods::lock_period(membership, period)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let row = MembershipPeriod::query()
         .filter(MembershipPeriod::id.eq(period))
         .first()

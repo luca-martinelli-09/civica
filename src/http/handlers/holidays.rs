@@ -4,14 +4,14 @@
 use crate::http::Query;
 use crate::http::Valid;
 use chrono::NaiveDate;
-use laravel::db::{self, col, values};
+use laravel::db;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::holidays::{HOLIDAY, apply};
+use crate::actions::holidays::apply;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
@@ -53,12 +53,7 @@ pub async fn index(
         .get()
         .await?;
     let ids: Vec<Uuid> = holidays.iter().map(|h| h.id).collect();
-    let lessons: Vec<(Uuid, i64)> = db::table("occurrence")
-        .select(("holiday_id", col("*").count().alias("lessons")))
-        .filter(col("holiday_id").is_in(&ids) & col("state").eq(HOLIDAY))
-        .group_by(["holiday_id"])
-        .get()
-        .await?;
+    let lessons = crate::actions::data::holidays::lessons(&ids).await?;
     let rows = holidays
         .into_iter()
         .map(|h| Holiday {
@@ -122,11 +117,7 @@ pub async fn destroy(
 ) -> laravel::Result<NoContent> {
     current.authorize(HolidayPolicy::manage, ()).await?;
     let id = holiday.id;
-    db::table("occurrence")
-        .filter(col("holiday_id").eq(id) & col("state").eq(HOLIDAY))
-        .filter(col("recorded_at").is_null())
-        .update(values! { state: None::<String>, holiday_id: None::<Uuid> })
-        .await?;
+    crate::actions::data::holidays::release(id).await?;
     holiday.delete().await?;
     // un'altra festività negli stessi giorni le riprende
     apply(None).await?;

@@ -2,7 +2,6 @@
 //! e all'email di accesso parte un avviso.
 
 use laravel::auth::Auth;
-use laravel::db::{self, col};
 use laravel::hash::Password;
 use laravel::http::NoContent;
 use serde_json::json;
@@ -42,11 +41,7 @@ pub async fn update(
     if crate::guard::hit(&format!("account-password|{}", current.id), 900).await? > MAX_ATTEMPTS {
         return Err(AppError::TooManyAttempts.into());
     }
-    let hash: Option<String> = db::table("account")
-        .filter(col("id").eq(current.id))
-        .value("password_hash")
-        .await?
-        .flatten();
+    let hash = crate::actions::data::account_passwords::password_hash(current.id).await?;
     if hash.is_none() {
         return Err(AppError::NoPassword.into());
     }

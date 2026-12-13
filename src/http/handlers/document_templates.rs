@@ -9,13 +9,12 @@ use chrono::{DateTime, Utc};
 use laravel::http::{Created, Json};
 use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::actions::document_templates::{
-    Draft, ISSUABLE, TemplateField, TemplateVersion, check, check_fields, context, ensure_defaults,
-    file, given, insert, sample_values, template_version, validate,
+    Draft, TemplateField, TemplateVersion, check, check_fields, context, ensure_defaults, file,
+    given, insert, sample_values, template_version, validate,
 };
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -23,34 +22,9 @@ use crate::layouts::Layout;
 use crate::models::{DocumentTemplate, DocumentTemplatePolicy, PersonPolicy};
 use crate::pdf;
 use crate::permissions::TEMPLATE_CODE;
-use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct TemplateSummary {
-    pub id: Uuid,
-    pub code: String,
-    /// `receipt`, `membership_card`, `ticket`, `letter`.
-    pub kind: String,
-    pub name: String,
-    /// `a4`, `a6`, `cr80` (tessera); assente = dal template che estende.
-    pub paper: Option<String>,
-    /// Il template (`kind = layout`) che estende.
-    pub parent_code: Option<String>,
-    /// L'oggetto, per i modelli email.
-    pub subject: Option<String>,
-    /// A cosa serve.
-    pub description: Option<String>,
-    /// Versione in uso, la più recente.
-    pub version: i32,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub created_at: DateTime<Utc>,
-    /// Si può emettere a una persona dalla sua scheda.
-    pub issuable: bool,
-    /// Campi da scrivere all'emissione.
-    #[schema(value_type = Vec<TemplateField>)]
-    pub fields: Value,
-}
+pub use crate::actions::data::document_templates::TemplateSummary;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct VersionInfo {
@@ -136,13 +110,7 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Template
     current
         .authorize(DocumentTemplatePolicy::view_any, ())
         .await?;
-    // SQL: `distinct on` per l'ultima versione di ogni modello
-    let rows = crate::sql::query(
-        "select distinct on (code) id, code, kind, name, paper, parent_code, subject, description, version, created_at, kind = any($1) as issuable, fields
-         from document_template order by code, version desc",
-    )
-    .bind(ISSUABLE).all()
-    .await?;
+    let rows = crate::actions::data::document_templates::latest().await?;
     Ok(Json(rows))
 }
 

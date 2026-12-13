@@ -1,7 +1,6 @@
 //! Annullo di un addebito fatto a mano, con le sue rate.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::NoContent;
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
@@ -35,20 +34,9 @@ pub async fn store(
     if reason.is_empty() {
         return Err(AppError::PaymentInvalid("motivo".into()).into());
     }
-    // SQL: lucchetto sull'addebito, con l'incassato ripartito sulle sue rate (gli incassi annullati
-    // o tolti dalla prima nota non contano, come in `installment_status`)
-    let (source, cancelled, allocated): (String, bool, i64) = crate::sql::query(
-        "select c.source, c.cancelled_at is not null,
-                coalesce((select sum(pa.amount_cents) from payment_allocation pa
-                          join installment i on i.id = pa.installment_id
-                          join payment y on y.id = pa.payment_id and y.status = 'succeeded'
-                          where i.charge_id = c.id), 0)::bigint
-         from charge c where c.id = $1 for update",
-    )
-    .bind(id)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let (source, cancelled, allocated) = crate::actions::data::charge_cancellations::lock(id)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let refuse = |why: &str| Err(AppError::PaymentInvalid(why.into()).into());
     if cancelled {
         return refuse("addebito già annullato");
@@ -59,16 +47,6 @@ pub async fn store(
     if allocated > 0 {
         return refuse("ci sono incassi su questo addebito: annullali o spostali prima");
     }
-    // SQL: addebito e rate insieme, con lo stesso istante e motivo
-    crate::sql::query(
-        "with c as (update charge set cancelled_at = (now() at time zone 'utc'), cancel_reason = $2
-                    where id = $1 returning id)
-         update installment set cancelled_at = (now() at time zone 'utc'), cancel_reason = $2
-         where charge_id in (select id from c) and cancelled_at is null",
-    )
-    .bind(id)
-    .bind(reason)
-    .exec()
-    .await?;
+    crate::actions::data::charge_cancellations::cancel(id, reason).await?;
     Ok(NoContent)
 }

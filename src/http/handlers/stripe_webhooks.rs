@@ -9,8 +9,6 @@ use laravel::http::Json;
 use laravel::prelude::Inject;
 use serde_json::Value;
 
-use laravel::db::{self, col, values};
-
 use crate::AppState;
 use crate::actions::providers::{Event, WebhookOutcome, apply_event};
 use crate::actions::stripe::{fee_of, verify};
@@ -48,13 +46,11 @@ pub async fn store(
     let account = event["account"].as_str().unwrap_or_default();
     let object = &event["data"]["object"];
     if event["type"] == "account.updated" {
-        db::table("platform.stripe_account")
-            .filter(col("account_id").eq(account))
-            .update(values! {
-                charges_enabled: object["charges_enabled"].as_bool().unwrap_or(false),
-                updated_at: laravel::now().timestamp(),
-            })
-            .await?;
+        crate::actions::data::stripe_webhooks::set_charges_enabled(
+            account,
+            object["charges_enabled"].as_bool().unwrap_or(false),
+        )
+        .await?;
         return Ok(Json(WebhookOutcome {
             result: "applied".into(),
         }));

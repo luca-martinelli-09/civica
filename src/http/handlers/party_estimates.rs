@@ -1,11 +1,10 @@
 //! Preventivi a un soggetto, persona o organizzazione.
 
-use crate::sql::Fetch as _;
 use laravel::http::Json;
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
-use crate::actions::estimates::{ESTIMATES, Estimate};
+use crate::actions::estimates::Estimate;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
@@ -21,12 +20,6 @@ pub async fn index(
     models::Party::find(party)
         .await?
         .ok_or(AppError::NotFound)?;
-    // SQL: come l'elenco dei preventivi, per soggetto
-    let rows = crate::sql::query_built(&format!(
-        "{ESTIMATES} where x.party_id = $1 order by x.issued_on desc, x.number desc"
-    ))
-    .bind(party)
-    .all()
-    .await?;
+    let rows = crate::actions::data::party_estimates::list(party).await?;
     Ok(Json(rows))
 }

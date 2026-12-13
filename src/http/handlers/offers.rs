@@ -4,8 +4,6 @@
 //! finestre d'iscrizione. Le iscrizioni stanno in `enrollments`.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use chrono::NaiveDate;
 use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
@@ -15,8 +13,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::actions::offers::{
-    ALIVE, OfferOption, Requirement, check_condition, db_error, name, options_of, requirements_of,
-    slug_ok,
+    OfferOption, Requirement, check_condition, db_error, options_of, requirements_of, slug_ok,
 };
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -24,62 +21,14 @@ use crate::models::{self, OfferPolicy};
 
 const STATUSES: [&str; 4] = ["draft", "published", "closed", "archived"];
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Offer {
-    pub id: Uuid,
-    pub code: Option<String>,
-    pub name: String,
-    pub offer_type_id: Option<Uuid>,
-    pub type_name: Option<String>,
-    pub section_id: Uuid,
-    pub season_id: Option<Uuid>,
-    /// Posti; assente = illimitati.
-    pub capacity: Option<i32>,
-    pub waitlist_enabled: bool,
-    /// Lista d'attesa a tempo: ore per confermare il posto liberato; assente = il posto passa subito.
-    pub waitlist_offer_hours: Option<i32>,
-    pub requires_approval: bool,
-    /// Firme dei tutori per un minore: `one`, `one_with_declaration`, `both`; assente = dal tipo.
-    pub guardian_signature_rule: Option<String>,
-    /// Finestre `[ { from, to, condition } ]`, istanti ISO 8601.
-    #[schema(value_type = Vec<Object>)]
-    pub enrollment_windows: Value,
-    pub starts_on: Option<NaiveDate>,
-    pub ends_on: Option<NaiveDate>,
-    /// `draft`, `published`, `closed`, `archived`.
-    pub status: String,
-    /// Iscrizioni che occupano un posto.
-    pub taken: i64,
-    pub waitlisted: i64,
-}
-
-fn offer_select() -> String {
-    format!(
-        "select o.id, o.code, {} as name, o.offer_type_id, {} as type_name, o.section_id, o.season_id,
-                o.capacity, o.waitlist_enabled, o.waitlist_offer_hours, o.requires_approval, o.guardian_signature_rule, o.enrollment_windows, o.starts_on, o.ends_on,
-                o.status,
-                (select count(*) from enrollment e where e.tenant_id = o.tenant_id and e.offer_id = o.id
-                   and e.status in {ALIVE}) as taken,
-                (select count(*) from enrollment e where e.tenant_id = o.tenant_id and e.offer_id = o.id
-                   and e.status = 'waitlisted') as waitlisted
-         from offer o left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id",
-        name("o.name_i18n"),
-        name("t.name_i18n")
-    )
-}
+pub use crate::actions::data::offers::Offer;
 
 /// Offerte dell'ente, non nel cestino. Permesso `person.read`.
 #[utoipa::path(get, path = "/offers", tag = "offers", security(("session" = [])),
     responses((status = 200, body = Vec<Offer>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Offer>>> {
     current.authorize(OfferPolicy::view_any, ()).await?;
-    // SQL: posti occupati e lista d'attesa da sottoquery, nomi nella lingua dalla join col tipo
-    let rows = crate::sql::query_built(&format!(
-        "{} where o.deleted_at is null order by o.status = 'archived', o.starts_on desc nulls last, name",
-        offer_select()
-    ))
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    let rows = crate::actions::data::offers::list(&current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
 
@@ -245,16 +194,9 @@ pub async fn show(
 ) -> laravel::Result<Json<OfferDetail>> {
     let locale = &current.tenant.default_locale;
     current.authorize(OfferPolicy::view_any, ()).await?;
-    // SQL: come nell'elenco
-    let offer = crate::sql::query_built(&format!(
-        "{} where o.id = $2 and o.deleted_at is null",
-        offer_select()
-    ))
-    .bind(locale)
-    .bind(id)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let offer = crate::actions::data::offers::find(locale, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let options = options_of(locale, id).await?;
     let requirements = requirements_of(locale, id).await?;
     Ok(Json(OfferDetail {

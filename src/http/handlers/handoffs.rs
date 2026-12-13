@@ -16,7 +16,6 @@ use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::magic_links::TokenRequest;
 use crate::models::{AuthToken, TenantDomain};
-use crate::sql::Fetch as _;
 use crate::tenancy::{Tenant, host_name, slug_from_host};
 
 #[laravel::input]
@@ -96,17 +95,9 @@ pub async fn check(
     _tenant: Tenant,
     Valid(req): Valid<TokenRequest>,
 ) -> laravel::Result<Json<HandoffAccount>> {
-    // SQL: token usabile col suo account attivo, scadenza confrontata con l'ora del database
-    let email: String = crate::sql::query(
-        "select a.email from auth_token t
-         join account a on a.tenant_id = t.tenant_id and a.id = t.account_id
-         where t.token_hash = $1 and t.purpose = 'handoff' and t.used_at is null
-           and t.expires_at > now() and a.status = 'active'",
-    )
-    .bind(token_hash(&req.token))
-    .scalar_optional()
-    .await?
-    .ok_or(AppError::TokenInvalid)?;
+    let email = crate::actions::data::handoffs::token_email(token_hash(&req.token))
+        .await?
+        .ok_or(AppError::TokenInvalid)?;
     Ok(Json(HandoffAccount { email }))
 }
 

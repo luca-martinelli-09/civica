@@ -5,7 +5,6 @@
 
 use crate::http::Valid;
 use chrono::{DateTime, Datelike, Utc};
-use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
 use serde::Serialize;
 use uuid::Uuid;
@@ -13,7 +12,6 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::NETWORK_MANAGE;
-use crate::sql::Fetch as _;
 
 pub(crate) fn invalid(why: impl Into<String>) -> AppError {
     AppError::NetworkInvalid(why.into())
@@ -53,13 +51,7 @@ async fn aggregates(tenant: Uuid, shares: &[String]) -> Result<NetworkAggregates
             );
         }
         if has("revenue") {
-            out.revenue_cents = Some(
-                db::table("payment")
-                    .filter(col("status").eq("succeeded") & col("received_on").year().eq(year))
-                    .sum::<i64>("amount_cents")
-                    .await?
-                    .unwrap_or(0),
-            );
+            out.revenue_cents = Some(crate::actions::data::networks::revenue_of_year(year).await?);
         }
         Ok(out)
     })
@@ -87,37 +79,16 @@ pub struct Network {
     pub totals: NetworkAggregates,
 }
 
-type MemberRow = (
-    Uuid,
-    String,
-    String,
-    String,
-    crate::sql::Jsonb<Vec<String>>,
-    Option<DateTime<Utc>>,
-);
-
 /// La rete di cui l'ente è capofila, con gli aggregati concessi; assente se non ne ha una.
 #[utoipa::path(get, path = "/network", tag = "network", security(("session" = [])),
     responses((status = 200, body = Option<Network>)))]
 pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Option<Network>>> {
     current.require(NETWORK_MANAGE).await?;
-    let Some((id, name)): Option<(Uuid, String)> = db::table("platform.network")
-        .select(["id", "name"])
-        .filter(col("owner_tenant_id").eq(current.tenant.id))
-        .first()
-        .await?
+    let Some((id, name)) = crate::actions::data::networks::owned_by(current.tenant.id).await?
     else {
         return Ok(Json(None));
     };
-    // SQL: gli aggregati concessi sono un jsonb, con date chrono del contratto
-    let rows: Vec<MemberRow> = crate::sql::query(
-        "select t.id, t.name, t.slug, m.status, m.shares, m.joined_at at time zone 'UTC'
-         from platform.network_member m join platform.tenant t on t.id = m.tenant_id
-         where m.network_id = $1 order by m.status, t.name",
-    )
-    .bind(id)
-    .all()
-    .await?;
+    let rows = crate::actions::data::networks::members(id).await?;
     let mut totals = NetworkAggregates::default();
     let mut members = Vec::with_capacity(rows.len());
     for (tenant_id, name, slug, status, shares, joined_at) in rows {
@@ -170,9 +141,7 @@ pub async fn store(
         return Err(invalid("nome della rete").into());
     }
     current.require(NETWORK_MANAGE).await?;
-    let done = db::table("platform.network")
-        .insert_or_ignore(values! { owner_tenant_id: current.tenant.id, name: n.name.trim() })
-        .await?;
+    let done = crate::actions::data::networks::create(current.tenant.id, n.name.trim()).await?;
     if done == 0 {
         return Err(invalid("l'ente ha già una rete").into());
     }

@@ -1,0 +1,120 @@
+//! Le query di `http::handlers::custom_fields`.
+
+use laravel::db::{self, col};
+use uuid::Uuid;
+
+use crate::actions::custom_fields::{FieldType, PrivacyClass, scope};
+use crate::models;
+use crate::sql::Fetch as _;
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct FieldInput {
+    pub group_id: Uuid,
+    /// Chiave stabile nei valori; non si cambia dopo la creazione.
+    pub key: String,
+    #[validate(required.message("structure.name_required"))]
+    pub label: String,
+    pub help: Option<String>,
+    #[serde(rename = "type")]
+    pub field_type: FieldType,
+    pub option_list_id: Option<Uuid>,
+    #[serde(default)]
+    pub required: bool,
+    pub privacy_class: PrivacyClass,
+    #[serde(default)]
+    pub read_roles: Vec<String>,
+    #[serde(default = "crate::support::yes")]
+    pub active: bool,
+}
+
+/// I gruppi attivi di un'entità: id, codice, entità, nome nella lingua e categoria dei beni.
+pub async fn groups(
+    locale: &str,
+    entity: &str,
+) -> laravel::Result<Vec<(Uuid, String, String, String, Option<String>)>> {
+    let category = db::table("asset_category as c")
+        .select(["c.code"])
+        .filter(col("c.id").eq(col("custom_field_group.asset_category_id")));
+    db::table("custom_field_group")
+        .select(["id", "code", "entity"])
+        .add_select([models::name_in(locale).alias("name")])
+        .add_select([category.alias("asset_category")])
+        .filter(col("entity").is_in(scope(entity)) & col("active").eq(true))
+        .order_by("sort")
+        .order_by("name")
+        .get()
+        .await
+}
+
+/// Aggiunge un campo in fondo al suo gruppo; restituisce il suo id.
+pub async fn insert(
+    f: &FieldInput,
+    key: String,
+    locale: &str,
+    label: String,
+    help: Option<&str>,
+) -> laravel::Result<Uuid> {
+    // SQL: l'ordine è il successivo del gruppo
+    crate::sql::query(
+        "insert into custom_field_def (group_id, key, label_i18n, help_i18n, type, option_list_id, required,
+                                       privacy_class, read_roles, active,
+                                       sort)
+         values ($1, $2, jsonb_build_object($3::text, $4::text),
+                 case when $5::text is null then null else jsonb_build_object($3::text, $5::text) end,
+                 $6, $7, $8, $9, $10, $11,
+                 (select coalesce(max(sort), 0) + 1 from custom_field_def where group_id = $1))
+         returning id",
+    )
+    .bind(f.group_id)
+    .bind(key)
+    .bind(locale)
+    .bind(label)
+    .bind(help)
+    .bind(f.field_type)
+    .bind(f.option_list_id)
+    .bind(f.required)
+    .bind(f.privacy_class)
+    .bind(serde_json::json!(f.read_roles))
+    .bind(f.active)
+    .scalar_one()
+    .await
+}
+
+/// Il gruppo di un campo, se il campo c'è.
+pub async fn group_of(id: Uuid) -> laravel::Result<Option<Uuid>> {
+    db::table("custom_field_def")
+        .filter(col("id").eq(id))
+        .value("group_id")
+        .await
+}
+
+/// Modifica etichetta, aiuto e regole di un campo; dice quante righe ha toccato.
+pub async fn update(
+    id: Uuid,
+    f: &FieldInput,
+    locale: &str,
+    label: String,
+    help: Option<&str>,
+) -> laravel::Result<u64> {
+    // SQL: etichetta e aiuto si fondono nei jsonb
+    crate::sql::query(
+        "update custom_field_def set label_i18n = label_i18n || jsonb_build_object($2::text, $3::text),
+                help_i18n = case when $4::text is null then help_i18n - $2
+                                 else coalesce(help_i18n, '{}') || jsonb_build_object($2::text, $4::text) end,
+                required = $5, privacy_class = $6, read_roles = $7, active = $8, option_list_id = coalesce($9, option_list_id)
+         where id = $1",
+    )
+    .bind(id)
+    .bind(locale)
+    .bind(label)
+    .bind(help)
+    .bind(f.required)
+    .bind(f.privacy_class)
+    .bind(serde_json::json!(f.read_roles))
+    .bind(f.active)
+    .bind(f.option_list_id)
+    .exec()
+    .await
+}

@@ -1,14 +1,12 @@
 //! Storico dei contatti: chi è stato sentito, da chi, con quale mezzo e con che esito.
 
-use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Params};
-use serde::{Deserialize, Serialize};
-use sqlx::types::Json as Sql;
 use uuid::Uuid;
 
 use crate::actions::contacts::ensure_channels;
+use crate::actions::data::contact_logs::{Channel, ContactLog};
 use crate::actions::tasks;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -16,38 +14,7 @@ use crate::http::handlers::person_relations::trim;
 use crate::http::handlers::structure::Saved;
 use crate::http::{Query, Valid};
 use crate::models::{self, ContactPolicy};
-use crate::sql::Fetch as _;
 use crate::support::time::from_naive;
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Channel {
-    pub code: String,
-    pub label: String,
-}
-
-/// Una parte del contatto: una persona o un'organizzazione.
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
-pub struct Party {
-    pub person_id: Option<Uuid>,
-    pub organization_id: Option<Uuid>,
-    pub name: String,
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct ContactLog {
-    pub id: Uuid,
-    pub contacted_on: NaiveDate,
-    pub by_person_id: Option<Uuid>,
-    pub by_name: Option<String>,
-    pub channel: String,
-    pub channel_label: String,
-    pub subject: String,
-    pub outcome: Option<String>,
-    pub task_id: Option<Uuid>,
-    pub task_title: Option<String>,
-    #[schema(value_type = Vec<Party>)]
-    pub parties: Sql<Vec<Party>>,
-}
 
 /// Canali di contatto in uso (le voci attive). È configurazione, non dati personali: basta un
 /// account (chi è assegnato a una cosa da fare registra il contatto anche senza `person.read`).
@@ -55,15 +22,7 @@ pub struct ContactLog {
     responses((status = 200, body = Vec<Channel>)))]
 pub async fn channels(current: CurrentAccount) -> laravel::Result<Json<Vec<Channel>>> {
     let locale = &current.tenant.default_locale;
-    // SQL: voci di un elenco configurabile, con l'etichetta dal jsonb i18n
-    let rows = crate::sql::query(
-        "select i.code, coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it', i.code) as label
-         from option_item i join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id
-         where l.code = 'contact_channels' and i.active order by i.sort, i.code",
-    )
-    .bind(locale)
-    .all()
-    .await?;
+    let rows = crate::actions::data::contact_logs::channels(locale).await?;
     Ok(Json(rows))
 }
 
@@ -101,35 +60,9 @@ pub async fn index(
         return Err(AppError::ContactFilterInvalid.into());
     }
     let locale = &current.tenant.default_locale;
-    // SQL: parti aggregate in json, nomi e etichette da altre tabelle, filtro su `exists`
-    let rows = crate::sql::query(
-        "select l.id, l.contacted_on, l.by_person_id,
-                (select p.first_name || ' ' || p.last_name from person p
-                 where p.tenant_id = l.tenant_id and p.id = l.by_person_id) as by_name,
-                l.channel,
-                coalesce((select coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it')
-                          from option_item i join option_list ol on ol.tenant_id = i.tenant_id and ol.id = i.option_list_id
-                          where ol.code = 'contact_channels' and i.code = l.channel), l.channel) as channel_label,
-                l.subject, l.outcome, l.task_id,
-                (select t.title from task t where t.tenant_id = l.tenant_id and t.id = l.task_id) as task_title,
-                coalesce((select jsonb_agg(jsonb_build_object('person_id', s.person_id, 'organization_id', s.organization_id,
-                              'name', coalesce(sp.first_name || ' ' || sp.last_name, so.name)) order by s.id)
-                          from contact_log_party s
-                          left join person sp on sp.tenant_id = s.tenant_id and sp.id = s.person_id
-                          left join organization so on so.tenant_id = s.tenant_id and so.id = s.organization_id
-                          where s.tenant_id = l.tenant_id and s.contact_log_id = l.id), '[]') as parties
-         from contact_log l
-         where ($2::uuid is null or exists (select 1 from contact_log_party s where s.contact_log_id = l.id and s.person_id = $2))
-           and ($3::uuid is null or exists (select 1 from contact_log_party s where s.contact_log_id = l.id and s.organization_id = $3))
-           and ($4::uuid is null or l.task_id = $4)
-         order by l.contacted_on desc, l.created_at desc",
-    )
-    .bind(locale)
-    .bind(f.person_id)
-    .bind(f.organization_id)
-    .bind(f.task_id)
-    .all()
-    .await?;
+    let rows =
+        crate::actions::data::contact_logs::list(locale, f.person_id, f.organization_id, f.task_id)
+            .await?;
     Ok(Json(rows))
 }
 
@@ -173,20 +106,7 @@ async fn within_task(
     organizations: &[Uuid],
     by: Option<Uuid>,
 ) -> laravel::Result<()> {
-    // SQL: persone e organizzazioni ammesse, citate o assegnate nella cosa da fare
-    let people: Vec<Uuid> = crate::sql::query(
-        "select person_id from task_contact where task_id = $1 and person_id is not null
-         union select person_id from task_assignee where task_id = $1",
-    )
-    .bind(task)
-    .scalar_all()
-    .await?;
-    let orgs: Vec<Uuid> = crate::sql::query(
-        "select organization_id from task_contact where task_id = $1 and organization_id is not null",
-    )
-    .bind(task)
-    .scalar_all()
-    .await?;
+    let (people, orgs) = crate::actions::data::contact_logs::task_parties(task).await?;
     let allowed = |id: &Uuid| *id == current.person_id || people.contains(id);
     if persons.iter().chain(by.iter()).all(allowed)
         && organizations.iter().all(|o| orgs.contains(o))
@@ -216,14 +136,7 @@ async fn check(
         return Err(AppError::ContactSubjectRequired.into());
     }
     ensure_channels(&current.tenant.default_locale).await?;
-    // SQL: la voce deve esistere e essere attiva nell'elenco dei canali
-    let known: bool = crate::sql::query(
-        "select exists (select 1 from option_item i join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id
-                        where l.code = 'contact_channels' and i.code = $1 and i.active)",
-    )
-    .bind(&c.channel)
-    .scalar_one()
-    .await?;
+    let known = crate::actions::data::contact_logs::channel_known(&c.channel).await?;
     if !known {
         return Err(AppError::ContactChannelInvalid.into());
     }
@@ -330,10 +243,7 @@ pub async fn update(
         task_id: c.task_id,
     })
     .await?;
-    laravel::db::table("contact_log_party")
-        .filter(laravel::db::col("contact_log_id").eq(contact_log.id))
-        .delete()
-        .await?;
+    crate::actions::data::contact_logs::delete_parties(contact_log.id).await?;
     set_parties(contact_log.id, persons, organizations).await?;
     Ok(NoContent)
 }

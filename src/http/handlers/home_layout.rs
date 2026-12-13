@@ -1,7 +1,6 @@
 //! L'ordine e la scelta dei widget della home di chi accede.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::NoContent;
 
 use crate::auth::CurrentAccount;
@@ -27,11 +26,6 @@ pub async fn update(
             .filter(|w| CATALOG.contains(&w.as_str()))
             .collect()
     });
-    // SQL: `home_widgets` è un array jsonb, che il query builder non lega
-    crate::sql::query("update account set home_widgets = $2 where id = $1")
-        .bind(current.id)
-        .bind(widgets.map(|w| serde_json::json!(w)))
-        .exec()
-        .await?;
+    crate::actions::data::home_layout::save_widgets(current.id, widgets).await?;
     Ok(NoContent)
 }

@@ -6,7 +6,6 @@ use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -16,21 +15,7 @@ use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
 use crate::models::{self, SpacePolicy};
 
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct Space {
-    pub id: Uuid,
-    pub section_id: Uuid,
-    pub parent_space_id: Option<Uuid>,
-    pub code: String,
-    pub name: String,
-    pub capacity: Option<i32>,
-    pub active: bool,
-    /// Tipologia, stato di prenotazione e tag (si cambiano nelle impostazioni di prenotazione).
-    pub kind: String,
-    pub booking_status: String,
-    #[db(json)]
-    pub tags: Vec<String>,
-}
+pub use crate::actions::data::spaces::Space;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -54,15 +39,7 @@ fn yes() -> bool {
     responses((status = 200, body = Vec<Space>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Space>>> {
     current.authorize(SpacePolicy::view_any, ()).await?;
-    // i tag (jsonb) arrivano come array, che il query builder legge
-    let rows = db::table("space")
-        .select(["id", "section_id", "parent_space_id", "code"])
-        .add_select([models::name_in(&current.tenant.default_locale).alias("name")])
-        .add_select(["capacity", "active", "kind", "booking_status"])
-        .add_select([db::raw!("to_jsonb(tags)").alias("tags")])
-        .order_by("name")
-        .get()
-        .await?;
+    let rows = crate::actions::data::spaces::list(&current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
 

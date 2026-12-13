@@ -3,7 +3,6 @@
 //! ripescaggio dalla lista d'attesa alla fine). Le iscrizioni non nello stato giusto si saltano.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::Json;
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
@@ -43,27 +42,18 @@ pub async fn store(
     Params(offer): Params<Uuid>,
     Valid(b): Valid<BulkInput>,
 ) -> laravel::Result<Json<BulkOutcome>> {
-    let sql = match b.action.as_str() {
-        "approve" => {
-            "update enrollment set status = 'active', activated_at = now()
-             where offer_id = $1 and id = any($2) and status = 'pending_approval' returning id"
-        }
-        "withdraw" if !b.reason.trim().is_empty() => {
-            "update enrollment set status = 'withdrawn', withdrawn_at = now(), withdrawal_reason = $3,
-                    ended_on = (now() at time zone 'Europe/Rome')::date
-             where offer_id = $1 and id = any($2) and status not in ('withdrawn', 'rejected', 'transferred')
-             returning id"
-        }
-        _ => return Err(AppError::BulkInvalid.into()),
+    let Some(sql) = crate::actions::data::offer_enrollment_bulk::bulk_sql(&b.action, &b.reason)
+    else {
+        return Err(AppError::BulkInvalid.into());
     };
     current.authorize(EnrollmentPolicy::write, ()).await?;
-    // SQL: `update … returning` degli id toccati, in una sola istruzione
-    let done: Vec<Uuid> = crate::sql::query_built(sql)
-        .bind(offer)
-        .bind(&b.enrollment_ids)
-        .bind(b.reason.trim())
-        .scalar_all()
-        .await?;
+    let done = crate::actions::data::offer_enrollment_bulk::apply(
+        sql,
+        offer,
+        &b.enrollment_ids,
+        b.reason.trim(),
+    )
+    .await?;
     if b.action == "withdraw" {
         let today = crate::tenancy::today().await?;
         for id in &done {

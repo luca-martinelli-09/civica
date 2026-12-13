@@ -2,7 +2,6 @@
 
 use crate::http::Query;
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use serde_json::Value;
@@ -10,8 +9,9 @@ use uuid::Uuid;
 
 use laravel::model::{create, update};
 
+use crate::actions::data::engagements as data;
 use crate::actions::ledger::one_of;
-use crate::actions::staff::{ENGAGEMENTS, Engagement, ensure_roles};
+use crate::actions::staff::{Engagement, ensure_roles};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
@@ -60,29 +60,6 @@ pub struct EngagementPage {
     pub sections: Vec<FilterChoice>,
 }
 
-/// L'ordine da `?sort=`, sempre chiuso dall'`id`; uno che non c'è è `None`.
-fn ordering(sort: Option<&str>) -> Option<&'static str> {
-    Some(match sort.unwrap_or_default() {
-        "" => {
-            "x.valid_to is not null and x.valid_to < (now() at time zone 'Europe/Rome')::date, lower(x.person_name), x.valid_from desc, x.id"
-        }
-        "person" => "lower(x.person_name), x.valid_from desc, x.id",
-        "-person" => "lower(x.person_name) desc, x.valid_from desc, x.id",
-        "role" => "lower(x.role_label), lower(x.person_name), x.id",
-        "-role" => "lower(x.role_label) desc, lower(x.person_name), x.id",
-        "from" => "x.valid_from, x.id",
-        "-from" => "x.valid_from desc, x.id",
-        _ => return None,
-    })
-}
-
-#[derive(sqlx::FromRow)]
-struct Counted {
-    #[sqlx(flatten)]
-    row: Engagement,
-    total: i64,
-}
-
 /// Gli incarichi a pagine, coi filtri e l'ordine delle colonne. Permesso `person.read`.
 #[utoipa::path(get, path = "/engagements", tag = "staff", params(EngagementQuery, PageQuery), security(("session" = [])),
     responses((status = 200, body = EngagementPage),
@@ -95,54 +72,24 @@ pub async fn index(
     current.authorize(StaffPolicy::view_any, ()).await?;
     one_of(q.relation.as_deref(), &["current", "ended"])?;
     one_of(q.letter.as_deref(), &["read", "sent", "todo"])?;
-    let order = ordering(q.sort.as_deref()).ok_or_else(|| {
+    let order = data::ordering(q.sort.as_deref()).ok_or_else(|| {
         laravel::abort_with(laravel::http::StatusCode::BAD_REQUEST, "request.invalid")
     })?;
     let text = |v: &Option<String>| v.as_deref().filter(|s| !s.is_empty()).map(str::to_owned);
     let locale = &current.tenant.default_locale;
-    // SQL: `ENGAGEMENTS` con filtri facoltativi, conteggio a finestra, ordine da un elenco fisso
-    let (rows, total) = page
-    .fetch(
-        |limit, offset| {
-    crate::sql::query_built(&format!(
-        "select x.*, count(*) over () as total from ({ENGAGEMENTS}) x
-         where ($2::uuid is null or x.person_id = $2)
-           and ($3::text is null or $3 = case when x.valid_to < (now() at time zone 'Europe/Rome')::date
-                                              then 'ended' else 'current' end)
-           and ($4::text is null or x.role = $4)
-           and ($5::text is null or $5 = case when x.letter_acknowledged_at is not null then 'read'
-                                              when x.letter_document_id is not null then 'sent' else 'todo' end)
-           and ($6::text is null or x.classification = $6)
-           and ($7::uuid is null or x.section_id = $7)
-           and concat_ws(' ', x.person_name, x.role_label) ilike all($8::text[])
-         order by {order}
-         limit $9 offset $10"
-    ))
-    .bind(locale)
-    .bind(q.person_id)
-    .bind(text(&q.relation))
-    .bind(text(&q.role))
-    .bind(text(&q.letter))
-    .bind(text(&q.classification))
-    .bind(q.section_id)
-    .bind(crate::actions::persons::search_words(q.q.as_deref()))
-    .bind(limit)
-    .bind(offset)
-        },
-        |r: &Counted| r.total,
-    )
-    .await?;
-    // SQL: le unità distinte degli incarichi, col nome nella lingua dell'ente
-    let sections: Vec<FilterChoice> = crate::sql::query(
-        "select distinct u.id, coalesce(u.name_i18n ->> $1, u.name_i18n ->> 'it') as name
-         from engagement g join section u on u.tenant_id = g.tenant_id and u.id = g.section_id
-         order by name, u.id",
-    )
-    .bind(locale)
-    .all()
-    .await?;
+    let filters = data::EngagementFilters {
+        person_id: q.person_id,
+        relation: text(&q.relation),
+        role: text(&q.role),
+        letter: text(&q.letter),
+        classification: text(&q.classification),
+        section_id: q.section_id,
+        q: q.q.as_deref(),
+    };
+    let (rows, total) = data::list(locale, order, &filters, &page).await?;
+    let sections = data::sections(locale).await?;
     Ok(Json(EngagementPage {
-        items: rows.into_iter().map(|r| r.row).collect(),
+        items: rows,
         total,
         page: page.page(),
         per_page: page.per_page(),

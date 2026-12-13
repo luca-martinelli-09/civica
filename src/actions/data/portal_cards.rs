@@ -1,0 +1,89 @@
+//! Le query di `http::handlers::portal_cards`.
+
+use laravel::db::{self, col, values};
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::sql::Fetch as _;
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct PortalCard {
+    pub entity_name: String,
+    pub member_number: i32,
+    pub type_name: Option<String>,
+    pub status_label: Option<String>,
+    /// Lo stato del socio rende valida la tessera.
+    pub valid: bool,
+    pub covered_until: Option<chrono::NaiveDate>,
+    pub code: String,
+    #[sqlx(skip)]
+    pub verify_url: String,
+    /// QR della verifica, in SVG.
+    #[sqlx(skip)]
+    pub qr_svg: String,
+}
+
+/// Validità della tessera: stato con l'effetto "tessera valida" e rapporto non cessato.
+pub const CARD_SELECT: &str = "select e.name as entity_name, m.member_number,
+        coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
+        coalesce(r.label_i18n ->> $1, r.label_i18n ->> 'it') as status_label,
+        (m.ended_on is null and coalesce(r.card_valid, false)) as valid,
+        (select max(ends_on) from membership_period x where x.tenant_id = m.tenant_id and x.membership_id = m.id) as covered_until,
+        m.card_code as code
+     from membership m
+     join legal_entity e on e.tenant_id = m.tenant_id and e.id = m.legal_entity_id
+     left join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
+     left join lateral (select * from membership_status_rule r
+                        where r.tenant_id = m.tenant_id and r.legal_entity_id = m.legal_entity_id and r.code = m.status_code
+                          and (r.membership_type_id is null or r.membership_type_id = m.membership_type_id)
+                        order by r.membership_type_id is null limit 1) r on true";
+
+/// Dà il codice alle tessere vive della persona che non l'hanno ancora: nasce alla prima richiesta.
+pub async fn ensure_codes(person: Uuid) -> laravel::Result<()> {
+    db::table("membership")
+        .filter(
+            col("person_id").eq(person) & col("ended_on").is_null() & col("card_code").is_null(),
+        )
+        .update(values! {
+            card_code: db::raw!("upper(substr(md5(gen_random_uuid()::text), 1, 16))"),
+        })
+        .await?;
+    Ok(())
+}
+
+/// Le tessere vive della persona, per entità; URL e QR restano da riempire.
+pub async fn list(locale: &str, person: Uuid) -> laravel::Result<Vec<PortalCard>> {
+    // SQL: la tessera con entità, stato e copertura da più tabelle (`CARD_SELECT`)
+    crate::sql::query_built(&format!(
+        "{CARD_SELECT} where m.person_id = $2 and m.ended_on is null order by e.name"
+    ))
+    .bind(locale)
+    .bind(person)
+    .all()
+    .await
+}
+
+/// Numero, categoria, copertura ed entità della tessera viva della persona col codice dato, se c'è.
+pub async fn card(
+    person: Uuid,
+    code: &str,
+) -> laravel::Result<Option<(i32, String, Option<laravel::time::civil::Date>, Uuid)>> {
+    db::table("membership as m")
+        .select((
+            "m.member_number",
+            "m.category",
+            db::raw!(
+                "(select max(ends_on) from membership_period x
+                      where x.tenant_id = m.tenant_id and x.membership_id = m.id)"
+            )
+            .alias("until"),
+            "m.legal_entity_id",
+        ))
+        .filter(
+            col("m.person_id").eq(person)
+                & col("m.card_code").eq(code)
+                & col("m.ended_on").is_null(),
+        )
+        .first()
+        .await
+}

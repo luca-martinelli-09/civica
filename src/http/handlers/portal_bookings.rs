@@ -8,13 +8,12 @@ use laravel::prelude::Params;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::bookings::{Booking, bookings_sql};
+use crate::actions::bookings::Booking;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::forms::ParticipationForm;
 use crate::http::handlers::public_bookings::{ManagedBooking, managed};
 use crate::models::Space;
-use crate::sql::Fetch as _;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct PortalBooking {
@@ -41,11 +40,7 @@ pub async fn show(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Json<PortalBooking>> {
     let locale = &current.tenant.default_locale;
-    // SQL: la query delle prenotazioni (addebiti, quote e partecipanti in jsonb, text[])
-    let booking: Booking = crate::sql::query_built(&format!("{} where b.id = $2", bookings_sql()))
-        .bind(locale)
-        .bind(id)
-        .optional()
+    let booking: Booking = crate::actions::data::portal_bookings::find(locale, id)
         .await?
         .ok_or(AppError::NotFound)?;
     crate::actions::portal::visible(current.person_id, booking.person_id).await?;

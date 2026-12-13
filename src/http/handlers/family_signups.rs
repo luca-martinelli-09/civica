@@ -4,7 +4,6 @@
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
-use laravel::db::{self, col, values};
 use laravel::http::NoContent;
 use laravel::prelude::Inject;
 
@@ -33,10 +32,7 @@ pub async fn set_enabled(
     Valid(s): Valid<FamilySignupSetting>,
 ) -> laravel::Result<NoContent> {
     current.require(STRUCTURE_MANAGE).await?;
-    db::table("platform.tenant")
-        .filter(col("id").eq(current.tenant.id))
-        .update(values! { family_signup: s.enabled })
-        .await?;
+    crate::actions::data::family_signups::set_enabled(current.tenant.id, s.enabled).await?;
     Ok(NoContent)
 }
 

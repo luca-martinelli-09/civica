@@ -14,7 +14,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::http::handlers::roles::RoleSaved;
 use crate::models::{self, RoleAssignment, RolePolicy};
-use crate::sql::Fetch as _;
 use crate::support::time::from_naive;
 
 #[laravel::input]
@@ -102,17 +101,7 @@ pub async fn store(
 pub async fn end(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<NoContent> {
     current.authorize(RolePolicy::manage, ()).await?;
     // le assegnazioni del ruolo admin si contano bloccandole: due rimozioni insieme non lasciano l'ente senza
-    // SQL: CTE con `for update` sulle assegnazioni dell'admin
-    let last_admin: bool = crate::sql::query(
-        "with admins as (
-             select ra.id from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
-             where r.is_system and r.key = 'admin' and num_nonnulls(ra.legal_entity_id, ra.section_id, ra.offer_id) = 0
-               and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
-             for update of ra)
-         select $1 in (select id from admins) and (select count(*) from admins) = 1",
-    )
-    .bind(id).scalar_one()
-    .await?;
+    let last_admin = crate::actions::data::role_assignments::is_last_admin(id).await?;
     if last_admin {
         return Err(AppError::LastAdmin.into());
     }

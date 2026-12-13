@@ -123,14 +123,11 @@ pub async fn export(
     Query(f): Query<FileQuery>,
 ) -> laravel::Result<Response> {
     let (table, _) = prepare(&state, &current, &code, &p).await?;
-    laravel::db::table("audit_log")
-        .insert(laravel::db::values! {
-            account_id: current.id,
-            action: "export",
-            entity: "list",
-            after: json!({"list": code, "rows": table.rows.len(), "filters": p}),
-        })
-        .await?;
+    crate::actions::data::lists::audit_export(
+        current.id,
+        json!({"list": code, "rows": table.rows.len(), "filters": p}),
+    )
+    .await?;
     let label = info(&code)?.label;
     Ok(table
         .download(

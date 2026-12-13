@@ -6,7 +6,6 @@
 //! [S] diciture e regole da far rivedere a un commercialista.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use chrono::Datelike;
 use laravel::http::Created;
@@ -106,28 +105,10 @@ pub async fn store(
     let rule: Option<(String, String)> = if d.method == "cash" {
         None
     } else {
-        // SQL: registrazioni dell'entità fra quelle richieste dalla regola (contenimento nell'array jsonb)
-        crate::sql::query(
-            "select r.code, r.wording from platform.tax_rule r
-             where r.code in ('donation_ets', 'donation_asd')
-               and r.valid_from <= $2 and (r.valid_to is null or r.valid_to >= $2)
-               and exists (select 1 from legal_entity_registration g
-                           where g.legal_entity_id = $1 and r.requires_registration @> jsonb_build_array(g.registry)
-                             and (g.since is null or g.since <= $2) and (g.until is null or g.until >= $2))
-             order by r.code = 'donation_ets' desc limit 1",
-        )
-        .bind(d.legal_entity_id)
-        .bind(day).optional()
-        .await?
+        crate::actions::data::donations::deduction_rule(d.legal_entity_id, day).await?
     };
     let year = day.year() as i16;
-    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
-    let number: i32 =
-        crate::sql::query("select next_document_number($1, 'donation_receipt', '', $2)")
-            .bind(d.legal_entity_id)
-            .bind(year)
-            .scalar_one()
-            .await?;
+    let number = crate::actions::data::donations::next_number(d.legal_entity_id, year).await?;
     let shown = format!("{year}/{number:04}");
     let code = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
     let mut data = crate::actions::document_templates::context_for(

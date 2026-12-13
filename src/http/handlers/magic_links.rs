@@ -2,7 +2,6 @@
 
 use axum::http::HeaderMap;
 use axum_extra::extract::CookieJar;
-use laravel::db::{self, col, values};
 use laravel::http::NoContent;
 use laravel::prelude::Inject;
 
@@ -50,10 +49,7 @@ pub async fn confirm(
     Valid(req): Valid<TokenRequest>,
 ) -> laravel::Result<LoginOutcome> {
     let account_id = consume(&req.token, Purpose::MagicLink).await?;
-    let active = db::table("account")
-        .filter(col("id").eq(account_id) & col("status").eq("active"))
-        .update(values! { email_verified_at: db::raw!("coalesce(email_verified_at, now())") })
-        .await?;
+    let active = crate::actions::data::magic_links::verify_email(account_id).await?;
     if active == 0 {
         return Err(AppError::TokenInvalid.into());
     }

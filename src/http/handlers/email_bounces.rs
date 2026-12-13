@@ -10,7 +10,6 @@ use serde::Serialize;
 use crate::AppState;
 use crate::auth::token_hash;
 use crate::error::{AppError, ErrorBody};
-use crate::sql::Fetch as _;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -59,21 +58,9 @@ pub async fn store(
     {
         return Err(AppError::NotificationInvalid("evento".into()).into());
     }
-    // SQL: upsert che somma i rimbalzi temporanei e restituisce l'esito
-    let suppressed: bool = crate::sql::query(
-        "insert into platform.email_suppression (email, kind, reason, soft_count, suppressed)
-         values (lower(trim($1)), $2, $3, case when $2 = 'temporary' then 1 else 0 end, $2 <> 'temporary')
-         on conflict (email) do update set
-             kind = excluded.kind, reason = excluded.reason, updated_at = now(),
-             soft_count = platform.email_suppression.soft_count + excluded.soft_count,
-             suppressed = platform.email_suppression.suppressed or excluded.suppressed
-                          or platform.email_suppression.soft_count + excluded.soft_count >= 3
-         returning suppressed",
-    )
-    .bind(&e.email)
-    .bind(&e.kind)
-    .bind(&e.reason).scalar_one()
-    .await?;
+    let suppressed =
+        crate::actions::data::email_bounces::suppress(&e.email, &e.kind, e.reason.as_deref())
+            .await?;
     let message_marked = e.kind != "complaint"
         && crate::actions::sent_emails::mark_bounced(
             &e.email,

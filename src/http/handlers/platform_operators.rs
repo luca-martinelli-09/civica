@@ -7,8 +7,6 @@
 use crate::http::Valid;
 use axum::http::HeaderMap;
 use axum_extra::extract::CookieJar;
-use chrono::{DateTime, Utc};
-use laravel::db::{self, col, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Inject, Params};
 use serde::Serialize;
@@ -20,46 +18,19 @@ use crate::actions::console::{locked, record, record_as};
 use crate::auth::{Client, Operator, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::platform_sessions::{OperatorMe, OperatorStage, open_session};
-use crate::sql::Fetch as _;
 
 /// Ore di validità dell'invito.
 const INVITE_HOURS: i32 = 48;
 /// Caratteri minimi della password di un operatore (come `operator-add`).
 pub(crate) const MIN_PASSWORD: usize = 12;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct PlatformOperator {
-    pub id: Uuid,
-    pub name: String,
-    pub email: String,
-    /// `invited` (non ha ancora scelto la password), `active`, `inactive`.
-    pub status: String,
-    /// Ha attivato la verifica in due passaggi.
-    pub two_factor: bool,
-    /// È l'operatore della richiesta.
-    pub me: bool,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub last_login_at: Option<DateTime<Utc>>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub created_at: DateTime<Utc>,
-}
+pub use crate::actions::data::platform_operators::PlatformOperator;
 
 /// Gli operatori (non gli eliminati), per nome.
 #[utoipa::path(get, path = "/platform/operators", tag = "platform",
     responses((status = 200, body = Vec<PlatformOperator>), (status = 401, body = ErrorBody)))]
 pub async fn index(operator: Operator) -> laravel::Result<Json<Vec<PlatformOperator>>> {
-    // SQL: lo stato calcolato, le date chrono del contratto
-    let rows = crate::sql::query(
-        "select id, name, email,
-                case when not active then 'inactive' when password_hash is null then 'invited'
-                     else 'active' end as status,
-                totp_confirmed_at is not null as two_factor, id = $1 as me, last_login_at, created_at
-         from platform.operator where deleted_at is null
-         order by lower(name), id",
-    )
-    .bind(operator.id)
-    .all()
-    .await?;
+    let rows = crate::actions::data::platform_operators::list(operator.id).await?;
     Ok(Json(rows))
 }
 
@@ -84,11 +55,7 @@ pub(crate) async fn checked(
     if !email.contains('@') || email.len() < 5 || email.len() > 254 {
         return Err(AppError::ConsoleInvalid("email".into()));
     }
-    let taken = db::table("platform.operator")
-        .filter(col("email").eq(&email))
-        .filter(except.map(|id| col("id").ne(id)))
-        .exists()
-        .await?;
+    let taken = crate::actions::data::platform_operators::email_taken(&email, except).await?;
     if taken {
         return Err(AppError::ConsoleEmailTaken);
     }
@@ -103,18 +70,8 @@ async fn send_invite(
     name: &str,
     email: &str,
 ) -> laravel::Result<()> {
-    db::table("platform.operator_invite")
-        .filter(col("operator_id").eq(id))
-        .delete()
-        .await?;
     let token = new_token();
-    let hours = INVITE_HOURS;
-    db::table("platform.operator_invite")
-        .insert(values! {
-            operator_id: id,
-            token_hash: token_hash(&token),
-            expires_at: db::raw!("now() + make_interval(hours => {hours}::int)"),
-        })
+    crate::actions::data::platform_operators::replace_invite(id, token_hash(&token), INVITE_HOURS)
         .await?;
     let origin = crate::tenancy::origin(headers, state.secure_cookies);
     crate::jobs::SendPlatformEmail {
@@ -167,18 +124,12 @@ pub async fn store(
 ) -> laravel::Result<Created<CreatedOperator>> {
     let (name, email) = checked(&o, None).await?;
     let id = crate::sql::savepoint(async || -> Result<Uuid, AppError> {
-        // SQL: tabella della piattaforma senza modello, `insert … returning`
-        let id: Uuid = crate::sql::query(
-            "insert into platform.operator (email, name) values ($1, $2) returning id",
-        )
-        .bind(&email)
-        .bind(&name)
-        .scalar_one()
-        .await
-        .map_err(|e| match crate::sql::constraint(&e) {
-            Some("operator_email_key") => AppError::ConsoleEmailTaken,
-            _ => e.into(),
-        })?;
+        let id = crate::actions::data::platform_operators::insert(&email, &name)
+            .await
+            .map_err(|e| match crate::sql::constraint(&e) {
+                Some("operator_email_key") => AppError::ConsoleEmailTaken,
+                _ => e.into(),
+            })?;
         send_invite(&state, &headers, id, &name, &email).await?;
         record(
             &operator,
@@ -204,14 +155,7 @@ pub async fn resend(
     headers: HeaderMap,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
-    let (name, email, invited): (String, String, bool) = db::table("platform.operator")
-        .select((
-            "name",
-            "email",
-            db::raw!("password_hash is null").alias("invited"),
-        ))
-        .filter(col("id").eq(id) & col("deleted_at").is_null())
-        .first()
+    let (name, email, invited) = crate::actions::data::platform_operators::invite_target(id)
         .await?
         .ok_or(AppError::NotFound)?;
     if !invited {
@@ -255,15 +199,10 @@ pub(crate) async fn change(
     email: &str,
     action: &str,
 ) -> Result<(), AppError> {
-    let (old_name, old_email): (String, String) = db::table("platform.operator")
-        .select(["name", "email"])
-        .filter(col("id").eq(id) & col("deleted_at").is_null())
-        .first()
+    let (old_name, old_email) = crate::actions::data::platform_operators::name_and_email(id)
         .await?
         .ok_or(AppError::NotFound)?;
-    db::table("platform.operator")
-        .filter(col("id").eq(id))
-        .update(values! { name: name, email: email })
+    crate::actions::data::platform_operators::set_name_and_email(id, name, email)
         .await
         .map_err(|e| match crate::sql::constraint(&e) {
             Some("operator_email_key") => AppError::ConsoleEmailTaken,
@@ -278,14 +217,6 @@ pub(crate) async fn change(
     )
     .await?;
     Ok(())
-}
-
-/// Chiude tutte le sessioni dell'operatore.
-pub(crate) async fn close_sessions(id: Uuid) -> laravel::Result<u64> {
-    db::table("platform.operator_session")
-        .filter(col("operator_id").eq(id))
-        .delete()
-        .await
 }
 
 #[laravel::input]
@@ -309,17 +240,13 @@ pub async fn update_status(
         return Err(AppError::ConsoleSelf.into());
     }
     locked(&operator, async || {
-        let done = db::table("platform.operator")
-            .filter(col("id").eq(id) & col("deleted_at").is_null())
-            .update(values! { active: s.active })
-            .await?;
-        if done == 0 {
+        if !crate::actions::data::platform_operators::set_active(id, s.active).await? {
             return Err(AppError::NotFound);
         }
         let closed = if s.active {
             0
         } else {
-            close_sessions(id).await?
+            crate::actions::data::platform_operators::close_sessions(id).await?
         };
         let action = if s.active {
             "operator.activate"
@@ -353,19 +280,10 @@ pub async fn reset_two_factor(
         return Err(AppError::ConsoleSelf.into());
     }
     crate::sql::savepoint(async || -> Result<(), AppError> {
-        // SQL: le colonne della verifica tutte insieme, solo su chi non è eliminato
-        let done = crate::sql::query(
-            "update platform.operator set totp_secret_enc = null, totp_confirmed_at = null,
-                 totp_last_step = null, recovery_code_hashes = '[]'
-             where id = $1 and deleted_at is null",
-        )
-        .bind(id)
-        .exec()
-        .await?;
-        if done == 0 {
+        if !crate::actions::data::platform_operators::clear_two_factor(id).await? {
             return Err(AppError::NotFound);
         }
-        close_sessions(id).await?;
+        crate::actions::data::platform_operators::close_sessions(id).await?;
         record(
             &operator,
             "operator.reset_2fa",
@@ -388,24 +306,10 @@ pub async fn destroy(operator: Operator, Params(id): Params<Uuid>) -> laravel::R
         return Err(AppError::ConsoleSelf.into());
     }
     locked(&operator, async || {
-        // SQL: l'email cambia in una che non è di nessuno, nella stessa istruzione che la legge
-        let email: Option<String> = crate::sql::query(
-            "update platform.operator o set deleted_at = (now() at time zone 'utc'), active = false,
-                 email = o.id || '@eliminato.invalid', password_hash = null, totp_secret_enc = null,
-                 totp_confirmed_at = null, totp_last_step = null, recovery_code_hashes = '[]'
-             from platform.operator old
-             where o.id = $1 and old.id = o.id and o.deleted_at is null
-             returning old.email",
-        )
-        .bind(id)
-        .scalar_optional()
-        .await?;
+        let email = crate::actions::data::platform_operators::soft_delete(id).await?;
         let email = email.ok_or(AppError::NotFound)?;
-        close_sessions(id).await?;
-        db::table("platform.operator_invite")
-            .filter(col("operator_id").eq(id))
-            .delete()
-            .await?;
+        crate::actions::data::platform_operators::close_sessions(id).await?;
+        crate::actions::data::platform_operators::delete_invites(id).await?;
         record(
             &operator,
             "operator.delete",
@@ -451,26 +355,13 @@ pub async fn accept(
     }
     let hash = crate::auth::hash_password(&a.password).await?;
     let (id, name) = crate::sql::savepoint(async || -> Result<(Uuid, String), AppError> {
-        // SQL: `update … returning`: il token si consuma nella stessa istruzione che lo cerca
-        let id: Uuid = crate::sql::query(
-            "update platform.operator_invite set used_at = now()
-             where token_hash = $1 and used_at is null and expires_at > now()
-             returning operator_id",
-        )
-        .bind(token_hash(a.token.trim()))
-        .scalar_optional()
-        .await?
-        .ok_or(AppError::TokenInvalid)?;
-        let name: String = crate::sql::query(
-            "update platform.operator set password_hash = $2
-             where id = $1 and password_hash is null and active and deleted_at is null
-             returning name",
-        )
-        .bind(id)
-        .bind(&hash)
-        .scalar_optional()
-        .await?
-        .ok_or(AppError::TokenInvalid)?;
+        let id =
+            crate::actions::data::platform_operators::consume_invite(token_hash(a.token.trim()))
+                .await?
+                .ok_or(AppError::TokenInvalid)?;
+        let name = crate::actions::data::platform_operators::set_first_password(id, &hash)
+            .await?
+            .ok_or(AppError::TokenInvalid)?;
         record_as(
             id,
             client.ip.as_deref(),

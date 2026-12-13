@@ -15,7 +15,6 @@ use crate::http::handlers::structure::{Saved, optional};
 use crate::http::handlers::task_statuses::{Status, StatusesInput, statuses_of};
 use crate::http::{Query, Valid};
 use crate::models::{self, ProjectPolicy};
-use crate::sql::Fetch as _;
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -23,20 +22,6 @@ use crate::sql::Fetch as _;
 pub struct ProjectsQuery {
     /// `true` per i progetti archiviati; di norma quelli attivi.
     pub archived: Option<bool>,
-}
-
-#[derive(sqlx::FromRow)]
-struct SummaryRow {
-    id: Uuid,
-    name: String,
-    description: Option<String>,
-    color: Option<String>,
-    icon: Option<String>,
-    image_id: Option<Uuid>,
-    archived: bool,
-    open_count: i64,
-    waiting_count: i64,
-    overdue_count: i64,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -120,25 +105,7 @@ pub async fn index(
     Query(q): Query<ProjectsQuery>,
 ) -> laravel::Result<Json<Vec<ProjectSummary>>> {
     current.authorize(ProjectPolicy::view_any, ()).await?;
-    // SQL: conteggi per categoria dello stato e scadenze in un solo passaggio
-    let rows = crate::sql::query(
-        "select p.id, p.name, p.description, p.color, p.icon, p.archived_at is not null as archived,
-                (select m.id from media m where m.model_type = $2 and m.model_id = p.id
-                   and m.collection = $3 order by m.created_at desc limit 1) as image_id,
-                count(*) filter (where s.category = 'open') as open_count,
-                count(*) filter (where s.category = 'waiting') as waiting_count,
-                count(*) filter (where s.category <> 'closed' and t.due_on < (now() at time zone 'Europe/Rome')::date) as overdue_count
-         from project p
-         left join task t on t.project_id = p.id
-         left join task_status s on s.id = t.status_id
-         where (p.archived_at is not null) = $1
-         group by p.tenant_id, p.id order by lower(p.name), p.id",
-    )
-    .bind(q.archived.unwrap_or(false))
-    .bind(Collection::ProjectAvatar.model_type())
-    .bind(Collection::ProjectAvatar.name())
-    .all::<SummaryRow>()
-    .await?;
+    let rows = crate::actions::data::projects::summaries(q.archived.unwrap_or(false)).await?;
     Ok(Json(
         rows.into_iter()
             .map(|r| ProjectSummary {

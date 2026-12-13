@@ -160,14 +160,11 @@ pub async fn export(
     Query(f): Query<FileQuery>,
 ) -> laravel::Result<Response> {
     let out = odata::run(&p.q, current.id, MAX_ROWS).await?;
-    laravel::db::table("audit_log")
-        .insert(laravel::db::values! {
-            account_id: current.id,
-            action: "export",
-            entity: "query",
-            after: json!({"query": p.q, "rows": out.table.rows.len()}),
-        })
-        .await?;
+    crate::actions::data::queries::log_export(
+        current.id,
+        json!({"query": p.q, "rows": out.table.rows.len()}),
+    )
+    .await?;
     Ok(out
         .table
         .download(

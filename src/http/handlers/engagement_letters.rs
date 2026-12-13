@@ -1,6 +1,5 @@
 //! La lettera d'incarico dal modello `lettera-incarico`.
 
-use crate::sql::Fetch as _;
 use laravel::http::Created;
 use laravel::prelude::{Authorizable as _, Params};
 use serde_json::{Value, json};
@@ -9,7 +8,6 @@ use uuid::Uuid;
 use laravel::model::update;
 use laravel::time::Timestamp;
 
-use crate::actions::staff::{ENGAGEMENTS, Engagement};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
@@ -43,11 +41,7 @@ pub async fn store(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(StaffPolicy::manage, ()).await?;
-    // SQL: `ENGAGEMENTS`, vedi sopra
-    let e: Engagement = crate::sql::query_built(&format!("{ENGAGEMENTS} where g.id = $2"))
-        .bind(&current.tenant.default_locale)
-        .bind(id)
-        .optional()
+    let e = crate::actions::data::engagement_letters::find(&current.tenant.default_locale, id)
         .await?
         .ok_or(AppError::NotFound)?;
     let extra = json!({"engagement": {

@@ -1,7 +1,6 @@
 //! Documenti fiscali emessi: il PDF/A e la riemissione di una ricevuta.
 
 use crate::http::{Query, Valid};
-use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use laravel::http::Created;
@@ -9,7 +8,7 @@ use laravel::prelude::{Authorizable as _, Inject, Params};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::receipts::{CURRENT, Receipt, document_pdf, issue_replacing};
+use crate::actions::receipts::{Receipt, document_pdf, issue_replacing};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::PaymentPolicy;
@@ -39,17 +38,9 @@ pub async fn reissue(
 ) -> laravel::Result<Created<Receipt>> {
     current.authorize(PaymentPolicy::record, ()).await?;
     current.authorize(PaymentPolicy::refund, ()).await?;
-    // SQL: lucchetto sulla ricevuta in vigore e non stornata, in una sola lettura
-    let (payment, shown, free): (Uuid, String, bool) = crate::sql::query_built(&format!(
-        "select d.payment_id, d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0'),
-                {CURRENT} and not exists (select 1 from fiscal_document n
-                                          where n.related_document_id = d.id and n.kind = 'credit_note')
-         from fiscal_document d where d.id = $1 and d.kind = 'receipt' and d.payment_id is not null
-         for update"
-    ))
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let (payment, shown, free) = crate::actions::data::fiscal_documents::lock_receipt(id)
+        .await?
+        .ok_or(AppError::NotFound)?;
     if !free {
         return Err(AppError::PaymentInvalid("ricevuta già sostituita o stornata".into()).into());
     }

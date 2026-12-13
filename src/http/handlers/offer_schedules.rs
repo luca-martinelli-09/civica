@@ -2,12 +2,8 @@
 //! aggiungere, togliere. La logica del registro è in `actions::register`.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use chrono::NaiveDateTime;
-use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::register::starts;
@@ -17,19 +13,7 @@ use crate::http::handlers::structure::Saved;
 use crate::models::OfferPolicy;
 use crate::support::time::to_naive_datetime;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Schedule {
-    pub id: Uuid,
-    /// Primo inizio, in ora locale.
-    pub dtstart: NaiveDateTime,
-    pub duration_minutes: i32,
-    /// Regola RFC 5545 senza `DTSTART` (es. `FREQ=WEEKLY;BYDAY=MO,WE`); vuota = una volta sola.
-    pub rrule: Option<String>,
-    pub space_id: Option<Uuid>,
-    pub space_name: Option<String>,
-    pub staff_person_id: Option<Uuid>,
-    pub staff_name: Option<String>,
-}
+pub use crate::actions::data::offer_schedules::Schedule;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -43,13 +27,6 @@ pub struct ScheduleInput {
     pub staff_person_id: Option<Uuid>,
 }
 
-const SCHEDULES: &str = "select c.id, c.dtstart, c.duration_minutes, c.rrule,
-            c.space_id, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it') as space_name,
-            c.staff_person_id, nullif(concat_ws(' ', p.first_name, p.last_name), '') as staff_name
-     from offer_schedule c
-     left join space s on s.tenant_id = c.tenant_id and s.id = c.space_id
-     left join person p on p.tenant_id = c.tenant_id and p.id = c.staff_person_id";
-
 /// Calendari di un'offerta. Permesso `person.read`.
 #[utoipa::path(get, path = "/offers/{offer}/schedules", tag = "register", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Schedule>)))]
@@ -59,14 +36,8 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<Schedule>>> {
     let offer = offer.id;
     current.authorize(OfferPolicy::view_any, ()).await?;
-    // SQL: la durata è un `interval` e l'inizio un `timestamp` del contratto (chrono)
-    let rows = crate::sql::query_built(&format!(
-        "{SCHEDULES} where c.offer_id = $1 order by c.dtstart"
-    ))
-    .bind(offer)
-    .bind(&current.tenant.default_locale)
-    .all()
-    .await?;
+    let rows =
+        crate::actions::data::offer_schedules::list(offer, &current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
 
@@ -92,18 +63,14 @@ pub async fn store(
         crate::support::time::now_utc(),
     )?;
     crate::actions::register::require_course(&current, offer, c.staff_person_id).await?;
-    // SQL: insert con `returning id`
-    let id: Uuid = crate::sql::query(
-        "insert into offer_schedule (offer_id, dtstart, duration_minutes, rrule, space_id, staff_person_id)
-         values ($1, $2, $3, $4, $5, $6) returning id",
+    let id: Uuid = crate::actions::data::offer_schedules::insert(
+        offer,
+        dtstart,
+        c.duration_minutes,
+        c.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()),
+        c.space_id,
+        c.staff_person_id,
     )
-    .bind(offer)
-    .bind(dtstart)
-    .bind(c.duration_minutes)
-    .bind(c.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty()))
-    .bind(c.space_id)
-    .bind(c.staff_person_id)
-    .scalar_one()
     .await
     .map_err(|e| match crate::sql::db_error(&e) {
         Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
@@ -121,19 +88,11 @@ pub async fn destroy(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.authorize(OfferPolicy::manage, ()).await?;
-    // SQL: `delete … returning`, le lezioni tolte liberano poi il loro spazio
-    let future: Vec<Uuid> = crate::sql::query(
-        "delete from occurrence where schedule_id = $1 and starts_at > now() and state is null returning id",
-    )
-    .bind(id).scalar_all()
-    .await?;
+    let future = crate::actions::data::offer_schedules::delete_future(id).await?;
     for o in future {
         crate::actions::spaces::release("occurrence", o).await?;
     }
-    let done = db::table("offer_schedule")
-        .filter(col("id").eq(id))
-        .delete()
-        .await?;
+    let done = crate::actions::data::offer_schedules::delete(id).await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
     }

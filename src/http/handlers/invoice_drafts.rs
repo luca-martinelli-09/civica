@@ -3,14 +3,11 @@
 //! più (le correzioni passano dalla nota di credito). La fattura emessa tiene l'id della bozza.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use chrono::{DateTime, Utc};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Inject, Params};
-use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -19,6 +16,8 @@ use crate::actions::invoices::{Invoice, InvoiceInput, InvoiceLine, check_lines, 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
+
+pub use crate::actions::data::invoice_drafts::InvoiceDraft;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -33,25 +32,6 @@ pub struct InvoiceDraftInput {
     #[serde(default)]
     pub tax_regime: Option<String>,
 }
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct InvoiceDraft {
-    pub id: Uuid,
-    pub legal_entity_id: Uuid,
-    pub party_id: Uuid,
-    pub party_name: Option<String>,
-    #[sqlx(json)]
-    pub lines: Vec<InvoiceLine>,
-    pub tax_regime: Option<String>,
-    pub total_cents: i64,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub updated_at: DateTime<Utc>,
-}
-
-const DRAFTS: &str = "select x.id, x.legal_entity_id, coalesce(x.person_id, x.organization_id) as party_id,
-            (select s.display_name from party s where s.id = coalesce(x.person_id, x.organization_id)) as party_name,
-            x.lines, x.tax_regime, x.total_cents, x.updated_at
-     from invoice_draft x";
 
 fn invalid(why: &str) -> AppError {
     AppError::InvoiceInvalid(why.into())
@@ -74,15 +54,6 @@ async fn party(d: &InvoiceDraftInput) -> Result<crate::actions::parties::Pair, A
         return Err(invalid("manca il destinatario"));
     }
     Ok(party)
-}
-
-async fn one(id: Uuid) -> Result<InvoiceDraft, AppError> {
-    // SQL: il destinatario dalla coppia (sottoquery), come nell'elenco
-    crate::sql::query_built(&format!("{DRAFTS} where x.id = $1"))
-        .bind(id)
-        .optional()
-        .await?
-        .ok_or(AppError::NotFound)
 }
 
 /// Una bozza che non c'è: 409 se nel frattempo è diventata una fattura, altrimenti 404.
@@ -111,10 +82,7 @@ fn not_found_on_fk(err: laravel::Error) -> AppError {
     responses((status = 200, body = Vec<InvoiceDraft>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<InvoiceDraft>>> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: l'elenco delle bozze
-    let rows = crate::sql::query_built(&format!("{DRAFTS} order by x.updated_at desc"))
-        .all()
-        .await?;
+    let rows = crate::actions::data::invoice_drafts::list().await?;
     Ok(Json(rows))
 }
 
@@ -141,7 +109,9 @@ pub async fn store(
     .await
     .map_err(not_found_on_fk)?
     .id;
-    Ok(Created(one(id).await?))
+    Ok(Created(
+        crate::actions::data::invoice_drafts::find(id).await?,
+    ))
 }
 
 /// Modifica una bozza. Permesso `payment.record`.
@@ -171,7 +141,7 @@ pub async fn update(
     if done == 0 {
         return Err(missing(id).await.into());
     }
-    Ok(Json(one(id).await?))
+    Ok(Json(crate::actions::data::invoice_drafts::find(id).await?))
 }
 
 /// Elimina una bozza: non ha numero, quindi la numerazione non cambia. Permesso `payment.record`.
@@ -241,7 +211,7 @@ pub async fn pdf(
     Params(id): Params<Uuid>,
 ) -> Result<Response, AppError> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
-    let draft = one(id).await?;
+    let draft = crate::actions::data::invoice_drafts::find(id).await?;
     let (issuer, recipient, _) =
         crate::actions::invoices::copies(draft.legal_entity_id, Some(draft.party_id)).await?;
     let data =

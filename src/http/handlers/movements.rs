@@ -3,7 +3,6 @@
 
 use crate::http::Query;
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::response::Response;
 use laravel::http::{IntoResponse as _, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Inject};
@@ -133,46 +132,13 @@ pub async fn classify(
             assign_account(m, account).await?;
         }
     }
-    // SQL: tag per movimento in una sola istruzione da tre array (`unnest`)
-    crate::sql::query(
-        "insert into tag_link (tag_id, source, source_id)
-         select t, m.source, m.source_id from unnest($1::uuid[]) t, unnest($2::text[], $3::uuid[]) m(source, source_id)
-         on conflict do nothing",
-    )
-    .bind(&c.add_tag_ids)
-    .bind(&sources)
-    .bind(&ids).exec()
-    .await?;
-    // SQL: come sopra
-    crate::sql::query(
-        "delete from tag_link l using unnest($2::text[], $3::uuid[]) m(source, source_id)
-         where l.tag_id = any($1) and l.source = m.source and l.source_id = m.source_id",
-    )
-    .bind(&c.remove_tag_ids)
-    .bind(&sources)
-    .bind(&ids)
-    .exec()
-    .await?;
+    crate::actions::data::movements::add_tags(&c.add_tag_ids, &sources, &ids).await?;
+    crate::actions::data::movements::remove_tags(&c.remove_tag_ids, &sources, &ids).await?;
     if c.clear_cost_center || c.cost_center_id.is_some() {
-        // SQL: come sopra
-        crate::sql::query(
-            "delete from cost_center_link l using unnest($1::text[], $2::uuid[]) m(source, source_id)
-             where l.source = m.source and l.source_id = m.source_id",
-        )
-        .bind(&sources)
-        .bind(&ids).exec()
-        .await?;
+        crate::actions::data::movements::clear_cost_center(&sources, &ids).await?;
     }
     if let Some(cc) = c.cost_center_id {
-        // SQL: come sopra
-        crate::sql::query(
-            "insert into cost_center_link (source, source_id, cost_center_id)
-             select m.source, m.source_id, $3 from unnest($1::text[], $2::uuid[]) m(source, source_id)",
-        )
-        .bind(&sources)
-        .bind(&ids)
-        .bind(cc).exec()
-        .await?;
+        crate::actions::data::movements::set_cost_center(&sources, &ids, cc).await?;
     }
     Ok(NoContent)
 }

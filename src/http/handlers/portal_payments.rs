@@ -2,7 +2,6 @@
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
-use laravel::db::{self, col};
 use laravel::http::Created;
 use laravel::prelude::Inject;
 use uuid::Uuid;
@@ -40,14 +39,8 @@ pub async fn store(
         .filter(|p| p.can_pay)
         .map(|p| p.id)
         .collect();
-    let mine = db::table("installment as i")
-        .join(
-            "charge as c",
-            col("c.tenant_id").eq(col("i.tenant_id")) & col("c.id").eq(col("i.charge_id")),
-        )
-        .filter(col("i.id").is_in(&p.installment_ids) & col("c.person_id").is_in(&payable))
-        .count()
-        .await?;
+    let mine =
+        crate::actions::data::portal_payments::count_payable(&p.installment_ids, &payable).await?;
     if mine as usize != p.installment_ids.len() {
         return Err(AppError::NotFound.into());
     }

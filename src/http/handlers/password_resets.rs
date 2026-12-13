@@ -1,7 +1,6 @@
 //! Reimpostazione della password con il link ricevuto per email (valido un'ora, una volta sola).
 
 use axum::http::HeaderMap;
-use laravel::db::{self, col, values};
 use laravel::http::NoContent;
 use laravel::prelude::Inject;
 
@@ -12,7 +11,6 @@ use crate::actions::accounts::{
 use crate::error::{AppError, ErrorBody};
 use crate::http::Valid;
 use crate::models;
-use crate::sql::Fetch as _;
 use crate::tenancy::Tenant;
 
 #[laravel::input]
@@ -67,41 +65,19 @@ pub async fn confirm(
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;
     let account_id = consume(&req.token, Purpose::PasswordReset).await?;
-    // SQL: `set_config` dell'autore per l'audit
-    crate::sql::query("select set_config('app.account_id', $1, true)")
-        .bind(account_id.to_string())
-        .exec()
-        .await?;
-    let updated = db::table("account")
-        .filter(col("id").eq(account_id) & col("status").eq("active"))
-        .update(values! {
-            password_hash: hash,
-            email_verified_at: db::raw!("coalesce(email_verified_at, now())"),
-        })
-        .await?;
-    if updated == 0 {
+    crate::actions::data::password_resets::set_audit_author(account_id).await?;
+    let updated = crate::actions::data::password_resets::set_password(account_id, hash).await?;
+    if !updated {
         return Err(AppError::TokenInvalid.into());
     }
     // chi cambia la password per un'intrusione la chiude tutta: sessioni, passkey e app collegate
     // (MCP) che qualcuno può aver aggiunto con una sessione rubata; si riaggiungono dopo l'accesso
-    db::table("sessions")
-        .filter(col("user_id").eq(account_id))
-        .delete()
-        .await?;
+    crate::actions::data::password_resets::delete_sessions(account_id).await?;
     models::AccountPasskey::query()
         .filter(models::AccountPasskey::account_id.eq(account_id))
         .delete()
         .await?;
-    db::table("oauth_grant")
-        .filter(col("account_id").eq(account_id) & col("revoked_at").is_null())
-        .update(values! { revoked_at: db::raw!("now()") })
-        .await?;
-    let email = db::table("account")
-        .select([db::raw!("lower(email)")])
-        .filter(col("id").eq(account_id));
-    db::table("login_attempt")
-        .filter(col("email").eq(email))
-        .delete()
-        .await?;
+    crate::actions::data::password_resets::revoke_grants(account_id).await?;
+    crate::actions::data::password_resets::clear_login_attempts(account_id).await?;
     Ok(NoContent)
 }

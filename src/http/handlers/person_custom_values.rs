@@ -90,15 +90,12 @@ pub async fn show(
         .filter(|k| values.contains_key(**k))
         .collect();
     if !read_special.is_empty() {
-        db::table("audit_log")
-            .insert(values! {
-                account_id: current.id,
-                action: "read",
-                entity: "person",
-                entity_id: person.id,
-                after: json!({ "special_fields": read_special }),
-            })
-            .await?;
+        crate::actions::data::person_custom_values::log_read(
+            current.id,
+            person.id,
+            json!({ "special_fields": read_special }),
+        )
+        .await?;
     }
     let visible_keys: HashSet<&str> = visible.iter().map(|f| f.key.as_str()).collect();
     Ok(Json(CustomValues {

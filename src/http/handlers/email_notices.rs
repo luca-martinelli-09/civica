@@ -1,9 +1,6 @@
 //! Le notifiche per email, col modello dell'ente se l'ha fatto: si parte dal testo di sistema
 //! convertito, e da lì si modifica come gli altri modelli.
 
-use std::collections::HashMap;
-
-use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
 use laravel::model::create;
 use laravel::prelude::{Authorizable as _, Params};
@@ -61,14 +58,7 @@ fn notice(locale: &str, code: &str, version: Option<i32>) -> EmailNotice {
     responses((status = 200, body = Vec<EmailNotice>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<EmailNotice>>> {
     current.authorize(PersonPolicy::view_any, ()).await?;
-    let versions: HashMap<String, i32> = db::table("document_template")
-        .select(("code", col("version").max().alias("version")))
-        .filter(col("kind").eq("email"))
-        .group_by(["code"])
-        .get::<(String, i32)>()
-        .await?
-        .into_iter()
-        .collect();
+    let versions = crate::actions::data::email_notices::versions().await?;
     let locale = &current.tenant.default_locale;
     let mut list: Vec<EmailNotice> = catalog()
         .into_iter()

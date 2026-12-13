@@ -14,16 +14,13 @@ use laravel::prelude::{Authorizable as _, Params};
 use std::collections::HashMap;
 
 use axum::body::Bytes;
-use chrono::{DateTime, Utc};
 use serde::Serialize;
-use serde_json::Value;
 use uuid::Uuid;
 
 use laravel::model::create;
 
-use crate::actions::imports::{
-    self, GuidedImportReport, ImportKind, UNDO_DAYS, guess, invalid, table,
-};
+use crate::actions::data::imports::ImportRunSummary;
+use crate::actions::imports::{self, GuidedImportReport, ImportKind, guess, invalid, table};
 use crate::actions::person_io::text;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -173,33 +170,6 @@ pub async fn undo(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     Ok(NoContent)
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct ImportRunSummary {
-    pub id: Uuid,
-    pub kind: String,
-    pub file_name: String,
-    /// `ready`, `done`, `undone`.
-    pub status: String,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub created_at: DateTime<Utc>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub imported_at: Option<DateTime<Utc>>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub undone_at: Option<DateTime<Utc>>,
-    /// Fino a quando si annulla.
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub undo_until: Option<DateTime<Utc>>,
-    #[schema(value_type = Option<GuidedImportReport>)]
-    pub report: Option<Value>,
-}
-
-#[derive(sqlx::FromRow)]
-struct CountedRun {
-    #[sqlx(flatten)]
-    run: ImportRunSummary,
-    total: i64,
-}
-
 /// Gli import dell'ente, dai più recenti, a pagine. Permesso `data.import`.
 #[utoipa::path(get, path = "/imports", tag = "imports", params(PageQuery), security(("session" = [])),
     responses((status = 200, body = Page<ImportRunSummary>)))]
@@ -208,27 +178,8 @@ pub async fn index(
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<Page<ImportRunSummary>>> {
     current.authorize(ImportPolicy::import, ()).await?;
-    // SQL: la scadenza dell'annullo con `make_interval`, date del contratto, conteggio a finestra
-    let (rows, total) = page
-    .fetch(
-        |limit, offset| {
-    crate::sql::query(
-        "select id, kind, file_name, status, created_at, imported_at, undone_at,
-                case when status = 'done' then imported_at + make_interval(days => $1) end as undo_until, report,
-                count(*) over () as total
-         from import_run where status <> 'ready' or report is not null
-         order by created_at desc, id limit $2 offset $3",
-    )
-    .bind(UNDO_DAYS as i32)
-    .bind(limit)
-    .bind(offset)
-        },
-        |r: &CountedRun| r.total,
-    )
-    .await?;
-    Ok(Json(
-        page.wrap(rows.into_iter().map(|r| r.run).collect(), total),
-    ))
+    let (rows, total) = crate::actions::data::imports::page(&page).await?;
+    Ok(Json(page.wrap(rows, total)))
 }
 
 #[cfg(test)]

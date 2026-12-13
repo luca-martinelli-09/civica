@@ -2,31 +2,18 @@
 //! in `actions::register`.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use chrono::{DateTime, Days, NaiveDateTime, Utc};
+use chrono::Days;
 use laravel::http::{Created, Json};
 use laravel::prelude::Params;
 use uuid::Uuid;
 
-use crate::actions::register::{
-    Generated, Skipped, Source, may_add, midnight, place, staff_busy, starts, with_type,
-};
+use crate::actions::register::{Generated, Skipped, Source, may_add, midnight, place, starts};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
 use crate::models::{Enrollment, Offer};
 use crate::permissions::{OCCURRENCE_RECORD, has};
 use crate::support::time::{to_naive, to_naive_datetime};
-
-/// Calendario da espandere: id, inizio, minuti, regola, spazio, insegnante.
-type Plan = (
-    Uuid,
-    NaiveDateTime,
-    i32,
-    Option<String>,
-    Option<Uuid>,
-    Option<Uuid>,
-);
 
 #[laravel::input]
 #[validate(anyone)]
@@ -54,14 +41,7 @@ pub async fn generate(
     let last = o.ends_on.map_or(today + Days::new(90), to_naive);
     let from = midnight(o.starts_on.map_or(today, to_naive));
     let to = midnight(g.until.map_or(last, |until| last.min(to_naive(until))) + Days::new(1));
-    // SQL: la durata è un `interval`
-    let plans: Vec<Plan> = crate::sql::query(
-        "select id, dtstart, duration_minutes, rrule, space_id, staff_person_id
-             from offer_schedule where offer_id = $1",
-    )
-    .bind(offer)
-    .all()
-    .await?;
+    let plans = crate::actions::data::offer_occurrences::plans(offer).await?;
     let mut out = Generated {
         created: 0,
         skipped: vec![],
@@ -123,9 +103,7 @@ pub async fn store(
     if !(5..=600).contains(&x.duration_minutes) {
         return Err(AppError::OccurrenceInvalid("la durata va da 5 a 600 minuti".into()).into());
     }
-    let delivery: Option<String> = with_type(offer)
-        .select(["t.delivery"])
-        .first()
+    let delivery = crate::actions::data::offer_occurrences::delivery(offer)
         .await?
         .ok_or(AppError::NotFound)?;
     let individual = delivery.as_deref() == Some("individual");
@@ -151,21 +129,15 @@ pub async fn store(
         )
         .into());
     }
-    // SQL: inizio e fine dall'ora locale con `at time zone` del database, anche la notte del cambio d'ora
-    let (id, start, end): (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
-        "insert into occurrence (offer_id, origin, starts_at, ends_at, staff_person_id, space_id, enrollment_id)
-         values ($1, 'extra', ($2::timestamp at time zone 'Europe/Rome') at time zone 'UTC',
-                 (($2::timestamp + make_interval(mins => $3)) at time zone 'Europe/Rome') at time zone 'UTC', $4, $5, $6)
-         returning id, starts_at at time zone 'UTC', ends_at at time zone 'UTC'",
+    let (id, start, end) = crate::actions::data::offer_occurrences::insert_extra(
+        offer,
+        to_naive_datetime(x.starts_at),
+        x.duration_minutes,
+        staff,
+        x.space_id,
+        x.enrollment_id,
     )
-    .bind(offer)
-    .bind(to_naive_datetime(x.starts_at))
-    .bind(x.duration_minutes)
-    .bind(staff)
-    .bind(x.space_id)
-    .bind(x.enrollment_id).one()
-    .await
-    .map_err(staff_busy)?;
+    .await?;
     if let Some(space) = x.space_id {
         crate::actions::spaces::occupy(space, start, end, "occurrence", id).await?;
     }

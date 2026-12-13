@@ -8,33 +8,20 @@ use std::io::Write;
 
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use serde_json::{Value, json};
+use serde_json::json;
 
+use crate::actions::data::tenant_exports::{self as data, PLATFORM};
 use crate::actions::gdpr::{SKIP_COLUMNS, SKIP_TABLES, exported};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::permissions::DATA_EXPORT;
-use crate::sql::Fetch as _;
-
-/// Le righe della piattaforma che riguardano l'ente.
-const PLATFORM: &[(&str, &str)] = &[(
-    "platform_tenant_domain",
-    "select to_jsonb(d) from platform.tenant_domain d where d.tenant_id = $1",
-)];
 
 /// Tutti i dati dell'ente in un ZIP di file JSON Lines. Permesso `data.export`.
 #[utoipa::path(get, path = "/tenant-export", tag = "structure", security(("session" = [])),
     responses((status = 200, description = "ZIP", content_type = "application/zip")))]
 pub async fn show(current: CurrentAccount) -> laravel::Result<Response> {
     current.require(DATA_EXPORT).await?;
-    // SQL: catalogo del database (`information_schema`, nomi `sql_identifier` portati a testo)
-    let tables: Vec<String> = crate::sql::query(
-        "select c.table_name::text from information_schema.columns c
-         join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
-         where c.table_schema = 'public' and c.column_name = 'tenant_id' and t.table_type = 'BASE TABLE'
-         order by 1",
-    ).scalar_all()
-    .await?;
+    let tables = data::tenant_tables().await?;
     let skip: Vec<String> = SKIP_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
     let internal = |e: std::io::Error| AppError::Internal(e.to_string());
     let zipped = |e: zip::result::ZipError| AppError::Internal(e.to_string());
@@ -44,24 +31,9 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Response> {
     let mut counts = serde_json::Map::new();
     let mut excluded = serde_json::Map::new();
     for table in tables.iter().filter(|t| !SKIP_TABLES.contains(&t.as_str())) {
-        // SQL: catalogo del database, come sopra
-        let cut: Vec<String> = crate::sql::query(
-            "select column_name::text from information_schema.columns
-             where table_schema = 'public' and table_name = $1 and column_name = any($2)
-               and data_type <> 'boolean'",
-        )
-        .bind(table)
-        .bind(&skip)
-        .scalar_all()
-        .await?;
+        let cut = data::excluded_columns(table, &skip).await?;
         // il nome viene dal catalogo del database, non dalla richiesta
-        // SQL: ogni riga come jsonb (`to_jsonb`) senza le colonne escluse
-        let rows: Vec<Value> = crate::sql::query_built(&format!(
-            "select to_jsonb(r) - $1::text[] - 'tenant_id' from public.\"{table}\" r"
-        ))
-        .bind(&cut)
-        .scalar_all()
-        .await?;
+        let rows = data::table_rows(table, &cut).await?;
         zip.start_file(format!("{table}.jsonl"), options)
             .map_err(zipped)?;
         for row in &rows {
@@ -74,11 +46,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Response> {
         }
     }
     for (name, sql) in PLATFORM {
-        // SQL: righe della piattaforma come jsonb (`to_jsonb`)
-        let rows: Vec<Value> = crate::sql::query_built(sql)
-            .bind(current.tenant.id)
-            .scalar_all()
-            .await?;
+        let rows = data::platform_rows(sql, current.tenant.id).await?;
         zip.start_file(format!("{name}.jsonl"), options)
             .map_err(zipped)?;
         for row in &rows {

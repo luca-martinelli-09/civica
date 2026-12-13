@@ -2,14 +2,13 @@
 //! future) e chi registra la lezione ne segna la presenza da qui, una o più alla volta.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use std::collections::HashMap;
 use uuid::Uuid;
 
+use crate::actions::data::enrollment_attendance::Mark;
 use crate::actions::offer_types::AttendanceState;
 use crate::actions::register::{lessons_of_enrollment, mark, states_of};
 use crate::auth::CurrentAccount;
@@ -48,13 +47,6 @@ pub struct EnrollmentLessons {
     pub lessons: Vec<EnrollmentLesson>,
 }
 
-#[derive(sqlx::FromRow)]
-struct Mark {
-    occurrence_id: Uuid,
-    status: String,
-    note: Option<String>,
-}
-
 /// Le lezioni dell'iscrizione, dalla più vecchia, con la presenza, la nota e l'avviso d'assenza.
 /// Permesso `person.read`.
 #[utoipa::path(get, path = "/enrollments/{enrollment}/attendance", tag = "register",
@@ -70,19 +62,11 @@ pub async fn index(
     let rows = lessons_of_enrollment(&current.tenant.default_locale, &enrollment).await?;
     let (_, states) = states_of(enrollment.offer_id).await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    // SQL: le presenze della persona in quelle lezioni (`= any`)
-    let marks: Vec<Mark> = crate::sql::query(
-        "select occurrence_id, status, note from attendance where person_id = $1 and occurrence_id = any($2)",
-    )
-    .bind(enrollment.person_id)
-    .bind(&ids)
-    .all()
-    .await?;
+    let marks =
+        crate::actions::data::enrollment_attendance::marks(enrollment.person_id, &ids).await?;
     let marks: HashMap<Uuid, Mark> = marks.into_iter().map(|m| (m.occurrence_id, m)).collect();
-    let notified: Vec<Uuid> = db::table("absence_notice")
-        .filter(col("person_id").eq(enrollment.person_id))
-        .pluck("occurrence_id")
-        .await?;
+    let notified =
+        crate::actions::data::enrollment_attendance::notified(enrollment.person_id).await?;
     let all = has(current.id, OCCURRENCE_RECORD).await?;
     let lessons = rows
         .into_iter()

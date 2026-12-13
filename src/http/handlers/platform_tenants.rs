@@ -5,7 +5,6 @@ use crate::http::Query;
 use crate::http::Valid;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
-use laravel::db::{self, col, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Inject, Params};
 use serde::Serialize;
@@ -19,33 +18,8 @@ use crate::auth::Operator;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::operator_actions::OperatorAction;
 use crate::pagination::{Page, PageQuery};
-use crate::sql::Fetch as _;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct PlatformTenant {
-    pub id: Uuid,
-    pub slug: String,
-    pub name: String,
-    /// `active`, `inactive` (sola lettura) o `archived` (non si apre più).
-    pub status: String,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub created_at: DateTime<Utc>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub archived_at: Option<DateTime<Utc>>,
-    /// Archiviato da più di 30 giorni: non si ripristina più, si elimina.
-    pub archive_expired: bool,
-}
-
-// i 30 giorni sono `console::ARCHIVE_DAYS`
-const COLUMNS: &str = "t.id, t.slug, t.name, t.status, t.created_at, t.archived_at,
-    coalesce(t.archived_at < (now() at time zone 'utc') - make_interval(days => 30), false) as archive_expired";
-
-#[derive(sqlx::FromRow)]
-struct Counted {
-    #[sqlx(flatten)]
-    row: PlatformTenant,
-    total: i64,
-}
+pub use crate::actions::data::platform_tenants::{PlatformTenant, TenantAdmin, find};
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -81,39 +55,14 @@ pub async fn index(
         "-created_at" => "t.created_at desc, t.id",
         _ => return Err(AppError::RequestInvalid("ordine".into()).into()),
     };
-    // SQL: ricerca e stato facoltativi, conteggio a finestra, date chrono del contratto
-    let (rows, total) = page
-        .fetch(
-            |limit, offset| {
-                crate::sql::query_built(&format!(
-                    "select {COLUMNS}, count(*) over () as total
-                     from platform.tenant t
-                     where ($1::text is null or t.status = $1)
-                       and concat_ws(' ', t.slug, t.name) ilike all($2::text[])
-                     order by {order} limit $3 offset $4"
-                ))
-                .bind(q.status.as_deref().filter(|s| !s.is_empty()))
-                .bind(crate::actions::persons::search_words(q.q.as_deref()))
-                .bind(limit)
-                .bind(offset)
-            },
-            |r: &Counted| r.total,
-        )
-        .await?;
-    Ok(Json(
-        page.wrap(rows.into_iter().map(|c| c.row).collect(), total),
-    ))
-}
-
-/// Un amministratore dell'ente (ruolo di sistema).
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct TenantAdmin {
-    pub name: String,
-    pub email: String,
-    /// `invited`, `active`, `disabled`.
-    pub status: String,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub last_login_at: Option<DateTime<Utc>>,
+    let (rows, total) = crate::actions::data::platform_tenants::page(
+        &page,
+        q.status.as_deref().filter(|s| !s.is_empty()),
+        q.q.as_deref(),
+        order,
+    )
+    .await?;
+    Ok(Json(page.wrap(rows, total)))
 }
 
 /// La scheda di un ente nella console.
@@ -135,18 +84,6 @@ pub struct TenantDetail {
     pub actions: Vec<OperatorAction>,
 }
 
-/// L'ente, se c'è.
-pub(crate) async fn find(id: Uuid) -> Result<PlatformTenant, AppError> {
-    // SQL: le colonne calcolate dell'elenco
-    crate::sql::query_built(&format!(
-        "select {COLUMNS} from platform.tenant t where t.id = $1"
-    ))
-    .bind(id)
-    .optional::<PlatformTenant>()
-    .await?
-    .ok_or(AppError::NotFound)
-}
-
 /// La scheda dell'ente: dati, numeri, amministratori e le azioni degli operatori.
 #[utoipa::path(get, path = "/platform/tenants/{tenant}", tag = "platform", params(("tenant" = Uuid, Path)),
     responses((status = 200, body = TenantDetail), (status = 404, body = ErrorBody)))]
@@ -155,47 +92,14 @@ pub async fn show(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Json<TenantDetail>> {
     let tenant = find(id).await?;
-    type Platform = (
-        Option<String>,
-        Option<laravel::time::Timestamp>,
-        Option<laravel::time::Timestamp>,
-    );
-    let (dpa_version, exported_at, downloaded_at): Platform = db::table("platform.tenant")
-        .select(["dpa_version", "exported_at", "export_downloaded_at"])
-        .filter(col("id").eq(id))
-        .sole()
-        .await?;
+    let (dpa_version, exported_at, downloaded_at) =
+        crate::actions::data::platform_tenants::platform_row(id).await?;
     // i dati dell'ente si leggono nell'ente, con la RLS
     let (legal, persons, accounts, admins) = crate::tenancy::run(id, async || {
-        // SQL: l'entità principale, i conteggi e gli amministratori col ruolo di sistema
-        let legal: Option<(String, String, Option<String>)> = crate::sql::query(
-            "select name, legal_form, tax_code from legal_entity
-             order by code = 'principale' desc, name limit 1",
-        )
-        .optional()
-        .await?;
-        let persons = db::table("person").count().await? as i64;
-        let accounts = db::table("account")
-            .filter(col("status").eq("active"))
-            .count()
-            .await? as i64;
-        let admins: Vec<TenantAdmin> = crate::sql::query(
-            "select distinct concat_ws(' ', p.first_name, p.last_name) as name, a.email, a.status,
-                    a.last_login_at
-             from account a
-             join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
-             join role_assignment ra on ra.tenant_id = a.tenant_id and ra.account_id = a.id
-                                    and ra.valid_to is null
-             join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id and r.is_system
-                         and r.key = 'admin'
-             order by a.email",
-        )
-        .all()
-        .await?;
-        Ok::<_, laravel::Error>((legal, persons, accounts, admins))
+        crate::actions::data::platform_tenants::figures().await
     })
     .await?;
-    let actions = crate::http::handlers::operator_actions::recent(("tenant", id), 20).await?;
+    let actions = crate::actions::data::operator_actions::recent(("tenant", id), 20).await?;
     let (legal_name, legal_form, tax_code) = match legal {
         Some((n, f, t)) => (Some(n), Some(f), t),
         None => (None, None, None),
@@ -305,10 +209,7 @@ pub async fn update(
         return Err(AppError::ConsoleInvalid("nome".into()).into());
     }
     let before = find(id).await?;
-    db::table("platform.tenant")
-        .filter(col("id").eq(id))
-        .update(values! { name: name })
-        .await?;
+    crate::actions::data::platform_tenants::rename(id, name).await?;
     record(
         &operator,
         "tenant.update",
@@ -344,10 +245,7 @@ pub async fn update_status(
     if tenant.status == "archived" {
         return Err(AppError::ConsoleArchived.into());
     }
-    db::table("platform.tenant")
-        .filter(col("id").eq(id) & col("status").ne("archived"))
-        .update(values! { status: &s.status })
-        .await?;
+    crate::actions::data::platform_tenants::set_status(id, &s.status).await?;
     record(
         &operator,
         "tenant.status",
@@ -356,13 +254,4 @@ pub async fn update_status(
     )
     .await?;
     Ok(NoContent)
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn i_giorni_della_query_sono_quelli_della_costante() {
-        let days = format!("days => {}", crate::actions::console::ARCHIVE_DAYS);
-        assert!(super::COLUMNS.contains(&days), "vanno cambiati insieme");
-    }
 }

@@ -5,8 +5,6 @@ use laravel::http::NoContent;
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
-use laravel::db::{self, values};
-
 use crate::auth::CurrentAccount;
 use crate::models::LedgerPolicy;
 
@@ -29,17 +27,12 @@ pub async fn update(
     Valid(o): Valid<OpeningInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(LedgerPolicy::manage, ()).await?;
-    db::table("cash_account_opening")
-        .upsert(
-            values! {
-                cash_account_id: id,
-                opening_on: o.opening_on,
-                opening_cents: o.opening_cents,
-                set_by_account_id: current.id,
-            },
-            ["tenant_id", "cash_account_id", "opening_on"],
-            ["opening_cents", "set_by_account_id"],
-        )
-        .await?;
+    crate::actions::data::cash_account_openings::upsert(
+        id,
+        o.opening_on,
+        o.opening_cents,
+        current.id,
+    )
+    .await?;
     Ok(NoContent)
 }

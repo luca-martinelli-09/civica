@@ -6,7 +6,7 @@ use crate::http::Query;
 use crate::http::Valid;
 use axum::http::HeaderMap;
 use chrono::NaiveDate;
-use laravel::db::{self, col, values};
+use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
 use laravel::prelude::{Authorizable as _, Inject, Params};
@@ -22,51 +22,11 @@ use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
 use crate::models::{self, InventoryPolicy};
 use crate::pagination::{Page, PageQuery};
-use crate::sql::Fetch as _;
 use crate::support::time::to_naive;
 
 const ENTITY: &str = "asset";
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct AssetRow {
-    pub id: Uuid,
-    pub code: String,
-    pub name: String,
-    pub category: String,
-    pub category_name: String,
-    pub section_id: Uuid,
-    pub serial_number: Option<String>,
-    pub location: Option<String>,
-    pub status: String,
-    pub condition: String,
-    /// Valori dei campi personalizzati che l'account può vedere, per chiave.
-    #[schema(value_type = Object)]
-    pub custom: Value,
-    /// Accessori compresi, proposti a ogni consegna.
-    #[sqlx(json)]
-    pub accessories: Vec<String>,
-    #[schema(value_type = Option<Object>)]
-    pub acquisition: Option<Value>,
-    pub value_cents: Option<i64>,
-    pub disposed_on: Option<NaiveDate>,
-    pub disposal_reason: Option<String>,
-    /// Chi lo ha in consegna adesso.
-    pub holder_name: Option<String>,
-    pub holder_person_id: Option<Uuid>,
-    /// Prossima revisione prevista: quella dell'ultima manutenzione registrata.
-    pub next_due: Option<NaiveDate>,
-}
-
-const ASSETS: &str = "select a.id, a.code, a.name, c.code as category,
-        coalesce(c.name_i18n ->> $1, c.name_i18n ->> 'it') as category_name, a.section_id, a.serial_number,
-        a.location, a.status, a.condition, a.custom, a.accessories, a.acquisition, a.value_cents, a.disposed_on, a.disposal_reason,
-        coalesce(p.first_name || ' ' || p.last_name, o.name) as holder_name, p.id as holder_person_id,
-        (select m.next_due from asset_maintenance m where m.asset_id = a.id order by m.done_on desc, m.id desc limit 1) as next_due
-     from asset a
-     join asset_category c on c.tenant_id = a.tenant_id and c.id = a.asset_category_id
-     left join asset_loan l on l.tenant_id = a.tenant_id and l.asset_id = a.id and l.returned_on is null
-     left join person p on p.tenant_id = l.tenant_id and p.id = l.person_id
-     left join organization o on o.tenant_id = l.tenant_id and o.id = l.organization_id";
+pub use crate::actions::data::assets::{AssetRow, LoanHistory};
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -99,13 +59,6 @@ pub struct AssetQuery {
     pub sort: Option<String>,
 }
 
-#[derive(sqlx::FromRow)]
-struct CountedAsset {
-    #[sqlx(flatten)]
-    row: AssetRow,
-    total: i64,
-}
-
 /// I beni singoli, con chi li ha in consegna, a pagine. Permesso `person.read`.
 #[utoipa::path(get, path = "/assets", tag = "inventory", params(AssetQuery, PageQuery), security(("session" = [])),
     responses((status = 200, body = Page<AssetRow>),
@@ -116,60 +69,28 @@ pub async fn index(
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<Page<AssetRow>>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
-    let order = crate::actions::ledger::order_by(
-        q.sort.as_deref(),
-        "code",
-        &[
-            ("code", "a.code"),
-            ("name", "lower(a.name)"),
-            ("location", "lower(a.location)"),
-            ("status", "a.status"),
-            (
-                "holder",
-                "lower(coalesce(p.last_name || ' ' || p.first_name, o.name))",
-            ),
-        ],
-        "a.code, a.id",
-    )?;
-    // SQL: la revisione dall'ultima manutenzione (sottoquery ordinata) e le date del contratto;
-    // l'ordine viene dall'elenco ammesso di `order_by`; conteggio a finestra
-    let (rows, total) = page
-    .fetch(
-        |limit, offset| {
-    crate::sql::query_built(&format!(
-        "{} where concat_ws(' ', a.code, a.name, a.serial_number) ilike all($2::text[])
-                    and ($3::text is null or a.location = $3) and ($4::text is null or c.code = $4)
-                    and ($5::text is null or a.status = $5)
-                    and (not $6 or (a.disposed_on is null
-                         and (select m.next_due from asset_maintenance m where m.asset_id = a.id order by m.done_on desc, m.id desc limit 1) <= (now() at time zone 'Europe/Rome')::date + 30))
-                    and ($7::text is null or a.condition = $7)
-                    and ($8::uuid is null or a.section_id = $8)
-                    and ($9::bool is null or $9 = (l.id is not null))
-                    and ($10::bool is null or $10 = (a.disposed_on is not null))
-         order by {order} limit $11 offset $12",
-        ASSETS.replacen("select ", "select count(*) over () as total, ", 1)
-    ))
-    .bind(&current.tenant.default_locale)
-    .bind(crate::actions::persons::search_words(q.q.as_deref()))
-    .bind(q.location.as_deref().filter(|s| !s.is_empty()))
-    .bind(q.category.as_deref().filter(|s| !s.is_empty()))
-    .bind(q.status.as_deref().filter(|s| !s.is_empty()))
-    .bind(q.due)
-    .bind(q.condition.as_deref().filter(|s| !s.is_empty()))
-    .bind(q.section_id)
-    .bind(q.on_loan)
-    .bind(q.disposed)
-    .bind(limit)
-    .bind(offset)
+    let (rows, total) = crate::actions::data::assets::list(
+        &current.tenant.default_locale,
+        &crate::actions::data::assets::AssetFilters {
+            q: q.q.as_deref(),
+            location: q.location.as_deref().filter(|s| !s.is_empty()),
+            category: q.category.as_deref().filter(|s| !s.is_empty()),
+            status: q.status.as_deref().filter(|s| !s.is_empty()),
+            due: q.due,
+            condition: q.condition.as_deref().filter(|s| !s.is_empty()),
+            section_id: q.section_id,
+            on_loan: q.on_loan,
+            disposed: q.disposed,
+            sort: q.sort.as_deref(),
         },
-        |r: &CountedAsset| r.total,
+        &page,
     )
     .await?;
     let visible = custom_fields::visible_values(&current, ENTITY).await?;
     Ok(Json(
         page.wrap(
             rows.into_iter()
-                .map(|r| visible_custom(r.row, &visible))
+                .map(|r| visible_custom(r, &visible))
                 .collect(),
             total,
         ),
@@ -247,11 +168,7 @@ async fn checked_custom(
     values: &Map<String, Value>,
 ) -> Result<Value, AppError> {
     let custom = custom_fields::checked(current, ENTITY, values).await?;
-    let elsewhere: Vec<String> = db::table("custom_field_def as d")
-        .join("custom_field_group as g", col("g.id").eq(col("d.group_id")))
-        .filter(col("g.entity").eq("asset") & col("g.asset_category_id").ne(category))
-        .pluck("d.key")
-        .await?;
+    let elsewhere = crate::actions::data::assets::keys_of_other_categories(category).await?;
     if custom
         .iter()
         .any(|(k, v)| !v.is_null() && elsewhere.contains(k))
@@ -291,13 +208,7 @@ async fn next_code(category: &str) -> Result<String, AppError> {
         .take(3)
         .collect::<String>()
         .to_uppercase();
-    // SQL: il numero dal codice con un'espressione regolare
-    let last: Option<i32> = crate::sql::query(
-        "select max(substring(code from '^' || $1 || '-([0-9]+)$')::int) from asset",
-    )
-    .bind(&prefix)
-    .scalar_one()
-    .await?;
+    let last = crate::actions::data::assets::last_number(&prefix).await?;
     Ok(format!("{prefix}-{:04}", last.unwrap_or(0) + 1))
 }
 
@@ -405,25 +316,6 @@ pub struct Maintenance {
     pub next_due: Option<NaiveDate>,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct LoanHistory {
-    pub id: Uuid,
-    pub holder_name: String,
-    pub person_id: Option<Uuid>,
-    pub kind: String,
-    pub starts_on: NaiveDate,
-    pub due_on: Option<NaiveDate>,
-    pub returned_on: Option<NaiveDate>,
-    pub condition_out: Option<String>,
-    pub condition_in: Option<String>,
-    pub signed_received_on: Option<NaiveDate>,
-    #[sqlx(json)]
-    pub accessories: Vec<String>,
-    /// Accessori non ancora rientrati dopo la restituzione.
-    #[sqlx(json)]
-    pub accessories_missing: Vec<String>,
-}
-
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct AssetDetail {
     pub asset: AssetRow,
@@ -462,15 +354,9 @@ pub async fn show(
 ) -> laravel::Result<Json<AssetDetail>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let by_id = key.parse::<Uuid>().ok();
-    // SQL: la stessa lettura dell'elenco (`ASSETS`)
-    let asset: AssetRow =
-        crate::sql::query_built(&format!("{ASSETS} where a.id = $2 or a.code = upper($3)"))
-            .bind(&current.tenant.default_locale)
-            .bind(by_id)
-            .bind(&key)
-            .optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let asset = crate::actions::data::assets::find(&current.tenant.default_locale, by_id, &key)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let visible = custom_fields::visible_values(&current, ENTITY).await?;
     let asset = visible_custom(asset, &visible);
     let maintenance = models::AssetMaintenance::query()
@@ -488,18 +374,7 @@ pub async fn show(
             next_due: m.next_due.map(to_naive),
         })
         .collect();
-    // SQL: chi l'ha avuto (persona o organizzazione) e le date del contratto
-    let loans = crate::sql::query(
-        "select l.id, coalesce(p.first_name || ' ' || p.last_name, o.name) as holder_name, l.person_id, l.kind,
-                l.starts_on, l.due_on, l.returned_on, l.condition_out, l.condition_in, l.signed_received_on,
-                l.accessories, l.accessories_missing
-         from asset_loan l
-         left join person p on p.tenant_id = l.tenant_id and p.id = l.person_id
-         left join organization o on o.tenant_id = l.tenant_id and o.id = l.organization_id
-         where l.asset_id = $1 order by l.starts_on desc, l.created_at desc",
-    )
-    .bind(asset.id).all()
-    .await?;
+    let loans = crate::actions::data::assets::loans(asset.id).await?;
     let url = asset_url(&headers, state.secure_cookies, &asset.code);
     Ok(Json(AssetDetail {
         qr_svg: qr(&url, 120)?,
