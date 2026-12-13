@@ -80,8 +80,9 @@ pub async fn store(
     let others =
         crate::booking_shares::resolve(sp.entity, b.person_id, office, &family, &b.participants)
             .await?;
-    // dal portale, per i minori della famiglia: firma di chi prenota e consensi obbligatori
-    let signing = if office {
+    // per i minori della propria famiglia: firma di chi prenota e consensi obbligatori; vale anche
+    // per chi ha la segreteria e prenota per i suoi figli, non per la prenotazione allo sportello...
+    let signing = if office && !family.contains(&b.person_id) {
         None
     } else {
         let people: Vec<Uuid> = std::iter::once(b.person_id)

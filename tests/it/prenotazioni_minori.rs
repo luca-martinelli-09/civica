@@ -367,4 +367,36 @@ async fn minori_tutori_e_consensi_nella_prenotazione_del_portale(app: laravel::A
     )
     .await);
     assert_eq!(desk["status"], "confirmed");
+
+    // ma chi ha la segreteria e prenota per un figlio suo è un genitore come gli altri
+    let me = ok(call(&ctx, &c, "GET", "/api/portal/family", None).await)[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mine_kid =
+        person(json!({"first_name": "Ugo", "last_name": "Neri", "birth_date": years_ago(9)})).await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/guardianships",
+        Some(json!({"guardian_id": me, "ward_id": mine_kid,
+        "kind": "parent", "can_view": true, "can_enroll": true, "can_pay": true,
+        "receives_communications": true, "can_sign": true})),
+    )
+    .await);
+    let at = next_slot().await;
+    let r = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bookings",
+        Some(book(&mine_kid, at, json!({}))),
+    )
+    .await;
+    assert_eq!(
+        r.body["error"]["code"], "booking.consent_required",
+        "{}",
+        r.body
+    );
 }
