@@ -125,8 +125,8 @@
 			icon: WalletIcon
 		},
 		{
-			href: resolve('/portale/profilo'),
-			label: m.portal_nav_profile,
+			href: resolve('/portale/dati'),
+			label: m.portal_data_title,
 			hint: m.portal_shortcut_data,
 			icon: UserRoundPenIcon
 		}
