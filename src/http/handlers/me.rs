@@ -19,6 +19,10 @@ pub struct Me {
     pub last_name: String,
     pub tenant_slug: String,
     pub two_factor_enabled: bool,
+    /// Ha una password (senza: passkey, SSO o link di accesso; la si sceglie dalla reimpostazione).
+    pub has_password: bool,
+    /// La nuova email di accesso chiesta e non ancora confermata dal link mandato lì.
+    pub pending_email: Option<String>,
     /// Finché è vero, l'API risponde solo a `/me`, `/auth/logout` e `/auth/2fa/*`.
     pub two_factor_setup_required: bool,
     /// Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi).
@@ -47,7 +51,10 @@ pub async fn show(account: CurrentAccount) -> laravel::Result<Json<Me>> {
         "select a.id as account_id, a.email, a.locale, p.first_name, p.last_name, $2 as tenant_slug,
                 $4 as read_only, $5 as tenant_locale,
                 (select t.hidden_modules from platform.tenant t where t.id = a.tenant_id) as hidden_modules,
-                a.totp_enabled_at is not null as two_factor_enabled, $3 as two_factor_setup_required,
+                a.totp_enabled_at is not null as two_factor_enabled, a.password_hash is not null as has_password,
+                (select t.email from auth_token t where t.tenant_id = a.tenant_id and t.account_id = a.id
+                   and t.purpose = 'email_change' and t.used_at is null and t.expires_at > now()
+                 order by t.created_at desc limit 1) as pending_email, $3 as two_factor_setup_required,
                 coalesce((select jsonb_agg(distinct jsonb_build_object('id', r.id, 'name',
                                   coalesce(r.name_i18n ->> t.default_locale, r.name_i18n ->> 'it')))
                           from role_assignment ra

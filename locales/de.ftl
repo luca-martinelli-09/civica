@@ -31,6 +31,32 @@ auth-invite-body =
 
     Wenn Sie nicht wissen, worum es geht, ignorieren Sie diese E-Mail: ohne Passwort wird das Konto nicht aktiviert.
 
+auth-email-change-subject = Neue Anmelde-E-Mail bestätigen · { $tenant }
+auth-email-change-body =
+    Hallo { $name },
+
+    Sie haben angefragt, sich bei { $tenant } mit dieser Adresse anzumelden. Um sie zu bestätigen, öffnen Sie innerhalb von 24 Stunden diesen Link:
+
+    { $link }
+
+    Bis Sie ihn öffnen, gilt für die Anmeldung weiterhin Ihre bisherige E-Mail. Wenn Sie die Anfrage nicht gestellt haben, ignorieren Sie diese E-Mail.
+
+account-email-change-subject = Änderung der Anmelde-E-Mail · { $tenant }
+account-email-change-body =
+    Hallo { $name },
+
+    es wurde angefragt, sich bei { $tenant } mit { $email } statt mit dieser Adresse anzumelden. Die Änderung erfolgt erst, wenn der an die neue Adresse gesendete Link geöffnet wird.
+
+    Wenn Sie das nicht waren, ändern Sie Ihr Passwort und informieren Sie das Sekretariat: bis dahin gilt für die Anmeldung weiterhin diese Adresse.
+
+account-password-changed-subject = Ihr Passwort wurde geändert · { $tenant }
+account-password-changed-body =
+    Hallo { $name },
+
+    das Passwort Ihres Kontos bei { $tenant } wurde geändert, und Ihre anderen offenen Sitzungen wurden geschlossen.
+
+    Wenn Sie das nicht waren, setzen Sie Ihr Passwort sofort auf der Anmeldeseite zurück und informieren Sie das Sekretariat.
+
 # Exporte: Dateiname und Spaltenüberschriften
 export-persons = personen
 col-last-name = Nachname
@@ -260,6 +286,12 @@ notice-auth-magic-link-name = Anmeldelink
 notice-auth-magic-link-description = Der Link zur Anmeldung ohne Passwort, 15 Minuten und einmal gültig.
 notice-auth-invite-name = Einladung zum Zugang
 notice-auth-invite-description = An wer ein Konto erhält: der Link, um innerhalb von 7 Tagen ein Passwort zu wählen.
+notice-auth-email-change-name = Bestätigung der neuen Anmelde-E-Mail
+notice-auth-email-change-description = An die neue Adresse, wenn jemand sich damit anmelden möchte: der Link zur Bestätigung, 24 Stunden gültig.
+notice-account-email-change-name = Hinweis auf Änderung der Anmelde-E-Mail
+notice-account-email-change-description = An die aktuelle Anmelde-E-Mail, wenn eine andere angefragt wird.
+notice-account-password-changed-name = Passwort geändert
+notice-account-password-changed-description = An wer gerade das Passwort im Portal geändert hat: ein Hinweis, falls es nicht die Person selbst war.
 notice-document-expiring-name = Dokument läuft ab
 notice-document-expiring-description = Meldet, dass ein Dokument (z. B. das ärztliche Attest) bald abläuft und erneuert werden muss.
 notice-enrollment-summary-name = Anmeldeübersicht
@@ -301,6 +333,7 @@ email-arg-total = der zu zahlende Gesamtbetrag
 email-arg-how = wie man zahlt, aus dem Text der Körperschaft unter Organisation
 email-arg-tenant = der Name der Organisation
 email-arg-name = der Name der empfangenden Person
+email-arg-email = die E-Mail-Adresse
 email-arg-link = der persönliche Link
 email-arg-person = die betroffene Person (Mitglied, Kind)
 email-arg-date = das Datum

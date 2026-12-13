@@ -1,7 +1,9 @@
 //! Gli handler dell'API, uno per risorsa (`index`, `show`, `store`, `update`, `destroy`).
 
 pub mod access_recoveries;
+pub mod account_email_changes;
 pub mod account_invitations;
+pub mod account_passwords;
 pub mod affiliation_bodies;
 pub mod api_enrollments;
 pub mod api_keys;
@@ -248,6 +250,7 @@ pub mod portal_enrollments;
 pub mod portal_family;
 pub mod portal_fiscal_documents;
 pub mod portal_loan_requests;
+pub mod portal_notices;
 pub mod portal_offer_notices;
 pub mod portal_offers;
 pub mod portal_payments;

@@ -1396,3 +1396,31 @@ di ogni data.
   `lib/booking-steps.ts`, con i test); la card «Firme dei tutori e consensi» nella pagina della
   prenotazione; la regola in «Prenotabilità» dello spazio.
 - **Test**: `prenotazioni_minori::minori_tutori_e_consensi_nella_prenotazione_del_portale`.
+
+## Accesso da «I miei dati»: password, email di accesso, testo delle informative (13/12/2026)
+
+- **Password da dentro**: `PUT /me/password` (`account_passwords::update`,
+  `AccountPasswordChange {current_password, password}`): la password attuale sbagliata è
+  `auth.wrong_password` sul campo, la nuova ha le regole della reimpostazione (10–200 caratteri);
+  10 tentativi in 15 minuti per account (`guard::hit`, `auth.too_many_attempts`). Cambia con
+  `Auth::update_password` di Laravel: questa sessione resta con un id nuovo, le altre dello stesso
+  account si cancellano. Avviso `account-password-changed` all'email di accesso. Senza password
+  (passkey, SSO, link) `auth.no_password`: si sceglie dalla reimpostazione via email.
+- **Email di accesso**: `POST /me/email-change` (`EmailChangeRequest {email}`) controlla formato
+  (`person.email_invalid`), che non sia la stessa (`auth.email_unchanged`) né di un altro account
+  dell'ente (`auth.email_taken`), crea un token `auth_token` con `purpose = 'email_change'` e
+  l'email nuova (24 ore, al massimo 3 in 15 minuti, `actions::accounts::issue_to`), manda
+  `auth-email-change` col link `/conferma-email?token=` alla nuova e `account-email-change` alla
+  vecchia. `POST /auth/email-change/confirm` (`TokenRequest`) consuma il token, ricontrolla che
+  l'email sia libera e la scrive sull'account (trigger d'audit di `account`, con
+  `app.account_id`). `GET /me` ha `has_password` e `pending_email`.
+- **Migrazione** `0090_cambio_email_di_accesso`: colonna `auth_token.email`, `email_change` nel
+  vincolo dei tipi, `auth_token_email_check`.
+- **Informative dal portale**: `GET /portal/people/{person}/notices/{notice}` (`Notice`) per una
+  persona della famiglia, se l'informativa è in vigore o la persona ha un atto di consenso su di
+  lei (anche ritirata); 404 altrimenti. Il PDF delle informative non esiste: non c'è.
+- **Web**: in «I miei dati» la card «Accesso» (`access-card.svelte`: email di accesso, stato in
+  attesa, «Usa questa email anche per accedere» quando la principale è un'altra, cambio della
+  password); in «Consensi» «Leggi l'informativa» (`notice-dialog.svelte`, con la versione accettata
+  se è un'altra); la pagina `/conferma-email`.
+- **Test**: `portale_accesso`.

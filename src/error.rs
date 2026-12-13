@@ -21,6 +21,14 @@ pub enum AppError {
     TokenInvalid,
     #[error("password troppo corta")]
     PasswordTooShort,
+    #[error("password attuale sbagliata")]
+    WrongPassword,
+    #[error("l'account non ha una password")]
+    NoPassword,
+    #[error("email già di un altro account")]
+    EmailTaken,
+    #[error("è già l'email di accesso")]
+    EmailUnchanged,
     #[error("non trovato")]
     NotFound,
     #[error("la persona non ha un'email")]
@@ -477,6 +485,10 @@ impl AppError {
             Self::Forbidden(_) => "auth.forbidden",
             Self::TokenInvalid => "auth.token_invalid",
             Self::PasswordTooShort => "auth.password_too_short",
+            Self::WrongPassword => "auth.wrong_password",
+            Self::NoPassword => "auth.no_password",
+            Self::EmailTaken => "auth.email_taken",
+            Self::EmailUnchanged => "auth.email_unchanged",
             Self::NotFound => "not_found",
             Self::PersonWithoutEmail => "person.without_email",
             Self::AccountAlreadyActive => "account.already_active",
@@ -699,6 +711,8 @@ impl AppError {
             | Self::ImportUndoBlocked(_) => StatusCode::CONFLICT,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::AccountAlreadyActive | Self::TwoFactorAlreadyEnabled => StatusCode::CONFLICT,
+            Self::NoPassword | Self::EmailTaken => StatusCode::CONFLICT,
+            Self::WrongPassword | Self::EmailUnchanged => StatusCode::BAD_REQUEST,
             Self::TwoFactorSetupRequired
             | Self::TwoFactorMandatory
             | Self::PlatformTwoFactorRequired
@@ -910,6 +924,9 @@ const FIELDS: &[(&str, &str)] = &[
     ("person.phone_invalid", "phone"),
     ("person.email_invalid", "email"),
     ("auth.password_too_short", "password"),
+    ("auth.wrong_password", "current_password"),
+    ("auth.email_taken", "email"),
+    ("auth.email_unchanged", "email"),
     ("console.slug_mismatch", "slug"),
     ("console.email_taken", "email"),
     ("console.wrong_password", "current_password"),

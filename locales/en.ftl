@@ -31,6 +31,32 @@ auth-invite-body =
 
     If you don't know what this is about, ignore this email: without a password the account stays inactive.
 
+auth-email-change-subject = Confirm your new sign-in email · { $tenant }
+auth-email-change-body =
+    Hi { $name },
+
+    you asked to sign in to { $tenant } with this address. To confirm it, open this link within 24 hours:
+
+    { $link }
+
+    Until you open it, your previous email still works for signing in. If this wasn't you, ignore this email.
+
+account-email-change-subject = Sign-in email change · { $tenant }
+account-email-change-body =
+    Hi { $name },
+
+    someone asked to sign in to { $tenant } with { $email } instead of this address. The change only happens when the link sent to the new address is opened.
+
+    If this wasn't you, change your password and let the office know: until then this address still works for signing in.
+
+account-password-changed-subject = Your password was changed · { $tenant }
+account-password-changed-body =
+    Hi { $name },
+
+    the password of your account on { $tenant } was changed, and your other open sessions were closed.
+
+    If this wasn't you, reset your password right away from the sign-in page and let the office know.
+
 # Esportazioni: nome del file e intestazioni delle colonne
 export-persons = people
 col-last-name = Last name
@@ -260,6 +286,12 @@ notice-auth-magic-link-name = Sign-in link
 notice-auth-magic-link-description = The link to sign in without a password, valid for 15 minutes and once.
 notice-auth-invite-name = Access invitation
 notice-auth-invite-description = To whoever gets an account: the link to choose a password and activate it within 7 days.
+notice-auth-email-change-name = New sign-in email confirmation
+notice-auth-email-change-description = To the new address, when someone asks to sign in with it: the link to confirm it, valid for 24 hours.
+notice-account-email-change-name = Sign-in email change notice
+notice-account-email-change-description = To the current sign-in email, when someone asks to sign in with another one.
+notice-account-password-changed-name = Password changed
+notice-account-password-changed-description = To whoever just changed their password from the portal: a notice, in case it wasn't them.
 notice-document-expiring-name = Document expiring
 notice-document-expiring-description = Warns that a document (e.g. the medical certificate) is about to expire and must be renewed.
 notice-enrollment-summary-name = Enrolment summary
@@ -301,6 +333,7 @@ email-arg-total = the total to pay
 email-arg-how = how to pay, from the entity's text in Organisation
 email-arg-tenant = the organization's name
 email-arg-name = the recipient's name
+email-arg-email = the email address
 email-arg-link = the link to open, personal
 email-arg-person = the person concerned (the member, the child)
 email-arg-date = the date

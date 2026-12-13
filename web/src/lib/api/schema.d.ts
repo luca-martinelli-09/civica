@@ -489,6 +489,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/email-change/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Conferma la nuova email di accesso con il link ricevuto lì: da adesso si accede con lei. */
+        post: operations["account_email_changes.confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/handoff": {
         parameters: {
             query?: never;
@@ -4149,6 +4166,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/email-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chiede di accedere con un'altra email: il link di conferma (valido 24 ore) va lì, un avviso
+         *     all'email di adesso. Fino alla conferma si accede con quella di adesso.
+         */
+        post: operations["account_email_changes.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/locale": {
         parameters: {
             query?: never;
@@ -4159,6 +4196,27 @@ export interface paths {
         get?: never;
         /** La lingua dell'account (interfaccia ed email). */
         put: operations["my_locale.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambia la password con quella attuale: questa sessione resta (con un cookie nuovo), le altre
+         *     si chiudono, all'email di accesso arriva un avviso. Senza password (passkey, SSO, link) si
+         *     sceglie dalla reimpostazione via email.
+         */
+        put: operations["account_passwords.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8044,6 +8102,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/people/{person}/notices/{notice}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Il testo dell'informativa: se è in vigore, o se la persona ha uno storico su di lei. Basta
+         *     l'accesso; per una persona fuori dalla famiglia o un'altra informativa, 404.
+         */
+        get: operations["portal_notices.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/people/{person}/photo": {
         parameters: {
             query?: never;
@@ -10587,6 +10665,11 @@ export interface components {
             /** @description `invited`, `active`, `disabled`. */
             status: string;
         };
+        AccountPasswordChange: {
+            current_password: string;
+            /** @description Da 10 a 200 caratteri. */
+            password: string;
+        };
         /** @enum {string} */
         ActivityCategory: "registry" | "membership" | "payments" | "consents" | "documents" | "activities";
         /** @description Un campo cambiato. Per le creazioni c'è solo `after`, per le eliminazioni solo `before`. */
@@ -12761,6 +12844,9 @@ export interface components {
              */
             reasons: string[];
         };
+        EmailChangeRequest: {
+            email: string;
+        };
         EmailNotice: {
             /** @description Il codice della notifica, anche codice del suo modello email. */
             code: string;
@@ -14467,10 +14553,14 @@ export interface components {
             account_id: string;
             email: string;
             first_name: string;
+            /** @description Ha una password (senza: passkey, SSO o link di accesso; la si sceglie dalla reimpostazione). */
+            has_password: boolean;
             /** @description Moduli che l'ente ha tolto dal menu. */
             hidden_modules: string[];
             last_name: string;
             locale?: string | null;
+            /** @description La nuova email di accesso chiesta e non ancora confermata dal link mandato lì. */
+            pending_email?: string | null;
             /** @description L'ente è in sola lettura per un abbonamento non pagato. */
             read_only: boolean;
             /** @description Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi). */
@@ -20202,6 +20292,46 @@ export interface operations {
             };
             /** @description `auth.too_many_attempts` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "account_email_changes.confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Email di accesso cambiata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `auth.token_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.email_taken` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28500,6 +28630,55 @@ export interface operations {
             };
         };
     };
+    "account_email_changes.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Link di conferma inviato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `person.email_invalid`, `auth.email_unchanged` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.email_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.too_many_attempts` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "my_locale.update": {
         parameters: {
             query?: never;
@@ -28521,6 +28700,55 @@ export interface operations {
             };
             /** @description `locale.unsupported` */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "account_passwords.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountPasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Cambiata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `auth.wrong_password`, `auth.password_too_short` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.no_password` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.too_many_attempts` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37458,6 +37686,36 @@ export interface operations {
             };
             /** @description `guardianship.exists` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_notices.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+                notice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notice"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -26,6 +26,8 @@ pub enum Purpose {
     PasswordReset,
     MagicLink,
     Invite,
+    /// La nuova email di accesso, da confermare dal link mandato lì.
+    EmailChange,
 }
 
 impl Purpose {
@@ -34,6 +36,7 @@ impl Purpose {
             Self::PasswordReset => "password_reset",
             Self::MagicLink => "magic_link",
             Self::Invite => "invite",
+            Self::EmailChange => "email_change",
         }
     }
     fn ttl_minutes(self) -> i32 {
@@ -41,6 +44,7 @@ impl Purpose {
             Self::PasswordReset => 60,
             Self::MagicLink => 15,
             Self::Invite => 7 * 24 * 60,
+            Self::EmailChange => 24 * 60,
         }
     }
     /// Pagina del frontend che riceve il token, e modello dell'email (chiavi Fluent).
@@ -49,6 +53,7 @@ impl Purpose {
             Self::PasswordReset => ("/reimposta-password", "auth-password-reset"),
             Self::MagicLink => ("/accesso", "auth-magic-link"),
             Self::Invite => ("/invito", "auth-invite"),
+            Self::EmailChange => ("/conferma-email", "auth-email-change"),
         }
     }
 }
@@ -75,6 +80,18 @@ pub async fn issue(
     purpose: Purpose,
     origin: &str,
 ) -> Result<bool, AppError> {
+    issue_to(tenant, account_id, purpose, origin, None).await
+}
+
+/// Come `issue`; con `new_email` il token la porta e il link parte verso di lei (cambio dell'email
+/// di accesso), altrimenti verso l'email dell'account.
+pub async fn issue_to(
+    tenant: &Tenant,
+    account_id: Uuid,
+    purpose: Purpose,
+    origin: &str,
+    new_email: Option<&str>,
+) -> Result<bool, AppError> {
     let tokens = db::table("auth_token")
         .filter(col("account_id").eq(account_id) & col("purpose").eq(purpose.code()));
     let recent = tokens
@@ -97,10 +114,44 @@ pub async fn issue(
             purpose: purpose.code(),
             token_hash: token_hash(&token),
             expires_at: db::raw!("now() + make_interval(mins => {minutes}::int)"),
+            email: new_email,
         })
         .await?;
 
-    let (person_id, email, name, locale, tenant_name): (Uuid, String, String, String, String) =
+    let to = recipient(account_id).await?;
+    let (page, template) = purpose.page_and_template();
+    enqueue_email(NewEmail {
+        source: None,
+        person_id: Some(to.person_id),
+        recipient: new_email.unwrap_or(&to.email),
+        template,
+        locale: &to.locale,
+        payload: json!({
+            "name": to.name,
+            "tenant": to.tenant,
+            "secret_link": format!("{origin}{page}?token={token}"),
+        }),
+    })
+    .await?;
+    tracing::debug!(
+        tenant = tenant.slug,
+        purpose = purpose.code(),
+        "token emesso"
+    );
+    Ok(true)
+}
+
+/// Chi riceve le email di un account: persona, email, nome, lingua e nome dell'ente.
+pub struct Recipient {
+    pub person_id: Uuid,
+    pub email: String,
+    pub name: String,
+    pub locale: String,
+    pub tenant: String,
+}
+
+pub async fn recipient(account_id: Uuid) -> laravel::Result<Recipient> {
+    let (person_id, email, name, locale, tenant): (Uuid, String, String, String, String) =
         db::table("account as a")
             .join(
                 "person as p",
@@ -118,26 +169,36 @@ pub async fn issue(
             .filter(col("a.id").eq(account_id))
             .sole()
             .await?;
-    let (page, template) = purpose.page_and_template();
+    Ok(Recipient {
+        person_id,
+        email,
+        name,
+        locale,
+        tenant,
+    })
+}
+
+/// Un avviso all'email dell'account (password cambiata, email di accesso in cambio): nessun link.
+pub async fn notify(
+    account_id: Uuid,
+    template: &str,
+    extra: serde_json::Value,
+) -> Result<(), AppError> {
+    let to = recipient(account_id).await?;
+    let mut payload = json!({ "name": to.name, "tenant": to.tenant });
+    if let (Some(p), Some(e)) = (payload.as_object_mut(), extra.as_object()) {
+        p.extend(e.clone());
+    }
     enqueue_email(NewEmail {
         source: None,
-        person_id: Some(person_id),
-        recipient: &email,
+        person_id: Some(to.person_id),
+        recipient: &to.email,
         template,
-        locale: &locale,
-        payload: json!({
-            "name": name,
-            "tenant": tenant_name,
-            "secret_link": format!("{origin}{page}?token={token}"),
-        }),
+        locale: &to.locale,
+        payload,
     })
     .await?;
-    tracing::debug!(
-        tenant = tenant.slug,
-        purpose = purpose.code(),
-        "token emesso"
-    );
-    Ok(true)
+    Ok(())
 }
 
 /// Usa il token: valido una sola volta, entro la scadenza. Restituisce l'account.

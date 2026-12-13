@@ -31,6 +31,32 @@ auth-invite-body =
 
     Se non sai di cosa si tratta, ignora questa email: senza la password l'account non si attiva.
 
+auth-email-change-subject = Conferma la nuova email di accesso · { $tenant }
+auth-email-change-body =
+    Ciao { $name },
+
+    hai chiesto di accedere a { $tenant } con questo indirizzo. Per confermarlo apri questo link entro 24 ore:
+
+    { $link }
+
+    Finché non lo apri, per accedere vale l'email di prima. Se non sei stato tu, ignora questa email.
+
+account-email-change-subject = Cambio dell'email di accesso · { $tenant }
+account-email-change-body =
+    Ciao { $name },
+
+    è stato chiesto di accedere a { $tenant } con l'indirizzo { $email } invece di questo. Il cambio avviene solo quando si apre il link mandato al nuovo indirizzo.
+
+    Se non sei stato tu, cambia la password e avvisa la segreteria: fino ad allora per accedere vale questo indirizzo.
+
+account-password-changed-subject = La tua password è stata cambiata · { $tenant }
+account-password-changed-body =
+    Ciao { $name },
+
+    la password del tuo account su { $tenant } è stata cambiata, e le altre sessioni aperte sono state chiuse.
+
+    Se non sei stato tu, reimposta subito la password dalla pagina di accesso e avvisa la segreteria.
+
 # Esportazioni: nome del file e intestazioni delle colonne
 export-persons = persone
 col-last-name = Cognome
@@ -260,6 +286,12 @@ notice-auth-magic-link-name = Link di accesso
 notice-auth-magic-link-description = Il link per entrare senza password, valido 15 minuti e una sola volta.
 notice-auth-invite-name = Invito ad accedere
 notice-auth-invite-description = A chi riceve un account: il link per scegliere la password e attivarlo entro 7 giorni.
+notice-auth-email-change-name = Conferma della nuova email di accesso
+notice-auth-email-change-description = Al nuovo indirizzo, quando chi accede chiede di usarlo per entrare: il link per confermarlo, valido 24 ore.
+notice-account-email-change-name = Avviso di cambio dell'email di accesso
+notice-account-email-change-description = All'email di accesso di adesso, quando si chiede di accedere con un'altra.
+notice-account-password-changed-name = Password cambiata
+notice-account-password-changed-description = A chi ha appena cambiato la password dal portale: un avviso, nel caso non sia stato lui.
 notice-document-expiring-name = Documento in scadenza
 notice-document-expiring-description = Avvisa che un documento (es. il certificato medico) sta per scadere e va rinnovato.
 notice-enrollment-summary-name = Riepilogo dell'iscrizione
@@ -301,6 +333,7 @@ email-arg-total = il totale da pagare
 email-arg-how = come pagare, dal testo dell'entità in Organizzazione
 email-arg-tenant = il nome dell'ente
 email-arg-name = il nome di chi riceve l'email
+email-arg-email = l'indirizzo email
 email-arg-link = il link da aprire, personale
 email-arg-person = la persona interessata (l'iscritto, il figlio)
 email-arg-date = la data

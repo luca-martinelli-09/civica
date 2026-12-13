@@ -1781,6 +1781,50 @@
         }
       }
     },
+    "/auth/email-change/confirm": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Conferma la nuova email di accesso con il link ricevuto lì: da adesso si accede con lei.",
+        "operationId": "account_email_changes.confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Email di accesso cambiata"
+          },
+          "400": {
+            "description": "`auth.token_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`auth.email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/handoff": {
       "post": {
         "tags": [
@@ -15643,6 +15687,65 @@
         ]
       }
     },
+    "/me/email-change": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Chiede di accedere con un'altra email: il link di conferma (valido 24 ore) va lì, un avviso\nall'email di adesso. Fino alla conferma si accede con quella di adesso.",
+        "operationId": "account_email_changes.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Link di conferma inviato"
+          },
+          "400": {
+            "description": "`person.email_invalid`, `auth.email_unchanged`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`auth.email_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`auth.too_many_attempts`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/me/locale": {
       "put": {
         "tags": [
@@ -15666,6 +15769,65 @@
           },
           "400": {
             "description": "`locale.unsupported`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/me/password": {
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Cambia la password con quella attuale: questa sessione resta (con un cookie nuovo), le altre\nsi chiudono, all'email di accesso arriva un avviso. Senza password (passkey, SSO, link) si\nsceglie dalla reimpostazione via email.",
+        "operationId": "account_passwords.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountPasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cambiata"
+          },
+          "400": {
+            "description": "`auth.wrong_password`, `auth.password_too_short`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`auth.no_password`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`auth.too_many_attempts`",
             "content": {
               "application/json": {
                 "schema": {
@@ -30427,6 +30589,62 @@
         ]
       }
     },
+    "/portal/people/{person}/notices/{notice}": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Il testo dell'informativa: se è in vigore, o se la persona ha uno storico su di lei. Basta\nl'accesso; per una persona fuori dalla famiglia o un'altra informativa, 404.",
+        "operationId": "portal_notices.show",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "notice",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notice"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/people/{person}/photo": {
       "get": {
         "tags": [
@@ -39078,6 +39296,22 @@
           }
         }
       },
+      "AccountPasswordChange": {
+        "type": "object",
+        "required": [
+          "current_password",
+          "password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "Da 10 a 200 caratteri."
+          }
+        }
+      },
       "ActivityCategory": {
         "type": "string",
         "enum": [
@@ -45234,6 +45468,17 @@
           }
         }
       },
+      "EmailChangeRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        }
+      },
       "EmailNotice": {
         "type": "object",
         "required": [
@@ -50513,6 +50758,7 @@
           "last_name",
           "tenant_slug",
           "two_factor_enabled",
+          "has_password",
           "two_factor_setup_required",
           "roles",
           "read_only",
@@ -50529,6 +50775,10 @@
           "first_name": {
             "type": "string"
           },
+          "has_password": {
+            "type": "boolean",
+            "description": "Ha una password (senza: passkey, SSO o link di accesso; la si sceglie dalla reimpostazione)."
+          },
           "hidden_modules": {
             "type": "array",
             "items": {
@@ -50544,6 +50794,13 @@
               "string",
               "null"
             ]
+          },
+          "pending_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La nuova email di accesso chiesta e non ancora confermata dal link mandato lì."
           },
           "read_only": {
             "type": "boolean",
