@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { searchShortcut } from '#lib/search-dialog.svelte.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -100,7 +101,7 @@
 	<Button variant="outline" onclick={openSearch}>
 		<SearchIcon data-icon="inline-start" />
 		{m.home_quick_search()}
-		<kbd class="ml-1 hidden text-xs text-muted-foreground sm:inline">Ctrl K</kbd>
+		<kbd class="ml-1 hidden text-xs text-muted-foreground sm:inline">{searchShortcut()}</kbd>
 	</Button>
 	{#if shown('/(app)/persone', data.me.hidden_modules)}
 		<Button variant="outline" href={resolve('/(app)/persone/nuova')}>
