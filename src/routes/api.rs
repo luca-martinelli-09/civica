@@ -643,6 +643,7 @@ fn routes_3() -> Api {
         .routes(routes!(space_slots::index))
         .routes(routes!(space_slots::days))
         .routes(routes!(bookable_spaces::index))
+        .routes(routes!(bookable_spaces::hours))
         .routes(routes!(bookings::store, bookings::index))
         .routes(routes!(bookings::paged))
         .routes(routes!(bookings::cancel))

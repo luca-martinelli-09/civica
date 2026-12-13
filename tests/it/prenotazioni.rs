@@ -2091,6 +2091,43 @@ async fn periodi_chiusure_e_festivita(app: laravel::Application) {
     let saved = ok(call(&ctx, &c, "GET", &path, None).await);
     assert_eq!(saved["periods"].as_array().unwrap().len(), 2);
 
+    // le fasce per il calendario della segreteria: l'orario normale, la fiera, il giorno chiuso
+    let hours = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!(
+            "/api/bookable-spaces/hours?from={}&to={}&space_id={space}",
+            day(0),
+            day(2)
+        ),
+        None,
+    )
+    .await);
+    let bands: Vec<(String, &str, &str, i64, i64)> = hours
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| {
+            (
+                h["day"].as_str().unwrap().to_owned(),
+                h["from"].as_str().unwrap(),
+                h["to"].as_str().unwrap(),
+                h["slot_minutes"].as_i64().unwrap(),
+                h["capacity"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        bands,
+        vec![
+            (day(0).to_string(), "09:00", "12:00", 60, 10),
+            (day(1).to_string(), "15:00", "17:00", 30, 2)
+        ]
+    );
+    let too_long = format!("/api/bookable-spaces/hours?from={}&to={}", day(0), day(70));
+    assert_eq!(call(&ctx, &c, "GET", &too_long, None).await.status, 400);
+
     let slots = |n: i64| {
         let (ctx, c, space) = (&ctx, c.clone(), space.clone());
         async move {

@@ -1014,6 +1014,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookable-spaces/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le fasce d'apertura degli spazi prenotabili, giorno per giorno (orario normale, periodi,
+         *     chiusure e festività), per il calendario della segreteria. Permesso `payment.record`.
+         */
+        get: operations["bookable_spaces.hours"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings": {
         parameters: {
             query?: never;
@@ -15537,6 +15557,27 @@ export interface components {
              */
             refunds_cents: number;
         };
+        /** @description Una fascia d'apertura di uno spazio in un giorno. */
+        OpenHours: {
+            all_day: boolean;
+            /**
+             * Format: int32
+             * @description Posti per turno, se lo spazio è condiviso (un evento coi posti).
+             */
+            capacity?: number | null;
+            /** Format: date */
+            day: string;
+            /** @description Inizio e fine in ora locale (`HH:MM`); la giornata intera va da `00:00` a `24:00`. */
+            from: string;
+            /**
+             * Format: int64
+             * @description Durata di un turno.
+             */
+            slot_minutes: number;
+            /** Format: uuid */
+            space_id: string;
+            to: string;
+        };
         OpenRecovery: {
             /** Format: date */
             expires_on?: string | null;
@@ -21214,6 +21255,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookableSpace"][];
+                };
+            };
+        };
+    };
+    "bookable_spaces.hours": {
+        parameters: {
+            query: {
+                /** @description Dal giorno. */
+                from: string;
+                /** @description Al giorno compreso, al più 62 giorni dopo `from`. */
+                to: string;
+                /** @description Solo di questo spazio. */
+                space_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenHours"][];
+                };
+            };
+            /** @description `request.invalid`: un periodo al contrario o più lungo di 62 giorni */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

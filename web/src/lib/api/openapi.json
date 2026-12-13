@@ -3355,6 +3355,80 @@
         ]
       }
     },
+    "/bookable-spaces/hours": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Le fasce d'apertura degli spazi prenotabili, giorno per giorno (orario normale, periodi,\nchiusure e festività), per il calendario della segreteria. Permesso `payment.record`.",
+        "operationId": "bookable_spaces.hours",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Dal giorno.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Al giorno compreso, al più 62 giorni dopo `from`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "space_id",
+            "in": "query",
+            "description": "Solo di questo spazio.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenHours"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un periodo al contrario o più lungo di 62 giorni",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bookings": {
       "get": {
         "tags": [
@@ -53674,6 +53748,51 @@
             "type": "integer",
             "format": "int64",
             "description": "Rimborsi in contanti fatti dall'operatore e non ancora chiusi: escono dalla cassa."
+          }
+        }
+      },
+      "OpenHours": {
+        "type": "object",
+        "description": "Una fascia d'apertura di uno spazio in un giorno.",
+        "required": [
+          "space_id",
+          "day",
+          "from",
+          "to",
+          "slot_minutes",
+          "all_day"
+        ],
+        "properties": {
+          "all_day": {
+            "type": "boolean"
+          },
+          "capacity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Posti per turno, se lo spazio è condiviso (un evento coi posti)."
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "from": {
+            "type": "string",
+            "description": "Inizio e fine in ora locale (`HH:MM`); la giornata intera va da `00:00` a `24:00`."
+          },
+          "slot_minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Durata di un turno."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string"
           }
         }
       },
