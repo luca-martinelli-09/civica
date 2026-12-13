@@ -17,9 +17,12 @@ type Options<T> = { publicKey: T };
 
 /** Crea una passkey per l'account della sessione e la salva con il nome scelto. */
 export async function createPasskey(name: string): Promise<Schemas['PasskeyInfo']> {
-	const { ceremony_id, options } = await api<Schemas['Ceremony']>('/auth/passkeys/register/challenge', {
-		method: 'POST'
-	});
+	const { ceremony_id, options } = await api<Schemas['Ceremony']>(
+		'/auth/passkeys/register/challenge',
+		{
+			method: 'POST'
+		}
+	);
 	const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(
 		(options as Options<PublicKeyCredentialCreationOptionsJSON>).publicKey
 	);
@@ -32,9 +35,12 @@ export async function createPasskey(name: string): Promise<Schemas['PasskeyInfo'
 
 /** Accesso con una passkey di questo dominio: il dispositivo propone quelle salvate. */
 export async function signInWithPasskey(): Promise<void> {
-	const { ceremony_id, options } = await api<Schemas['Ceremony']>('/auth/passkeys/login/challenge', {
-		method: 'POST'
-	});
+	const { ceremony_id, options } = await api<Schemas['Ceremony']>(
+		'/auth/passkeys/login/challenge',
+		{
+			method: 'POST'
+		}
+	);
 	const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
 		(options as Options<PublicKeyCredentialRequestOptionsJSON>).publicKey
 	);
