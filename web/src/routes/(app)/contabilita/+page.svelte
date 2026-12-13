@@ -237,7 +237,7 @@
 			}
 		);
 		try {
-			await api('/movements/classify', {
+			await api('/movements/classification', {
 				method: 'POST',
 				body: {
 					movements,

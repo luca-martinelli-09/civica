@@ -253,7 +253,10 @@ async fn stesso_orario_nello_stesso_momento_una_sola_conferma(app: laravel::Appl
         &ctx,
         &c,
         "POST",
-        &format!("/api/bookings/{}/cancel", booking["id"].as_str().unwrap()),
+        &format!(
+            "/api/bookings/{}/cancellation",
+            booking["id"].as_str().unwrap()
+        ),
         Some(json!({"reason": "Pioggia"})),
     )
     .await;
@@ -587,7 +590,7 @@ async fn carnet_con_gli_ingressi_contati(app: laravel::Application) {
         &c,
         "POST",
         &format!(
-            "/api/bookings/{}/cancel",
+            "/api/bookings/{}/cancellation",
             second.body["id"].as_str().unwrap()
         ),
         Some(json!({"reason": "Pioggia"})),
@@ -999,7 +1002,7 @@ async fn sala_condivisa_coi_posti_e_solo_soci(app: laravel::Application) {
     assert_eq!(r.body["error"]["code"], "space.busy");
 
     // annullate tutte e due, l'orario torna libero e si può chiudere
-    let cancel = |id: &Value| format!("/api/bookings/{}/cancel", id.as_str().unwrap());
+    let cancel = |id: &Value| format!("/api/bookings/{}/cancellation", id.as_str().unwrap());
     ok_204(
         call(
             &ctx,
@@ -1522,7 +1525,7 @@ async fn in_attesa_sul_posto_e_lista_d_attesa(app: laravel::Application) {
     );
 
     // la segreteria conferma Marta; le email portano lo stato e il link firmato
-    let confirm = |id: &Value| format!("/api/bookings/{}/confirm", id.as_str().unwrap());
+    let confirm = |id: &Value| format!("/api/bookings/{}/confirmation", id.as_str().unwrap());
     assert_eq!(
         call(&ctx, &c, "POST", &confirm(&mine["id"]), None)
             .await
@@ -1604,7 +1607,10 @@ async fn in_attesa_sul_posto_e_lista_d_attesa(app: laravel::Application) {
     );
 
     // la segreteria rifiuta: l'orario si libera, Ugo riceve il motivo
-    let reject = format!("/api/bookings/{}/reject", waiting["id"].as_str().unwrap());
+    let reject = format!(
+        "/api/bookings/{}/rejection",
+        waiting["id"].as_str().unwrap()
+    );
     assert_eq!(
         call(
             &ctx,
@@ -2629,7 +2635,7 @@ async fn liste_d_ingresso_volontari_e_senza_rete(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/checkin-accesses/{access_id}/revoke"),
+            &format!("/api/checkin-accesses/{access_id}/revocation"),
             None,
         )
         .await,

@@ -11,11 +11,9 @@ use crate::AppState;
 use crate::actions::accounts::{Purpose, issue_to, notify};
 use crate::actions::contacts::clean_value;
 use crate::actions::data::account_email_changes as data;
-use crate::auth::{CurrentAccount, token_hash};
+use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::Valid;
-use crate::http::handlers::magic_links::TokenRequest;
-use crate::tenancy::Tenant;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -67,28 +65,5 @@ pub async fn store(
         json!({ "email": email }),
     )
     .await?;
-    Ok(NoContent)
-}
-
-/// Conferma la nuova email di accesso con il link ricevuto lì: da adesso si accede con lei.
-#[utoipa::path(post, path = "/auth/email-change/confirm", tag = "auth", request_body = TokenRequest,
-    responses((status = 204, description = "Email di accesso cambiata"),
-              (status = 400, body = ErrorBody, description = "`auth.token_invalid`"),
-              (status = 409, body = ErrorBody, description = "`auth.email_taken`")))]
-pub async fn confirm(
-    _tenant: Tenant,
-    Valid(req): Valid<TokenRequest>,
-) -> laravel::Result<NoContent> {
-    let (account_id, email) = data::consume_token(token_hash(&req.token))
-        .await?
-        .ok_or(AppError::TokenInvalid)?;
-    if data::taken(&email, account_id).await? {
-        return Err(AppError::EmailTaken.into());
-    }
-    data::act_as(account_id).await?;
-    let updated = data::set_email(account_id, &email).await?;
-    if updated == 0 {
-        return Err(AppError::TokenInvalid.into());
-    }
     Ok(NoContent)
 }

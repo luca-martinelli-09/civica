@@ -22,7 +22,7 @@
 	</AuthCard>
 {:else}
 	<NewPassword
-		endpoint="/auth/password-reset/confirm"
+		endpoint="/auth/password-reset/confirmation"
 		title={m.reset_title()}
 		description={m.reset_description()}
 		submitLabel={m.reset_submit()}

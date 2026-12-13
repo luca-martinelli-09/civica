@@ -112,7 +112,7 @@ async fn deleghe_e_referenti(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/person-relations/{rel}/end"),
+        &format!("/api/person-relations/{rel}/ending"),
         None,
     )
     .await;
@@ -254,7 +254,7 @@ async fn ruoli_e_relazioni_fra_organizzazioni(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/organization-relations/{rel}/end"),
+        &format!("/api/organization-relations/{rel}/ending"),
         None,
     )
     .await;

@@ -20,7 +20,7 @@
 			return;
 		}
 		try {
-			const second = await api<Schemas['SecondStep'] | undefined>('/auth/magic-link/confirm', {
+			const second = await api<Schemas['SecondStep'] | undefined>('/auth/magic-link/confirmation', {
 				method: 'POST',
 				body: { token } satisfies Schemas['TokenRequest']
 			});

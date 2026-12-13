@@ -6,7 +6,7 @@ use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::contacts::ensure_channels;
-use crate::actions::data::contact_logs::{Channel, ContactLog};
+use crate::actions::data::contact_logs::ContactLog;
 use crate::actions::tasks;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -15,16 +15,6 @@ use crate::http::handlers::structure::Saved;
 use crate::http::{Query, Valid};
 use crate::models::{self, ContactPolicy};
 use crate::support::time::from_naive;
-
-/// Canali di contatto in uso (le voci attive). È configurazione, non dati personali: basta un
-/// account (chi è assegnato a una cosa da fare registra il contatto anche senza `person.read`).
-#[utoipa::path(get, path = "/contact-channels", tag = "persons", security(("session" = [])),
-    responses((status = 200, body = Vec<Channel>)))]
-pub async fn channels(current: CurrentAccount) -> laravel::Result<Json<Vec<Channel>>> {
-    let locale = &current.tenant.default_locale;
-    let rows = crate::actions::data::contact_logs::channels(locale).await?;
-    Ok(Json(rows))
-}
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]

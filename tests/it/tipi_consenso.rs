@@ -300,7 +300,7 @@ async fn informative_dei_tipi(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/notices/{pubblicata}/publish"),
+            &format!("/api/notices/{pubblicata}/publication"),
             None
         )
         .await
@@ -330,7 +330,7 @@ async fn informative_dei_tipi(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/notices/{bozza}/publish"),
+        &format!("/api/notices/{bozza}/publication"),
         None,
     )
     .await;
@@ -390,7 +390,14 @@ async fn scheda_con_tipo_archiviato(app: laravel::Application) {
         .as_str()
         .unwrap()
         .to_owned();
-    ok(call(&ctx, &c, "POST", &format!("/api/notices/{n}/publish"), None).await);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/notices/{n}/publication"),
+        None,
+    )
+    .await);
     let mut ids = vec![];
     for nome in ["Eva", "Ugo"] {
         ids.push(
@@ -486,7 +493,7 @@ async fn pubblica(ctx: &Ctx, c: &str, entity: &Value, kind: &str) -> Value {
         ctx,
         c,
         "POST",
-        &format!("/api/notices/{}/publish", id.as_str().unwrap()),
+        &format!("/api/notices/{}/publication", id.as_str().unwrap()),
         None,
     )
     .await);

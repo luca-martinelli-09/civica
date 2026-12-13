@@ -23,7 +23,7 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<AssetCat
 /// Crea o aggiorna una categoria per codice. Permesso `inventory.manage`.
 #[utoipa::path(put, path = "/asset-categories", tag = "inventory", request_body = AssetCategory,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody, description = "`asset.invalid`")))]
-pub async fn upsert(
+pub async fn update(
     current: CurrentAccount,
     Valid(c): Valid<AssetCategory>,
 ) -> laravel::Result<NoContent> {

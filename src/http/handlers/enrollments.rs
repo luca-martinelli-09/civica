@@ -5,9 +5,7 @@ use crate::http::Query;
 use laravel::http::Json;
 use laravel::prelude::Authorizable as _;
 
-use crate::actions::enrollment_views::{
-    self, EnrollmentDetail, EnrollmentFacets, EnrollmentRow, EnrollmentsQuery,
-};
+use crate::actions::enrollment_views::{self, EnrollmentDetail, EnrollmentRow, EnrollmentsQuery};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::models::EnrollmentPolicy;
@@ -43,17 +41,5 @@ pub async fn show(
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
     Ok(Json(
         enrollment_views::detail(&current.tenant.default_locale, &enrollment).await?,
-    ))
-}
-
-/// I valori dei filtri delle iscrizioni: insegnanti, categorie, comuni, opzioni e add-on delle
-/// offerte. Permesso `person.read`.
-#[utoipa::path(get, path = "/enrollments/facets", tag = "offers", security(("session" = [])),
-    responses((status = 200, body = EnrollmentFacets),
-              (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn facets(current: CurrentAccount) -> laravel::Result<Json<EnrollmentFacets>> {
-    current.authorize(EnrollmentPolicy::view_any, ()).await?;
-    Ok(Json(
-        enrollment_views::facets(&current.tenant.default_locale).await?,
     ))
 }

@@ -60,7 +60,7 @@
 			} satisfies Schemas['ChangeInput']
 		});
 	const leave = () =>
-		api(`/standing-group-members/${target!.id}/end`, {
+		api(`/standing-group-members/${target!.id}/ending`, {
 			method: 'POST',
 			body: { valid_to: lastDay } satisfies Schemas['LeaveInput']
 		});

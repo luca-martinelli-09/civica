@@ -1,15 +1,12 @@
 //! Regole di prezzo dell'ente: elenco, catalogo dei campi, anteprima, salvataggio ed eliminazione.
 
 use crate::http::Valid;
-use chrono::NaiveDate;
 use laravel::http::{Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use serde_json::Value;
-use uuid::Uuid;
 
-use crate::actions::conditions::{self, CatalogField};
-use crate::actions::price_rules::{check_effect, delta, enrollment_facts, full_catalog};
+use crate::actions::conditions;
+use crate::actions::price_rules::{check_effect, full_catalog};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PricePolicy};
@@ -44,18 +41,8 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PriceRul
     Ok(Json(rows))
 }
 
-/// Campi che le condizioni e gli scaglioni delle regole di prezzo possono usare.
-/// Permesso `person.read`.
-#[utoipa::path(get, path = "/price-rules/catalog", tag = "money", security(("session" = [])),
-    responses((status = 200, body = Vec<CatalogField>)))]
-pub async fn catalog(current: CurrentAccount) -> laravel::Result<Json<Vec<CatalogField>>> {
-    current.authorize(PricePolicy::view_any, ()).await?;
-    let fields = full_catalog(&current.tenant.default_locale).await?;
-    Ok(Json(fields))
-}
-
 /// Codice, nome, condizione ed effetto di una regola, contro il catalogo dei campi.
-async fn validate(locale: &str, r: &PriceRule) -> Result<(), AppError> {
+pub(crate) async fn validate(locale: &str, r: &PriceRule) -> Result<(), AppError> {
     let ok = !r.code.is_empty()
         && r.code
             .chars()
@@ -81,54 +68,6 @@ async fn validate(locale: &str, r: &PriceRule) -> Result<(), AppError> {
 pub(crate) async fn save(locale: &str, r: &PriceRule) -> Result<(), AppError> {
     validate(locale, r).await?;
     crate::actions::data::price_rules::upsert(locale, r).await
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct RulePreview {
-    pub enrollment_id: Uuid,
-    pub person_name: String,
-    pub offer_name: String,
-    pub enrolled_on: NaiveDate,
-    /// La condizione vale per questa iscrizione.
-    pub matches: bool,
-    /// Listino scontabile dell'iscrizione.
-    pub base_cents: i64,
-    /// Effetto della sola regola sul listino scontabile (negativo = sconto).
-    pub delta_cents: i64,
-}
-
-/// Prova una regola, senza salvarla, sulle ultime 30 iscrizioni vive: a chi si applica e di quanto
-/// cambierebbe il listino scontabile, da sola. Permesso `offer.manage`.
-#[utoipa::path(post, path = "/price-rules/preview", tag = "money", request_body = PriceRule,
-    security(("session" = [])),
-    responses((status = 200, body = Vec<RulePreview>), (status = 400, body = ErrorBody, description = "`price.invalid` (con `detail`)")))]
-pub async fn preview(
-    current: CurrentAccount,
-    Valid(r): Valid<PriceRule>,
-) -> laravel::Result<Json<Vec<RulePreview>>> {
-    let locale = &current.tenant.default_locale;
-    current.authorize(PricePolicy::manage, ()).await?;
-    validate(locale, &r).await?;
-    let rows = crate::actions::data::price_rules::recent_enrollments(locale).await?;
-    let mut out = vec![];
-    for (enrollment_id, person_name, offer_name, enrolled_on, lines) in rows {
-        let facts = enrollment_facts(enrollment_id, enrolled_on).await?;
-        let matches = conditions::evaluate(&r.condition, &facts);
-        out.push(RulePreview {
-            enrollment_id,
-            person_name,
-            offer_name,
-            enrolled_on,
-            matches,
-            base_cents: lines.iter().sum(),
-            delta_cents: if matches {
-                lines.iter().map(|l| delta(&r.effect, *l, &facts)).sum()
-            } else {
-                0
-            },
-        });
-    }
-    Ok(Json(out))
 }
 
 /// Nuova regola di prezzo, o modifica di quella con lo stesso codice: vale per gli addebiti futuri.

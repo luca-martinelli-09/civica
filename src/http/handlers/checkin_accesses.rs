@@ -3,8 +3,7 @@
 
 use crate::http::Valid;
 use chrono::{DateTime, Utc};
-use laravel::db::{self, values};
-use laravel::http::{Created, Json, NoContent};
+use laravel::http::{Created, Json};
 use laravel::model::create;
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
@@ -103,23 +102,4 @@ pub async fn store(
     .await?
     .id;
     Ok(Created(NewAccess { id, code }))
-}
-
-/// Revoca un codice d'accesso. Permesso `structure.manage`.
-#[utoipa::path(post, path = "/checkin-accesses/{checkin_access}/revoke", tag = "bookings", params(("checkin_access" = Uuid, Path)),
-    security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn revoke(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<NoContent> {
-    current.authorize(SpacePolicy::manage, ()).await?;
-    let done = models::CheckinAccess::query()
-        .filter(models::CheckinAccess::id.eq(id))
-        .filter(models::CheckinAccess::revoked_at.is_null())
-        .update_values(values! { revoked_at: db::raw!("now()") })
-        .await?;
-    if done == 0 {
-        return Err(AppError::NotFound.into());
-    }
-    Ok(NoContent)
 }

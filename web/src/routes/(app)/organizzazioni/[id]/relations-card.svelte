@@ -70,7 +70,7 @@
 	const end = (r: L) =>
 		(confirmation = {
 			title: m.relations_end({ name: r.other_name }),
-			run: () => api(`/organization-relations/${r.id}/end`, { method: 'POST' })
+			run: () => api(`/organization-relations/${r.id}/ending`, { method: 'POST' })
 		});
 
 	type L = Schemas['OrganizationLink'];

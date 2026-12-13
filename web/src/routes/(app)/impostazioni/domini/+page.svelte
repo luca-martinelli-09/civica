@@ -53,7 +53,7 @@
 	}
 
 	const verify = (d: string) =>
-		run(d, () => api(`/domains/${encodeURIComponent(d)}/verify`, { method: 'POST' }));
+		run(d, () => api(`/domains/${encodeURIComponent(d)}/verification`, { method: 'POST' }));
 	const remove = (d: string) =>
 		run(d, () => api(`/domains/${encodeURIComponent(d)}`, { method: 'DELETE' }));
 

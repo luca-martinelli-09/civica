@@ -1,13 +1,11 @@
 //! I codici di condotta da accettare dal portale, per sé e per i minori di cui si è tutori.
 
-use crate::http::Valid;
-use laravel::http::{Json, NoContent};
+use laravel::http::Json;
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::safeguarding::{ConductCode, latest_code};
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
 use crate::models::LegalEntity;
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -46,25 +44,4 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PortalCo
         }
     }
     Ok(Json(out))
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct PortalAcceptInput {
-    pub conduct_code_id: Uuid,
-    pub person_id: Uuid,
-}
-
-/// Accetta il codice per sé o per un minore di cui si è tutori. Basta l'accesso.
-#[utoipa::path(post, path = "/portal/conduct/accept", tag = "safeguarding", request_body = PortalAcceptInput,
-    security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn accept(
-    current: CurrentAccount,
-    Valid(a): Valid<PortalAcceptInput>,
-) -> laravel::Result<NoContent> {
-    crate::actions::portal::visible(current.person_id, a.person_id).await?;
-    crate::actions::safeguarding::accept(a.conduct_code_id, a.person_id, "portal", current.id)
-        .await?;
-    Ok(NoContent)
 }

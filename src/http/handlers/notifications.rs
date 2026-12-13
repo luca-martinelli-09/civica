@@ -2,7 +2,7 @@
 //! d'accesso.
 
 use chrono::{DateTime, Utc};
-use laravel::http::{Json, NoContent};
+use laravel::http::Json;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -56,12 +56,4 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Notification
         })
         .collect();
     Ok(Json(NotificationCenter { unread, items }))
-}
-
-/// Segna come viste tutte le comunicazioni ricevute fin qui. Basta l'accesso.
-#[utoipa::path(post, path = "/notifications/seen", tag = "portal", security(("session" = [])),
-    responses((status = 204)))]
-pub async fn mark_seen(current: CurrentAccount) -> laravel::Result<NoContent> {
-    data::mark_seen(current.id).await?;
-    Ok(NoContent)
 }

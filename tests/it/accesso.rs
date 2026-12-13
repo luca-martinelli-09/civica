@@ -95,7 +95,7 @@ async fn reimpostazione_della_password(app: laravel::Application) {
     let res = post(
         &ctx,
         &ctx.b,
-        "/api/auth/password-reset/confirm",
+        "/api/auth/password-reset/confirmation",
         None,
         json!({ "token": token, "password": "nuova-password-1" }),
     )
@@ -105,7 +105,7 @@ async fn reimpostazione_della_password(app: laravel::Application) {
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/password-reset/confirm",
+        "/api/auth/password-reset/confirmation",
         None,
         json!({ "token": token, "password": "corta" }),
     )
@@ -135,7 +135,7 @@ async fn reimpostazione_della_password(app: laravel::Application) {
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/password-reset/confirm",
+        "/api/auth/password-reset/confirmation",
         None,
         json!({ "token": token, "password": "nuova-password-1" }),
     )
@@ -164,7 +164,7 @@ async fn reimpostazione_della_password(app: laravel::Application) {
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/password-reset/confirm",
+        "/api/auth/password-reset/confirmation",
         None,
         json!({ "token": token, "password": "altra-password-2" }),
     )
@@ -193,7 +193,7 @@ async fn link_di_accesso_monouso(app: laravel::Application) {
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/magic-link/confirm",
+        "/api/auth/magic-link/confirmation",
         None,
         json!({ "token": token }),
     )
@@ -206,7 +206,7 @@ async fn link_di_accesso_monouso(app: laravel::Application) {
     let again = post(
         &ctx,
         &ctx.a,
-        "/api/auth/magic-link/confirm",
+        "/api/auth/magic-link/confirmation",
         None,
         json!({ "token": token }),
     )
@@ -310,7 +310,7 @@ async fn invito_e_attivazione(app: laravel::Application) {
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/invitation/accept",
+        "/api/auth/invitation/acceptance",
         None,
         json!({ "token": token(&payload), "password": "password-di-carla" }),
     )

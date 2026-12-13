@@ -36,7 +36,7 @@ async fn accept(ctx: &Ctx, link: &str) -> String {
         &ctx.app,
         "POST",
         &ctx.a,
-        "/api/auth/invitation/accept",
+        "/api/auth/invitation/acceptance",
         None,
         Some(json!({"token": token, "password": "password-di-famiglia"})),
     )

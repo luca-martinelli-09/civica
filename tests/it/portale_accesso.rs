@@ -143,7 +143,7 @@ async fn password_cambiata_da_dentro(app: laravel::Application) {
         &ctx.app,
         "POST",
         &ctx.a,
-        "/api/auth/magic-link/confirm",
+        "/api/auth/magic-link/confirmation",
         None,
         Some(json!({"token": token(&payload)})),
     )
@@ -181,7 +181,7 @@ async fn email_di_accesso_con_conferma(app: laravel::Application) {
                 &ctx.app,
                 "POST",
                 &ctx.a,
-                "/api/auth/email-change/confirm",
+                "/api/auth/email-change/confirmation",
                 None,
                 Some(json!({"token": token})),
             )
@@ -243,7 +243,7 @@ async fn email_di_accesso_con_conferma(app: laravel::Application) {
         &ctx.app,
         "POST",
         &ctx.b,
-        "/api/auth/email-change/confirm",
+        "/api/auth/email-change/confirmation",
         None,
         Some(json!({"token": token(&payload)})),
     )
@@ -342,7 +342,14 @@ async fn testo_delle_informative_dal_portale(app: laravel::Application) {
                 "self_consent_age": 14, "guardian_signature_rule": "one"}))).await)["id"]
                 .as_str().unwrap().to_owned();
             if publish {
-                ok(call(ctx, &c, "POST", &format!("/api/notices/{id}/publish"), None).await);
+                ok(call(
+                    ctx,
+                    &c,
+                    "POST",
+                    &format!("/api/notices/{id}/publication"),
+                    None,
+                )
+                .await);
             }
             id
         }

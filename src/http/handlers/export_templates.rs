@@ -3,7 +3,6 @@
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
-use axum::response::Response;
 use laravel::http::{Created, NoContent};
 use laravel::prelude::{Authorizable as _, Inject, Params};
 use uuid::Uuid;
@@ -11,7 +10,6 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::actions::data::export_templates as data;
 use crate::actions::data::export_templates::ExportTemplateInput;
-use crate::actions::exports::{build, file};
 use crate::actions::lists::ListParams;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -104,17 +102,4 @@ pub async fn update(
         return Err(AppError::NotFound.into());
     }
     Ok(NoContent)
-}
-
-/// Il file del modello, generato ora. Permesso `export.manage`.
-#[utoipa::path(get, path = "/export-templates/{export_template}/file", tag = "exports", params(("export_template" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
-pub async fn download(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<Response> {
-    current.authorize(ExportPolicy::manage, ()).await?;
-    let (name, kind, data, _) = build(id, current.id).await?;
-    data::audit_export(current.id, id).await?;
-    Ok(file(name, kind, data))
 }

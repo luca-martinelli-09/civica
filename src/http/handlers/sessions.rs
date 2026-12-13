@@ -77,7 +77,7 @@ pub async fn store(
     Ok(LoginOutcome::Session(jar))
 }
 
-/// Dopo la password serve il codice della verifica in due passaggi (`/auth/2fa/verify`).
+/// Dopo la password serve il codice della verifica in due passaggi (`/auth/2fa/verification`).
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct SecondStep {
     /// Valido 5 minuti, da mandare con il codice.

@@ -201,7 +201,7 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/movements/classify",
+        "/api/movements/classification",
         Some(json!({
         "movements": [{"source": "payment", "source_id": contanti}],
         "add_tag_ids": [sagra], "cost_center_id": centro})),
@@ -331,7 +331,7 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/movements/classify",
+        "/api/movements/classification",
         Some(json!({
         "movements": [{"source": "payment", "source_id": contanti}], "remove_tag_ids": [sagra]})),
     )
@@ -369,7 +369,7 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/movements/classify",
+        "/api/movements/classification",
         Some(json!({"movements": [{"source": "expense", "source_id": spesa}], "cash_account_id": cassa})),
     )
     .await;
@@ -378,7 +378,7 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/movements/classify",
+        "/api/movements/classification",
         Some(json!({"movements": [{"source": "payment", "source_id": assegno}], "cash_account_id": banca})),
     )
     .await);

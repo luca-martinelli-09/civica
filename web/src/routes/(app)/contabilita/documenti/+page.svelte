@@ -299,7 +299,7 @@
 	description={m.invoice_issue_hint()}
 	submitLabel={m.invoice_issue()}
 	doneMessage={m.invoice_issued()}
-	onsubmit={() => api(`/invoice-drafts/${issuing!.id}/issue`, { method: 'POST' })}
+	onsubmit={() => api(`/invoice-drafts/${issuing!.id}/issuance`, { method: 'POST' })}
 />
 
 <InvoiceCreditNoteDialog bind:invoice={crediting} />

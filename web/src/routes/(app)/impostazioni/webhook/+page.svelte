@@ -45,7 +45,7 @@
 	async function test(id: string) {
 		error = null;
 		try {
-			await api(`/webhooks/${id}/test`, { method: 'POST' });
+			await api(`/webhooks/${id}/tests`, { method: 'POST' });
 			setTimeout(() => invalidateAll(), 1500);
 		} catch (e) {
 			fail(e);

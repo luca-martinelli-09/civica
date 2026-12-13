@@ -47,7 +47,7 @@
 		try {
 			const common = { mode, code: mode === 'apply' ? code : null, confirm };
 			report = await api<Schemas['ConfigImportReport']>(
-				source?.profile ? `/profiles/${source.profile}/apply` : '/config/import',
+				source?.profile ? `/profiles/${source.profile}/application` : '/config/import',
 				{ method: 'POST', body: source?.profile ? common : { ...common, yaml } }
 			);
 			applied = mode === 'apply';

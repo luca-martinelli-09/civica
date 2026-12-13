@@ -148,7 +148,7 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
             &ctx,
             &m,
             "POST",
-            &format!("/api/portal/engagements/{em}/acknowledge"),
+            &format!("/api/portal/engagements/{em}/acknowledgement"),
             None
         )
         .await
@@ -160,7 +160,7 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
             &ctx,
             &m,
             "POST",
-            &format!("/api/portal/engagements/{es}/acknowledge"),
+            &format!("/api/portal/engagements/{es}/acknowledgement"),
             None
         )
         .await
@@ -236,7 +236,7 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
             &ctx,
             &m,
             "POST",
-            &format!("/api/payee-accounts/{account}/verify"),
+            &format!("/api/payee-accounts/{account}/verification"),
             None
         )
         .await
@@ -255,7 +255,7 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/payee-accounts/{sara_account}/verify"),
+        &format!("/api/payee-accounts/{sara_account}/verification"),
         None,
     )
     .await;
@@ -268,7 +268,7 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/payee-accounts/{account}/verify"),
+            &format!("/api/payee-accounts/{account}/verification"),
             None
         )
         .await
@@ -530,7 +530,7 @@ async fn soglie_registro_dei_volontari_e_rimborsi(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/payee-accounts/{account}/verify"),
+            &format!("/api/payee-accounts/{account}/verification"),
             None
         )
         .await

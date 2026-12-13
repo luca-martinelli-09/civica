@@ -2438,7 +2438,7 @@ async fn detrazione_per_voce_e_ricevuta_riemessa(app: laravel::Application) {
         Some(body),
     )
     .await);
-    let reissue_path = format!("/api/fiscal-documents/{old}/reissue");
+    let reissue_path = format!("/api/fiscal-documents/{old}/reissues");
     let new = ok(call(
         &ctx,
         &c,
@@ -3123,7 +3123,7 @@ async fn estratto_conto_abbinato_agli_incassi(app: laravel::Application) {
                04/11/2026;45,00;Quota corso Verdi Bea;VERDI BEA\n05/11/2026;-12,50;Commissioni bancarie;\n\
                06/11/2026;90,00;Quote figli famiglia Rossi;ROSSI MARIO\n";
     let import = |ctx: &Ctx, c: &str, account: &str| {
-        let path = format!("/api/bank/import?cash_account_id={account}");
+        let path = format!("/api/bank/imports?cash_account_id={account}");
         let (app, slug, c) = (ctx.app.clone(), ctx.a.clone(), c.to_owned());
         async move {
             crate::common::send_raw(

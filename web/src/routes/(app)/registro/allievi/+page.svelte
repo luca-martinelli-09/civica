@@ -62,7 +62,7 @@
 				staff_person_id: t.person_id
 			} satisfies Schemas['ScheduleInput']
 		});
-		await api(`/offers/${course.offer_id}/occurrences/generate`, { method: 'POST', body: {} });
+		await api(`/offers/${course.offer_id}/occurrences/generation`, { method: 'POST', body: {} });
 	}
 </script>
 

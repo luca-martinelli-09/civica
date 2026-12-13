@@ -64,7 +64,7 @@ async fn i_miei_dati_nel_portale(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/notices/{id}/publish"),
+            &format!("/api/notices/{id}/publication"),
             None,
         )
         .await);

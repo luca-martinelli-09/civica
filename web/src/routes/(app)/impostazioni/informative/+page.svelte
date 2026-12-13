@@ -82,7 +82,7 @@
 	async function publish(n: Schemas['Notice']) {
 		error = null;
 		try {
-			await api(`/notices/${n.id}/publish`, { method: 'POST' });
+			await api(`/notices/${n.id}/publication`, { method: 'POST' });
 			await invalidateAll();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();

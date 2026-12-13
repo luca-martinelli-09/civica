@@ -35,7 +35,7 @@ pub(crate) async fn account_for(
         &ctx.app,
         "POST",
         &ctx.a,
-        "/api/auth/invitation/accept",
+        "/api/auth/invitation/acceptance",
         None,
         Some(json!({"token": token, "password": "password-della-persona"})),
     )
@@ -346,7 +346,7 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/notices/{privacy}/publish"),
+        &format!("/api/notices/{privacy}/publication"),
         None,
     )
     .await);
@@ -479,7 +479,7 @@ async fn tessera_digitale_con_verifica(app: laravel::Application) {
         &ctx.app,
         "POST",
         &ctx.a,
-        "/api/auth/invitation/accept",
+        "/api/auth/invitation/acceptance",
         None,
         Some(json!({"token": token, "password": "password-di-marta"})),
     )

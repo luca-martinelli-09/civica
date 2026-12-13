@@ -5,9 +5,9 @@ use std::collections::HashMap;
 
 use crate::http::Valid;
 use chrono::{DateTime, Utc};
-use laravel::http::{Json, NoContent};
+use laravel::http::Json;
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::prelude::Authorizable as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -18,7 +18,7 @@ use crate::actions::persons::validate;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::models::{Media, Person, PersonMerge, PersonMergePolicy};
+use crate::models::{Person, PersonMerge, PersonMergePolicy};
 use crate::permissions::PERSON_MERGE;
 use crate::support::time::to_utc;
 use crate::tenancy::start_operation;
@@ -211,43 +211,4 @@ pub async fn index(
         })
         .collect();
     Ok(Json(rows))
-}
-
-/// Annulla una fusione: le due schede tornano come prima. Permesso `person.merge`.
-#[utoipa::path(post, path = "/merges/{merge}/undo", tag = "persons", params(("merge" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204, description = "Annullata"),
-              (status = 404, body = ErrorBody, description = "`not_found`: inesistente, già annullata o scaduta")))]
-// la fusione si legge bloccata e solo se ancora annullabile: niente binding del modello
-pub async fn undo(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<NoContent> {
-    current.authorize(PersonMergePolicy::update, ()).await?;
-    let mut merge = PersonMerge::query()
-        .filter(PersonMerge::id.eq(id) & PersonMerge::is_undoable())
-        .lock_for_update()
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    update!(merge {
-        undone_at: laravel::now().timestamp(),
-        undone_by_account_id: current.id,
-    })
-    .await?;
-    let (operation, kept) = (merge.operation_id, merge.kept_person_id);
-    start_operation().await?;
-    crate::actions::data::merges::undo_operation(operation).await?;
-    // la copia della foto fatta dalla fusione, che l'audit non vede
-    let copies = crate::actions::data::merges::photo_copies(id).await?;
-    for copy in copies {
-        if let Some(m) = Media::find(copy).await? {
-            media::delete(m).await?;
-        }
-    }
-    events::emit(
-        "person.merge_undone",
-        "person",
-        kept,
-        json!({"merge_id": id}),
-    )
-    .await?;
-    Ok(NoContent)
 }

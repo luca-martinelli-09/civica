@@ -28,12 +28,12 @@ const LIMITS: &[(&str, i32, i32)] = &[
     ("/api/auth/magic-link", 10, 600),
     // accessi: il limite per email c'è già, questo ferma chi prova tante email dallo stesso indirizzo
     ("/api/auth/login", 30, 600),
-    ("/api/auth/2fa/verify", 30, 600),
+    ("/api/auth/2fa/verification", 30, 600),
     ("/api/platform/login", 10, 900),
-    ("/api/platform/2fa/confirm", 10, 900),
-    ("/api/platform/2fa/verify", 10, 900),
+    ("/api/platform/2fa/confirmation", 10, 900),
+    ("/api/platform/2fa/verification", 10, 900),
     // l'invito di un operatore: chi prova token a caso
-    ("/api/platform/invitation/accept", 10, 900),
+    ("/api/platform/invitation/acceptance", 10, 900),
     ("/api/oauth/register", 20, 3600),
     ("/api/oauth/token", 60, 600),
     // i figli dal portale: oltre al tetto per account, chi crea account in serie

@@ -101,7 +101,7 @@
 	const end = (a: A) =>
 		(confirmation = {
 			title: m.access_remove({ role: a.role_name }),
-			run: () => api(`/role-assignments/${a.id}/end`, { method: 'POST' })
+			run: () => api(`/role-assignments/${a.id}/ending`, { method: 'POST' })
 		});
 	const columns: Column<A>[] = [
 		{ label: m.access_role(), cell: roleCell, primary: true },

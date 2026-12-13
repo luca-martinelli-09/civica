@@ -92,7 +92,7 @@
 						: [
 								{
 									label: m.console_restore(),
-									onselect: () => act('/restore', m.console_restored())
+									onselect: () => act('/restoration', m.console_restored())
 								}
 							]),
 					{ label: m.console_delete(), onselect: () => ((confirmSlug = ''), (deleting = true)) }
@@ -127,7 +127,7 @@
 		{/snippet}
 		{#snippet action()}
 			{#if !t.archive_expired}
-				<Button variant="outline" onclick={() => act('/restore', m.console_restored())}
+				<Button variant="outline" onclick={() => act('/restoration', m.console_restored())}
 					>{m.console_restore()}</Button
 				>
 			{/if}

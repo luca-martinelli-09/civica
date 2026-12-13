@@ -24,7 +24,7 @@
 	onMount(async () => {
 		if (!token) return;
 		try {
-			const account = await api<Schemas['HandoffAccount']>('/auth/handoff/check', {
+			const account = await api<Schemas['HandoffAccount']>('/auth/handoff/checks', {
 				method: 'POST',
 				body: { token } satisfies Schemas['TokenRequest']
 			});
@@ -38,7 +38,7 @@
 		if (!token) return;
 		busy = true;
 		try {
-			await api('/auth/handoff/redeem', {
+			await api('/auth/handoff/redemption', {
 				method: 'POST',
 				body: { token } satisfies Schemas['TokenRequest']
 			});

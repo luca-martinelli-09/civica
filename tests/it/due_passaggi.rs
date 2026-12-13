@@ -105,7 +105,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let wrong = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/enable",
+        "/api/auth/2fa/activation",
         Some(&cookie),
         json!({ "code": "000000" }),
     )
@@ -116,7 +116,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let enabled = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/enable",
+        "/api/auth/2fa/activation",
         Some(&cookie),
         json!({ "code": used }),
     )
@@ -138,7 +138,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/disable",
+        "/api/auth/2fa/deactivation",
         Some(&cookie),
         json!({ "code": recovery[9] }),
     )
@@ -155,7 +155,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let res = post(
         &ctx,
         &ctx.b,
-        "/api/auth/2fa/verify",
+        "/api/auth/2fa/verification",
         None,
         json!({ "challenge": challenge, "code": code_at(&secret, 1) }),
     )
@@ -164,7 +164,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/verify",
+        "/api/auth/2fa/verification",
         None,
         json!({ "challenge": challenge, "code": used }),
     )
@@ -174,7 +174,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/verify",
+        "/api/auth/2fa/verification",
         None,
         json!({ "challenge": challenge, "code": code_at(&secret, 1) }),
     )
@@ -184,7 +184,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/verify",
+        "/api/auth/2fa/verification",
         None,
         json!({ "challenge": challenge, "code": recovery[0] }),
     )
@@ -205,7 +205,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/verify",
+        "/api/auth/2fa/verification",
         None,
         json!({ "challenge": challenge, "code": typed }),
     )
@@ -220,7 +220,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/verify",
+        "/api/auth/2fa/verification",
         None,
         json!({ "challenge": challenge, "code": recovery[0] }),
     )
@@ -253,7 +253,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/magic-link/confirm",
+        "/api/auth/magic-link/confirmation",
         None,
         json!({ "token": crate::accesso::token(&payload) }),
     )
@@ -265,9 +265,16 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     // i codici sbagliati restano contati anche se la risposta è un errore: poi stop
     let wrong = json!({ "challenge": res.body["challenge"], "code": "sbagliato" });
     for _ in 0..5 {
-        post(&ctx, &ctx.a, "/api/auth/2fa/verify", None, wrong.clone()).await;
+        post(
+            &ctx,
+            &ctx.a,
+            "/api/auth/2fa/verification",
+            None,
+            wrong.clone(),
+        )
+        .await;
     }
-    let res = post(&ctx, &ctx.a, "/api/auth/2fa/verify", None, wrong).await;
+    let res = post(&ctx, &ctx.a, "/api/auth/2fa/verification", None, wrong).await;
     assert_eq!(res.body["error"]["code"], "auth.too_many_attempts");
 }
 
@@ -294,7 +301,7 @@ async fn senza_obbligo_si_disattiva_con_un_codice(app: laravel::Application) {
     post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/enable",
+        "/api/auth/2fa/activation",
         Some(&cookie),
         json!({ "code": code_at(&secret, 0) }),
     )
@@ -316,7 +323,7 @@ async fn senza_obbligo_si_disattiva_con_un_codice(app: laravel::Application) {
     let res = post(
         &ctx,
         &ctx.a,
-        "/api/auth/2fa/disable",
+        "/api/auth/2fa/deactivation",
         Some(&cookie),
         json!({ "code": code_at(&secret, 1) }),
     )

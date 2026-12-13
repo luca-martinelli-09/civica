@@ -201,7 +201,7 @@ async fn integrazione_legge_le_iscrizioni_con_la_chiave(app: laravel::Applicatio
         &ctx,
         &c,
         "POST",
-        &format!("/api/api-keys/{}/revoke", key["id"].as_str().unwrap()),
+        &format!("/api/api-keys/{}/revocation", key["id"].as_str().unwrap()),
         None,
     )
     .await);

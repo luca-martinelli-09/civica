@@ -164,7 +164,7 @@ pub(crate) async fn operator_session(
     let (status, body, active) = console_call(
         ctx,
         "POST",
-        "/api/platform/2fa/confirm",
+        "/api/platform/2fa/confirmation",
         Some(&setup),
         Some(json!({"code": totp_code(&secret, 0)})),
     )

@@ -79,7 +79,7 @@ async fn consensi_dei_minori_e_versioni(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/notices/{v1}/publish"),
+            &format!("/api/notices/{v1}/publication"),
             None
         )
         .await
@@ -161,7 +161,7 @@ async fn consensi_dei_minori_e_versioni(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/notices/{v2}/publish"),
+        &format!("/api/notices/{v2}/publication"),
         None,
     )
     .await);
@@ -200,7 +200,7 @@ async fn consensi_dei_minori_e_versioni(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/notices/{privacy}/publish"),
+        &format!("/api/notices/{privacy}/publication"),
         None,
     )
     .await);

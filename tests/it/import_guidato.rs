@@ -52,7 +52,7 @@ async fn run(ctx: &Ctx, c: &str, id: &str, mapping: &Value, dry_run: bool) -> Va
         ctx,
         c,
         "POST",
-        &format!("/api/imports/{id}/run"),
+        &format!("/api/imports/{id}/runs"),
         Some(json!({"mapping": mapping, "dry_run": dry_run})),
     )
     .await)
@@ -145,7 +145,7 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
         &ctx,
         &c,
         "POST",
-        &format!("/api/imports/{dry_id}/run"),
+        &format!("/api/imports/{dry_id}/runs"),
         Some(json!({"mapping": {}, "dry_run": false})),
     )
     .await;
@@ -220,14 +220,21 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
         &ctx,
         &c,
         "POST",
-        &format!("/api/imports/{dry_id}/undo"),
+        &format!("/api/imports/{dry_id}/reversal"),
         None,
     )
     .await;
     assert_eq!(blocked.status, 409, "{}", blocked.body);
     assert_eq!(blocked.body["error"]["code"], "import.undo_blocked");
     for id in [&loans_id, &rates_id, &dry_id] {
-        let r = call(&ctx, &c, "POST", &format!("/api/imports/{id}/undo"), None).await;
+        let r = call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/imports/{id}/reversal"),
+            None,
+        )
+        .await;
         assert_eq!(r.status, 204, "{}", r.body);
     }
     assert_eq!(counts(&ctx).await, before, "l'ente torna com'era");

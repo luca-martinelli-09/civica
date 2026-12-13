@@ -8,7 +8,6 @@ use laravel::prelude::{Authorizable as _, Inject, Params};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::data::membership_period_charges::ChargeCandidate;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::membership_fees::{FeePay, FeePayer, FeeSaved, fee_charge, fee_method};
@@ -17,20 +16,6 @@ use crate::http::handlers::memberships::Period;
 use crate::models::MembershipPolicy;
 use crate::permissions::PAYMENT_RECORD;
 use crate::support::time::to_naive;
-
-/// Gli addebiti del socio che si possono collegare al periodo: non annullati e non già di un altro
-/// periodo; prima le quote associative dell'anno del periodo, poi i più recenti. Permesso `membership.admit`.
-#[utoipa::path(get, path = "/memberships/{membership}/periods/{period}/charge-candidates", tag = "members",
-    params(("membership" = Uuid, Path), ("period" = Uuid, Path)), security(("session" = [])),
-    responses((status = 200, body = Vec<ChargeCandidate>), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn candidates(
-    current: CurrentAccount,
-    Params((id, period)): Params<(Uuid, Uuid)>,
-) -> laravel::Result<Json<Vec<ChargeCandidate>>> {
-    current.authorize(MembershipPolicy::admit, ()).await?;
-    let rows = crate::actions::data::membership_period_charges::candidates(id, period).await?;
-    Ok(Json(rows))
-}
 
 #[laravel::input]
 #[validate(anyone)]

@@ -21,7 +21,7 @@ use crate::support::time::to_utc;
     responses((status = 200, description = "PDF (la segreteria, o la persona intestataria e la sua famiglia)", content_type = "application/pdf"),
               (status = 404, body = ErrorBody, description = "`not_found`"),
               (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
-pub async fn pdf(
+pub async fn show(
     state: Inject<AppState>,
     current: CurrentAccount,
     Params(id): Params<Uuid>,

@@ -198,7 +198,7 @@ async fn esporta_importa_identico(app: laravel::Application) {
         &a,
         "POST",
         &format!(
-            "/api/notices/{}/publish",
+            "/api/notices/{}/publication",
             notice.body["id"].as_str().unwrap()
         ),
         None,
@@ -282,7 +282,7 @@ async fn esporta_importa_identico(app: laravel::Application) {
         &ctx.b,
         &b,
         "POST",
-        "/api/auth/2fa/enable",
+        "/api/auth/2fa/activation",
         Some(json!({"code": code_at(&secret, 0)})),
     )
     .await;

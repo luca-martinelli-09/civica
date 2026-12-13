@@ -1,15 +1,12 @@
 //! Detrazioni dell'anno di tutti i paganti, anche come file.
 
 use crate::http::Query;
-use axum::response::Response;
 use laravel::http::Json;
 use laravel::prelude::{Authorizable as _, Inject};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::fiscal::{
-    BY_ENTITY, DeductionSummary, summary, tax_summary_table, year_or_last,
-};
+use crate::actions::fiscal::{BY_ENTITY, DeductionSummary, summary, year_or_last};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::PaymentPolicy;
@@ -56,30 +53,4 @@ pub async fn index(
     Query(q): Query<EntitySummaryQuery>,
 ) -> laravel::Result<Json<Vec<DeductionSummary>>> {
     Ok(Json(entity_summary(&state, &current, &q).await?))
-}
-
-/// Le stesse detrazioni come file, una riga per pagante, beneficiario e detrazione. Permesso `person.read`.
-#[utoipa::path(get, path = "/fiscal/tax-summary/export", tag = "money", params(EntitySummaryQuery),
-    security(("session" = [])),
-    responses((status = 200, description = "File", content_type = "application/octet-stream")))]
-pub async fn export(
-    state: Inject<AppState>,
-    current: CurrentAccount,
-    Query(q): Query<EntitySummaryQuery>,
-) -> Result<Response, AppError> {
-    let year = year_or_last(q.year);
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let table = tax_summary_table(
-        &current.tenant.default_locale,
-        year.into(),
-        q.legal_entity_id,
-    )
-    .await?;
-    table
-        .download(
-            q.format.unwrap_or(FileFormat::Csv),
-            state.pdf_service.as_deref(),
-            &format!("Detrazioni {year}"),
-        )
-        .await
 }

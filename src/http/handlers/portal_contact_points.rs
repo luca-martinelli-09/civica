@@ -25,7 +25,11 @@ pub struct PortalContactPointInput {
 }
 
 /// Il recapito, se è della persona e chi accede ne può cambiare i dati; altrimenti non esiste.
-async fn owned(me: Uuid, person: Uuid, id: Uuid) -> Result<models::ContactPoint, AppError> {
+pub(crate) async fn owned(
+    me: Uuid,
+    person: Uuid,
+    id: Uuid,
+) -> Result<models::ContactPoint, AppError> {
     editable(me, person).await?;
     models::ContactPoint::find(id)
         .await?
@@ -93,45 +97,5 @@ pub async fn destroy(
     Params((person, id)): Params<(Uuid, Uuid)>,
 ) -> laravel::Result<NoContent> {
     owned(current.person_id, person, id).await?.delete().await?;
-    Ok(NoContent)
-}
-
-/// Rende principale un'email o un telefono: prende il posto di quello della scheda, che resta fra
-/// gli altri recapiti.
-#[utoipa::path(post, path = "/portal/people/{person}/contact-points/{contact_point}/primary", tag = "portal",
-    params(("person" = Uuid, Path), ("contact_point" = Uuid, Path)), security(("session" = [])),
-    responses((status = 204, description = "Fatto"),
-              (status = 400, body = ErrorBody, description = "`contact.kind_invalid` (solo email e telefono)"),
-              (status = 403, body = ErrorBody, description = "`portal.not_editable`"),
-              (status = 404, body = ErrorBody)))]
-pub async fn primary(
-    current: CurrentAccount,
-    Params((person, id)): Params<(Uuid, Uuid)>,
-) -> laravel::Result<NoContent> {
-    let mut point = owned(current.person_id, person, id).await?;
-    let mut p = models::Person::find_or_fail(person).await?;
-    let old = match point.kind.as_str() {
-        "email" => {
-            let old = p.email.clone();
-            update!(p {
-                email: Some(point.value.clone())
-            })
-            .await?;
-            old
-        }
-        "phone" => {
-            let old = p.phone.clone();
-            update!(p {
-                phone: Some(point.value.clone())
-            })
-            .await?;
-            old
-        }
-        _ => return Err(AppError::ContactKindInvalid.into()),
-    };
-    match old {
-        Some(old) => update!(point { value: old }).await?,
-        None => point.delete().await?,
-    }
     Ok(NoContent)
 }

@@ -8,31 +8,11 @@ use laravel::http::{Created, Json};
 use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
-use crate::actions::cash_closings::{self, CashClosing, ClosingPage, ClosingsQuery, OpenCash};
+use crate::actions::cash_closings::{self, CashClosing, ClosingPage, ClosingsQuery};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::models::PaymentPolicy;
 use crate::pagination::PageQuery;
-
-#[laravel::query]
-#[derive(utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct EntityQuery {
-    pub legal_entity_id: Uuid,
-}
-
-/// Contanti incassati dall'operatore per l'entità e non ancora chiusi. Permesso `payment.record`.
-#[utoipa::path(get, path = "/cash/open", tag = "money", params(EntityQuery), security(("session" = [])),
-    responses((status = 200, body = OpenCash)))]
-pub async fn pending(
-    current: CurrentAccount,
-    Query(q): Query<EntityQuery>,
-) -> laravel::Result<Json<OpenCash>> {
-    current.authorize(PaymentPolicy::record, ()).await?;
-    Ok(Json(
-        cash_closings::open(current.id, q.legal_entity_id).await?,
-    ))
-}
 
 #[laravel::input]
 #[validate(anyone)]

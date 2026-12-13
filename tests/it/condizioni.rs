@@ -101,7 +101,7 @@ async fn condizione_provata_su_una_persona(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            "/api/conditions/person/check",
+            "/api/conditions/person/checks",
             Some(json!({"condition": cond, "person_id": p})),
         )
     };

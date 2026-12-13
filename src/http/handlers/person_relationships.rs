@@ -3,10 +3,9 @@
 
 use crate::http::Valid;
 use chrono::{Datelike, NaiveDate};
-use laravel::db;
-use laravel::http::{Created, Json, NoContent};
-use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Request};
+use laravel::http::{Created, Json};
+use laravel::model::create;
+use laravel::prelude::Authorizable as _;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -185,57 +184,6 @@ pub async fn store(
     )
     .await?;
     Ok(Created(RelationshipSaved { id }))
-}
-
-/// Cambia i campi personalizzati di un rapporto (`null` toglie un valore). Permesso `person.write`.
-#[utoipa::path(put, path = "/person-relationships/{person_relationship}/custom", tag = "persons", params(("person_relationship" = Uuid, Path)),
-    request_body = Object, security(("session" = [])),
-    responses((status = 204, description = "Salvato"),
-              (status = 400, body = ErrorBody, description = "`custom.value_invalid`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn set_custom(
-    current: CurrentAccount,
-    relationship: models::PersonRelationship,
-    request: Request,
-) -> laravel::Result<NoContent> {
-    crate::http::require_json(request.header("content-type"))?;
-    let values: Map<String, Value> = request.json()?;
-    current
-        .authorize(PersonRelationshipPolicy::update, ())
-        .await?;
-    let custom = Value::Object(custom_fields::checked(&current, ENTITY, &values).await?);
-    models::PersonRelationship::query()
-        .filter(models::PersonRelationship::id.eq(relationship.id))
-        .update_values(db::values! { custom: db::raw!("jsonb_strip_nulls(custom || {custom})") })
-        .await?;
-    Ok(NoContent)
-}
-
-/// Chiude oggi un rapporto in corso. Permesso `person.write`.
-#[utoipa::path(post, path = "/person-relationships/{person_relationship}/end", tag = "persons", params(("person_relationship" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204, description = "Chiuso"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn end(
-    current: CurrentAccount,
-    mut relationship: models::PersonRelationship,
-) -> laravel::Result<NoContent> {
-    current
-        .authorize(PersonRelationshipPolicy::update, ())
-        .await?;
-    let today = from_naive(crate::tenancy::today().await?);
-    if relationship.valid_to.is_some_and(|to| to <= today) {
-        return Err(AppError::NotFound.into());
-    }
-    let valid_to = today.max(relationship.valid_from);
-    update!(relationship { valid_to }).await?;
-    events::emit(
-        "relationship.ended",
-        "person_relationship",
-        relationship.id,
-        json!({}),
-    )
-    .await?;
-    Ok(NoContent)
 }
 
 #[cfg(test)]

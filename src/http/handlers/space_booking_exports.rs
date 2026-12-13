@@ -31,7 +31,7 @@ pub struct BookingsExport {
 #[utoipa::path(get, path = "/spaces/{space}/bookings/export", tag = "bookings", params(("space" = Uuid, Path), BookingsExport),
     security(("session" = [])),
     responses((status = 200, description = "File", content_type = "application/octet-stream"), (status = 404, body = ErrorBody)))]
-pub async fn export(
+pub async fn show(
     state: Inject<AppState>,
     current: CurrentAccount,
     Params(space): Params<Uuid>,

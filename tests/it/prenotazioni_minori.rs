@@ -85,7 +85,7 @@ async fn minori_tutori_e_consensi_nella_prenotazione_del_portale(app: laravel::A
         &ctx,
         &c,
         "POST",
-        &format!("/api/notices/{privacy}/publish"),
+        &format!("/api/notices/{privacy}/publication"),
         None,
     )
     .await);
@@ -305,7 +305,7 @@ async fn minori_tutori_e_consensi_nella_prenotazione_del_portale(app: laravel::A
         &ctx,
         &c,
         "POST",
-        &format!("/api/bookings/{booking}/confirm"),
+        &format!("/api/bookings/{booking}/confirmation"),
         None,
     )
     .await;
@@ -350,7 +350,7 @@ async fn minori_tutori_e_consensi_nella_prenotazione_del_portale(app: laravel::A
         &ctx,
         &c,
         "POST",
-        &format!("/api/bookings/{booking}/confirm"),
+        &format!("/api/bookings/{booking}/confirmation"),
         None,
     )
     .await;

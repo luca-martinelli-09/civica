@@ -12,7 +12,6 @@ use uuid::Uuid;
 use crate::actions::webhooks::{CATALOG, check_target};
 use crate::auth::{CurrentAccount, new_token};
 use crate::error::{AppError, ErrorBody};
-use crate::http::handlers::structure::Saved;
 use crate::models::{self, WebhookPolicy};
 
 pub use crate::actions::data::webhooks::{WebhookDelivery, WebhookSubscription};
@@ -156,19 +155,4 @@ pub async fn update(
         return Err(AppError::NotFound.into());
     }
     Ok(NoContent)
-}
-
-/// Una consegna di prova, subito. Permesso `webhook.manage`.
-#[utoipa::path(post, path = "/webhooks/{webhook}/test", tag = "webhooks", params(("webhook" = Uuid, Path)),
-    security(("session" = [])), responses((status = 201, body = Saved), (status = 404, body = ErrorBody)))]
-pub async fn test(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<Created<Saved>> {
-    current.authorize(WebhookPolicy::manage, ()).await?;
-    let delivery = crate::actions::data::webhooks::test_delivery(id)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    crate::actions::data::webhooks::enqueue(delivery).await?;
-    Ok(Created(Saved { id: delivery }))
 }

@@ -22,7 +22,7 @@
 		(ask = {
 			title: m.apikey_revoke(),
 			detail: k.name,
-			run: () => api(`/api-keys/${k.id}/revoke`, { method: 'POST' })
+			run: () => api(`/api-keys/${k.id}/revocation`, { method: 'POST' })
 		});
 
 	type K = Schemas['ApiKey'];

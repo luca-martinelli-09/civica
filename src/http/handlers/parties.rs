@@ -149,14 +149,3 @@ async fn photos(rows: &[models::Party]) -> laravel::Result<HashMap<Uuid, Uuid>> 
     let ids: Vec<Uuid> = rows.iter().map(|p| p.id).collect();
     media::latest_ids(Collection::PartyPhoto, &ids).await
 }
-
-/// I comuni di residenza delle persone, per il filtro dell'anagrafica: quelli scritti, senza
-/// badare alle maiuscole, dal più frequente. Permesso `person.read`.
-#[utoipa::path(get, path = "/parties/cities", tag = "persons", security(("session" = [])),
-    responses((status = 200, body = Vec<String>),
-              (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn cities(current: CurrentAccount) -> laravel::Result<Json<Vec<String>>> {
-    current.authorize(PersonPolicy::view_any, ()).await?;
-    let rows = crate::actions::data::parties::cities().await?;
-    Ok(Json(rows.into_iter().map(|(c,)| c).collect()))
-}

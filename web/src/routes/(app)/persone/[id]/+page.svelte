@@ -79,7 +79,7 @@
 		}
 	}
 	const undoDeceased = () => act(() => api(`/persons/${p.id}/deceased`, { method: 'DELETE' }));
-	const undoMerge = (id: string) => act(() => api(`/merges/${id}/undo`, { method: 'POST' }));
+	const undoMerge = (id: string) => act(() => api(`/merges/${id}/reversal`, { method: 'POST' }));
 	const recordDeceased = () =>
 		api(`/persons/${p.id}/deceased`, { method: 'POST', body: { deceased_on: deceasedOn } });
 
@@ -89,7 +89,7 @@
 		await goto(`${resolve('/(app)/anagrafica')}?tipo=persone`);
 	}
 
-	const restore = () => act(() => api(`/persons/${p.id}/restore`, { method: 'POST' }));
+	const restore = () => act(() => api(`/persons/${p.id}/restoration`, { method: 'POST' }));
 
 	const age = (iso: string) => {
 		const birth = new Date(iso);

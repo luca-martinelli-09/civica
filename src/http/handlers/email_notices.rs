@@ -1,15 +1,13 @@
 //! Le notifiche per email, col modello dell'ente se l'ha fatto: si parte dal testo di sistema
 //! convertito, e da lì si modifica come gli altri modelli.
 
-use laravel::http::{Json, NoContent};
-use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::http::Json;
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 
-use crate::actions::emails::{EMAIL_LAYOUT, catalog, default_sources, sample};
+use crate::actions::emails::{catalog, sample};
 use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::{DocumentTemplate, DocumentTemplatePolicy, PersonPolicy};
+use crate::models::PersonPolicy;
 
 /// Un dato che il testo di una notifica può usare.
 #[derive(Serialize, utoipa::ToSchema)]
@@ -32,7 +30,7 @@ pub struct EmailNotice {
     pub placeholders: Vec<Placeholder>,
 }
 
-fn notice(locale: &str, code: &str, version: Option<i32>) -> EmailNotice {
+pub(crate) fn notice(locale: &str, code: &str, version: Option<i32>) -> EmailNotice {
     let t = |id: String| crate::i18n::t(locale, &id, &[]);
     let mut names: Vec<String> = sample(code).into_iter().map(|(k, _)| k).collect();
     // in ordine alfabetico, come quando la mappa di serde_json era ordinata (prima di Laravel)
@@ -66,42 +64,4 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<EmailNot
         .collect();
     list.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(Json(list))
-}
-
-/// Fa il modello email di una notifica dal testo di sistema, nel template email di base: da lì si
-/// modifica come gli altri modelli. Permesso `template.code`.
-#[utoipa::path(post, path = "/email-notices/{code}/customize", tag = "documents", params(("code" = String, Path)),
-    security(("session" = [])),
-    responses((status = 204, description = "Fatto (o c'era già)"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn customize(
-    current: CurrentAccount,
-    Params(code): Params<String>,
-) -> laravel::Result<NoContent> {
-    current.authorize(DocumentTemplatePolicy::code, ()).await?;
-    crate::actions::document_templates::ensure_defaults().await?;
-    if crate::actions::emails::WRITTEN_BY_SENDER.contains(&code.as_str()) {
-        return Err(AppError::NotFound.into());
-    }
-    let (subject, html) =
-        default_sources(&current.tenant.default_locale, &code).ok_or(AppError::NotFound)?;
-    let info = notice(&current.tenant.default_locale, &code, None);
-    let missing = !DocumentTemplate::query()
-        .filter(DocumentTemplate::code.eq(&code))
-        .exists()
-        .await?;
-    if missing {
-        create!(DocumentTemplate {
-            code: &code,
-            kind: "email",
-            version: 1,
-            name: &info.name,
-            subject,
-            html,
-            parent_code: EMAIL_LAYOUT,
-            created_by_account_id: current.id,
-            description: &info.description,
-        })
-        .await?;
-    }
-    Ok(NoContent)
 }

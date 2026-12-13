@@ -61,7 +61,7 @@
 			title: m.console_reset_2fa_title({ name: o.name }),
 			detail: m.console_reset_2fa_hint(),
 			run: async () => {
-				await api(`/platform/operators/${o.id}/reset-2fa`, { method: 'POST' });
+				await api(`/platform/operators/${o.id}/2fa-reset`, { method: 'POST' });
 				await invalidateAll();
 			}
 		});

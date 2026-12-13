@@ -44,7 +44,7 @@
 			setup = await api<Schemas['TwoFactorSetup']>('/auth/2fa/setup', { method: 'POST' });
 		});
 
-	function submitCode(path: '/auth/2fa/enable' | '/auth/2fa/recovery-codes') {
+	function submitCode(path: '/auth/2fa/activation' | '/auth/2fa/recovery-codes') {
 		run(async () => {
 			const res = await api<Schemas['RecoveryCodes']>(path, {
 				method: 'POST',
@@ -63,7 +63,7 @@
 			title: m.twofa_disable_confirm(),
 			detail: m.twofa_disable_detail(),
 			run: async () => {
-				await api('/auth/2fa/disable', {
+				await api('/auth/2fa/deactivation', {
 					method: 'POST',
 					body: { code } satisfies Schemas['CodeRequest']
 				});
@@ -158,7 +158,7 @@
 					id="enable"
 					onsubmit={(e) => {
 						e.preventDefault();
-						submitCode('/auth/2fa/enable');
+						submitCode('/auth/2fa/activation');
 					}}
 				>
 					<Field.Field>

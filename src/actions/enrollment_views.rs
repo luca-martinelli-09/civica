@@ -630,7 +630,7 @@ pub async fn detail(
     .await?
     .pop();
     let addons = related("r.parent_enrollment_id = $2", locale, Some(id)).await?;
-    // SQL: le categorie del kit senza una consegna aperta, come in `offer_loan_kits::pending`
+    // SQL: le categorie del kit senza una consegna aperta, come in `pending_loan_kits::index`
     let kit_missing: Vec<String> = crate::sql::query(
         "select coalesce(c.name_i18n ->> $1, c.name_i18n ->> 'it')
          from enrollment e

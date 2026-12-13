@@ -3,16 +3,13 @@
 //! più (le correzioni passano dalla nota di credito). La fattura emessa tiene l'id della bozza.
 
 use crate::http::Valid;
-use axum::http::{HeaderValue, header};
-use axum::response::{IntoResponse, Response};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Inject, Params};
+use laravel::prelude::{Authorizable as _, Params};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::AppState;
-use crate::actions::invoices::{Invoice, InvoiceInput, InvoiceLine, check_lines, total};
+use crate::actions::invoices::{InvoiceLine, check_lines, total};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
@@ -57,7 +54,7 @@ async fn party(d: &InvoiceDraftInput) -> Result<crate::actions::parties::Pair, A
 }
 
 /// Una bozza che non c'è: 409 se nel frattempo è diventata una fattura, altrimenti 404.
-async fn missing(id: Uuid) -> AppError {
+pub(crate) async fn missing(id: Uuid) -> AppError {
     let issued = models::FiscalDocument::query()
         .filter(models::FiscalDocument::id.eq(id))
         .exists()
@@ -161,70 +158,4 @@ pub async fn destroy(
         return Err(missing(id).await.into());
     }
     Ok(NoContent)
-}
-
-/// Emette la bozza con la data di oggi e il numero successivo, con i controlli e l'XML della
-/// fattura; la bozza diventa la fattura (stesso id) e non si modifica più. Permesso `payment.record`.
-#[utoipa::path(post, path = "/invoice-drafts/{invoice_draft}/issue", tag = "money", params(("invoice_draft" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 201, body = Invoice), (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`)"),
-              (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "`invoice.issued`: già emessa")))]
-pub async fn issue(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<Created<Invoice>> {
-    current.authorize(PaymentPolicy::record, ()).await?;
-    // il lucchetto sulla bozza: due clic non fanno due fatture
-    let Some(draft) = models::InvoiceDraft::query()
-        .filter(models::InvoiceDraft::id.eq(id))
-        .lock_for_update()
-        .first()
-        .await?
-    else {
-        return Err(missing(id).await.into());
-    };
-    let lines: Vec<InvoiceLine> = serde_json::from_value(draft.lines.clone())
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-    let invoice = crate::actions::invoices::issue(
-        Some(id),
-        InvoiceInput {
-            legal_entity_id: draft.legal_entity_id,
-            party_id: draft.person_id.or(draft.organization_id),
-            issued_on: None,
-            lines,
-            tax_regime: draft.tax_regime.clone(),
-        },
-    )
-    .await?;
-    draft.delete().await?;
-    Ok(Created(invoice))
-}
-
-/// La bozza in PDF, con la scritta «Bozza» e senza numero. Permesso `person.read`.
-#[utoipa::path(get, path = "/invoice-drafts/{invoice_draft}/pdf", tag = "money", params(("invoice_draft" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, description = "PDF", content_type = "application/pdf"),
-              (status = 404, body = ErrorBody), (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
-pub async fn pdf(
-    state: Inject<AppState>,
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> Result<Response, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let draft = crate::actions::data::invoice_drafts::find(id).await?;
-    let (issuer, recipient, _) =
-        crate::actions::invoices::copies(draft.legal_entity_id, Some(draft.party_id)).await?;
-    let data =
-        json!({"issuer": issuer, "recipient": recipient, "lines": draft.lines, "invoice": {}});
-    let bytes = crate::actions::invoices::render_pdf(&state, data).await?;
-    let mut res = bytes.into_response();
-    res.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/pdf"),
-    );
-    res.headers_mut().insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_static("inline; filename=\"bozza-fattura.pdf\""),
-    );
-    Ok(res)
 }

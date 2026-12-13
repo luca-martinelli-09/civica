@@ -87,7 +87,7 @@ async fn accesso_con_fornitore_esterno(app: laravel::Application) {
         .app
         .clone()
         .oneshot(
-            Request::post("/api/auth/handoff/redeem")
+            Request::post("/api/auth/handoff/redemption")
                 .header(header::HOST, format!("{}.localhost", ctx.a))
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(

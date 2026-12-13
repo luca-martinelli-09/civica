@@ -3,7 +3,6 @@
 //! l'accesso (token di passaggio monouso, decisione D1).
 
 use crate::http::Valid;
-use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::update;
 use laravel::prelude::{Authorizable as _, Inject, Params};
@@ -17,9 +16,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::models::{TenantDomain, TenantDomainPolicy};
 use crate::support::time::to_utc;
 use crate::tenancy::slug_from_host;
-
-/// Nome del record TXT di verifica: `_verifica.<host>`.
-pub const TXT_PREFIX: &str = "_verifica.";
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct DomainList {
@@ -109,61 +105,13 @@ pub async fn store(
     Ok(Created(domain))
 }
 
-async fn own_domain(tenant_id: Uuid, host: &str) -> Result<TenantDomain, AppError> {
+pub(crate) async fn own_domain(tenant_id: Uuid, host: &str) -> Result<TenantDomain, AppError> {
     TenantDomain::query()
         .filter(TenantDomain::host.eq(host.to_ascii_lowercase()))
         .filter(TenantDomain::tenant_id.eq(tenant_id))
         .first()
         .await?
         .ok_or(AppError::NotFound)
-}
-
-/// Controlla il record TXT `_verifica.<host>`: se contiene il codice, il dominio si attiva.
-/// Il primo dominio attivo diventa il principale.
-#[utoipa::path(post, path = "/domains/{host}/verify", tag = "domains", params(("host" = String, Path)),
-    security(("session" = [])),
-    responses((status = 200, body = Domain),
-              (status = 400, body = ErrorBody, description = "`domain.verification_failed`: record TXT assente o diverso"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn verify(
-    state: Inject<AppState>,
-    current: CurrentAccount,
-    Params(host): Params<String>,
-) -> laravel::Result<Json<Domain>> {
-    current.authorize(TenantDomainPolicy::manage, ()).await?;
-    let mut domain = own_domain(current.tenant.id, &host).await?;
-    let records = state
-        .dns
-        .txt(format!("{TXT_PREFIX}{}", domain.host))
-        .await
-        .map_err(|e| AppError::Internal(format!("DNS: {e}")))?;
-    let found = records
-        .iter()
-        .any(|r| r.trim() == domain.verification_token);
-    // il primo dominio attivo diventa il principale, nella stessa istruzione che lo segna
-    let (tenant, host) = (current.tenant.id, domain.host.clone());
-    let verified_at = if found {
-        db::raw!("now()")
-    } else {
-        db::raw!("verified_at")
-    };
-    domain
-        .update_values(values! {
-            last_checked_at: db::raw!("now()"),
-            status: if found { "active" } else { "failed" },
-            verified_at: verified_at,
-            is_primary: db::raw!(
-                "{found} and not exists (select 1 from platform.tenant_domain p
-                                         where p.tenant_id = {tenant} and p.is_primary and p.host <> {host})"
-            ),
-        })
-        .await?;
-    let domain = Domain::from(domain);
-    if found {
-        Ok(Json(domain))
-    } else {
-        Err(AppError::DomainVerificationFailed.into())
-    }
 }
 
 #[laravel::input]

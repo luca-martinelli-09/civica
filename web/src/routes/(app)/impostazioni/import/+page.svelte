@@ -136,7 +136,7 @@
 		pending = true;
 		error = null;
 		try {
-			report = await api<Schemas['GuidedImportReport']>(`/imports/${upload.id}/run`, {
+			report = await api<Schemas['GuidedImportReport']>(`/imports/${upload.id}/runs`, {
 				method: 'POST',
 				body: { mapping, dry_run: dryRun } satisfies Schemas['ImportRunInput']
 			});
@@ -156,7 +156,7 @@
 		(ask = {
 			title: m.imp_undo({ date: when(r.undo_until!) }),
 			detail: r.file_name,
-			run: () => api(`/imports/${r.id}/undo`, { method: 'POST' })
+			run: () => api(`/imports/${r.id}/reversal`, { method: 'POST' })
 		});
 
 	type Line = { label: string; rows: number; cents: number };

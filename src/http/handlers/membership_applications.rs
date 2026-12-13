@@ -5,20 +5,18 @@ use crate::http::Query;
 use crate::http::Valid;
 use laravel::db::col;
 use laravel::http::{Created, Json};
-use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::model::create;
+use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
 use crate::actions::enrollments::SignatureInput;
-use crate::actions::memberships::{Admittee, NewMembership, admittee, insert_membership};
+use crate::actions::memberships::admittee;
 use crate::actions::signatures::{self, DocumentSignatures};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::memberships::Saved;
-use crate::membership::{self, Duration};
-use crate::models::{Membership, MembershipApplication, MembershipPeriod, MembershipPolicy};
+use crate::models::{Membership, MembershipApplication, MembershipPolicy};
 use crate::permissions::PERSON_WRITE;
-use crate::support::time::{from_naive, to_naive};
 
 pub use crate::actions::data::membership_applications::Application;
 
@@ -119,33 +117,18 @@ pub async fn store(
     Ok(Created(Saved { id: application.id }))
 }
 
-/// Firma di un tutore su una domanda in attesa di un minore; restituisce le firme raccolte.
-/// Permesso `person.write`.
-#[utoipa::path(post, path = "/membership-applications/{membership_application}/signatures", tag = "members",
-    params(("membership_application" = Uuid, Path)), request_body = SignatureInput, security(("session" = [])),
-    responses((status = 200, body = DocumentSignatures),
-              (status = 400, body = ErrorBody, description = "`enrollment.signature_not_allowed`: non è un tutore che può firmare"),
-              (status = 404, body = ErrorBody, description = "`not_found`: domanda inesistente, già decisa o di un ente")))]
-pub async fn sign(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-    Valid(sig): Valid<SignatureInput>,
-) -> laravel::Result<Json<DocumentSignatures>> {
-    current.require(PERSON_WRITE).await?;
-    let (application, type_id, _) = pending(id).await?;
-    let ward = application.person_id.ok_or(AppError::NotFound)?;
-    signatures::record("membership_application", id, ward, &sig, "desk").await?;
-    Ok(Json(collected(id, ward, type_id).await?))
-}
-
 /// Firme di una domanda, con la regola del tipo di tessera se chi chiede è minorenne.
-async fn collected(id: Uuid, ward: Uuid, type_id: Uuid) -> Result<DocumentSignatures, AppError> {
+pub(crate) async fn collected(
+    id: Uuid,
+    ward: Uuid,
+    type_id: Uuid,
+) -> Result<DocumentSignatures, AppError> {
     let rule = crate::actions::data::membership_applications::signature_rule(type_id, ward).await?;
     signatures::of_subject("membership_application", id, ward, rule).await
 }
 
 /// Una domanda si approva solo con le firme dei tutori che il tipo di tessera chiede.
-async fn require_signatures(
+pub(crate) async fn require_signatures(
     application: &MembershipApplication,
     type_id: Uuid,
 ) -> Result<(), AppError> {
@@ -156,19 +139,6 @@ async fn require_signatures(
         true => Ok(()),
         false => Err(AppError::SignaturesMissing),
     }
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct Decision {
-    pub approve: bool,
-    #[schema(value_type = NaiveDate)]
-    pub decided_on: laravel::time::civil::Date,
-    /// Delibera: obbligatoria per approvare con la modalità `board_resolution`.
-    pub decision_ref: Option<String>,
-    /// Obbligatorio per respingere.
-    pub rejection_reason: Option<String>,
 }
 
 /// La domanda in attesa, bloccata fino alla fine della transazione, con la modalità d'ammissione
@@ -185,138 +155,4 @@ pub(crate) async fn pending(id: Uuid) -> Result<(MembershipApplication, Uuid, St
         .await?
         .ok_or(AppError::NotFound)?;
     Ok((application, type_id, mode))
-}
-
-/// Decide una domanda: approvata, il socio entra nel libro con la data e la delibera; respinta,
-/// resta con il motivo. Permesso `membership.admit`.
-#[utoipa::path(post, path = "/membership-applications/{membership_application}/decision", tag = "members",
-    params(("membership_application" = Uuid, Path)), request_body = Decision, security(("session" = [])),
-    responses((status = 200, body = Saved, description = "Socio creato (o domanda respinta: id della domanda)"),
-              (status = 400, body = ErrorBody, description = "`membership.resolution_required`, `membership.invalid`, `membership.signatures_missing`"),
-              (status = 404, body = ErrorBody, description = "`not_found`: domanda inesistente o già decisa")))]
-pub async fn decide(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-    Valid(d): Valid<Decision>,
-) -> laravel::Result<Json<Saved>> {
-    let reference = d
-        .decision_ref
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    current.authorize(MembershipPolicy::admit, ()).await?;
-    let (mut application, type_id, mode) = pending(id).await?;
-    if !d.approve {
-        let reason = d
-            .rejection_reason
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or(AppError::MembershipInvalid)?;
-        update!(application {
-            status: "rejected",
-            decided_on: d.decided_on,
-            decision_ref: reference,
-            rejection_reason: reason,
-        })
-        .await?;
-        return Ok(Json(Saved { id }));
-    }
-    if mode == "board_resolution" && reference.is_none() {
-        return Err(AppError::ResolutionRequired.into());
-    }
-    require_signatures(&application, type_id).await?;
-    update!(application {
-        status: "approved",
-        decided_on: d.decided_on,
-        decision_ref: reference,
-    })
-    .await?;
-    let category = application.category.clone().unwrap_or_default();
-    let member = insert_membership(&NewMembership {
-        legal_entity_id: application.legal_entity_id,
-        admittee: Admittee {
-            person_id: application.person_id,
-            organization_id: application.organization_id,
-            representative_person_id: application.representative_person_id,
-        },
-        membership_type_id: type_id,
-        category: &category,
-        admitted_on: to_naive(d.decided_on),
-        admission_ref: reference,
-        ratified_on: Some(to_naive(d.decided_on)),
-        application_id: Some(id),
-    })
-    .await?;
-    Ok(Json(Saved { id: member }))
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct Payment {
-    #[schema(value_type = NaiveDate)]
-    pub paid_on: laravel::time::civil::Date,
-}
-
-/// Quota pagata su una domanda con ammissione al pagamento: il socio entra subito, con il periodo
-/// coperto, e compare fra quelli da ratificare. Gli incassi veri arrivano con F4 e chiameranno
-/// questo stesso passaggio. Permesso `membership.admit`.
-#[utoipa::path(post, path = "/membership-applications/{membership_application}/payment", tag = "members",
-    params(("membership_application" = Uuid, Path)), request_body = Payment, security(("session" = [])),
-    responses((status = 200, body = Saved, description = "Socio creato"),
-              (status = 400, body = ErrorBody, description = "`membership.invalid`: il tipo non ammette al pagamento; `membership.signatures_missing`")))]
-pub async fn pay(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-    Valid(p): Valid<Payment>,
-) -> laravel::Result<Json<Saved>> {
-    current.authorize(MembershipPolicy::admit, ()).await?;
-    let (mut application, type_id, mode) = pending(id).await?;
-    if mode != "on_payment_with_ratification" {
-        return Err(AppError::MembershipInvalid.into());
-    }
-    require_signatures(&application, type_id).await?;
-    update!(application {
-        status: "approved",
-        decided_on: p.paid_on,
-    })
-    .await?;
-    let category = application.category.clone().unwrap_or_default();
-    let member = insert_membership(&NewMembership {
-        legal_entity_id: application.legal_entity_id,
-        admittee: Admittee {
-            person_id: application.person_id,
-            organization_id: application.organization_id,
-            representative_person_id: application.representative_person_id,
-        },
-        membership_type_id: type_id,
-        category: &category,
-        admitted_on: to_naive(p.paid_on),
-        admission_ref: None,
-        ratified_on: None,
-        application_id: Some(id),
-    })
-    .await?;
-    let (kind, months, days, fixed_start, rollover) =
-        crate::actions::data::membership_applications::type_duration(type_id).await?;
-    let (starts_on, ends_on) = membership::period_for(
-        kind == "rolling",
-        Duration { months, days },
-        fixed_start.as_deref(),
-        rollover.as_deref(),
-        to_naive(p.paid_on),
-    )
-    .ok_or(AppError::MembershipInvalid)?;
-    create!(MembershipPeriod {
-        membership_id: member,
-        membership_type_id: type_id,
-        starts_on: from_naive(starts_on),
-        ends_on: from_naive(ends_on),
-        source: "payment",
-    })
-    .await?;
-    let today = crate::tenancy::today().await?;
-    membership::recompute(Some(member), today, "pagamento della quota").await?;
-    Ok(Json(Saved { id: member }))
 }

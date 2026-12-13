@@ -20,7 +20,7 @@
 	async function complete(r: Row) {
 		error = null;
 		try {
-			await api(`/platform/recoveries/${r.id}/complete`, { method: 'POST' });
+			await api(`/platform/recoveries/${r.id}/completion`, { method: 'POST' });
 			toast(m.console_recovery_done());
 			await invalidateAll();
 		} catch (e) {

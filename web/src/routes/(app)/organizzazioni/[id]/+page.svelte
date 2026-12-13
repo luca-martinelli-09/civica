@@ -114,7 +114,7 @@
 	async function restore() {
 		restoreError = null;
 		try {
-			await api(`/organizations/${id}/restore`, { method: 'POST' });
+			await api(`/organizations/${id}/restoration`, { method: 'POST' });
 			await invalidateAll();
 		} catch (e) {
 			restoreError = e instanceof ApiError ? e.message : m.error_internal();

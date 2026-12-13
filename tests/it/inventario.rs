@@ -401,7 +401,7 @@ async fn chi_lascia_il_corso_col_clarinetto_e_negli_avvisi(app: laravel::Applica
             &ctx,
             &c,
             "POST",
-            &format!("/api/asset-loans/{loan}/signed"),
+            &format!("/api/asset-loans/{loan}/signature"),
             None
         )
         .await
@@ -515,7 +515,7 @@ async fn inventario_dell_armadio_col_telefono(app: laravel::Application) {
         let (ctx, c, path, body) = (
             &ctx,
             &c,
-            format!("/api/inventory-sessions/{session}/scan"),
+            format!("/api/inventory-sessions/{session}/scans"),
             json!({"code": code, "condition": condition}),
         );
         async move { ok(call(ctx, c, "POST", &path, Some(body)).await) }
@@ -561,7 +561,7 @@ async fn inventario_dell_armadio_col_telefono(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/inventory-sessions/{session}/close"),
+        &format!("/api/inventory-sessions/{session}/closure"),
         Some(json!({"apply_changes": true})),
     )
     .await);
@@ -579,7 +579,7 @@ async fn inventario_dell_armadio_col_telefono(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/inventory-sessions/{session}/scan"),
+        &format!("/api/inventory-sessions/{session}/scans"),
         Some(json!({"code": "STR-0004"})),
     )
     .await;
@@ -914,7 +914,7 @@ async fn clarinetto_rientrato_senza_custodia(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/asset-loans/{loan}/accessories"),
+        &format!("/api/asset-loans/{loan}/accessory-returns"),
         Some(json!({"accessories": ["custodia"]})),
     )
     .await);
@@ -931,7 +931,7 @@ async fn clarinetto_rientrato_senza_custodia(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/asset-loans/{loan}/accessories"),
+        &format!("/api/asset-loans/{loan}/accessory-returns"),
         Some(json!({"accessories": ["custodia"]})),
     )
     .await;

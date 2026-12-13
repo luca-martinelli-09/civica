@@ -63,7 +63,7 @@
 			} satisfies Schemas['RefundInput']
 		});
 	const reissue = () =>
-		api(`/fiscal-documents/${current!.receipt_id}/reissue`, {
+		api(`/fiscal-documents/${current!.receipt_id}/reissues`, {
 			method: 'POST',
 			body: { reason } satisfies Schemas['ReissueInput']
 		});

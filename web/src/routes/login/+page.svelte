@@ -70,7 +70,7 @@
 	function submitCode(event: SubmitEvent) {
 		event.preventDefault();
 		run(async () => {
-			await api('/auth/2fa/verify', {
+			await api('/auth/2fa/verification', {
 				method: 'POST',
 				body: { challenge: challenge ?? '', code } satisfies Schemas['VerifyRequest']
 			});

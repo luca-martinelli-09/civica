@@ -5,28 +5,23 @@
 //! Nessuna eliminazione automatica: la decide sempre un operatore.
 
 use crate::http::Valid;
-use axum::response::Response;
 use laravel::http::NoContent;
-use laravel::prelude::{Inject, Params};
+use laravel::prelude::Params;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::actions::console::{purge, record};
 use crate::actions::data::platform_tenant_archives as data;
 use crate::auth::Operator;
-use crate::crypto;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::platform_tenants::find;
 
-const CONTEXT: &str = "platform.tenant.export";
-
-fn internal(e: impl std::fmt::Display) -> AppError {
+pub(crate) fn internal(e: impl std::fmt::Display) -> AppError {
     AppError::Internal(e.to_string())
 }
 
 /// Toglie dal disco l'esportazione, se c'è.
-async fn forget_export(path: Option<String>) -> Result<(), AppError> {
+pub(crate) async fn forget_export(path: Option<String>) -> Result<(), AppError> {
     if let Some(path) = path {
         match laravel::storage::delete(&path).await {
             Ok(()) => {}
@@ -41,7 +36,7 @@ async fn forget_export(path: Option<String>) -> Result<(), AppError> {
 #[utoipa::path(post, path = "/platform/tenants/{tenant}/archive", tag = "platform", params(("tenant" = Uuid, Path)),
     responses((status = 204), (status = 404, body = ErrorBody),
               (status = 409, body = ErrorBody, description = "`console.archived`")))]
-pub async fn archive(operator: Operator, Params(id): Params<Uuid>) -> laravel::Result<NoContent> {
+pub async fn store(operator: Operator, Params(id): Params<Uuid>) -> laravel::Result<NoContent> {
     let tenant = find(id).await?;
     let done = data::archive(id).await?;
     if done == 0 {
@@ -55,86 +50,6 @@ pub async fn archive(operator: Operator, Params(id): Params<Uuid>) -> laravel::R
     )
     .await?;
     Ok(NoContent)
-}
-
-/// Ripristina un ente archiviato da meno di 30 giorni: torna attivo. L'esportazione fatta da
-/// archiviato si toglie (un'altra archiviazione ne vorrà una nuova).
-#[utoipa::path(post, path = "/platform/tenants/{tenant}/restore", tag = "platform", params(("tenant" = Uuid, Path)),
-    responses((status = 204), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "`console.not_archived`, `console.archive_expired`")))]
-pub async fn restore(operator: Operator, Params(id): Params<Uuid>) -> laravel::Result<NoContent> {
-    let tenant = find(id).await?;
-    if tenant.status != "archived" {
-        return Err(AppError::ConsoleNotArchived.into());
-    }
-    if tenant.archive_expired {
-        return Err(AppError::ConsoleArchiveExpired.into());
-    }
-    let path = data::export_path(id).await?;
-    data::restore(id).await?;
-    forget_export(path).await?;
-    record(&operator, "tenant.restore", Some(("tenant", id)), json!({})).await?;
-    Ok(NoContent)
-}
-
-/// Prepara l'esportazione di un ente archiviato: tutte le sue righe e i suoi file in un archivio,
-/// da scaricare prima di eliminarlo. Ne sostituisce una precedente.
-#[utoipa::path(post, path = "/platform/tenants/{tenant}/export", tag = "platform", params(("tenant" = Uuid, Path)),
-    responses((status = 204), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "`console.not_archived`")))]
-pub async fn export(
-    state: Inject<AppState>,
-    operator: Operator,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<NoContent> {
-    let tenant = find(id).await?;
-    if tenant.status != "archived" {
-        return Err(AppError::ConsoleNotArchived.into());
-    }
-    // shortcut: l'archivio si fa nella richiesta, in memoria; per enti di molti GB diventa un job
-    let (bytes, counts) = crate::backup::dump(id).await.map_err(internal)?;
-    let sealed = crypto::encrypt_platform(&state.master_key, CONTEXT, id, &bytes);
-    let path = format!("piattaforma/esportazioni/{id}.zip.enc");
-    laravel::storage::put(&path, sealed).await?;
-    data::set_export(id, &path).await?;
-    record(
-        &operator,
-        "tenant.export",
-        Some(("tenant", id)),
-        json!({ "bytes": bytes.len(), "rows": counts.values().sum::<usize>() }),
-    )
-    .await?;
-    Ok(NoContent)
-}
-
-/// Scarica l'esportazione dell'ente archiviato (un archivio ZIP che `tenant-restore` sa
-/// ripristinare); scaricata, l'ente si può eliminare.
-#[utoipa::path(get, path = "/platform/tenants/{tenant}/export", tag = "platform", params(("tenant" = Uuid, Path)),
-    responses((status = 200, body = Vec<u8>, content_type = "application/zip"),
-              (status = 404, body = ErrorBody, description = "`not_found`: nessuna esportazione")))]
-pub async fn download(
-    state: Inject<AppState>,
-    operator: Operator,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<Response> {
-    let tenant = find(id).await?;
-    let path = data::export_path(id).await?.ok_or(AppError::NotFound)?;
-    let sealed = laravel::storage::get(&path).await?;
-    let bytes = crypto::decrypt_platform(&state.master_key, CONTEXT, id, &sealed)?;
-    data::mark_downloaded(id).await?;
-    record(
-        &operator,
-        "tenant.export_download",
-        Some(("tenant", id)),
-        json!({}),
-    )
-    .await?;
-    let name = format!("{}-{}.zip", tenant.slug, crate::tenancy::today_offline());
-    Ok(crate::actions::exports::file(
-        name,
-        "application/zip".into(),
-        bytes,
-    ))
 }
 
 #[laravel::input]

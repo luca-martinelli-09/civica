@@ -45,7 +45,7 @@
 			} satisfies Schemas['DeclarationInput']
 		});
 	async function acknowledge(id: string) {
-		await api(`/portal/engagements/${id}/acknowledge`, { method: 'POST' });
+		await api(`/portal/engagements/${id}/acknowledgement`, { method: 'POST' });
 		await load();
 	}
 </script>

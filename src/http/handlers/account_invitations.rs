@@ -2,8 +2,7 @@
 //! valido 7 giorni).
 
 use crate::http::Valid;
-use axum::http::{HeaderMap, StatusCode};
-use axum_extra::extract::CookieJar;
+use axum::http::HeaderMap;
 use laravel::http::Created;
 use laravel::prelude::Inject;
 use serde::Serialize;
@@ -11,17 +10,13 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::accounts::{
-    Purpose, account_of, check_password, consume, forget_invites, hash_password_blocking, invited,
-    issue,
-};
+use crate::actions::accounts::{Purpose, account_of, forget_invites, invited, issue};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::http::handlers::password_resets::NewPasswordRequest;
 use crate::models;
 use crate::permissions::ACCOUNT_INVITE;
-use crate::tenancy::{Tenant, origin};
+use crate::tenancy::origin;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -81,27 +76,4 @@ pub async fn store(
     )
     .await?;
     Ok(Created(Invitation { account_id }))
-}
-
-/// Accetta l'invito scegliendo la password: l'account diventa attivo e si entra subito.
-#[utoipa::path(post, path = "/auth/invitation/accept", tag = "auth", request_body = NewPasswordRequest,
-    responses((status = 204, description = "Account attivo, cookie di sessione impostato"),
-              (status = 400, body = ErrorBody, description = "`auth.token_invalid`, `auth.password_too_short`")))]
-pub async fn accept(
-    _tenant: Tenant,
-    auth: laravel::auth::Auth<crate::models::Account>,
-    jar: CookieJar,
-    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Valid(req): Valid<NewPasswordRequest>,
-) -> laravel::Result<(CookieJar, StatusCode)> {
-    check_password(&req.password)?;
-    let hash = hash_password_blocking(req.password).await?;
-    let account_id = consume(&req.token, Purpose::Invite).await?;
-    let activated = crate::actions::data::account_invitations::activate(account_id, hash).await?;
-    if activated == 0 {
-        return Err(AppError::TokenInvalid.into());
-    }
-    events::emit("account.activated", "account", account_id, json!({})).await?;
-    crate::auth::log_in(&auth, account_id).await?;
-    Ok((jar, StatusCode::NO_CONTENT))
 }

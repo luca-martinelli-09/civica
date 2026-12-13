@@ -6,7 +6,7 @@
 </script>
 
 <NewPassword
-	endpoint="/auth/invitation/accept"
+	endpoint="/auth/invitation/acceptance"
 	title={m.invite_title()}
 	description={m.invite_description()}
 	submitLabel={m.invite_submit()}

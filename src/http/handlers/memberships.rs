@@ -4,8 +4,7 @@
 use crate::http::Query;
 use crate::http::Valid;
 use chrono::Utc;
-use laravel::http::{Created, Json, NoContent};
-use laravel::model::{create, update};
+use laravel::http::{Created, Json};
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
@@ -13,13 +12,12 @@ use uuid::Uuid;
 use crate::actions::data::memberships as data;
 use crate::actions::data::memberships::PaidPeriod;
 pub use crate::actions::data::memberships::{MEMBER_SELECT, Member, Period};
-use crate::actions::memberships::{NewMembership, admittee, conflict, insert_membership};
+use crate::actions::memberships::{NewMembership, admittee, insert_membership};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::membership;
 use crate::models::{Membership, MembershipPolicy, MembershipStatusChange};
 use crate::permissions::STRUCTURE_MANAGE;
-use crate::support::time::{from_naive, to_naive, to_utc};
+use crate::support::time::{to_naive, to_utc};
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Saved {
@@ -177,117 +175,4 @@ pub async fn show(
         periods,
         history,
     }))
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct NumberChange {
-    pub member_number: i32,
-}
-
-/// Cambia il numero socio (es. per riprendere la numerazione delle tessere di prima). Il numero
-/// resta unico nell'entità; vale anche per i soci cessati, che restano nel libro. Il cambio finisce
-/// nella cronologia. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/memberships/{membership}/number", tag = "members", params(("membership" = Uuid, Path)),
-    request_body = NumberChange, security(("session" = [])),
-    responses((status = 204, description = "Cambiato"), (status = 400, body = ErrorBody, description = "`membership.invalid`"),
-              (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "`membership.number_taken`")))]
-pub async fn change_number(
-    current: CurrentAccount,
-    mut membership: Membership,
-    Valid(n): Valid<NumberChange>,
-) -> laravel::Result<NoContent> {
-    if !(1..=9_999_999).contains(&n.member_number) {
-        return Err(AppError::MembershipInvalid.into());
-    }
-    current.authorize(MembershipPolicy::manage, ()).await?;
-    update!(membership {
-        member_number: n.member_number,
-    })
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::MemberNumberTaken,
-        _ => e.into(),
-    })?;
-    Ok(NoContent)
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct ManualStatus {
-    /// Stato manuale (es. `honorary`, `lapsed`); assente = torna al calcolo automatico.
-    pub code: Option<String>,
-    pub reason: String,
-    /// Delibera, se c'è.
-    pub r#ref: Option<String>,
-    /// Giorno della cessazione, per gli stati che chiudono il rapporto; assente = oggi.
-    #[schema(value_type = Option<NaiveDate>)]
-    pub ended_on: Option<laravel::time::civil::Date>,
-}
-
-/// Fissa a mano lo stato di un socio, o lo riporta al calcolo. Uno stato che chiude il rapporto
-/// (recesso, esclusione, decadenza) scrive la cessazione con la sua causale.
-/// Permesso `membership.status_set`.
-#[utoipa::path(put, path = "/memberships/{membership}/status", tag = "members", params(("membership" = Uuid, Path)),
-    request_body = ManualStatus, security(("session" = [])),
-    responses((status = 204, description = "Salvato"),
-              (status = 400, body = ErrorBody, description = "`membership.invalid`: stato manuale sconosciuto o motivo mancante")))]
-pub async fn set_status(
-    current: CurrentAccount,
-    mut member: Membership,
-    Valid(s): Valid<ManualStatus>,
-) -> laravel::Result<NoContent> {
-    if s.reason.trim().is_empty() {
-        return Err(AppError::MembershipInvalid.into());
-    }
-    current.authorize(MembershipPolicy::set_status, ()).await?;
-    let id = member.id;
-    match &s.code {
-        None => {
-            update!(member {
-                status_is_manual: false,
-            })
-            .await?;
-            let today = crate::tenancy::today().await?;
-            membership::recompute(Some(id), today, s.reason.trim()).await?;
-        }
-        Some(code) => {
-            // la regola manuale del tipo di tessera, altrimenti quella generale dell'entità
-            let (ends, reason) =
-                data::manual_rule(member.legal_entity_id, code, member.membership_type_id)
-                    .await?
-                    .ok_or(AppError::MembershipInvalid)?;
-            // nessun socio esce dal libro (recesso, esclusione, decadenza) senza la delibera
-            if ends && s.r#ref.as_deref().is_none_or(|r| r.trim().is_empty()) {
-                return Err(AppError::ResolutionRequired.into());
-            }
-            let old = member.status_code.clone();
-            let mut change = member
-                .update()
-                .status_code(code.clone())
-                .status_is_manual(true);
-            if ends {
-                let ended_on = match s.ended_on {
-                    Some(day) => to_naive(day),
-                    None => crate::tenancy::today().await?,
-                };
-                change = change
-                    .ended_on(from_naive(ended_on))
-                    .end_reason(reason)
-                    .end_ref(s.r#ref.clone());
-            }
-            change.await.map_err(conflict)?;
-            create!(MembershipStatusChange {
-                membership_id: id,
-                from_code: old,
-                to_code: code,
-                reason: s.reason.trim(),
-                decision_ref: s.r#ref.clone(),
-            })
-            .await?;
-        }
-    }
-    Ok(NoContent)
 }

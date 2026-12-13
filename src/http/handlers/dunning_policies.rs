@@ -10,7 +10,7 @@ use crate::actions::dunning::check;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::PaymentPolicy;
-use crate::permissions::{OFFER_MANAGE, STRUCTURE_MANAGE};
+use crate::permissions::STRUCTURE_MANAGE;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -35,7 +35,7 @@ pub async fn show(
     Ok(Json(policy.unwrap_or(Value::Null)))
 }
 
-async fn set(
+pub(crate) async fn set(
     current: &CurrentAccount,
     table: &'static str,
     permission: &'static str,
@@ -61,16 +61,4 @@ pub async fn update(
     Valid(p): Valid<PolicyInput>,
 ) -> laravel::Result<NoContent> {
     set(&current, "legal_entity", STRUCTURE_MANAGE, id, &p.policy).await
-}
-
-/// Politica dei solleciti dell'offerta (null = eredita). Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{offer}/dunning-policy", tag = "money", params(("offer" = Uuid, Path)),
-    request_body = PolicyInput, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid`")))]
-pub async fn update_offer(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-    Valid(p): Valid<PolicyInput>,
-) -> laravel::Result<NoContent> {
-    set(&current, "offer", OFFER_MANAGE, id, &p.policy).await
 }

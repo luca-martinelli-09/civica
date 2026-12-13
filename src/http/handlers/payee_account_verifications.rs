@@ -12,11 +12,11 @@ use crate::models::{PayeeBankAccount, StaffPolicy};
 
 /// Il tesoriere verifica l'IBAN (con chi l'ha comunicato, fuori dal gestionale): da qui vale per
 /// i bonifici. Chi l'ha inserito non lo verifica. Permesso `payout.manage`.
-#[utoipa::path(post, path = "/payee-accounts/{payee_account}/verify", tag = "staff", params(("payee_account" = Uuid, Path)),
+#[utoipa::path(post, path = "/payee-accounts/{payee_account}/verification", tag = "staff", params(("payee_account" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`staff.invalid`: chi verifica non è chi ha inserito"),
               (status = 404, body = ErrorBody)))]
-pub async fn verify(
+pub async fn store(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {

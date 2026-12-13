@@ -70,12 +70,12 @@
 {/snippet}
 <!-- l'unica azione della riga, quella che la riporta in vita -->
 {#snippet menu(person: Person)}
-	<Button variant="outline" size="sm" onclick={() => restore(`/persons/${person.id}/restore`)}>
+	<Button variant="outline" size="sm" onclick={() => restore(`/persons/${person.id}/restoration`)}>
 		{m.trash_restore()}
 	</Button>
 {/snippet}
 {#snippet orgMenu(o: Org)}
-	<Button variant="outline" size="sm" onclick={() => restore(`/organizations/${o.id}/restore`)}>
+	<Button variant="outline" size="sm" onclick={() => restore(`/organizations/${o.id}/restoration`)}>
 		{m.trash_restore()}
 	</Button>
 {/snippet}

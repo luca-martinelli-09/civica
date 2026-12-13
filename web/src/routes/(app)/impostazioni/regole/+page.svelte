@@ -62,7 +62,7 @@
 		}
 		pending = true;
 		try {
-			outcome = await api<Schemas['ConditionResult']>('/conditions/person/check', {
+			outcome = await api<Schemas['ConditionResult']>('/conditions/person/checks', {
 				method: 'POST',
 				body: { condition, person_id: person?.id ?? null } as Schemas['ConditionCheck']
 			});

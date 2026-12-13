@@ -2,8 +2,8 @@
 //! versi; si chiudono con una data.
 
 use crate::http::Valid;
-use laravel::http::{Created, Json, NoContent};
-use laravel::model::{create, update};
+use laravel::http::{Created, Json};
+use laravel::model::create;
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::json;
@@ -118,22 +118,4 @@ pub async fn store(
     )
     .await?;
     Ok(Created(RelationSaved { id }))
-}
-
-/// Chiude oggi una relazione in corso. Permesso `person.write`.
-#[utoipa::path(post, path = "/person-relations/{person_relation}/end", tag = "persons", params(("person_relation" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204, description = "Chiusa"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn end(
-    current: CurrentAccount,
-    mut relation: models::PersonRelation,
-) -> laravel::Result<NoContent> {
-    current.authorize(PersonRelationPolicy::update, ()).await?;
-    let today = from_naive(crate::tenancy::today().await?);
-    if relation.valid_to.is_some_and(|to| to <= today) {
-        return Err(AppError::NotFound.into());
-    }
-    let valid_to = today.max(relation.valid_from);
-    update!(relation { valid_to }).await?;
-    Ok(NoContent)
 }

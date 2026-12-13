@@ -39,7 +39,7 @@ pub struct StockInput {
 /// scende sotto quanto è in consegna. Permesso `inventory.manage`.
 #[utoipa::path(put, path = "/asset-stocks", tag = "inventory", request_body = StockInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody)))]
-pub async fn upsert(
+pub async fn update(
     current: CurrentAccount,
     Valid(s): Valid<StockInput>,
 ) -> laravel::Result<NoContent> {
