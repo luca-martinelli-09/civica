@@ -1,11 +1,14 @@
 <script lang="ts">
+	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+	import UserRoundPenIcon from '@lucide/svelte/icons/user-round-pen';
+	import WalletIcon from '@lucide/svelte/icons/wallet';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import { bookingOpen } from '#lib/booking.js';
 	import Chip from '#lib/components/app/chip.svelte';
-	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -19,7 +22,8 @@
 	import { checkout, dues } from './rate.js';
 	import type { PageProps } from './$types';
 
-	/** La home del portale: prima quello che c'è da fare, poi le iscrizioni, poi le prenotazioni. */
+	/** La home del portale: quello che c'è da fare (o una riga se è tutto a posto), le prossime
+	 * prenotazioni, le iscrizioni e le scorciatoie. Le sezioni vuote restano una riga, o niente. */
 	let { data }: PageProps = $props();
 
 	const ids = $derived(new Set(shown(data.family).map((p) => p.id)));
@@ -106,6 +110,27 @@
 		await invalidateAll();
 	};
 	const person = (id: string) => resolve('/portale/persona/[id]', { id });
+
+	const shortcuts = [
+		{
+			href: resolve('/portale/prenota'),
+			label: m.booking_nav,
+			hint: m.portal_shortcut_book,
+			icon: CalendarPlusIcon
+		},
+		{
+			href: resolve('/portale/pagamenti'),
+			label: m.portal_nav_payments,
+			hint: m.portal_shortcut_pay,
+			icon: WalletIcon
+		},
+		{
+			href: resolve('/portale/profilo'),
+			label: m.portal_nav_profile,
+			hint: m.portal_shortcut_data,
+			icon: UserRoundPenIcon
+		}
+	];
 </script>
 
 <svelte:head><title>{m.portal_title()} · {data.site.name}</title></svelte:head>
@@ -115,10 +140,8 @@
 	<p class="text-sm text-muted-foreground">{m.portal_description()}</p>
 </header>
 
-<PageSection title={m.portal_todo()} count={todo}>
-	{#if todo === 0}
-		<EmptyState title={m.portal_todo_none()} />
-	{:else}
+{#if todo > 0}
+	<PageSection title={m.portal_todo()} count={todo}>
 		<ul class="-my-3 flex flex-col divide-y">
 			{#each toPay as i (i.id)}
 				<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
@@ -192,18 +215,36 @@
 			{/each}
 		</ul>
 		{#if error}<ErrorAlert message={error} />{/if}
-	{/if}
-</PageSection>
+	</PageSection>
+{:else}
+	<p
+		class="flex items-center gap-3 rounded-xl bg-card px-5 py-3 text-sm ring-1 ring-foreground/10 md:px-6"
+	>
+		<CircleCheckIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+		{m.portal_all_set()}
+	</p>
+{/if}
 
-<section class="flex flex-col gap-3">
-	<h2 class="type-section">{m.portal_enrollments()}</h2>
-	{#if enrollments.length === 0}
-		<EmptyState title={m.portal_no_enrollments()} description={m.portal_no_enrollments_hint()}>
-			{#snippet action()}
-				<Button href={resolve('/portale/iscrizione')}>{m.portal_enroll_cta()}</Button>
-			{/snippet}
-		</EmptyState>
-	{:else}
+{#if bookings.length}
+	<PageSection title={m.portal_next_bookings()} count={bookings.length}>
+		{#snippet action()}
+			<Button variant="outline" size="sm" href={resolve('/portale/prenota')}
+				>{m.booking_nav()}</Button
+			>
+		{/snippet}
+		<ul class="grid gap-3 sm:grid-cols-2">
+			{#each bookings.slice(0, 4) as b (b.id)}<li><BookingCard {b} {many} /></li>{/each}
+		</ul>
+		<Button variant="ghost" class="self-start" href={resolve('/portale/prenotazioni')}>
+			{m.portal_all_bookings_link()}
+			<ChevronRightIcon data-icon="inline-end" />
+		</Button>
+	</PageSection>
+{/if}
+
+{#if enrollments.length}
+	<section class="flex flex-col gap-3">
+		<h2 class="type-section">{m.portal_enrollments()}</h2>
 		<ul class="grid gap-3 sm:grid-cols-2">
 			{#each enrollments as e (e.id)}
 				<li>
@@ -224,32 +265,39 @@
 			>
 			<Button variant="ghost" href={resolve('/portale/iscrizione')}>{m.portal_enroll_cta()}</Button>
 		</div>
-	{/if}
-</section>
-
-<PageSection title={m.portal_next_bookings()} count={bookings.length}>
-	{#snippet action()}
-		<Button variant="outline" size="sm" href={resolve('/portale/prenota')}>{m.booking_nav()}</Button
+	</section>
+{:else}
+	<p
+		class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-5 py-3 text-sm ring-1 ring-foreground/10 md:px-6"
+	>
+		<span class="flex-1">{m.portal_no_enrollments_now()}</span>
+		<a
+			href={resolve('/portale/iscrizione')}
+			class="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+			>{m.portal_enroll_cta()}<ChevronRightIcon class="size-4" aria-hidden="true" /></a
 		>
-	{/snippet}
-	{#if bookings.length === 0}
-		<EmptyState title={m.booking_none()}>
-			{#snippet action()}
-				<Button variant="outline" href={resolve('/portale/prenotazioni')}
-					>{m.portal_bookings_title()}</Button
+	</p>
+{/if}
+
+<nav aria-label={m.portal_shortcuts()}>
+	<ul class="grid gap-3 sm:grid-cols-3">
+		{#each shortcuts as s (s.href)}
+			<li>
+				<a
+					href={s.href}
+					class="flex min-h-16 items-center gap-3 rounded-xl bg-card px-5 py-3 ring-1 ring-foreground/10 outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
 				>
-			{/snippet}
-		</EmptyState>
-	{:else}
-		<ul class="grid gap-3 sm:grid-cols-2">
-			{#each bookings.slice(0, 4) as b (b.id)}<li><BookingCard {b} {many} /></li>{/each}
-		</ul>
-		<Button variant="ghost" class="self-start" href={resolve('/portale/prenotazioni')}>
-			{m.portal_all_bookings_link()}
-			<ChevronRightIcon data-icon="inline-end" />
-		</Button>
-	{/if}
-</PageSection>
+					<s.icon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+					<span class="flex min-w-0 flex-1 flex-col">
+						<span class="font-medium">{s.label()}</span>
+						<span class="text-sm text-muted-foreground">{s.hint()}</span>
+					</span>
+					<ChevronRightIcon class="size-4 text-muted-foreground" aria-hidden="true" />
+				</a>
+			</li>
+		{/each}
+	</ul>
+</nav>
 
 <FormDialog
 	bind:open={readOpen}
