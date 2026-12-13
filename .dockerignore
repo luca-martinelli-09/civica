@@ -1,0 +1,22 @@
+# Contesto della build delle immagini (Dockerfile): solo il codice, niente segreti né cartelle generate.
+.git
+.github
+.worktrees
+.agents
+.claude
+.impeccable
+.superpowers
+target
+storage
+.env
+.env.*
+!.env.example
+web/node_modules
+web/.svelte-kit
+web/build
+web/src/lib/paraglide
+web/test-results
+web/playwright-report
+docs/screenshot
+docs/mockup
+ops

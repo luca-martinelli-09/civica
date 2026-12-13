@@ -1,0 +1,172 @@
+# Esempio di avvio in produzione su un server con Docker: database, servizio PDF, API, worker delle
+# code, scheduler, pagine e Caddy (HTTPS). Guida: docs/production.md.
+#
+#   cp env.example .env    # e compilare
+#   docker compose pull && docker compose up -d
+#
+# Le immagini le pubblica .github/workflows/images.yml su GHCR (IMMAGINE e VERSIONE in .env).
+
+x-app: &app
+  image: ${IMMAGINE:?manca IMMAGINE in .env}-api:${VERSIONE:-latest}
+  restart: unless-stopped
+  networks: [interna]
+  volumes:
+    - storage:/app/storage
+  environment:
+    APP_NAME: ${APP_NAME:-Gestionale}
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?manca APP_KEY}
+    APP_URL: https://${BASE_DOMAIN}
+    SERVER_HOST: 0.0.0.0
+    SERVER_PORT: "3110"
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    DB_CONNECTION: postgres
+    DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-20}
+    OWNER_DATABASE_URL: postgres://app_owner:${APP_OWNER_PASSWORD:?manca APP_OWNER_PASSWORD}@db:5432/gestionale
+    DATABASE_URL: postgres://app_user:${APP_USER_PASSWORD:?manca APP_USER_PASSWORD}@db:5432/gestionale
+    BASE_DOMAIN: ${BASE_DOMAIN:?manca BASE_DOMAIN}
+    DOMAIN_CNAME_TARGET: ${DOMAIN_CNAME_TARGET:-}
+    SECURE_COOKIES: "true"
+    # solo Caddy, dalla rete interna, può dichiarare l'IP del client (X-Forwarded-For)
+    TRUST_PROXY: ${RETE_INTERNA:-172.30.0.0/24}
+    MASTER_KEY: ${MASTER_KEY:?manca MASTER_KEY}
+    QUEUE_CONNECTION: database
+    SESSION_DRIVER: database
+    SESSION_COOKIE: sid
+    SESSION_LIFETIME: "43200"
+    CACHE_STORE: database
+    MAIL_MAILER: smtp
+    SMTP_URL: ${SMTP_URL:?manca SMTP_URL}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:?manca MAIL_FROM_ADDRESS}
+    MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Gestionale}
+    EMAIL_WEBHOOK_SECRET: ${EMAIL_WEBHOOK_SECRET:-}
+    PDF_SERVICE_URL: http://pdf:3000
+    SSO_CALLBACK_BASE: https://${BASE_DOMAIN}
+    SSO_DEV: "false"
+    SSO_GOOGLE_CLIENT_ID: ${SSO_GOOGLE_CLIENT_ID:-}
+    SSO_GOOGLE_CLIENT_SECRET: ${SSO_GOOGLE_CLIENT_SECRET:-}
+    SSO_MICROSOFT_CLIENT_ID: ${SSO_MICROSOFT_CLIENT_ID:-}
+    SSO_MICROSOFT_CLIENT_SECRET: ${SSO_MICROSOFT_CLIENT_SECRET:-}
+    FAKE_PAYMENTS: "false"
+    STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    BACKUP_DIR: /app/storage/backup
+    BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    TZ: Europe/Rome
+  depends_on:
+    db:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    networks: [interna]
+    environment:
+      POSTGRES_DB: gestionale
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?manca POSTGRES_PASSWORD}
+      # per db-init/00-roles.sh, solo al primo avvio
+      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD}
+    volumes:
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # su TCP: al primo avvio il server temporaneo di db-init ascolta solo sul socket, e le
+      # migrazioni non devono partire prima che abbia creato i ruoli
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "gestionale"]
+      interval: 5s
+      retries: 30
+    shm_size: 256m
+
+  # Servizio PDF isolato: JavaScript spento, nessun indirizzo raggiungibile tranne la pagina stessa.
+  pdf:
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    networks: [interna]
+    command:
+      - gotenberg
+      - --chromium-disable-javascript=true
+      - --chromium-deny-list=^(?!file:///tmp/).*
+      - --api-timeout=30s
+      - --libreoffice-disable-routes=true
+      - --webhook-disable=true
+    mem_limit: 1g
+
+  # Migrazioni a ogni avvio (idempotenti), prima di API, worker e scheduler.
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["migrate", "--force", "--database", "owner"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      pdf:
+        condition: service_started
+
+  worker:
+    <<: *app
+    command: ["queue:work"]
+    healthcheck:
+      disable: true
+
+  # Lavori periodici (scadenze, solleciti, backup notturno di ogni ente in storage/backup…).
+  # Uno solo: non va scalato.
+  scheduler:
+    <<: *app
+    command: ["schedule:work"]
+    healthcheck:
+      disable: true
+
+  web:
+    image: ${IMMAGINE}-web:${VERSIONE:-latest}
+    restart: unless-stopped
+    networks: [interna]
+    environment:
+      API_ORIGIN: http://api:3110
+      TZ: Europe/Rome
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    networks: [interna]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?manca ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [api, web]
+
+networks:
+  interna:
+    ipam:
+      config:
+        - subnet: ${RETE_INTERNA:-172.30.0.0/24}
+
+volumes:
+  db-data:
+  storage:
+  caddy-data:
+  caddy-config:
