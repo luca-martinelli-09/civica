@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import MonthGrid from '#lib/components/app/month-grid.svelte';
 	import type { Schemas } from '#lib/api.js';
 	import { time } from '#lib/format.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
-	import { days, iso } from './calendar.js';
+	import { days, iso } from '#lib/calendar.js';
 
 	/**
 	 * Mese e settimana come griglia di giorni. Nel mese ogni giorno mostra le prime lezioni e
@@ -28,7 +28,6 @@
 		onday: (day: string) => void;
 	} = $props();
 
-	const SHOWN = 3;
 	const today = iso(new Date());
 	const byDay = $derived.by(() => {
 		const groups: Record<string, Schemas['OccurrenceRow'][]> = {};
@@ -58,60 +57,16 @@
 {/snippet}
 
 {#if view === 'mese'}
-	<div class="grid grid-cols-7 overflow-hidden rounded-md border bg-card">
-		{#each list.slice(0, 7) as d (iso(d))}
-			<div
-				class="border-b px-2 py-1 text-xs font-medium text-muted-foreground first-letter:uppercase"
-			>
-				{weekday(d, 'short')}
-			</div>
-		{/each}
-		{#each list as d, i (iso(d))}
-			{@const key = iso(d)}
-			{@const items = byDay[key] ?? []}
-			<div
-				class={cn(
-					'flex min-h-16 min-w-0 flex-col gap-0.5 p-1 sm:min-h-28',
-					i % 7 !== 6 && 'border-r',
-					i < list.length - 7 && 'border-b',
-					d.getMonth() !== month && 'bg-muted/40 text-muted-foreground'
-				)}
-			>
-				<button
-					type="button"
-					class={cn(
-						'flex size-7 items-center justify-center self-start rounded-full text-xs tabular-nums hover:bg-muted',
-						key === today && 'bg-primary text-primary-foreground hover:bg-primary/90'
-					)}
-					aria-label={d.toLocaleDateString(getLocale(), { dateStyle: 'full' })}
-					onclick={() => onday(key)}
-				>
-					{d.getDate()}
-				</button>
-				{#if items.length}
-					<button
-						type="button"
-						class="self-start rounded px-1 text-xs font-medium sm:hidden"
-						onclick={() => onday(key)}
-					>
-						{items.length}
-					</button>
-					<div class="hidden min-w-0 flex-col sm:flex">
-						{#each items.slice(0, SHOWN) as o (o.id)}{@render entry(o)}{/each}
-						{#if items.length > SHOWN}
-							<button
-								type="button"
-								class="self-start px-1 text-xs text-muted-foreground hover:underline"
-								onclick={() => onday(key)}
-							>
-								{m.register_more({ count: items.length - SHOWN })}
-							</button>
-						{/if}
-					</div>
-				{/if}
-			</div>
-		{/each}
-	</div>
+	<MonthGrid
+		{from}
+		{to}
+		{month}
+		items={occurrences}
+		at={(o) => o.starts_at}
+		key={(o) => o.id}
+		{entry}
+		{onday}
+	/>
 {:else}
 	<div
 		class="grid gap-3 lg:grid-cols-7 lg:gap-0 lg:overflow-hidden lg:rounded-md lg:border lg:bg-card"

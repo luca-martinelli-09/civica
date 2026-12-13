@@ -11,7 +11,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
-	import { days, iso, range } from '../../registro/calendar.js';
+	import { days, iso, range } from '#lib/calendar.js';
 
 	type Lesson = Schemas['EnrollmentLesson'];
 

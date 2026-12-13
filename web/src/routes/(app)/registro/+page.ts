@@ -1,6 +1,6 @@
 import { api, type Schemas } from '#lib/api.js';
 import { allPages, pageParams } from '#lib/filters.js';
-import { asView, day, range } from './calendar.js';
+import { asView, day, range } from '#lib/calendar.js';
 import type { PageLoad } from './$types';
 
 /**

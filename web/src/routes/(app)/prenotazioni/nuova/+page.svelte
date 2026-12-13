@@ -21,6 +21,8 @@
 		<DeskBooking
 			spaces={data.spaces}
 			bind:day
+			space={data.space}
+			at={data.at}
 			onbooked={({ id }) =>
 				// al posto del modulo: Indietro non riporta al modulo vuoto
 				goto(resolve('/(app)/prenotazioni/[id]', { id }), { replaceState: true })}

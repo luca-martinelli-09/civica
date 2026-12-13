@@ -26,14 +26,20 @@
 	let {
 		spaces,
 		day = $bindable(new Date().toLocaleDateString('sv')),
+		space: first = '',
+		at = null,
 		onbooked
 	}: {
 		spaces: Schemas['BookableSpace'][];
 		day?: string;
+		/** Lo spazio e l'inizio del turno già scelti (dal calendario). */
+		space?: string;
+		at?: string | null;
 		onbooked?: (booking: Schemas['Booking']) => void;
 	} = $props();
 
-	let space = $state('');
+	// svelte-ignore state_referenced_locally
+	let space = $state(first);
 	$effect(() => {
 		space ||= spaces[0]?.id ?? '';
 	});
@@ -43,7 +49,8 @@
 	// il tariffario del turno (fascia, periodo o spazio); prima degli orari quello dello spazio
 	let dayPrices = $state<Schemas['PriceChoice'][]>([]);
 	const prices = $derived(dayPrices.length ? dayPrices : (chosen?.prices ?? []));
-	let picked = $state<string | null>(null);
+	// svelte-ignore state_referenced_locally
+	let picked = $state<string | null>(at);
 	let count = $state(1);
 	let queued = $state(false);
 	let method = $state('online');

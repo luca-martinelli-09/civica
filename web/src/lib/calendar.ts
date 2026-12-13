@@ -1,4 +1,4 @@
-/** Viste del registro e i loro periodi, in ora locale. */
+/** Viste dei calendari (registro, presenze, prenotazioni) e i loro periodi, in ora locale. */
 export type View = 'elenco' | 'mese' | 'settimana' | 'giorno';
 export const VIEWS: View[] = ['elenco', 'mese', 'settimana', 'giorno'];
 
