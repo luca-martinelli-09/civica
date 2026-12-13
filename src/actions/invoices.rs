@@ -16,7 +16,9 @@ use laravel::model::create;
 
 use crate::error::AppError;
 use crate::models;
+use crate::support::money::{percent_of, round_cents};
 use crate::support::time::{from_naive, to_naive};
+use laravel::numeric::Decimal;
 
 /// Il sezionale delle note di credito elettroniche (TD04), distinto da quello delle note di
 /// credito delle ricevute.
@@ -35,7 +37,9 @@ pub struct InvoiceLine {
     pub quantity: i64,
     pub unit_cents: i64,
     /// Aliquota IVA in percentuale (22, 10, 5, 4); 0 vuole la natura.
-    pub vat_rate: f64,
+    #[serde(serialize_with = "crate::support::money::as_number")]
+    #[schema(value_type = f64)]
+    pub vat_rate: Decimal,
     /// Natura dell'operazione senza IVA (es. `N4` esente, `N2.2` non soggetta).
     #[serde(default)]
     pub vat_nature: Option<String>,
@@ -113,6 +117,12 @@ fn xml_escape(text: &str) -> String {
         .replace('\'', "&apos;")
 }
 
+/// Un'aliquota con due decimali, come la vuole il tracciato (`22.00`).
+fn two_decimals(rate: &Decimal) -> String {
+    let cents = round_cents(&(rate * Decimal::from(100)));
+    euros(cents)
+}
+
 fn euros(cents: i64) -> String {
     format!(
         "{}{}.{:02}",
@@ -123,8 +133,8 @@ fn euros(cents: i64) -> String {
 }
 
 /// Imponibile e imposta per aliquota e natura: le righe del riepilogo.
-fn summary(lines: &[InvoiceLine]) -> Vec<(f64, Option<String>, i64, i64)> {
-    let mut out: Vec<(f64, Option<String>, i64, i64)> = vec![];
+fn summary(lines: &[InvoiceLine]) -> Vec<(Decimal, Option<String>, i64, i64)> {
+    let mut out: Vec<(Decimal, Option<String>, i64, i64)> = vec![];
     for l in lines {
         let taxable = l.quantity * l.unit_cents;
         match out
@@ -132,11 +142,11 @@ fn summary(lines: &[InvoiceLine]) -> Vec<(f64, Option<String>, i64, i64)> {
             .find(|s| s.0 == l.vat_rate && s.1 == l.vat_nature)
         {
             Some(s) => s.2 += taxable,
-            None => out.push((l.vat_rate, l.vat_nature.clone(), taxable, 0)),
+            None => out.push((l.vat_rate.clone(), l.vat_nature.clone(), taxable, 0)),
         }
     }
     for s in &mut out {
-        s.3 = (s.2 as f64 * s.0 / 100.0).round() as i64;
+        s.3 = percent_of(s.2, &s.0);
     }
     out
 }
@@ -166,20 +176,21 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
     for (i, l) in lines.iter().enumerate() {
         body.push_str(&format!(
             "<DettaglioLinee><NumeroLinea>{}</NumeroLinea><Descrizione>{}</Descrizione><Quantita>{}.00</Quantita>\
-             <PrezzoUnitario>{}</PrezzoUnitario><PrezzoTotale>{}</PrezzoTotale><AliquotaIVA>{:.2}</AliquotaIVA>{}</DettaglioLinee>",
+             <PrezzoUnitario>{}</PrezzoUnitario><PrezzoTotale>{}</PrezzoTotale><AliquotaIVA>{}</AliquotaIVA>{}</DettaglioLinee>",
             i + 1,
             xml_escape(&l.description),
             l.quantity,
             euros(l.unit_cents),
             euros(l.quantity * l.unit_cents),
-            l.vat_rate,
+            two_decimals(&l.vat_rate),
             l.vat_nature.as_ref().map_or(String::new(), |n| format!("<Natura>{n}</Natura>"))
         ));
     }
     for (rate, nature, taxable, tax) in summary(&lines) {
         body.push_str(&format!(
-            "<DatiRiepilogo><AliquotaIVA>{rate:.2}</AliquotaIVA>{}<ImponibileImporto>{}</ImponibileImporto>\
+            "<DatiRiepilogo><AliquotaIVA>{}</AliquotaIVA>{}<ImponibileImporto>{}</ImponibileImporto>\
              <Imposta>{}</Imposta>{}</DatiRiepilogo>",
+            two_decimals(&rate),
             nature.as_ref().map_or(String::new(), |n| format!("<Natura>{n}</Natura>")),
             euros(taxable),
             euros(tax),
@@ -277,7 +288,7 @@ pub(crate) fn printable(mut data: Value) -> Value {
         .map(|l| {
             json!({"description": l.description, "quantity": l.quantity, "unit": l.unit_cents,
                    "amount": l.quantity * l.unit_cents,
-                   "vat": l.vat_nature.clone().unwrap_or_else(|| format!("{}%", l.vat_rate))})
+                   "vat": l.vat_nature.clone().unwrap_or_else(|| format!("{}%", l.vat_rate.to_f64().unwrap_or_default()))})
         })
         .collect();
     // la carta intestata vuole `org`: qui basta la copia di chi emette
@@ -313,15 +324,17 @@ pub(crate) async fn render_pdf(state: &crate::AppState, data: Value) -> Result<V
 
 /// Righe valide: descrizione, quantità e prezzo; aliquota o, a zero, la natura.
 pub(crate) fn check_lines(lines: &[InvoiceLine]) -> Result<(), AppError> {
+    let zero = Decimal::from(0);
     let lines_ok = !lines.is_empty()
         && lines.iter().all(|l| {
             !l.description.trim().is_empty()
                 && l.quantity > 0
                 && l.unit_cents > 0
-                && (0.0..=100.0).contains(&l.vat_rate)
+                && l.vat_rate >= zero
+                && l.vat_rate <= Decimal::from(100)
                 && match &l.vat_nature {
-                    Some(n) => l.vat_rate == 0.0 && NATURES.contains(&n.as_str()),
-                    None => l.vat_rate > 0.0,
+                    Some(n) => l.vat_rate == zero && NATURES.contains(&n.as_str()),
+                    None => l.vat_rate > zero,
                 }
         });
     if !lines_ok {
@@ -466,12 +479,14 @@ fn partial_line(
         ));
     }
     // l'imponibile che, con l'IVA arrotondata, dà proprio l'importo
-    let guess = (amount as f64 * 100.0 / (100.0 + first.vat_rate)).round() as i64;
+    let guess = round_cents(
+        &(Decimal::from(amount) * Decimal::from(100) / (Decimal::from(100) + &first.vat_rate)),
+    );
     let line = |unit_cents| InvoiceLine {
         description: format!("Storno parziale della fattura n. {number}"),
         quantity: 1,
         unit_cents,
-        vat_rate: first.vat_rate,
+        vat_rate: first.vat_rate.clone(),
         vat_nature: first.vat_nature.clone(),
     };
     (guess - 1..=guess + 1)
@@ -639,17 +654,17 @@ mod tests {
 
     #[test]
     fn riepilogo_per_aliquota() {
-        let line = |cents: i64, rate: f64, nature: Option<&str>| InvoiceLine {
+        let line = |cents: i64, rate: i64, nature: Option<&str>| InvoiceLine {
             description: "x".into(),
             quantity: 2,
             unit_cents: cents,
-            vat_rate: rate,
+            vat_rate: Decimal::from(rate),
             vat_nature: nature.map(Into::into),
         };
         let s = summary(&[
-            line(1000, 22.0, None),
-            line(500, 22.0, None),
-            line(4000, 0.0, Some("N4")),
+            line(1000, 22, None),
+            line(500, 22, None),
+            line(4000, 0, Some("N4")),
         ]);
         assert_eq!(s.len(), 2);
         assert_eq!((s[0].2, s[0].3), (3000, 660));

@@ -103,7 +103,7 @@ pub async fn file(
         .iter()
         .map(|l| {
             json!({"description": l.description, "quantity": l.quantity, "unit": l.unit_cents,
-                   "amount": l.quantity * l.unit_cents, "vat": l.vat_nature.clone().unwrap_or_else(|| format!("{}%", l.vat_rate))})
+                   "amount": l.quantity * l.unit_cents, "vat": l.vat_nature.clone().unwrap_or_else(|| format!("{}%", l.vat_rate.to_f64().unwrap_or_default()))})
         })
         .collect();
     let taxable: i64 = e.lines.iter().map(|l| l.quantity * l.unit_cents).sum();

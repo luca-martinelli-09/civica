@@ -1,5 +1,6 @@
 //! Valori condivisi fra i moduli.
 
+pub mod money;
 pub mod time;
 
 /// Versione del formato dei file esportati (backup dell'ente, configurazione, esportazioni dei

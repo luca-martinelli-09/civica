@@ -259,7 +259,12 @@ pub(crate) fn text(cell: &Cell) -> Option<String> {
         Cell::Empty => None,
         Cell::Text(t) => Some(t.clone()),
         Cell::Date(d) => Some(d.format("%d/%m/%Y").to_string()),
-        Cell::Money(c) => Some(format!("{:.2}", *c as f64 / 100.0)),
+        Cell::Money(c) => Some(format!(
+            "{}{}.{:02}",
+            if *c < 0 { "-" } else { "" },
+            c.abs() / 100,
+            c.abs() % 100
+        )),
     }
 }
 
