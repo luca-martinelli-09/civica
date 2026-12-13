@@ -7909,6 +7909,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/people/{person}/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dà o revoca un consenso per sé o per un figlio. Il canale è `online`, con l'account. */
+        post: operations["portal_consents.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people/{person}/contact-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Un nuovo recapito per sé o per un figlio. */
+        post: operations["portal_contact_points.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people/{person}/contact-points/{contact_point}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambia un recapito. */
+        put: operations["portal_contact_points.update"];
+        post?: never;
+        /** Toglie un recapito. */
+        delete: operations["portal_contact_points.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people/{person}/contact-points/{contact_point}/primary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rende principale un'email o un telefono: prende il posto di quello della scheda, che resta fra
+         *     gli altri recapiti.
+         */
+        post: operations["portal_contact_points.primary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/people/{person}/documents": {
         parameters: {
             query?: never;
@@ -7986,6 +8058,30 @@ export interface paths {
         post?: never;
         /** Dal portale: toglie la foto propria o di un figlio. */
         delete: operations["portal_person_photos.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people/{person}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I dati di una persona della famiglia: anagrafica (solo da leggere), contatti, indirizzo e
+         *     consensi con lo storico. Basta l'accesso.
+         */
+        get: operations["portal_profiles.show"];
+        /**
+         * Email e telefono principali e indirizzo; nome, nascita e codice fiscale li cambia la
+         *     segreteria. Per sé e per i figli che si possono iscrivere.
+         */
+        put: operations["portal_profiles.update"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -16401,6 +16497,8 @@ export interface components {
             notice_id: string;
             /** @description L'ultimo consenso è stato dato a una versione precedente dell'informativa. */
             older_version: boolean;
+            /** @description Il tipo è obbligatorio per iscriversi dal portale: lì non si revoca. */
+            required: boolean;
             /**
              * @description `missing`, `granted`, `revoked`, `pending_signature` (manca un tutore), `to_confirm`
              *     (l'interessato decide ormai da sé e c'è solo il consenso del tutore).
@@ -16676,6 +16774,23 @@ export interface components {
             /** Format: uuid */
             notice_id: string;
         };
+        PortalConsentInput: {
+            /** @description Con la regola `one_with_declaration` e più tutori: l'altro tutore è d'accordo. */
+            declaration?: boolean;
+            /** @description Falso per una revoca. */
+            granted: boolean;
+            /**
+             * Format: uuid
+             * @description L'informativa in vigore.
+             */
+            notice_id: string;
+        };
+        PortalContactPointInput: {
+            /** @description `email`, `phone`, `pec`, `website`, `social` o `other`. */
+            kind: string;
+            label?: string | null;
+            value: string;
+        };
         PortalDetail: {
             charges: components["schemas"]["Charge"][];
             enrollments: components["schemas"]["PortalEnrollment"][];
@@ -16764,6 +16879,43 @@ export interface components {
             /** Format: int64 */
             amount_cents: number;
             label: string;
+        };
+        PortalProfile: {
+            birth_country?: string | null;
+            /** Format: date */
+            birth_date?: string | null;
+            birth_place?: string | null;
+            /**
+             * @description Chi accede può dare o revocare i consensi del figlio (tutore che firma); per sé sempre vero,
+             *     ma finché non ha l'età per decidere da sé (`subject_decides`) il consenso lo dà un tutore.
+             */
+            can_sign: boolean;
+            citizenship?: string | null;
+            city?: string | null;
+            consents: components["schemas"]["PersonConsent"][];
+            /** @description Gli altri recapiti, oltre a email e telefono principali. */
+            contact_points: components["schemas"]["ContactPoint"][];
+            country: string;
+            /** @description Chi accede può cambiarne contatti e indirizzo: sé stesso sempre, un figlio se può iscriverlo. */
+            editable: boolean;
+            email?: string | null;
+            person: components["schemas"]["PortalPerson"];
+            phone?: string | null;
+            postal_code?: string | null;
+            province?: string | null;
+            street?: string | null;
+            tax_code?: string | null;
+        };
+        PortalProfileInput: {
+            city?: string | null;
+            /** @description Codice ISO 3166 a due lettere; vuoto = Italia. */
+            country?: string | null;
+            email?: string | null;
+            /** @description Con o senza prefisso internazionale: senza, si intende italiano. */
+            phone?: string | null;
+            postal_code?: string | null;
+            province?: string | null;
+            street?: string | null;
         };
         PortalRequests: {
             enrollments: components["schemas"]["RequestableEnrollment"][];
@@ -36881,6 +37033,234 @@ export interface operations {
             };
         };
     };
+    "portal_consents.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalConsentInput"];
+            };
+        };
+        responses: {
+            /** @description Registrato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `consent.not_revocable`, `consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_contact_points.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalContactPointInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationSaved"];
+                };
+            };
+            /** @description `contact.email_invalid`, `contact.phone_invalid`, `contact.url_invalid`, `contact.kind_invalid`, `contact.value_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `portal.not_editable` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_contact_points.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+                contact_point: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalContactPointInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `contact.email_invalid`, `contact.phone_invalid`, `contact.url_invalid`, `contact.kind_invalid`, `contact.value_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `portal.not_editable` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_contact_points.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+                contact_point: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolto */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `portal.not_editable` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_contact_points.primary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+                contact_point: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fatto */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `contact.kind_invalid` (solo email e telefono) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `portal.not_editable` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "portal_person_documents.index": {
         parameters: {
             query?: never;
@@ -37174,6 +37554,85 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_profiles.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalProfile"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_profiles.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalProfileInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `person.email_invalid`, `person.phone_invalid`, `person.country_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `portal.not_editable` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             404: {
                 headers: {

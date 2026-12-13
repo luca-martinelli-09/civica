@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::actions::consent_kinds::all;
 use crate::actions::consents::{ConsentInput, age_of, decides, record_act};
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
 use crate::models::{ConsentPolicy, Person};
 use crate::sql::Fetch as _;
 
@@ -61,6 +61,8 @@ pub struct PersonConsent {
     /// L'interessato ha l'età per decidere da sé.
     pub subject_decides: bool,
     pub guardian_signature_rule: String,
+    /// Il tipo è obbligatorio per iscriversi dal portale: lì non si revoca.
+    pub required: bool,
     /// Tutori che possono firmare, con chi ha già dato il consenso.
     pub guardians: Vec<GuardianConsent>,
     /// Tutti gli atti, anche sulle versioni precedenti, dal più vecchio.
@@ -122,8 +124,15 @@ pub async fn index(
     current: CurrentAccount,
     person: Person,
 ) -> laravel::Result<Json<Vec<PersonConsent>>> {
-    let id = person.id;
     current.authorize(ConsentPolicy::view_any, ()).await?;
+    Ok(Json(
+        consents_of(person.id, &current.tenant.default_locale).await?,
+    ))
+}
+
+/// Consensi della persona per ogni informativa in vigore, con lo stato e lo storico: per lo
+/// sportello e per il portale. `locale` è la lingua dei nomi dei tipi.
+pub(crate) async fn consents_of(id: Uuid, locale: &str) -> Result<Vec<PersonConsent>, AppError> {
     let age = age_of(id).await?;
     // SQL: `distinct on` per l'informativa in vigore di ogni tipo, nella lingua della persona se c'è
     let current_notices: Vec<CurrentNotice> = crate::sql::query(
@@ -161,17 +170,17 @@ pub async fn index(
         .order_by("g.first_name")
         .get()
         .await?;
-    let archived: Vec<String> = all(&current.tenant.default_locale)
-        .await?
-        .into_iter()
+    let kinds = all(locale).await?;
+    let archived: Vec<&str> = kinds
+        .iter()
         .filter(|k| k.archived)
-        .map(|k| k.code)
+        .map(|k| k.code.as_str())
         .collect();
     // un tipo archiviato resta solo dove la persona ha uno storico
     let current_notices: Vec<CurrentNotice> = current_notices
         .into_iter()
         .filter(|n| {
-            !archived.contains(&n.kind)
+            !archived.contains(&n.kind.as_str())
                 || acts
                     .iter()
                     .any(|a| a.legal_entity_id == n.legal_entity_id && a.kind == n.kind)
@@ -189,7 +198,9 @@ pub async fn index(
             let ids: Vec<Uuid> = guardians.iter().map(|(g, _)| *g).collect();
             let st = status(&history, subject_decides, &n.guardian_signature_rule, &ids);
             let given = since_last_revoke(&history);
+            let required = kinds.iter().any(|k| k.code == n.kind && k.required);
             PersonConsent {
+                required,
                 notice_id: n.id,
                 legal_entity_id: n.legal_entity_id,
                 kind: n.kind,
@@ -216,7 +227,7 @@ pub async fn index(
             }
         })
         .collect();
-    Ok(Json(out))
+    Ok(out)
 }
 
 /// Registra un consenso o una revoca allo sportello. Finché la persona non ha l'età per decidere da

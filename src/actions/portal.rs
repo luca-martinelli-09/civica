@@ -71,6 +71,16 @@ pub async fn visible(me: Uuid, person: Uuid) -> Result<PortalPerson, AppError> {
         .ok_or(AppError::NotFound)
 }
 
+/// La persona, se chi accede ne può cambiare contatti e indirizzo: sé stesso sempre, un minore
+/// solo se può iscriverlo.
+pub async fn editable(me: Uuid, person: Uuid) -> Result<PortalPerson, AppError> {
+    let p = visible(me, person).await?;
+    if p.relation == "ward" && !p.can_enroll {
+        return Err(AppError::PortalNotEditable);
+    }
+    Ok(p)
+}
+
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct PortalOffer {
     pub id: Uuid,

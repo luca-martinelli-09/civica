@@ -55,12 +55,13 @@ use crate::http::handlers::{
     platform_operators, platform_profile, platform_sessions, platform_tenant_archives,
     platform_tenants, platform_two_factor, portal_absences, portal_asset_categories,
     portal_asset_loans, portal_booking_needs, portal_bookings, portal_cards, portal_conduct,
-    portal_document_files, portal_document_requests, portal_engagements, portal_enrollments,
-    portal_family, portal_fiscal_documents, portal_loan_requests, portal_offer_notices,
-    portal_offers, portal_payments, portal_people, portal_person_documents, portal_person_photos,
-    portal_recoveries, portal_register, portal_safeguarding_reports, portal_tax_summary,
-    practice_types, practices, price_lists, price_rules, profiles, project_images, project_tasks,
-    projects, public_access_recoveries, public_bookable_spaces, public_booking_payments,
+    portal_consents, portal_contact_points, portal_document_files, portal_document_requests,
+    portal_engagements, portal_enrollments, portal_family, portal_fiscal_documents,
+    portal_loan_requests, portal_offer_notices, portal_offers, portal_payments, portal_people,
+    portal_person_documents, portal_person_photos, portal_profiles, portal_recoveries,
+    portal_register, portal_safeguarding_reports, portal_tax_summary, practice_types, practices,
+    price_lists, price_rules, profiles, project_images, project_tasks, projects,
+    public_access_recoveries, public_bookable_spaces, public_booking_payments,
     public_booking_slots, public_bookings, public_cards, public_checkin, public_documents,
     public_exports, public_offers, public_space_slots, public_transparency, public_unsubscribes,
     public_widget_origins, public_widgets, queries, recovery_grants, relation_types,
@@ -561,6 +562,14 @@ fn routes_2() -> Api {
 fn routes_3() -> Api {
     Api::new()
         .routes(routes!(portal_tax_summary::show))
+        .routes(routes!(portal_profiles::show, portal_profiles::update))
+        .routes(routes!(portal_contact_points::store))
+        .routes(routes!(
+            portal_contact_points::update,
+            portal_contact_points::destroy
+        ))
+        .routes(routes!(portal_contact_points::primary))
+        .routes(routes!(portal_consents::store))
         .routes(routes!(portal_fiscal_documents::show))
         .routes(routes!(portal_payments::store))
         .routes(routes!(portal_cards::index))
