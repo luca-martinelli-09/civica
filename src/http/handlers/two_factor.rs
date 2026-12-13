@@ -168,8 +168,10 @@ pub async fn disable(
 #[derive(utoipa::ToSchema)]
 pub struct VerifyRequest {
     /// Ricevuto dal login (risposta 202).
+    #[validate(max_length(512).message("auth.token_invalid"))]
     pub challenge: String,
     /// Codice di 6 cifre dell'app, oppure un codice di recupero.
+    #[validate(max_length(64).message("auth.invalid_code"))]
     pub code: String,
 }
 
@@ -184,7 +186,7 @@ pub async fn verify(
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(req): Json<VerifyRequest>,
+    Valid(req): Valid<VerifyRequest>,
 ) -> laravel::Result<(CookieJar, StatusCode)> {
     // SQL: token valido col suo account attivo, scadenza confrontata con l'ora del database
     let (token_id, account_id, email): (Uuid, Uuid, String) = crate::sql::query(

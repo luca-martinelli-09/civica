@@ -45,6 +45,8 @@
 	"error_auth_forbidden": "You don't have permission for this action.",
 	"error_auth_token_invalid": "The link has expired or was already used. Ask for a new one.",
 	"error_auth_password_too_short": "The password must be at least 10 characters long.",
+	"error_auth_password_too_long": "The password can be at most 72 bytes: fewer characters if it contains accented letters or symbols.",
+	"error_auth_email_too_long": "Email address too long.",
 	"error_not_found": "Item not found.",
 	"error_person_without_email": "This person has no email address.",
 	"error_account_already_active": "This person already has an active account.",

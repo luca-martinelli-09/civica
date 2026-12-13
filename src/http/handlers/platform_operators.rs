@@ -441,6 +441,9 @@ pub async fn accept(
     client: Client,
     Valid(a): Valid<OperatorInvitationAccept>,
 ) -> laravel::Result<(CookieJar, Json<OperatorMe>)> {
+    if a.password.len() > crate::actions::accounts::MAX_PASSWORD_BYTES {
+        return Err(AppError::PasswordTooLong.into());
+    }
     let count = a.password.chars().count();
     if !(MIN_PASSWORD..=200).contains(&count) {
         return Err(AppError::PasswordTooShort.into());

@@ -5,7 +5,7 @@ use crate::http::Valid;
 use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::CookieJar;
 use laravel::db::{self, col, values};
-use laravel::http::{Created, Json};
+use laravel::http::Created;
 use laravel::prelude::Inject;
 use serde::Serialize;
 use serde_json::json;
@@ -94,7 +94,7 @@ pub async fn accept(
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(req): Json<NewPasswordRequest>,
+    Valid(req): Valid<NewPasswordRequest>,
 ) -> laravel::Result<(CookieJar, StatusCode)> {
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;

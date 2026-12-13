@@ -12,6 +12,7 @@ use webauthn_rs::prelude::{DiscoverableAuthentication, Passkey, PublicKeyCredent
 use crate::AppState;
 use crate::actions::passkeys::{failed, save_challenge, take_challenge, webauthn};
 use crate::error::{AppError, ErrorBody};
+use crate::http::Valid;
 use crate::http::handlers::passkeys::Ceremony;
 use crate::models::AccountPasskey;
 use crate::tenancy::Tenant;
@@ -57,7 +58,7 @@ pub async fn store(
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(req): Json<LoginFinish>,
+    Valid(req): Valid<LoginFinish>,
 ) -> laravel::Result<(CookieJar, StatusCode)> {
     // la credenziale si legge prima di tutto, come quando era nel corpo
     let signed: PublicKeyCredential = serde_json::from_value(req.credential)

@@ -125,6 +125,9 @@ pub async fn password(
     {
         return Err(AppError::ConsoleWrongPassword.into());
     }
+    if p.password.len() > crate::actions::accounts::MAX_PASSWORD_BYTES {
+        return Err(AppError::PasswordTooLong.into());
+    }
     if !(MIN_PASSWORD..=200).contains(&p.password.chars().count()) {
         return Err(AppError::PasswordTooShort.into());
     }

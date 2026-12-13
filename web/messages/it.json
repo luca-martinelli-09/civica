@@ -45,6 +45,8 @@
 	"error_auth_forbidden": "Non hai il permesso per questa operazione.",
 	"error_auth_token_invalid": "Il link è scaduto o è già stato usato. Chiedine uno nuovo.",
 	"error_auth_password_too_short": "La password deve avere almeno 10 caratteri.",
+	"error_auth_password_too_long": "La password può avere al massimo 72 byte: meno caratteri se ha lettere accentate o simboli.",
+	"error_auth_email_too_long": "Indirizzo email troppo lungo.",
 	"error_not_found": "Elemento non trovato.",
 	"error_person_without_email": "La persona non ha un indirizzo email.",
 	"error_account_already_active": "Questa persona ha già un account attivo.",

@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::auth::{Client, OPERATOR_COOKIE as COOKIE, OperatorSession, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
+use crate::http::Valid;
 
 /// Tentativi di accesso per email di operatore in 15 minuti.
 const OPERATOR_ATTEMPTS: i32 = 10;
@@ -100,7 +101,9 @@ pub(crate) async fn open_session(
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct OperatorLogin {
+    #[validate(max_length(254).message("auth.email_too_long"))]
     pub email: String,
+    #[validate(max_length(1024).message("auth.invalid_credentials"))]
     pub password: String,
 }
 
@@ -121,7 +124,7 @@ pub async fn store(
     jar: CookieJar,
     client: Client,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(l): Json<OperatorLogin>,
+    Valid(l): Valid<OperatorLogin>,
 ) -> laravel::Result<(CookieJar, Json<OperatorMe>)> {
     count_attempt(&l.email).await?;
     let email = &l.email;

@@ -21,6 +21,9 @@ pub enum AppError {
     TokenInvalid,
     #[error("password troppo corta")]
     PasswordTooShort,
+    /// Oltre i 72 byte che bcrypt considera.
+    #[error("password troppo lunga")]
+    PasswordTooLong,
     #[error("non trovato")]
     NotFound,
     #[error("la persona non ha un'email")]
@@ -477,6 +480,7 @@ impl AppError {
             Self::Forbidden(_) => "auth.forbidden",
             Self::TokenInvalid => "auth.token_invalid",
             Self::PasswordTooShort => "auth.password_too_short",
+            Self::PasswordTooLong => "auth.password_too_long",
             Self::NotFound => "not_found",
             Self::PersonWithoutEmail => "person.without_email",
             Self::AccountAlreadyActive => "account.already_active",
@@ -869,9 +873,10 @@ impl AppError {
             Self::AlreadyMember | Self::MemberNumberTaken => StatusCode::CONFLICT,
             Self::CheckBlocked(_) => StatusCode::CONFLICT,
             Self::ConsoleSlugMismatch | Self::ConsoleWrongPassword => StatusCode::BAD_REQUEST,
-            Self::TokenInvalid | Self::PasswordTooShort | Self::PersonWithoutEmail => {
-                StatusCode::BAD_REQUEST
-            }
+            Self::TokenInvalid
+            | Self::PasswordTooShort
+            | Self::PasswordTooLong
+            | Self::PersonWithoutEmail => StatusCode::BAD_REQUEST,
             Self::PdfUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) | Self::Db(_) => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Laravel(e) => e.status(),
@@ -910,6 +915,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("person.phone_invalid", "phone"),
     ("person.email_invalid", "email"),
     ("auth.password_too_short", "password"),
+    ("auth.password_too_long", "password"),
     ("console.slug_mismatch", "slug"),
     ("console.email_taken", "email"),
     ("console.wrong_password", "current_password"),

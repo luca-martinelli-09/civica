@@ -2,7 +2,7 @@
 
 use axum::http::HeaderMap;
 use laravel::db::{self, col, values};
-use laravel::http::{Json, NoContent};
+use laravel::http::NoContent;
 use laravel::prelude::Inject;
 
 use crate::AppState;
@@ -10,6 +10,7 @@ use crate::actions::accounts::{
     Purpose, check_password, consume, hash_password_blocking, request_email,
 };
 use crate::error::{AppError, ErrorBody};
+use crate::http::Valid;
 use crate::models;
 use crate::sql::Fetch as _;
 use crate::tenancy::Tenant;
@@ -18,6 +19,7 @@ use crate::tenancy::Tenant;
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct EmailRequest {
+    #[validate(max_length(254).message("auth.email_too_long"))]
     pub email: String,
 }
 
@@ -29,7 +31,7 @@ pub async fn store(
     tenant: Tenant,
     headers: HeaderMap,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(req): Json<EmailRequest>,
+    Valid(req): Valid<EmailRequest>,
 ) -> laravel::Result<NoContent> {
     request_email(
         &state,
@@ -46,8 +48,10 @@ pub async fn store(
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct NewPasswordRequest {
+    #[validate(max_length(512).message("auth.token_invalid"))]
     pub token: String,
-    /// Da 10 a 200 caratteri.
+    /// Da 10 a 200 caratteri, al massimo 72 byte.
+    #[validate(max_length(200).message("auth.password_too_long"))]
     pub password: String,
 }
 
@@ -58,7 +62,7 @@ pub struct NewPasswordRequest {
 pub async fn confirm(
     _tenant: Tenant,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(req): Json<NewPasswordRequest>,
+    Valid(req): Valid<NewPasswordRequest>,
 ) -> laravel::Result<NoContent> {
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;

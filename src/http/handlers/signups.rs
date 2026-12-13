@@ -4,7 +4,7 @@
 //! il resto della configurazione li fa dall'ente.
 
 use axum::http::HeaderMap;
-use laravel::http::{Created, Json};
+use laravel::http::Created;
 use laravel::prelude::Inject;
 use serde::Serialize;
 use uuid::Uuid;
@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::actions::signups::{self, DPA_VERSION};
 use crate::error::{AppError, ErrorBody};
+use crate::http::Valid;
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::SignupInvalid(why.into())
@@ -31,7 +32,9 @@ pub struct SignupInput {
     pub tax_code: String,
     pub first_name: String,
     pub last_name: String,
+    #[validate(max_length(254).message("auth.email_too_long"))]
     pub email: String,
+    #[validate(max_length(200).message("auth.password_too_long"))]
     pub password: String,
     /// Accetta l'accordo sul trattamento dei dati nella versione `DPA_VERSION`.
     pub accept_dpa: bool,
@@ -53,7 +56,7 @@ pub async fn store(
     state: Inject<AppState>,
     headers: HeaderMap,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(s): Json<SignupInput>,
+    Valid(s): Valid<SignupInput>,
 ) -> laravel::Result<Created<Signup>> {
     let new = signups::NewTenant {
         name: &s.name,
