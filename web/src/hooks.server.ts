@@ -47,6 +47,22 @@ function widgetOrigins(host: string): Promise<{ origins: string[] }> {
 	});
 }
 
+/**
+ * Le origini cambiano di rado: si tengono un minuto per dominio, invece di chiederle all'API a ogni
+ * pagina del widget. Un errore non si tiene: si riprova alla richiesta dopo.
+ */
+const ORIGINS_TTL_MS = 60_000;
+const originsCache = new Map<string, { at: number; origins: string[] }>();
+async function cachedOrigins(host: string): Promise<string[]> {
+	const hit = originsCache.get(host);
+	if (hit && Date.now() - hit.at < ORIGINS_TTL_MS) return hit.origins;
+	const { origins } = await widgetOrigins(host);
+	// pochi domini per installazione, ma l'Host lo sceglie chi chiama: la mappa non cresce senza fine
+	if (originsCache.size > 500) originsCache.clear();
+	originsCache.set(host, { at: Date.now(), origins });
+	return origins;
+}
+
 // Intestazioni di sicurezza delle pagine; le pagine /widget/… si incorniciano solo dai siti
 // autorizzati dall'ente del dominio, le altre solo dallo stesso sito.
 const handleWidgets: Handle = async ({ event, resolve }) => {
@@ -61,7 +77,7 @@ const handleWidgets: Handle = async ({ event, resolve }) => {
 	}
 	let origins: string[] = [];
 	try {
-		origins = (await widgetOrigins(event.url.host)).origins;
+		origins = await cachedOrigins(event.url.host);
 	} catch {
 		// senza risposta dall'API il widget resta incorniciabile solo dal sito stesso
 	}
