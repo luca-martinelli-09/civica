@@ -241,9 +241,36 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
             .await
         }
     };
-    let checkout = pay(kid_rate).await;
+    let checkout = pay(kid_rate.clone()).await;
     assert_eq!(checkout.status, 201, "{}", checkout.body);
     assert_eq!(checkout.body["amount_cents"], 5000, "il residuo della rata");
+    // si torna ai pagamenti del portale, o alla pagina chiesta se è del portale: mai fuori
+    assert!(
+        checkout.body["checkout_url"]
+            .as_str()
+            .unwrap()
+            .ends_with("?back=/portale/pagamenti"),
+        "{}",
+        checkout.body
+    );
+    for (to, status) in [
+        ("/portale/prenotazioni/abc-1", 201),
+        ("https://altro.example/portale", 400),
+        ("//altro.example/portale", 400),
+        ("/accesso", 400),
+        ("/portale/../accesso", 400),
+    ] {
+        let r = send(
+            &ctx.app,
+            "POST",
+            &ctx.a,
+            "/api/portal/pay",
+            Some(&marta),
+            Some(json!({"installment_ids": [kid_rate], "return_to": to})),
+        )
+        .await;
+        assert_eq!(r.status, status, "{to}: {}", r.body);
+    }
     assert_eq!(pay(stranger_rate).await.status, 404);
     // il back-office resta chiuso
     assert_eq!(get(format!("/api/persons/{kid}/charges")).await.status, 403);

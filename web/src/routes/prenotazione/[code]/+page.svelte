@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PaymentReturn from '#lib/components/app/payment-return.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import BookingEntry from '#lib/components/booking/booking-entry.svelte';
@@ -25,6 +26,7 @@
 	</header>
 	<main class="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
 		<h1 class="type-page">{m.manage_booking_title()}</h1>
+		<PaymentReturn />
 		<Card.Root>
 			<Card.Header>
 				<Card.Title class="flex flex-wrap items-center gap-2">

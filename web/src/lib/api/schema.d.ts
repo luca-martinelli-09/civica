@@ -16735,6 +16735,11 @@ export interface components {
         };
         PortalPay: {
             installment_ids: string[];
+            /**
+             * @description La pagina del portale dove tornare dopo il pagamento (es. `/portale/prenotazioni/{id}`),
+             *     con `?pagamento=ok` o `annullato`. Solo percorsi `/portale…`; senza, `/portale/pagamenti`.
+             */
+            return_to?: string | null;
         };
         PortalPerson: {
             /** @description Può iscriverlo alle attività. */

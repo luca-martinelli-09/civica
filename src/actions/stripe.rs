@@ -166,6 +166,7 @@ pub(crate) fn expiry_by(by: DateTime<Utc>) -> DateTime<Utc> {
 }
 
 /// Checkout Session sull'account dell'entità: (identificativo, pagina di pagamento).
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn checkout_session(
     stripe: &StripeConfig,
     account: &str,
@@ -173,8 +174,10 @@ pub(crate) async fn checkout_session(
     payment: Uuid,
     amount: i64,
     origin: &str,
+    back: &str,
     expires: DateTime<Utc>,
 ) -> Result<(String, String), AppError> {
+    use crate::actions::providers::return_url;
     let session = post(
         stripe,
         "/checkout/sessions",
@@ -188,8 +191,8 @@ pub(crate) async fn checkout_session(
                 "line_items[0][price_data][product_data][name]",
                 "Quote e rette".into(),
             ),
-            ("success_url", format!("{origin}/")),
-            ("cancel_url", format!("{origin}/")),
+            ("success_url", return_url(origin, back, "ok")),
+            ("cancel_url", return_url(origin, back, "annullato")),
             ("expires_at", expires.timestamp().to_string()),
             ("client_reference_id", payment.to_string()),
             ("metadata[tenant_id]", tenant.to_string()),

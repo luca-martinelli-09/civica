@@ -41,6 +41,8 @@ pub(crate) async fn start(
     installment_ids: &[Uuid],
     provider_choice: &str,
     origin: &str,
+    // la pagina dell'ente dove si torna dopo il pagamento, come percorso (vedi `back_path`)
+    back: &str,
     // fino a quando si può pagare (la Checkout Session scade allora)
     expires: DateTime<Utc>,
 ) -> Result<Checkout, AppError> {
@@ -106,13 +108,13 @@ pub(crate) async fn start(
     let (reference, checkout_url) = match (account, state.stripe.as_deref()) {
         (Some(account), Some(stripe)) => {
             crate::actions::stripe::checkout_session(
-                stripe, &account, tenant, id, amount, origin, expires,
+                stripe, &account, tenant, id, amount, origin, back, expires,
             )
             .await?
         }
         _ => {
             let reference = format!("fake_{}", Uuid::new_v4().simple());
-            let url = format!("{origin}/pagamento-finto/{reference}");
+            let url = format!("{origin}/pagamento-finto/{reference}?back={}", encode(back));
             (reference, url)
         }
     };
@@ -140,6 +142,64 @@ pub(crate) async fn start(
         provider_ref: reference,
         amount_cents: amount,
     })
+}
+
+/// Dove si torna dal provider: la pagina `back` dello stesso ente, con `pagamento=ok` o `annullato`.
+pub(crate) fn return_url(origin: &str, back: &str, outcome: &str) -> String {
+    let sep = if back.contains('?') { '&' } else { '?' };
+    format!("{origin}{back}{sep}pagamento={outcome}")
+}
+
+/// Un percorso di ritorno scelto da chi paga: solo una pagina del portale di questo ente, mai un
+/// altro sito (niente redirect aperto).
+pub(crate) fn back_path(asked: Option<&str>) -> Result<String, AppError> {
+    let Some(path) = asked else {
+        return Ok("/portale/pagamenti".into());
+    };
+    let ok = path.len() <= 200
+        && (path == "/portale" || path.starts_with("/portale/"))
+        && !path.contains("//")
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/-_".contains(&b));
+    if ok {
+        Ok(path.into())
+    } else {
+        Err(AppError::PaymentInvalid("pagina di ritorno".into()))
+    }
+}
+
+/// Dove torna chi paga da un link: la pagina della prenotazione (firmata, vale anche senza
+/// accesso) se le rate sono di una prenotazione, altrimenti i pagamenti del portale.
+pub(crate) async fn link_back(tenant: Uuid, installments: &[Uuid]) -> Result<String, AppError> {
+    // SQL: la prenotazione che ha l'addebito di una delle rate
+    let code: Option<(String,)> = crate::sql::query(
+        "select b.code from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
+         join booking b on b.tenant_id = c.tenant_id and b.charge_id = c.id
+         where i.id = any($1) limit 1",
+    )
+    .bind(installments)
+    .optional()
+    .await?;
+    Ok(match code {
+        Some((code,)) => format!(
+            "/prenotazione/{code}?f={}",
+            crate::crypto::sign_link(tenant, crate::booking_flow::LINK, &code)
+        ),
+        None => "/portale/pagamenti".into(),
+    })
+}
+
+/// Il percorso di ritorno nell'indirizzo della pagina del provider finto.
+fn encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 #[derive(Serialize, utoipa::ToSchema)]

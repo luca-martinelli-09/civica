@@ -57171,6 +57171,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "return_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La pagina del portale dove tornare dopo il pagamento (es. `/portale/prenotazioni/{id}`),\ncon `?pagamento=ok` o `annullato`. Solo percorsi `/portale…`; senza, `/portale/pagamenti`."
           }
         }
       },

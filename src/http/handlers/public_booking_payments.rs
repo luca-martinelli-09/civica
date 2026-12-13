@@ -43,6 +43,7 @@ pub async fn store(
     .await?
     .ok_or(AppError::NotFound)?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
+    let back = crate::actions::providers::link_back(tenant.id, &[installment]).await?;
     let checkout = crate::actions::providers::start(
         &state,
         tenant.id,
@@ -51,6 +52,7 @@ pub async fn store(
         &[installment],
         "auto",
         &origin,
+        &back,
         // la pagina di pagamento dura quanto la prenotazione trattenuta (almeno 30 minuti)
         crate::actions::stripe::expiry_by(hold),
     )

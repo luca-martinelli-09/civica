@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api, type Schemas } from '#lib/api.js';
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -10,6 +11,15 @@
 
 	let { data }: PageProps = $props();
 	let pending = $state(false);
+
+	/** Dove si torna, come il `success_url`/`cancel_url` di un provider vero: solo un percorso di
+	 * questo sito, mai un altro indirizzo. */
+	const back = $derived.by(() => {
+		const b = page.url.searchParams.get('back');
+		return b && b.startsWith('/') && !b.startsWith('//') && !b.includes('\\') ? b : null;
+	});
+	const backTo = (outcome: 'ok' | 'annullato') =>
+		`${back}${back!.includes('?') ? '&' : '?'}pagamento=${outcome}`;
 
 	/** Manda l'esito come farebbe il provider: un evento con il suo identificativo. */
 	async function outcome(type: 'payment.succeeded' | 'payment.failed') {
@@ -26,7 +36,8 @@
 					created_at: new Date().toISOString()
 				} satisfies Schemas['FakeEvent']
 			});
-			await invalidateAll();
+			if (back) location.assign(backTo(type === 'payment.succeeded' ? 'ok' : 'annullato'));
+			else await invalidateAll();
 		} finally {
 			pending = false;
 		}
@@ -40,13 +51,18 @@
 			{m.fake_checkout_payee({ name: data.checkout.issuer })}
 		</p>
 		{#if data.checkout.status === 'pending'}
-			<div class="flex gap-2">
+			<div class="flex flex-wrap gap-2">
 				<Button disabled={pending} onclick={() => outcome('payment.succeeded')}>
 					{m.fake_checkout_pay()}
 				</Button>
 				<Button variant="outline" disabled={pending} onclick={() => outcome('payment.failed')}>
 					{m.fake_checkout_decline()}
 				</Button>
+				{#if back}
+					<Button variant="ghost" disabled={pending} href={backTo('annullato')}>
+						{m.fake_checkout_back()}
+					</Button>
+				{/if}
 			</div>
 		{:else}
 			<Alert.Root variant={data.checkout.status === 'succeeded' ? 'default' : 'destructive'}>
@@ -58,6 +74,14 @@
 							: m.fake_checkout_failed()}
 				</Alert.Title>
 			</Alert.Root>
+			{#if back}
+				<Button
+					variant="outline"
+					href={backTo(data.checkout.status === 'succeeded' ? 'ok' : 'annullato')}
+				>
+					{m.fake_checkout_back()}
+				</Button>
+			{/if}
 		{/if}
 	</div>
 </AuthCard>

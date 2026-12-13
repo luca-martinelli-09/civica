@@ -17,6 +17,10 @@ use crate::error::{AppError, ErrorBody};
 #[derive(utoipa::ToSchema)]
 pub struct PortalPay {
     pub installment_ids: Vec<Uuid>,
+    /// La pagina del portale dove tornare dopo il pagamento (es. `/portale/prenotazioni/{id}`),
+    /// con `?pagamento=ok` o `annullato`. Solo percorsi `/portale…`; senza, `/portale/pagamenti`.
+    #[serde(default)]
+    pub return_to: Option<String>,
 }
 
 /// "Paga ora": pagamento online delle rate scelte, di chi accede o dei minori di cui può pagare.
@@ -47,6 +51,7 @@ pub async fn store(
     if mine as usize != p.installment_ids.len() {
         return Err(AppError::NotFound.into());
     }
+    let back = crate::actions::providers::back_path(p.return_to.as_deref())?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let checkout = crate::actions::providers::start(
         &state,
@@ -56,6 +61,7 @@ pub async fn store(
         &p.installment_ids,
         "auto",
         &origin,
+        &back,
         crate::actions::stripe::longest_expiry(),
     )
     .await?;

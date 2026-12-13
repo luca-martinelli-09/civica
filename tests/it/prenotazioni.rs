@@ -1290,6 +1290,15 @@ async fn turni_di_fila_e_prenotazione_senza_accesso(app: laravel::Application) {
         "{}",
         checkout.body
     );
+    // dal provider si torna alla pagina firmata della prenotazione
+    assert!(
+        checkout.body["checkout_url"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("?back=/prenotazione/{code}%3Ff%3D")),
+        "{}",
+        checkout.body
+    );
 
     // chi torna indietro dalla pagina del provider può ripartire: l'incasso lasciato a metà si
     // annulla e il nuovo chiede di nuovo l'intero

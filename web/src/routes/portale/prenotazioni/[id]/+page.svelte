@@ -3,7 +3,8 @@
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
 	import { resolve } from '$app/paths';
-	import { api, type Schemas } from '#lib/api.js';
+	import type { Schemas } from '#lib/api.js';
+	import { checkout } from '../../rate.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -48,13 +49,7 @@
 			!!b.installment_id &&
 			!!data.person?.can_pay
 	);
-	async function pay() {
-		const c = await api<Schemas['Checkout']>('/portal/pay', {
-			method: 'POST',
-			body: { installment_ids: [b.installment_id!] } satisfies Schemas['PortalPay']
-		});
-		location.assign(c.checkout_url);
-	}
+	const pay = () => checkout([b.installment_id!]);
 
 	const SELF = ['Annullata da chi ha prenotato', 'Annullata dal portale'];
 	const answers = $derived((b.answers ?? {}) as Record<string, unknown>);

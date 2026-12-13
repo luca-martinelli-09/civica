@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import NotificationBell from '#lib/components/app/notification-bell.svelte';
+	import PaymentReturn from '#lib/components/app/payment-return.svelte';
 	import { applyAccountLanguage } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
@@ -99,6 +100,7 @@
 		tabindex="-1"
 		class="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-5 outline-none md:py-8"
 	>
+		<PaymentReturn />
 		{#if switchable}<FamilySwitch family={data.family} />{/if}
 		{@render children()}
 	</main>

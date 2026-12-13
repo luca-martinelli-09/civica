@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { checkout } from '../rate.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import BookingSteps from '#lib/components/booking/booking-steps.svelte';
@@ -238,14 +239,6 @@
 							: money(totalCents)
 	);
 
-	async function payFor(b: Schemas['Booking']) {
-		const checkout = await api<Schemas['Checkout']>('/portal/pay', {
-			method: 'POST',
-			body: { installment_ids: [b.installment_id!] } satisfies Schemas['PortalPay']
-		});
-		location.assign(checkout.checkout_url);
-	}
-
 	async function book() {
 		const b = await api<Schemas['Booking']>('/bookings', {
 			method: 'POST',
@@ -271,7 +264,8 @@
 		});
 		done = true;
 		clearDraft(sessionStorage, key);
-		if (b.status === 'held' && b.installment_id) await payFor(b);
+		if (b.status === 'held' && b.installment_id)
+			await checkout([b.installment_id], resolve('/portale/prenotazioni/[id]', { id: b.id }));
 		else {
 			await goto(resolve('/portale/prenotazioni/[id]', { id: b.id }), { invalidateAll: true });
 			toast(m.booking_done({ status: bookingStatus[b.status]?.() ?? b.status }));

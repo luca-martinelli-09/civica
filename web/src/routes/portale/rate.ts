@@ -34,11 +34,12 @@ export const dues = (details: Schemas['PortalDetail'][]): Due[] =>
 		)
 		.sort((a, b) => a.due_date.localeCompare(b.due_date));
 
-/** Il pagamento online (Stripe) delle rate scelte: porta alla pagina del pagamento. */
-export async function checkout(ids: string[]) {
+/** Il pagamento online (Stripe) delle rate scelte: porta alla pagina del pagamento, da cui si
+ * torna a `back` (di base la pagina di adesso) con l'esito. */
+export async function checkout(ids: string[], back = location.pathname) {
 	const c = await api<Schemas['Checkout']>('/portal/pay', {
 		method: 'POST',
-		body: { installment_ids: ids } satisfies Schemas['PortalPay']
+		body: { installment_ids: ids, return_to: back } satisfies Schemas['PortalPay']
 	});
 	location.assign(c.checkout_url);
 }

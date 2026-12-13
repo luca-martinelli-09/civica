@@ -42,6 +42,7 @@ pub async fn store(
 ) -> laravel::Result<Created<Checkout>> {
     current.authorize(PaymentPolicy::record, ()).await?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
+    let back = crate::actions::providers::link_back(current.tenant.id, &c.installment_ids).await?;
     let out = start(
         &state,
         current.tenant.id,
@@ -50,6 +51,7 @@ pub async fn store(
         &c.installment_ids,
         &c.provider,
         &origin,
+        &back,
         crate::actions::stripe::longest_expiry(),
     )
     .await?;
