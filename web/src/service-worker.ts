@@ -3,8 +3,8 @@ import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
 
 /**
- * Il registro senza rete: le pagine e i dati del registro già visti restano disponibili. Prima la
- * rete, poi la copia; tutto il resto dell'applicazione passa come sempre.
+ * Il registro senza rete: la conchiglia delle pagine e i dati del registro già visti restano
+ * disponibili. Prima la rete, poi la copia; tutto il resto dell'applicazione passa come sempre.
  */
 // file della build e di static (in sviluppo la build è vuota)
 const files = [...immutable, ...assets].map((f) => `/${f.path}`);
@@ -42,21 +42,20 @@ sw.addEventListener('fetch', (event) => {
 		);
 		return;
 	}
-	if (url.pathname.startsWith('/api/') && !kept(url)) return;
+	const navigate = request.mode === 'navigate';
+	if (url.pathname.startsWith('/api/') ? !kept(url) : !navigate) return;
+	// le pagine sono tutte la stessa conchiglia: se ne tiene una sola copia (quella del registro),
+	// non una per ogni indirizzo visitato con la sua query, che farebbe crescere la cache senza fine
+	const key = navigate ? '/registro' : request;
 	event.respondWith(
 		(async () => {
 			const cache = await caches.open(PAGES);
 			try {
 				const res = await fetch(request);
-				if (res.ok) cache.put(request, res.clone());
+				if (res.ok) cache.put(key, res.clone());
 				return res;
 			} catch (e) {
-				// le pagine sono tutte la stessa conchiglia: una lezione mai aperta prende quella del registro
-				const hit =
-					(await cache.match(request)) ??
-					(request.mode === 'navigate'
-						? await cache.match('/registro', { ignoreSearch: true })
-						: undefined);
+				const hit = await cache.match(key, { ignoreSearch: navigate });
 				if (hit) return hit;
 				throw e;
 			}
