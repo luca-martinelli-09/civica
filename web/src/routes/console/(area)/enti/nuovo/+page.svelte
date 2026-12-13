@@ -45,6 +45,7 @@
 <svelte:head><title>{m.console_new_tenant()} · {m.console_title()}</title></svelte:head>
 
 <FormPage
+	value={form}
 	title={m.console_new_tenant()}
 	description={m.console_new_tenant_hint()}
 	crumbs={[{ label: m.console_nav_tenants(), href: resolve('/console/(area)') }]}
