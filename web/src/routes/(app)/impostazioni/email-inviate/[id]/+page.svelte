@@ -7,7 +7,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import DocumentPreview from '#lib/components/templates/document-preview.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import { dateTime } from '#lib/format.js';
@@ -51,7 +51,7 @@
 		try {
 			await api(`/sent-emails/${e.id}/retry`, { method: 'POST' });
 			toast(m.se_retry_done());
-			await invalidateAll();
+			await reload();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : m.error_internal();
 		}
@@ -66,7 +66,10 @@
 </script>
 
 {#snippet whenCell(r: Row)}<span class="tabular-nums">{dateTime(r.queued_at)}</span>{/snippet}
-{#snippet recipientCell(r: Row)}<span class="break-all">{r.recipient}</span>{/snippet}
+{#snippet recipientCell(r: Row)}
+	<!-- il link apre la riga anche da tastiera; il clic sulla riga è una scorciatoia -->
+	<a class="break-all underline-offset-4 hover:underline" href={open(r.id)}>{r.recipient}</a>
+{/snippet}
 {#snippet statusCell(r: Row)}<StatusChip status={r.status} />{/snippet}
 
 <svelte:head><title>{e.subject || e.kind} · {m.app_name()}</title></svelte:head>
@@ -85,7 +88,7 @@
 					detail: e.recipient,
 					run: async () => {
 						await api(`/sent-emails/${e.id}/cancel`, { method: 'POST' });
-						await invalidateAll();
+						await reload();
 					}
 				})}>{m.se_cancel()}</Button
 		>
@@ -179,4 +182,4 @@
 {/if}
 
 <ConfirmDialog bind:confirmation />
-<ResendDialog bind:email={resending} ondone={invalidateAll} />
+<ResendDialog bind:email={resending} ondone={reload} />

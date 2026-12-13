@@ -7,7 +7,7 @@
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { filtering, clearFilters, type FilterField } from '#lib/filters.js';
-	import { invalidateAll } from '$app/navigation';
+	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -59,7 +59,7 @@
 		try {
 			await api(`/sent-emails/${r.id}/retry`, { method: 'POST' });
 			toast(m.se_retry_done());
-			await invalidateAll();
+			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
@@ -72,7 +72,10 @@
 		>{dateTime(r.queued_at)}</span
 	>{/snippet}
 {#snippet subjectCell(r: Row)}
-	<span class="block max-w-md font-medium">{r.subject || r.kind}</span>
+	<!-- il link apre la riga anche da tastiera; il clic sulla riga è una scorciatoia -->
+	<a class="block max-w-md font-medium underline-offset-4 hover:underline" href={href(r)}
+		>{r.subject || r.kind}</a
+	>
 	<span class="block text-xs text-muted-foreground">{r.kind}</span>
 {/snippet}
 {#snippet recipientCell(r: Row)}
@@ -96,7 +99,7 @@
 									detail: `${r.subject || r.kind} · ${r.recipient}`,
 									run: async () => {
 										await api(`/sent-emails/${r.id}/cancel`, { method: 'POST' });
-										await invalidateAll();
+										await reload();
 									}
 								})
 						}

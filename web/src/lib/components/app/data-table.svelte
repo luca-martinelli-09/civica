@@ -98,7 +98,11 @@
 		sortParam?: string;
 		/** L'ordine quando l'indirizzo non ne dice (es. `-date`): la freccia lo mostra. */
 		defaultSort?: string;
-		/** La pagina di dettaglio della riga: il clic sulla riga la apre (non su pulsanti e link). */
+		/**
+		 * La pagina di dettaglio della riga: il clic sulla riga la apre (non su pulsanti e link). È
+		 * solo una scorciatoia del mouse: la cella principale deve avere un link alla stessa pagina,
+		 * perché da tastiera e con lo screen reader si apre da lì.
+		 */
 		href?: (r: T) => string;
 		/**
 		 * Elenco a pagine: la casella dell'intestazione spunta o toglie solo le righe della pagina,
