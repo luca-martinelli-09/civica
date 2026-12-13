@@ -75,7 +75,9 @@ services:
       - ./db-init:/docker-entrypoint-initdb.d:ro
       - db-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "gestionale"]
+      # su TCP: al primo avvio il server temporaneo di db-init ascolta solo sul socket, e le
+      # migrazioni non devono partire prima che abbia creato i ruoli
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "gestionale"]
       interval: 5s
       retries: 30
     shm_size: 256m

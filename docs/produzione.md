@@ -49,6 +49,11 @@ docker compose logs -f migrate api          # migrazioni, poi l'API
 OPERATOR_PASSWORD='…almeno 12 caratteri…' docker compose run --rm --no-deps -e OPERATOR_PASSWORD api operator-add nome@example.it "Nome Cognome"
 ```
 
+Se il primo avvio del database si ferma (nei log di `db`: `00-ruoli.sh: Permission denied` o un
+errore di `psql`), la cartella dei dati resta inizializzata senza i ruoli e `db-init` non ripartirà
+più: correggere la causa (lo script deve essere leggibile da tutti, `chmod 755 db-init/00-ruoli.sh`),
+poi `docker compose down` e `docker volume rm <progetto>_db-data` (è vuoto) e ripartire.
+
 Aggiornamento: `docker compose pull && docker compose up -d`. Il servizio `migrate` parte prima di
 API, worker e scheduler e applica le migrazioni nuove; se fallisce, gli altri non ripartono con il
 codice nuovo. Per fissare una versione, `VERSIONE=1.2.3` in `.env`.
