@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use laravel::db::{self, col};
+use laravel::http::client;
 
 use crate::error::AppError;
 
@@ -92,23 +93,19 @@ pub(crate) async fn post(
     account: Option<&str>,
     form: &[(&str, String)],
 ) -> Result<Value, AppError> {
-    let mut request = reqwest::Client::new()
-        .post(format!("{}{path}", stripe.api_base))
-        .basic_auth(&stripe.secret_key, Some(""))
+    let mut request = client::post(format!("{}{path}", stripe.api_base))
+        .basic_auth(&stripe.secret_key, "")
         .form(form);
     if let Some(account) = account {
         request = request.header("Stripe-Account", account);
     }
     let response = request
-        .send()
         .await
         .map_err(|e| AppError::Internal(format!("Stripe: {e}")))?;
-    let ok = response.status().is_success();
     let body: Value = response
         .json()
-        .await
         .map_err(|e| AppError::Internal(format!("Stripe: {e}")))?;
-    if !ok {
+    if !response.successful() {
         let message = body["error"]["message"].as_str().unwrap_or("errore");
         return Err(AppError::PaymentInvalid(format!("Stripe: {message}")));
     }
@@ -119,19 +116,16 @@ pub(crate) async fn post(
 /// sull'account dell'entità. Se Stripe non risponde l'incasso vale lo stesso, senza commissione.
 pub(crate) async fn fee_of(stripe: &StripeConfig, account: &str, payment_intent: &str) -> i64 {
     let fetched = async {
-        reqwest::Client::new()
-            .get(format!(
-                "{}/payment_intents/{payment_intent}",
-                stripe.api_base
-            ))
-            .query(&[("expand[]", "latest_charge.balance_transaction")])
-            .basic_auth(&stripe.secret_key, Some(""))
-            .header("Stripe-Account", account)
-            .send()
-            .await?
-            .error_for_status()?
-            .json::<Value>()
-            .await
+        client::get(format!(
+            "{}/payment_intents/{payment_intent}",
+            stripe.api_base
+        ))
+        .query([("expand[]", "latest_charge.balance_transaction")])
+        .basic_auth(&stripe.secret_key, "")
+        .header("Stripe-Account", account)
+        .ensure_successful()
+        .await?
+        .json::<Value>()
     }
     .await;
     match fetched {
@@ -226,17 +220,14 @@ impl crate::actions::providers::PaymentProvider for StripeProvider {
         let stripe = self.0.clone();
         Box::pin(async move {
             let account = account.ok_or("entità senza account Stripe")?;
-            let session: Value = reqwest::Client::new()
-                .get(format!("{}/checkout/sessions/{reference}", stripe.api_base))
-                .basic_auth(&stripe.secret_key, Some(""))
-                .header("Stripe-Account", &account)
-                .send()
-                .await
-                .and_then(reqwest::Response::error_for_status)
-                .map_err(|e| e.to_string())?
-                .json()
-                .await
-                .map_err(|e| e.to_string())?;
+            let session: Value =
+                client::get(format!("{}/checkout/sessions/{reference}", stripe.api_base))
+                    .basic_auth(&stripe.secret_key, "")
+                    .header("Stripe-Account", &account)
+                    .ensure_successful()
+                    .await
+                    .and_then(|r| r.json())
+                    .map_err(|e| e.to_string())?;
             Ok(
                 match (
                     session["payment_status"].as_str(),

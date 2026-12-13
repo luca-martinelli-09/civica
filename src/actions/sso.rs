@@ -51,21 +51,17 @@ pub trait CodeExchange: Send + Sync {
     fn exchange(&self, token_url: String, form: Vec<(&'static str, String)>) -> ExchangeFuture;
 }
 
+/// Il client HTTP di Laravel: pool condiviso e tempi massimi predefiniti (30 s, 10 per collegarsi).
 #[derive(Default)]
-pub struct HttpExchange(reqwest::Client);
+pub struct HttpExchange;
 
 impl CodeExchange for HttpExchange {
     fn exchange(&self, token_url: String, form: Vec<(&'static str, String)>) -> ExchangeFuture {
-        let client = self.0.clone();
         Box::pin(async move {
-            let res: Value = client
-                .post(token_url)
-                .form(&form)
-                .send()
+            let res: Value = laravel::http::client::post(token_url)
+                .form(form)
                 .await
-                .map_err(|e| e.to_string())?
-                .json()
-                .await
+                .and_then(|r| r.json())
                 .map_err(|e| e.to_string())?;
             let token = res["id_token"].as_str().ok_or("risposta senza id_token")?;
             // Token ricevuto direttamente dal fornitore in TLS: per OIDC Core §3.1.3.7 basta
@@ -127,7 +123,7 @@ impl Sso {
         Self {
             providers,
             callback_base,
-            exchange: Arc::new(HttpExchange(reqwest::Client::new())),
+            exchange: Arc::new(HttpExchange),
         }
     }
 

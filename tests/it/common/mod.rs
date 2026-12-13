@@ -83,7 +83,7 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
                 "http://accesso.localhost",
             )],
             callback_base: Some("http://accesso.localhost".into()),
-            exchange: Arc::new(app::actions::sso::HttpExchange::default()),
+            exchange: Arc::new(app::actions::sso::HttpExchange),
         }),
         fake_payments: true,
         stripe: Some(Arc::new(app::actions::stripe::StripeConfig {

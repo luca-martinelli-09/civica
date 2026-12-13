@@ -207,9 +207,11 @@ pub async fn deliver(
     .map_err(|e| e.to_string())?;
     let started = Instant::now();
     let outcome = match resolve_public(&url).await.and_then(|(host, addrs)| {
-        // ci si collega agli IP appena controllati, senza proxy di sistema
+        // ci si collega agli IP appena controllati, senza proxy di sistema: per questo un client
+        // per consegna (gli indirizzi sono fissati nel client) e non quello condiviso di Laravel
         reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(10))
+            .connect_timeout(std::time::Duration::from_secs(5))
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .resolve_to_addrs(&host, &addrs)
