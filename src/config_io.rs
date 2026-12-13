@@ -24,7 +24,6 @@ use crate::actions::offers::{OfferOption, Requirement, save_options, save_requir
 use crate::actions::prices;
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
-use crate::http::handlers::terms;
 use crate::models::{Branding, DocumentTemplate, LegalEntityRegistration, Role, TermLabel};
 use crate::permissions::{CATALOG, CONFIG_IMPORT, HEALTH_DATA_READ, ROLE_MANAGE, TEMPLATE_CODE};
 
@@ -1344,7 +1343,8 @@ async fn import_rows(
             Kind::Terms => {
                 let key = key_of(section, row);
                 let term = row.get("term").and_then(Value::as_str).unwrap_or_default();
-                if !terms::TERMS.contains(&term) || !row.get("labels").is_some_and(Value::is_object)
+                if !crate::models::TERMS.contains(&term)
+                    || !row.get("labels").is_some_and(Value::is_object)
                 {
                     return Err(invalid(name, &key, "termine o etichette non validi"));
                 }

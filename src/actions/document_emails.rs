@@ -148,7 +148,7 @@ pub(crate) async fn send(
     let (pdf, name) = match doc {
         Sendable::Fiscal(id) => crate::actions::receipts::document_file(state, id).await?,
         Sendable::Estimate(id) => {
-            crate::http::handlers::estimates::file(state, &current.tenant, id).await?
+            crate::actions::estimates::file(state, &current.tenant, id).await?
         }
     };
     let message_id = crate::messages::enqueue_email(crate::messages::NewEmail {

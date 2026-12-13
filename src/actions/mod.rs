@@ -28,6 +28,7 @@ pub mod dunning;
 pub mod emails;
 pub mod enrollment_rules;
 pub mod enrollments;
+pub mod estimates;
 pub mod exports;
 pub mod families;
 pub mod fiscal;

@@ -9,8 +9,8 @@ use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
-use crate::http::handlers::terms::TERMS;
 use crate::levels::{self, Level, Origin};
+use crate::models::TERMS;
 use crate::models::{self, TermLabelPolicy};
 
 #[laravel::query]
