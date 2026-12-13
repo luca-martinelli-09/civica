@@ -367,6 +367,10 @@ pub enum AppError {
     ConsentGuardianRequired,
     #[error("serve la dichiarazione che l'altro tutore è d'accordo")]
     ConsentDeclarationRequired,
+    #[error("un consenso obbligatorio non si revoca dal portale: chiedi alla segreteria")]
+    ConsentNotRevocable,
+    #[error("i dati di questa persona li cambia la segreteria o chi può iscriverla")]
+    PortalNotEditable,
     #[error("la persona è già iscritta a questa offerta")]
     AlreadyEnrolled,
     #[error("serve il riferimento alla delibera del consiglio")]
@@ -655,6 +659,8 @@ impl AppError {
             Self::NoticeNotPublished => "notice.not_published",
             Self::ConsentGuardianRequired => "consent.guardian_required",
             Self::ConsentDeclarationRequired => "consent.declaration_required",
+            Self::ConsentNotRevocable => "consent.not_revocable",
+            Self::PortalNotEditable => "portal.not_editable",
             Self::CheckInvalid => "check.invalid",
             Self::CheckBlocked(_) => "check.blocked",
             Self::ColorInvalid => "branding.color_invalid",
@@ -679,7 +685,7 @@ impl AppError {
             Self::TenantNotFound => StatusCode::NOT_FOUND,
             Self::Unauthenticated | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
             Self::TooManyAttempts | Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::Forbidden(_) => StatusCode::FORBIDDEN,
+            Self::Forbidden(_) | Self::PortalNotEditable => StatusCode::FORBIDDEN,
             Self::TenantReadOnly => StatusCode::FORBIDDEN,
             Self::SlugTaken
             | Self::ConsoleSelf
@@ -855,6 +861,7 @@ impl AppError {
             | Self::NoticeNotPublished
             | Self::ConsentGuardianRequired
             | Self::ConsentDeclarationRequired
+            | Self::ConsentNotRevocable
             | Self::BookingGuardianRequired
             | Self::BookingDeclarationRequired
             | Self::BookingConsentRequired(_)

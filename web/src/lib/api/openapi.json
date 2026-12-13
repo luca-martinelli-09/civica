@@ -29744,6 +29744,348 @@
         ]
       }
     },
+    "/portal/people/{person}/consents": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Dà o revoca un consenso per sé o per un figlio. Il canale è `online`, con l'account.",
+        "operationId": "portal_consents.store",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalConsentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Registrato"
+          },
+          "400": {
+            "description": "`consent.not_revocable`, `consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/people/{person}/contact-points": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Un nuovo recapito per sé o per un figlio.",
+        "operationId": "portal_contact_points.store",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalContactPointInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`contact.email_invalid`, `contact.phone_invalid`, `contact.url_invalid`, `contact.kind_invalid`, `contact.value_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.not_editable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/people/{person}/contact-points/{contact_point}": {
+      "put": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Cambia un recapito.",
+        "operationId": "portal_contact_points.update",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "contact_point",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalContactPointInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`contact.email_invalid`, `contact.phone_invalid`, `contact.url_invalid`, `contact.kind_invalid`, `contact.value_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.not_editable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Toglie un recapito.",
+        "operationId": "portal_contact_points.destroy",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "contact_point",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tolto"
+          },
+          "403": {
+            "description": "`portal.not_editable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/people/{person}/contact-points/{contact_point}/primary": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Rende principale un'email o un telefono: prende il posto di quello della scheda, che resta fra\ngli altri recapiti.",
+        "operationId": "portal_contact_points.primary",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "contact_point",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Fatto"
+          },
+          "400": {
+            "description": "`contact.kind_invalid` (solo email e telefono)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.not_editable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/people/{person}/documents": {
       "get": {
         "tags": [
@@ -30219,6 +30561,121 @@
         "responses": {
           "204": {
             "description": "Tolta"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/people/{person}/profile": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "I dati di una persona della famiglia: anagrafica (solo da leggere), contatti, indirizzo e\nconsensi con lo storico. Basta l'accesso.",
+        "operationId": "portal_profiles.show",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalProfile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Email e telefono principali e indirizzo; nome, nascita e codice fiscale li cambia la\nsegreteria. Per sé e per i figli che si possono iscrivere.",
+        "operationId": "portal_profiles.update",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalProfileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`person.email_invalid`, `person.phone_invalid`, `person.country_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.not_editable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "404": {
             "description": "",
@@ -56053,6 +56510,7 @@
           "older_version",
           "subject_decides",
           "guardian_signature_rule",
+          "required",
           "guardians",
           "history"
         ],
@@ -56089,6 +56547,10 @@
           "older_version": {
             "type": "boolean",
             "description": "L'ultimo consenso è stato dato a una versione precedente dell'informativa."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Il tipo è obbligatorio per iscriversi dal portale: lì non si revoca."
           },
           "status": {
             "type": "string",
@@ -56956,6 +57418,50 @@
           }
         }
       },
+      "PortalConsentInput": {
+        "type": "object",
+        "required": [
+          "notice_id",
+          "granted"
+        ],
+        "properties": {
+          "declaration": {
+            "type": "boolean",
+            "description": "Con la regola `one_with_declaration` e più tutori: l'altro tutore è d'accordo."
+          },
+          "granted": {
+            "type": "boolean",
+            "description": "Falso per una revoca."
+          },
+          "notice_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "L'informativa in vigore."
+          }
+        }
+      },
+      "PortalContactPointInput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`email`, `phone`, `pec`, `website`, `social` o `other`."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "PortalDetail": {
         "type": "object",
         "required": [
@@ -57241,6 +57747,162 @@
           },
           "label": {
             "type": "string"
+          }
+        }
+      },
+      "PortalProfile": {
+        "type": "object",
+        "required": [
+          "person",
+          "editable",
+          "can_sign",
+          "country",
+          "contact_points",
+          "consents"
+        ],
+        "properties": {
+          "birth_country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "birth_place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_sign": {
+            "type": "boolean",
+            "description": "Chi accede può dare o revocare i consensi del figlio (tutore che firma); per sé sempre vero,\nma finché non ha l'età per decidere da sé (`subject_decides`) il consenso lo dà un tutore."
+          },
+          "citizenship": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonConsent"
+            }
+          },
+          "contact_points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactPoint"
+            },
+            "description": "Gli altri recapiti, oltre a email e telefono principali."
+          },
+          "country": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Chi accede può cambiarne contatti e indirizzo: sé stesso sempre, un figlio se può iscriverlo."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person": {
+            "$ref": "#/components/schemas/PortalPerson"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "province": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PortalProfileInput": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Codice ISO 3166 a due lettere; vuoto = Italia."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con o senza prefisso internazionale: senza, si intende italiano."
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "province": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

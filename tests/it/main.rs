@@ -68,6 +68,7 @@ mod paginazione_contabilita;
 mod passkey;
 mod persone;
 mod portale;
+mod portale_dati;
 mod portale_prenotazioni;
 mod pratiche;
 mod prenotazioni;

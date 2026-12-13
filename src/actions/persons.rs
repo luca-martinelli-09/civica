@@ -116,7 +116,7 @@ pub(crate) fn valid_email(email: &str) -> bool {
     }
 }
 
-fn country(value: Option<String>) -> Result<Option<String>, AppError> {
+pub(crate) fn country(value: Option<String>) -> Result<Option<String>, AppError> {
     match clean(value).map(|c| c.to_uppercase()) {
         Some(c) if c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase()) => Ok(Some(c)),
         Some(_) => Err(AppError::CountryInvalid),
