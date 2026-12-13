@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -9,7 +10,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
@@ -28,7 +28,7 @@
 	import { emptyForm, withKeys } from '#lib/participation.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 	import { slug } from '#lib/slug.js';
 	import PeriodDialog from '../period-dialog.svelte';
 	import type { PageProps } from './$types';
@@ -160,6 +160,8 @@
 		capacity: number | null;
 	};
 	const isDate = (p: Schemas['SpacePeriod']) => p.kind === 'open' && p.code.startsWith('data-');
+	// le date e la modalità partono dai periodi salvati, una volta sola: poi le cambia il modulo
+	// svelte-ignore state_referenced_locally
 	let dates = $state<DateRow[]>(
 		periods.filter(isDate).flatMap((p) =>
 			(Object.values(p.hours as Record<string, DateBand[]>)[0] ?? []).map((b) => ({
@@ -172,6 +174,7 @@
 		)
 	);
 	const noHours = !Object.keys(hours).length;
+	// svelte-ignore state_referenced_locally
 	let mode = $state<'weekly' | 'dates'>(
 		noHours && (dates.length > 0 || (!periods.length && s.kind === 'event')) ? 'dates' : 'weekly'
 	);
@@ -189,7 +192,7 @@
 	});
 	function addDate() {
 		const last = dates.at(-1)?.day;
-		const base = Date.parse(`${last ?? new Date().toLocaleDateString('sv')}T12:00:00`);
+		const base = Date.parse(`${last ?? todayIso()}T12:00:00`);
 		dates.push({
 			day: new Date(base + (last ? 7 : 1) * 86_400_000).toLocaleDateString('sv'),
 			allDay: true,
@@ -244,10 +247,6 @@
 			periods.push({ ...p, code });
 		} else periods[periodAt] = { ...p, code: periods[periodAt].code };
 	}
-	function movePeriod(i: number, by: number) {
-		const [p] = periods.splice(i, 1);
-		periods.splice(i + by, 0, p);
-	}
 	// un periodo che torna ogni anno si legge senza l'anno
 	const shortDate = (iso: string, yearly: boolean) =>
 		yearly
@@ -256,11 +255,6 @@
 					month: 'short'
 				})
 			: date(iso);
-	const periodColumns: Column<Schemas['SpacePeriod']>[] = [
-		{ label: m.org_name(), cell: periodName, primary: true },
-		{ label: m.economics_kind(), cell: periodKind_, from: 'lg' },
-		{ label: m.period_col_dates(), cell: periodDates }
-	];
 
 	const back = resolve('/(app)/prenotazioni/spazi');
 	const save = () =>
@@ -289,12 +283,12 @@
 					code: slug(r.label) || 'tariffa',
 					label: r.label,
 					pricing_mode: r.mode,
-					amount_cents: Math.round(r.euros * 100),
+					amount_cents: toCents(r.euros),
 					from_time: r.from ? `${r.from}:00` : null,
 					to_time: r.to ? `${r.to}:00` : null,
 					condition: (r.members ? MEMBERS : r.other) as Schemas['Rate']['condition'],
 					formula: r.mode === 'formula' ? r.formula : null,
-					max_amount_cents: r.cap ? Math.round(r.cap * 100) : null,
+					max_amount_cents: r.cap ? toCents(r.cap) : null,
 					version: 0
 				})),
 				form: withKeys(participation),
@@ -312,7 +306,6 @@
 		});
 </script>
 
-{#snippet periodName(p: Schemas['SpacePeriod'])}<span class="font-medium">{p.name}</span>{/snippet}
 {#snippet periodKind_(p: Schemas['SpacePeriod'])}
 	<Badge variant={p.kind === 'open' ? 'secondary' : 'outline'}>
 		{p.kind === 'open' ? m.period_kind_open() : m.period_kind_closed()}
@@ -329,12 +322,6 @@
 		name={p.name}
 		actions={[
 			{ label: m.edit(), onselect: () => editPeriod(i) },
-			{ label: m.period_up(), disabled: i === 0, onselect: () => movePeriod(i, -1) },
-			{
-				label: m.period_down(),
-				disabled: i === periods.length - 1,
-				onselect: () => movePeriod(i, 1)
-			},
 			{ label: m.events_remove(), onselect: () => periods.splice(i, 1) }
 		]}
 	/>
@@ -674,14 +661,19 @@
 				</Button>
 			{/snippet}
 			{#if periods.length}
-				<DataTable
-					rows={periods}
-					key={(p) => p.code}
-					name={(p) => p.name}
-					label={m.period_title()}
-					columns={periodColumns}
-					menu={periodMenu}
-				/>
+				<!-- l'ordine dei periodi si cambia trascinando la maniglia, come in ogni elenco -->
+				<SortableList bind:items={periods} name={(p) => p.name} class="gap-2">
+					{#snippet row(p)}
+						<div
+							class="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border p-3 text-sm"
+						>
+							<span class="font-medium">{p.name}</span>
+							{@render periodKind_(p)}
+							<span class="text-muted-foreground">{@render periodDates(p)}</span>
+							<span class="ml-auto">{@render periodMenu(p)}</span>
+						</div>
+					{/snippet}
+				</SortableList>
 			{/if}
 		</FormSection>
 	{/if}
