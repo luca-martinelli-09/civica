@@ -288,6 +288,7 @@ pub async fn lines(
         "estimate" => "select lines from estimate where id = $1",
         _ => return Err(AppError::NotFound.into()),
     };
+    // SQL: una delle query fisse qui sopra, scelta dal tipo
     let query = crate::sql::query_built(sql).bind(id);
     let query = if kind == "fiscal_document" {
         query.bind(CREDIT_NOTE_SERIES)

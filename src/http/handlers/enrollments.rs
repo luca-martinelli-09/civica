@@ -14,7 +14,7 @@ use crate::actions::enrollments::{RequirementCheck, requirement_checks};
 use crate::actions::persons::like_escape;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
-use crate::models::EnrollmentPolicy;
+use crate::models::{Charge, EnrollmentPolicy};
 use crate::pagination::{Page, PageQuery};
 
 /// Quanto chiede e quanto ha incassato ogni iscrizione: le rate vive dei suoi addebiti vivi.
@@ -675,11 +675,12 @@ pub async fn show(
     .bind(id)
     .all()
     .await?;
-    let charge_ids: Vec<Uuid> =
-        crate::sql::query("select id from charge where enrollment_id = $1 order by created_at, id")
-            .bind(id)
-            .scalar_all()
-            .await?;
+    let charge_ids: Vec<Uuid> = Charge::query()
+        .filter(Charge::enrollment_id.eq(id))
+        .order_by(Charge::created_at.asc())
+        .order_by(Charge::id.asc())
+        .pluck(Charge::id)
+        .await?;
     let requirements = requirement_checks(locale, &enrollment).await?;
     Ok(Json(EnrollmentDetail {
         enrollment: row,
@@ -812,6 +813,7 @@ pub async fn facets(current: CurrentAccount) -> laravel::Result<Json<EnrollmentF
             });
         }
     }
+    // SQL: nomi tradotti dal jsonb con ripiego sull'italiano, join sugli extra
     let addons: Vec<FacetAddon> = crate::sql::query(
         "select o.id as offer_id, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it') as offer_name,
                 ad.id as addon_offer_id, coalesce(ad.name_i18n ->> $1, ad.name_i18n ->> 'it') as name

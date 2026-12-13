@@ -220,6 +220,7 @@ pub async fn edit(source: &str, id: Uuid, e: &MovementEdit) -> Result<MovementIm
                 return Err(not_here("controparte e descrizione"));
             }
             if let Some(fee) = e.amount_cents {
+                // SQL: `update` condizionato allo stato, che conta le righe toccate
                 update_found(
                     crate::sql::query(
                         "update payment set fee_cents = $2 where id = $1 and status = 'succeeded'",
@@ -242,6 +243,7 @@ pub async fn edit(source: &str, id: Uuid, e: &MovementEdit) -> Result<MovementIm
                 Some(p) => Some(crate::actions::parties::pair(Some(p)).await?),
                 None => None,
             };
+            // SQL: `coalesce` per cambiare solo i campi indicati, in una sola istruzione
             update_found(
                 crate::sql::query(
                     "update expense set paid_on = coalesce($2, paid_on), amount_cents = coalesce($3, amount_cents),
@@ -268,6 +270,7 @@ pub async fn edit(source: &str, id: Uuid, e: &MovementEdit) -> Result<MovementIm
             if description == Some("") {
                 return Err(invalid("descrizione"));
             }
+            // SQL: `coalesce` per i soli campi indicati; il segno dell'importo resta quello della riga
             update_found(
                 crate::sql::query(
                     "update cash_entry set entry_date = coalesce($2, entry_date),
@@ -292,6 +295,7 @@ pub async fn edit(source: &str, id: Uuid, e: &MovementEdit) -> Result<MovementIm
             if e.method.is_some() || e.party_id.is_some() {
                 return Err(not_here("metodo e controparte"));
             }
+            // SQL: `coalesce` per i soli campi indicati, `nullif` per svuotare la nota
             update_found(
                 crate::sql::query(
                     "update cash_transfer set transferred_on = coalesce($2, transferred_on),
@@ -368,6 +372,7 @@ async fn edit_payment(
         }
         trim_allocations(id, new - refunded).await?;
     }
+    // SQL: `coalesce` e `case` per i soli campi indicati, controparte compresa
     crate::sql::query(
         "update payment set received_on = coalesce($2, received_on), amount_cents = coalesce($3, amount_cents),
                 method = coalesce($4, method), cash_account_id = coalesce($5, cash_account_id),
@@ -428,12 +433,14 @@ async fn trim_allocations(payment: Uuid, room: i64) -> Result<(), AppError> {
         let cut = cents.min(excess);
         excess -= cut;
         let q = if cut == cents {
+            // SQL: chiave composta della ripartizione, senza id proprio
             crate::sql::query(
                 "delete from payment_allocation where payment_id = $1 and installment_id = $2",
             )
             .bind(payment)
             .bind(installment)
         } else {
+            // SQL: decremento sul posto della ripartizione (chiave composta)
             crate::sql::query(
                 "update payment_allocation set amount_cents = amount_cents - $3
                  where payment_id = $1 and installment_id = $2",
@@ -484,6 +491,7 @@ async fn edit_refund(
             return Err(invalid("il rimborso supera quanto resta dell'incasso"));
         }
     }
+    // SQL: `coalesce` per i soli campi indicati; i rimborsi in credito non si toccano
     update_found(
         crate::sql::query(
             "update refund set refunded_on = coalesce($2, refunded_on), amount_cents = coalesce($3, amount_cents),
@@ -507,6 +515,7 @@ pub async fn remove(source: &str, id: Uuid, by: Uuid) -> Result<MovementImpact, 
     let unlinked = unlink_bank(source, id).await?;
     match source {
         "payment" => {
+            // SQL: annullamento condizionato allo stato, con l'ora del database
             update_found(
                 crate::sql::query(
                     "update payment set status = 'cancelled', void_reason = 'eliminato dalla prima nota',
@@ -517,6 +526,7 @@ pub async fn remove(source: &str, id: Uuid, by: Uuid) -> Result<MovementImpact, 
                 .bind(by),
             )
             .await?;
+            // SQL: i rimborsi dell'incasso, tranne quelli in credito
             crate::sql::query("delete from refund where payment_id = $1 and method <> 'credit'")
                 .bind(id)
                 .exec()
@@ -524,6 +534,7 @@ pub async fn remove(source: &str, id: Uuid, by: Uuid) -> Result<MovementImpact, 
             unpaid_effects(&paid_charges(id).await?).await?;
         }
         "payment_fee" => {
+            // SQL: `update` condizionato allo stato, che conta le righe toccate
             update_found(
                 crate::sql::query(
                     "update payment set fee_cents = 0 where id = $1 and status = 'succeeded'",
@@ -533,6 +544,7 @@ pub async fn remove(source: &str, id: Uuid, by: Uuid) -> Result<MovementImpact, 
             .await?;
         }
         "refund" => {
+            // SQL: `delete` condizionato al metodo, che conta le righe toccate
             update_found(
                 crate::sql::query("delete from refund where id = $1 and method <> 'credit'")
                     .bind(id),
@@ -541,6 +553,7 @@ pub async fn remove(source: &str, id: Uuid, by: Uuid) -> Result<MovementImpact, 
         }
         "expense" => {
             // il file sparisce con la pulizia notturna dei media senza riga
+            // SQL: il proprietario polimorfico per nome, senza caricare le righe
             crate::sql::query("delete from media where model_type = $1 and model_id = $2")
                 .bind(crate::actions::media::Collection::ExpenseAttachment.model_type())
                 .bind(id)

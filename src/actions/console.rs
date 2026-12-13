@@ -101,6 +101,7 @@ pub async fn purge(tenant: Uuid) -> Result<i64, Box<dyn std::error::Error + Send
         .rows_affected() as i64;
     }
     // le reti di cui l'ente era il capofila (le chiavi esterne sono spente)
+    // SQL: sottoquery sulle reti, nella transazione del proprietario a RLS e trigger spenti
     sqlx::query(
         "delete from platform.network_member where network_id in
              (select id from platform.network where owner_tenant_id = $1)",

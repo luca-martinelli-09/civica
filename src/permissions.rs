@@ -179,6 +179,7 @@ pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
 
 /// L'account ha oggi il ruolo di sistema `admin`.
 pub async fn is_admin(account_id: Uuid) -> laravel::Result<bool> {
+    // SQL: `exists` col join sul ruolo e la validità nel giorno italiano
     crate::sql::query(
         "select exists (
              select 1 from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
@@ -192,6 +193,7 @@ pub async fn is_admin(account_id: Uuid) -> laravel::Result<bool> {
 
 /// L'account ha oggi il ruolo `role`.
 pub async fn holds_role(account_id: Uuid, role: Uuid) -> laravel::Result<bool> {
+    // SQL: `exists` con la validità nel giorno italiano
     crate::sql::query(
         "select exists (
              select 1 from role_assignment ra where ra.account_id = $1 and ra.role_id = $2

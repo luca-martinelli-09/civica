@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::actions::media::{self, Collection};
 use crate::error::AppError;
-use crate::models::{Person, PersonDocument, PersonMerge, Sex};
+use crate::models::{ContactLog, Person, PersonDocument, PersonMerge, Sex, Task};
 use crate::sql::Fetch as _;
 
 /// Tabelle che non sono dati dell'ente ma meccanismi d'accesso.
@@ -131,15 +131,14 @@ pub(crate) async fn anonymize(
         }
     }
     // chi ha chiuso le cose da fare e chi ha registrato i contatti è un collegamento alla persona
-    // SQL: azzera le colonne che puntano a lei
-    crate::sql::query("update task set closed_by_person_id = null where closed_by_person_id = $1")
-        .bind(id)
-        .exec()
-        .await?;
-    crate::sql::query("update contact_log set by_person_id = null where by_person_id = $1")
-        .bind(id)
-        .exec()
-        .await?;
+    update!(Task::query().filter(Task::closed_by_person_id.eq(id)) {
+        closed_by_person_id: None::<uuid::Uuid>,
+    })
+    .await?;
+    update!(ContactLog::query().filter(ContactLog::by_person_id.eq(id)) {
+        by_person_id: None::<uuid::Uuid>,
+    })
+    .await?;
     // SQL: i contatti rimasti senza parti, tra quelli in cui compariva
     let orphans: Vec<uuid::Uuid> = crate::sql::query(
         "delete from contact_log l where l.id = any($1)

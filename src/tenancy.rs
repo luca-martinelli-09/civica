@@ -344,6 +344,7 @@ pub async fn begin_by(
     operator_id: Option<Uuid>,
 ) -> Result<Transaction<'static, Postgres>, AppError> {
     let mut tx = pool.begin().await?;
+    // SQL: le variabili della RLS, sulla transazione appena aperta
     sqlx::query(
         "select set_config('app.tenant_id', $1, true), set_config('app.account_id', coalesce($2, ''), true),
                 set_config('app.ip', coalesce($3, ''), true), set_config('app.operator_id', coalesce($4, ''), true)",

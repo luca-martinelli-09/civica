@@ -167,6 +167,7 @@ pub async fn store(
 ) -> laravel::Result<Created<CreatedOperator>> {
     let (name, email) = checked(&o, None).await?;
     let id = crate::sql::savepoint(async || -> Result<Uuid, AppError> {
+        // SQL: tabella della piattaforma senza modello, `insert … returning`
         let id: Uuid = crate::sql::query(
             "insert into platform.operator (email, name) values ($1, $2) returning id",
         )

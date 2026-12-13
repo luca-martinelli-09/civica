@@ -386,6 +386,7 @@ pub(crate) struct CustomLabel {
 }
 
 pub(crate) async fn custom_labels(locale: &str) -> laravel::Result<Vec<CustomLabel>> {
+    // SQL: etichette tradotte dal jsonb con ripiego sull'italiano
     let rows: Vec<(String, String, bool)> = crate::sql::query(
         "select key, coalesce(label_i18n ->> $1, label_i18n ->> 'it', key), privacy_class <> 'common'
          from custom_field_def",

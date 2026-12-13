@@ -174,13 +174,11 @@ pub async fn show(
         )
         .optional()
         .await?;
-        let persons: i64 = crate::sql::query("select count(*) from person")
-            .scalar_one()
-            .await?;
-        let accounts: i64 =
-            crate::sql::query("select count(*) from account where status = 'active'")
-                .scalar_one()
-                .await?;
+        let persons = db::table("person").count().await? as i64;
+        let accounts = db::table("account")
+            .filter(col("status").eq("active"))
+            .count()
+            .await? as i64;
         let admins: Vec<TenantAdmin> = crate::sql::query(
             "select distinct concat_ws(' ', p.first_name, p.last_name) as name, a.email, a.status,
                     a.last_login_at

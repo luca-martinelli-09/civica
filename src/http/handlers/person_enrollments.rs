@@ -32,6 +32,7 @@ pub async fn index(
     person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<PersonEnrollment>>> {
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
+    // SQL: nome dell'offerta tradotto dal jsonb, join sull'offerta
     let rows = crate::sql::query(
         "select e.id, e.offer_id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name,
                 e.status, e.participant_category, e.created_at

@@ -39,6 +39,7 @@ pub async fn operator_add(
         return Err(fail("la password dell'operatore vuole almeno 12 caratteri"));
     }
     // gli operatori li scrive solo il proprietario
+    // SQL: `platform.operator` è della piattaforma (connessione del proprietario), `upsert` per email
     crate::sql::owner()?
         .query(
             "insert into platform.operator (email, name, password_hash) values (lower($1), $2, $3)
@@ -50,6 +51,7 @@ pub async fn operator_add(
         .exec()
         .await?;
     if reset_2fa {
+        // SQL: tabella della piattaforma, connessione del proprietario
         crate::sql::owner()?
             .query(
                 "update platform.operator set totp_secret_enc = null, totp_confirmed_at = null,
@@ -59,6 +61,7 @@ pub async fn operator_add(
             .bind(email.trim())
             .exec()
             .await?;
+        // SQL: tabella della piattaforma, connessione del proprietario, sottoquery per email
         crate::sql::owner()?
             .query(
                 "delete from platform.operator_session
@@ -80,6 +83,7 @@ pub async fn tenant_backup(
     file: String,
     console: &mut Console,
 ) -> laravel::Result<()> {
+    // SQL: tabella della piattaforma, connessione del proprietario
     let tenant: uuid::Uuid = crate::sql::owner()?
         .query("select id from platform.tenant where slug = $1")
         .bind(&slug)
@@ -111,6 +115,7 @@ pub async fn backup_all(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     std::fs::create_dir_all(&dir).map_err(fail)?;
+    // SQL: tabella della piattaforma, connessione del proprietario
     let tenants: Vec<(uuid::Uuid, String)> = crate::sql::owner()?
         .query("select id, slug from platform.tenant where starts_with(slug, $1) order by slug")
         .bind(&prefix)
@@ -160,6 +165,7 @@ pub async fn backup_all(
 /// lingua: per gli enti nati prima che si creassero alla registrazione. Si può rilanciare.
 #[command("tenants:defaults")]
 pub async fn tenants_defaults(console: &mut Console) -> laravel::Result<()> {
+    // SQL: tabella della piattaforma, connessione del proprietario
     let tenants: Vec<(uuid::Uuid, String, String)> = crate::sql::owner()?
         .query("select id, slug, default_locale from platform.tenant order by slug")
         .all()
