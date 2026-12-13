@@ -95,8 +95,8 @@
 
 <div class="overflow-x-auto rounded-md border bg-card">
 	<div
-		class="grid min-w-max"
-		style="grid-template-columns: 3.5rem repeat({columns.length}, minmax(9rem, 1fr))"
+		class="grid w-full"
+		style="grid-template-columns: 3.5rem repeat({columns.length}, minmax(0, 1fr)); min-width: calc(3.5rem + {columns.length} * 9rem)"
 	>
 		<!-- intestazioni -->
 		<div class="sticky left-0 z-20 border-b bg-card"></div>

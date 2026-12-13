@@ -90,7 +90,10 @@
 		holding && 'border-dashed border-neutral-600',
 		queued && 'border-dotted border-neutral-500',
 		closed && 'text-muted-foreground line-through',
-		mode === 'block' ? 'absolute flex-col px-1.5 py-1' : 'items-baseline px-1 py-0.5',
+		// nel riquadro le righe non si stringono: quelle che non ci stanno restano nascoste sotto
+		mode === 'block'
+			? 'absolute flex-col gap-0 px-1.5 py-1 leading-4 *:shrink-0'
+			: 'items-baseline px-1 py-0.5',
 		'border-l-(--space)'
 	)}
 >
