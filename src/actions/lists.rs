@@ -200,6 +200,8 @@ pub(crate) async fn build(
     p: &ListParams,
 ) -> Result<Table, AppError> {
     let list = info(code)?;
+    // l'elenco dice al web quali filtri chiedere; ogni lista li ricontrolla anche dove li usa
+    let required = |r: &str| invalid(format!("filtro obbligatorio: {r}"));
     for r in list.required {
         let missing = match *r {
             "legal_entity" => p.legal_entity_id.is_none(),
@@ -209,7 +211,7 @@ pub(crate) async fn build(
             _ => false,
         };
         if missing {
-            return Err(invalid(format!("filtro obbligatorio: {r}")));
+            return Err(required(r));
         }
     }
     let last_year = crate::tenancy::today().await?.year() - 1;
@@ -223,7 +225,7 @@ pub(crate) async fn build(
         "members_book" => {
             crate::actions::memberships::members_book_table(
                 locale,
-                p.legal_entity_id.unwrap(),
+                p.legal_entity_id.ok_or_else(|| required("legal_entity"))?,
                 None,
             )
             .await
@@ -231,7 +233,8 @@ pub(crate) async fn build(
         "cards" => {
             crate::actions::affiliations::cards_table(
                 locale,
-                p.affiliation_body_id.unwrap(),
+                p.affiliation_body_id
+                    .ok_or_else(|| required("affiliation_body"))?,
                 p.season_id,
             )
             .await
@@ -273,9 +276,9 @@ pub(crate) async fn build(
         "section_revenue" => {
             crate::actions::section_revenue::revenue_table(
                 locale,
-                p.legal_entity_id.unwrap(),
-                from.unwrap(),
-                to.unwrap(),
+                p.legal_entity_id.ok_or_else(|| required("legal_entity"))?,
+                from.ok_or_else(|| required("period"))?,
+                to.ok_or_else(|| required("period"))?,
             )
             .await
         }
@@ -298,11 +301,14 @@ pub(crate) async fn build(
                     .map(|t| t.to_utc())
                     .ok_or_else(|| invalid("periodo"))
             };
-            let to = to.unwrap().succ_opt().ok_or_else(|| invalid("periodo"))?;
+            let to = to
+                .ok_or_else(|| required("period"))?
+                .succ_opt()
+                .ok_or_else(|| invalid("periodo"))?;
             crate::actions::bookings::bookings_table(
                 locale,
-                p.space_id.unwrap(),
-                rome(from.unwrap())?,
+                p.space_id.ok_or_else(|| required("space"))?,
+                rome(from.ok_or_else(|| required("period"))?)?,
                 rome(to)?,
             )
             .await
