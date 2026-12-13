@@ -1,0 +1,33 @@
+# Proxy davanti al gestionale: HTTPS automatico (Let's Encrypt), /api all'API, il resto alle pagine.
+# Il dominio principale ha il suo certificato; i sottodomini degli enti e i loro domini propri lo
+# ricevono al primo accesso (on-demand TLS), solo se l'API li riconosce (/api/tls-ask).
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://api:3110/api/tls-ask
+	}
+}
+
+(gestionale) {
+	encode zstd gzip
+	# Caddy passa l'Host originale e imposta X-Forwarded-For/-Proto/-Host: l'API risolve l'ente
+	# dall'Host, le pagine leggono protocollo e host dalle intestazioni (PROTOCOL_HEADER, HOST_HEADER).
+	handle /api/* {
+		reverse_proxy api:3110
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+{$BASE_DOMAIN} {
+	import gestionale
+}
+
+# sottodomini degli enti (<ente>.{$BASE_DOMAIN}) e domini propri (CNAME verso DOMAIN_CNAME_TARGET)
+https:// {
+	tls {
+		on_demand
+	}
+	import gestionale
+}
