@@ -77,6 +77,15 @@ pub struct BookingRules {
     /// Chi ha prenotato cambia data dal link dell'email fino a queste ore prima; assente = no.
     #[serde(default)]
     pub reschedule_hours: Option<i64>,
+    /// Firme dei tutori quando prenota per un minore dal portale: `one` (basta chi prenota),
+    /// `one_with_declaration` (chi prenota dichiara che l'altro è d'accordo) o `both` (finché
+    /// l'altro non firma la prenotazione resta in attesa della segreteria).
+    #[serde(default = "one_guardian")]
+    pub guardian_signature_rule: String,
+}
+
+fn one_guardian() -> String {
+    "one".into()
 }
 
 impl BookingRules {
@@ -526,6 +535,13 @@ pub struct BookingInput {
     /// In lista d'attesa sull'orario pieno, se lo spazio la ammette.
     #[serde(default)]
     pub waitlist: bool,
+    /// Dal portale, per un minore della famiglia: i consensi obbligatori che non ha ancora.
+    #[serde(default)]
+    pub consents: Vec<crate::actions::booking_guardians::BookingConsent>,
+    /// Dal portale, per un minore: chi prenota dichiara che l'altro tutore è d'accordo (regola
+    /// `one_with_declaration` dello spazio o di un'informativa).
+    #[serde(default)]
+    pub declaration: bool,
 }
 
 fn one() -> i32 {

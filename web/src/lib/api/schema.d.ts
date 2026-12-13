@@ -1026,7 +1026,9 @@ export interface paths {
         put?: never;
         /**
          * Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone
-         *     ammesse. Resta trattenuto per pagare (gratis = confermato subito). Basta l'accesso.
+         *     ammesse. Resta trattenuto per pagare (gratis = confermato subito). Dal portale, per un minore
+         *     della famiglia, chi prenota firma come tutore e dà i consensi obbligatori che mancano (vedi
+         *     `actions::booking_guardians`). Basta l'accesso.
          */
         post: operations["bookings.store"];
         delete?: never;
@@ -1165,6 +1167,31 @@ export interface paths {
          *     prenotato riceve il motivo. Permesso `payment.record`.
          */
         post: operations["bookings.reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{booking}/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Firme e consensi dei minori della prenotazione (la persona e i partecipanti); vuoto se non ce
+         *     ne sono. Permesso `payment.record`.
+         */
+        get: operations["booking_signatures.index"];
+        put?: never;
+        /**
+         * Registra allo sportello la firma di un tutore per un minore della prenotazione e restituisce
+         *     lo stato aggiornato; la prenotazione in attesa si conferma poi come le altre. Permesso
+         *     `payment.record`.
+         */
+        post: operations["booking_signatures.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8035,6 +8062,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/spaces/{space}/booking-needs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Regola dei tutori e consensi per i minori della famiglia di chi accede, per uno spazio che si
+         *     prenota. Basta l'accesso.
+         */
+        get: operations["portal_booking_needs.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/tax-summary": {
         parameters: {
             query?: never;
@@ -11224,11 +11271,25 @@ export interface components {
             /** @description I tag della prenotazione; assente = restano quelli che ha. */
             tags?: string[] | null;
         };
+        /** @description Il consenso che chi prenota dà per un minore a un'informativa obbligatoria. */
+        BookingConsent: {
+            /** Format: uuid */
+            notice_id: string;
+            /** Format: uuid */
+            person_id: string;
+        };
         BookingInput: {
             /** @description Risposte ai campi della prenotazione. */
             answers?: Record<string, never>;
             /** @description Uno per persona, se lo spazio chiede i partecipanti. */
             attendees?: components["schemas"]["Attendee"][];
+            /** @description Dal portale, per un minore della famiglia: i consensi obbligatori che non ha ancora. */
+            consents?: components["schemas"]["BookingConsent"][];
+            /**
+             * @description Dal portale, per un minore: chi prenota dichiara che l'altro tutore è d'accordo (regola
+             *     `one_with_declaration` dello spazio o di un'informativa).
+             */
+            declaration?: boolean;
             /** @description Gli altri giocatori. */
             participants?: components["schemas"]["ParticipantInput"][];
             /** Format: int32 */
@@ -11257,6 +11318,14 @@ export interface components {
             tickets?: components["schemas"]["TicketLine"][];
             /** @description In lista d'attesa sull'orario pieno, se lo spazio la ammette. */
             waitlist?: boolean;
+        };
+        BookingNeeds: {
+            /** @description `one`, `one_with_declaration` o `both`, dallo spazio. */
+            guardian_signature_rule: string;
+            /** @description I minori della famiglia (anche chi accede, se è minorenne). */
+            minors: components["schemas"]["MinorNeeds"][];
+            /** @description Le informative obbligatorie dell'entità dello spazio; vuoto se in famiglia non ci sono minori. */
+            notices: components["schemas"]["OfferNotice"][];
         };
         /** @description Una pagina delle prenotazioni del periodo, con le scelte dei filtri. */
         BookingPage: {
@@ -11295,6 +11364,12 @@ export interface components {
              *     `pending` (la conferma la segreteria).
              */
             default_status?: string;
+            /**
+             * @description Firme dei tutori quando prenota per un minore dal portale: `one` (basta chi prenota),
+             *     `one_with_declaration` (chi prenota dichiara che l'altro è d'accordo) o `both` (finché
+             *     l'altro non firma la prenotazione resta in attesa della segreteria).
+             */
+            guardian_signature_rule?: string;
             /**
              * Format: int64
              * @description Minuti in cui l'orario resta trattenuto per pagare.
@@ -11399,6 +11474,17 @@ export interface components {
              */
             status?: string;
             tags?: string[];
+        };
+        BookingSignatureInput: {
+            /** @description Il tutore che firma dichiara che l'altro è d'accordo. */
+            declaration?: boolean;
+            /** Format: uuid */
+            guardian_id: string;
+            /**
+             * Format: uuid
+             * @description Il minore della prenotazione.
+             */
+            person_id: string;
         };
         BounceEvent: {
             email: string;
@@ -14441,6 +14527,25 @@ export interface components {
              * @description Scheda unita nella prima: sparisce dagli elenchi, i suoi collegamenti passano all'altra.
              */
             merged_id: string;
+        };
+        MinorNeeds: {
+            /** @description Chi accede è un suo tutore che può firmare: solo allora prenota per lui. */
+            can_sign: boolean;
+            /** @description Le informative obbligatorie che non ha ancora accettato. */
+            missing_notices: string[];
+            /** @description Ha oggi un altro tutore che può firmare. */
+            other_guardian: boolean;
+            /** Format: uuid */
+            person_id: string;
+        };
+        /** @description Firme e consensi obbligatori di un minore della prenotazione, per la segreteria. */
+        MinorSigning: {
+            /** @description I titoli delle informative obbligatorie che il minore non ha accettato. */
+            missing_consents: string[];
+            name: string;
+            /** Format: uuid */
+            person_id: string;
+            signatures: components["schemas"]["DocumentSignatures"];
         };
         Modified: {
             /**
@@ -21008,7 +21113,7 @@ export interface operations {
                     "application/json": components["schemas"]["Booking"];
                 };
             };
-            /** @description `space.invalid` (con `detail`) */
+            /** @description `space.invalid` (con `detail`); per un minore `booking.guardian_required`, `booking.declaration_required`, `booking.consent_required` (con `detail`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -21235,7 +21340,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `space.invalid` (con `detail`) */
+            /** @description `space.invalid` (con `detail`); `booking.signatures_missing`: un minore ha la firma di un solo tutore e lo spazio li vuole entrambi */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -21366,6 +21471,78 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "booking_signatures.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinorSigning"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "booking_signatures.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingSignatureInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinorSigning"][];
+                };
+            };
+            /** @description `enrollment.signature_not_allowed`: non è un tutore che può firmare */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: la prenotazione o il minore non c'è */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -37103,6 +37280,35 @@ export interface operations {
                 content?: never;
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_booking_needs.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingNeeds"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

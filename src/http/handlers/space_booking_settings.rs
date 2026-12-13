@@ -200,6 +200,9 @@ pub async fn update(
         if !["confirmed", "pending"].contains(&r.default_status.as_str()) {
             return Err(invalid("stato predefinito").into());
         }
+        if !crate::actions::signatures::RULES.contains(&r.guardian_signature_rule.as_str()) {
+            return Err(invalid("firme dei tutori").into());
+        }
         if r.payment_methods.is_empty()
             || r.payment_methods
                 .iter()

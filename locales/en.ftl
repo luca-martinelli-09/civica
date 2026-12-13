@@ -70,6 +70,14 @@ signature-needed-body =
     Drop by the office or sign from your area: until then, the enrolment stays on hold.
 
     { $tenant }
+booking-signature-needed-subject = Your signature is needed for { $ward } · { $tenant }
+booking-signature-needed-body =
+    Hi { $name },
+
+    the booking of { $ward } for { $space } is also waiting for your signature.
+    Drop by the office: until then, the booking stays waiting for confirmation.
+
+    { $tenant }
 place-offered-subject = A place is available in { $offer } · { $tenant }
 place-offered-body =
     Hi { $name },
@@ -258,6 +266,8 @@ notice-enrollment-summary-name = Enrolment summary
 notice-enrollment-summary-description = To whoever pays, when the enrolment gets its place: instalments with due dates, the total and how to pay.
 notice-signature-needed-name = Parent signature
 notice-signature-needed-description = To the parent or guardian: a minor's enrollment is waiting for their signature.
+notice-booking-signature-needed-name = Parent signature for a booking
+notice-booking-signature-needed-description = To the other parent or guardian: a minor's booking is also waiting for their signature.
 notice-place-offered-name = Place offered from the waiting list
 notice-place-offered-description = To the first on the waiting list: a place in a course is free, held until a date.
 notice-installment-due-name = Installment due

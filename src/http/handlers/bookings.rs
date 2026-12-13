@@ -53,9 +53,11 @@ pub(crate) async fn may_book(current: &CurrentAccount, person: Uuid) -> Result<(
 }
 
 /// Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone
-/// ammesse. Resta trattenuto per pagare (gratis = confermato subito). Basta l'accesso.
+/// ammesse. Resta trattenuto per pagare (gratis = confermato subito). Dal portale, per un minore
+/// della famiglia, chi prenota firma come tutore e dà i consensi obbligatori che mancano (vedi
+/// `actions::booking_guardians`). Basta l'accesso.
 #[utoipa::path(post, path = "/bookings", tag = "bookings", request_body = BookingInput, security(("session" = [])),
-    responses((status = 201, body = Booking), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
+    responses((status = 201, body = Booking), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`); per un minore `booking.guardian_required`, `booking.declaration_required`, `booking.consent_required` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`space.busy`: qualcuno l'ha preso prima")))]
 pub async fn store(
     state: Inject<AppState>,
@@ -78,13 +80,46 @@ pub async fn store(
     let others =
         crate::booking_shares::resolve(sp.entity, b.person_id, office, &family, &b.participants)
             .await?;
+    // dal portale, per i minori della famiglia: firma di chi prenota e consensi obbligatori
+    let signing = if office {
+        None
+    } else {
+        let people: Vec<Uuid> = std::iter::once(b.person_id)
+            .chain(others.iter().copied().filter(|p| family.contains(p)))
+            .collect();
+        let rule = rules_of(b.space_id).await?.guardian_signature_rule;
+        Some(
+            crate::actions::booking_guardians::check(
+                current.person_id,
+                sp.entity,
+                locale,
+                &rule,
+                &people,
+                b.declaration,
+                &b.consents,
+            )
+            .await?,
+        )
+    };
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let via = Via {
         account: Some(current.id),
         office,
         origin: &origin,
+        awaiting_signature: signing.as_ref().is_some_and(|s| !s.complete),
     };
     let booking = crate::booking_flow::create(&sp, &b, &others, &via).await?;
+    if let Some(signing) = &signing {
+        crate::actions::booking_guardians::record(
+            booking,
+            current.person_id,
+            current.id,
+            signing,
+            b.declaration,
+            &b.consents,
+        )
+        .await?;
+    }
     // SQL: la query delle prenotazioni (addebiti, quote e partecipanti in jsonb, text[])
     let made = crate::sql::query_built(&format!("{} where b.id = $2", bookings_sql()))
         .bind(locale)
@@ -136,20 +171,19 @@ pub async fn cancel(
 /// (se l'orario è libero: resta da pagare). Permesso `payment.record`.
 #[utoipa::path(post, path = "/bookings/{booking}/confirm", tag = "bookings", params(("booking" = Uuid, Path)),
     security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
+    responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`); `booking.signatures_missing`: un minore ha la firma di un solo tutore e lo spazio li vuole entrambi"),
               (status = 409, body = ErrorBody, description = "`space.busy`: l'orario non è libero")))]
 pub async fn confirm(
     current: CurrentAccount,
     Params(booking): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.authorize(BookingPolicy::manage, ()).await?;
-    let status = BookingRow::find(booking)
-        .await?
-        .ok_or(AppError::NotFound)?
-        .status;
-    if status == "waitlist" {
+    let row = BookingRow::find(booking).await?.ok_or(AppError::NotFound)?;
+    if row.status == "waitlist" {
         crate::booking_flow::promote(booking, true, Some(current.id)).await?;
     } else {
+        crate::actions::booking_guardians::ensure_signed(&row, &current.tenant.default_locale)
+            .await?;
         crate::booking_flow::approve(booking).await?;
     }
     Ok(NoContent)

@@ -115,12 +115,15 @@ pub async fn store(
         slots: p.slots,
         payment_method: p.payment_method,
         waitlist: p.waitlist,
+        consents: vec![],
+        declaration: false,
     };
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let via = crate::booking_flow::Via {
         account: None,
         office: false,
         origin: &origin,
+        awaiting_signature: false,
     };
     let booking = crate::booking_flow::create(&sp, &input, &[], &via).await?;
     let b = Booking::find_or_fail(booking).await?;

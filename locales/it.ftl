@@ -70,6 +70,14 @@ signature-needed-body =
     Passa in segreteria o firma dall'area riservata: finché manca, l'iscrizione resta in attesa.
 
     { $tenant }
+booking-signature-needed-subject = Serve la tua firma per { $ward } · { $tenant }
+booking-signature-needed-body =
+    Ciao { $name },
+
+    la prenotazione di { $ward } per { $space } aspetta anche la tua firma.
+    Passa in segreteria: finché manca, la prenotazione resta in attesa di conferma.
+
+    { $tenant }
 place-offered-subject = Si è liberato un posto in { $offer } · { $tenant }
 place-offered-body =
     Ciao { $name },
@@ -258,6 +266,8 @@ notice-enrollment-summary-name = Riepilogo dell'iscrizione
 notice-enrollment-summary-description = A chi paga, quando l'iscrizione prende il posto: le rate con le scadenze, il totale e come pagare.
 notice-signature-needed-name = Firma del genitore
 notice-signature-needed-description = Al genitore o tutore: l'iscrizione di un minore aspetta la sua firma.
+notice-booking-signature-needed-name = Firma del genitore per una prenotazione
+notice-booking-signature-needed-description = All'altro genitore o tutore: la prenotazione di un minore aspetta anche la sua firma.
 notice-place-offered-name = Posto libero dalla lista d'attesa
 notice-place-offered-description = Al primo in lista d'attesa: si è liberato un posto in un corso, tenuto fino a una data.
 notice-installment-due-name = Rata in scadenza

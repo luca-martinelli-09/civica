@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use crate::models::Person;
 
 /// La firma di un tutore su un'iscrizione, un'informativa, un documento emesso o una domanda di
-/// ammissione di un minore.
+/// ammissione o una prenotazione di un minore.
 #[model(table = "guardian_signature")]
 pub struct GuardianSignature {
     #[default]
@@ -14,7 +14,8 @@ pub struct GuardianSignature {
     /// Il minore.
     pub person_id: Uuid,
     pub guardian_id: Uuid,
-    /// `enrollment`, `notice`, `issued_document`, `membership_application`.
+    /// `enrollment`, `notice`, `issued_document`, `membership_application`, `booking`,
+    /// `booking_participant`.
     pub subject_table: String,
     pub subject_id: Uuid,
     /// Con un solo tutore: dichiara che l'altro è d'accordo.
