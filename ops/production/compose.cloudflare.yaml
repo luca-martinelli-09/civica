@@ -1,0 +1,24 @@
+# Variante con Cloudflare Zero Trust (tunnel): nessuna porta aperta sul server, l'HTTPS lo fa
+# Cloudflare. Si usa insieme a compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.cloudflare.yaml up -d
+#
+# oppure, per non ripeterlo, in .env: COMPOSE_FILE=compose.yaml:compose.cloudflare.yaml
+# Guida: docs/production.md, «Con Cloudflare Zero Trust (tunnel)».
+
+services:
+  caddy:
+    ports: !reset []
+    environment:
+      RETE_INTERNA: ${RETE_INTERNA:-172.30.0.0/24}
+    volumes:
+      - ./Caddyfile.cloudflare:/etc/caddy/Caddyfile:ro
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    networks: [interna]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?manca CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on: [caddy]

@@ -1,0 +1,30 @@
+# Variante dietro Cloudflare Tunnel (compose.cloudflare.yaml): l'HTTPS lo fa Cloudflare, cloudflared
+# porta le richieste qui in HTTP. Stesso instradamento del Caddyfile normale.
+{
+	auto_https off
+	servers {
+		# solo cloudflared, dalla rete interna, può dichiarare IP e protocollo del client
+		# (Cf-Connecting-Ip e X-Forwarded-Proto=https di Cloudflare)
+		trusted_proxies static {$RETE_INTERNA:172.30.0.0/24}
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+}
+
+(proxy) {
+	# all'API e alle pagine solo l'IP reale del client, non la catena dei proxy
+	header_up X-Forwarded-For {client_ip}
+}
+
+:80 {
+	encode zstd gzip
+	handle /api/* {
+		reverse_proxy api:3110 {
+			import proxy
+		}
+	}
+	handle {
+		reverse_proxy web:3000 {
+			import proxy
+		}
+	}
+}

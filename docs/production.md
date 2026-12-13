@@ -33,6 +33,7 @@ In [`ops/production/`](../ops/production/) c'è tutto quello che va sul server:
 | `compose.yaml` | database, PDF (Gotenberg), migrazioni, API, worker, scheduler, pagine, Caddy |
 | `env.example` | le variabili, commentate: si copia in `.env` |
 | `Caddyfile` | HTTPS automatico; `/api/*` all'API, il resto alle pagine |
+| `compose.cloudflare.yaml`, `Caddyfile.cloudflare` | variante dietro Cloudflare Tunnel (sotto) |
 | `db-init/00-roles.sh` | al primo avvio del database crea `app_owner` e `app_user` con le password di `.env` |
 
 Prima installazione:
@@ -73,6 +74,36 @@ emettere certificati per nomi a caso.
 I container stanno nella rete `interna` (`RETE_INTERNA`, predefinita `172.30.0.0/24`); `TRUST_PROXY`
 dell'API è quella rete, così solo Caddy può dichiarare l'IP del client per limiti e registro. Il
 database e il servizio PDF non espongono porte sull'host.
+
+### Con Cloudflare Zero Trust (tunnel)
+
+Variante senza porte aperte sul server: `cloudflared` apre un tunnel in uscita verso Cloudflare,
+che fa l'HTTPS e porta le richieste a Caddy in HTTP. Caddy non pubblica porte e non chiede
+certificati (`Caddyfile.cloudflare`).
+
+1. Il dominio deve essere su Cloudflare (DNS gestito lì).
+2. Zero Trust → Networks → Tunnels → crea un tunnel di tipo `cloudflared` e copia il token in
+   `CLOUDFLARE_TUNNEL_TOKEN` nel `.env`.
+3. Nel tunnel, due *public hostname* verso il servizio HTTP `caddy:80`: `BASE_DOMAIN` e
+   `*.BASE_DOMAIN`. Cloudflare crea i record DNS proxied; il certificato Universal copre un solo
+   livello di sottodominio, cioè proprio `<ente>.BASE_DOMAIN`.
+4. Avvio: `docker compose -f compose.yaml -f compose.cloudflare.yaml up -d`, oppure
+   `COMPOSE_FILE=compose.yaml:compose.cloudflare.yaml` nel `.env` e i soliti `docker compose …`.
+   `ACME_EMAIL` resta obbligatoria per il compose, ma qui non si usa.
+
+IP dei client: Caddy si fida solo di `cloudflared` (rete interna), prende l'IP reale da
+`Cf-Connecting-Ip` e lo passa all'API come unico valore di `X-Forwarded-For`, con
+`X-Forwarded-Proto: https` di Cloudflare (cookie `Secure` e indirizzi delle pagine ne dipendono).
+
+Limiti e accortezze:
+
+- i **domini propri degli enti** (CNAME verso `DOMAIN_CNAME_TARGET`) col solo tunnel non
+  funzionano: servono Cloudflare for SaaS (custom hostname, con `DOMAIN_CNAME_TARGET` sul
+  *fallback origin*) oppure la variante normale con Caddy e on-demand TLS;
+- **Cloudflare Access** è facoltativo: per proteggere la console, un'applicazione *self-hosted*
+  su `BASE_DOMAIN/console` (e `BASE_DOMAIN/api/platform`). Mai davanti al resto: portale delle
+  famiglie, prenotazioni pubbliche e widget sono pubblici, e devono restare raggiungibili senza
+  Access i webhook (`/api/webhooks/*`, anche Stripe) e il ritorno dell'SSO (`/api/sso/callback`).
 
 ### Dati e backup
 
