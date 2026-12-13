@@ -1,6 +1,7 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import { api, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,8 +18,14 @@
 	const load = async () => {
 		items = await api<Schemas['Engagement'][]>('/portal/engagements');
 	};
+	let loadError = $state<string | null>(null);
 	$effect(() => {
-		load().catch(() => (items = []));
+		loadError = null;
+		load().catch((e) => {
+			// senza il permesso la card non c'è; un altro errore si dice
+			if (e instanceof ApiError && e.status === 403) items = [];
+			else loadError = errorText(e);
+		});
 	});
 	// rimborso spese e dichiarazione dei compensi presso altri enti (lavoro sportivo)
 	let claimOpen = $state(false);
@@ -50,6 +57,7 @@
 	}
 </script>
 
+{#if loadError}<ErrorAlert message={loadError} />{/if}
 {#if items.length}
 	<section class="flex flex-col gap-3">
 		<h2 class="type-section">{m.staff_portal_title()}</h2>

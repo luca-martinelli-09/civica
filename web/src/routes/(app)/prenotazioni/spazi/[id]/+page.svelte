@@ -4,7 +4,9 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, errorText, type Schemas } from '#lib/api.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -175,10 +177,15 @@
 	);
 	// posti presi e liberi delle date già salvate, come li vede chi prenota
 	let booked = $state<Record<string, Schemas['SpaceDay']>>({});
+	let bookedError = $state<string | null>(null);
 	$effect(() => {
+		bookedError = null;
 		api<Schemas['SpaceDay'][]>(`/spaces/${data.space.id}/days`)
 			.then((list) => (booked = Object.fromEntries(list.map((d) => [d.day, d]))))
-			.catch(() => (booked = {}));
+			.catch((e) => {
+				booked = {};
+				bookedError = errorText(e);
+			});
 	});
 	function addDate() {
 		const last = dates.at(-1)?.day;
@@ -512,8 +519,9 @@
 					{m.booking_dates_add()}
 				</Button>
 			{/snippet}
+			{#if bookedError}<ErrorAlert message={bookedError} />{/if}
 			{#if dates.length === 0}
-				<p class="text-sm text-muted-foreground">{m.booking_dates_empty()}</p>
+				<EmptyState compact title={m.booking_dates_empty()} />
 			{/if}
 			<div class="flex flex-col divide-y">
 				{#each dates as d, i (i)}

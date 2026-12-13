@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { today } from '#lib/format.js';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, errorText, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -23,14 +23,18 @@
 
 	let entry = $state({ account: '', direction: 'out', euros: 0, on: '', description: '' });
 	let impact = $state<Schemas['MovementImpact'] | null>(null);
+	let impactError = $state<string | null>(null);
 	$effect(() => {
 		impact = null;
+		impactError = null;
+		// chiuso o cambiato movimento, la risposta di prima non scrive più
+		let stale = false;
 		if (!open) return;
 		const e = editing;
 		if (e)
 			impactOf([e])
-				.then(([i]) => (impact = i))
-				.catch(() => {});
+				.then(([i]) => !stale && (impact = i))
+				.catch((err) => !stale && (impactError = errorText(err)));
 		entry = {
 			account: e?.cash_account_id ?? accounts[0]?.id ?? '',
 			direction: e && e.amount_cents > 0 ? 'in' : 'out',
@@ -38,6 +42,7 @@
 			on: e?.day ?? today(),
 			description: e?.description ?? ''
 		};
+		return () => (stale = true);
 	});
 	const save = () =>
 		api(editing ? `/cash-entries/${editing.source_id}` : '/cash-entries', {
@@ -60,7 +65,7 @@
 	onsubmit={save}
 >
 	<Field.FieldGroup>
-		<MovementImpact {impact} />
+		<MovementImpact {impact} error={impactError} />
 		<Field.Field>
 			<Field.FieldLabel for="en-desc">{m.ledger_description_label()}</Field.FieldLabel>
 			<Input id="en-desc" required bind:value={entry.description} />

@@ -1,4 +1,4 @@
-import { api, type Schemas } from '#lib/api.js';
+import { api, type Schemas, unlessForbidden } from '#lib/api.js';
 import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
@@ -12,7 +12,7 @@ const SORTS: Record<string, string> = {
 
 export const load: PageLoad = async ({ fetch, url }) => {
 	// etichette e categorie servono solo ad «Assegna come…»: senza il permesso restano vuote
-	const optional = <T>(path: string) => api<T[]>(path, { fetch }).catch(() => [] as T[]);
+	const optional = <T>(path: string) => api<T[]>(path, { fetch }).catch(unlessForbidden([] as T[]));
 	const [accounts, entities, structure, tags, categories] = await Promise.all([
 		api<Schemas['BankAccount'][]>('/bank/accounts', { fetch }),
 		api<Schemas['Branding'][]>('/branding', { fetch }),

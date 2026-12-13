@@ -1,4 +1,4 @@
-import { api, ApiError, type Schemas } from '#lib/api.js';
+import { api, ApiError, type Schemas, unlessForbidden } from '#lib/api.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { PageLoad } from './$types';
 
@@ -7,7 +7,7 @@ import type { PageLoad } from './$types';
 export const load: PageLoad = async ({ fetch, url }) => {
 	const [catalog, exports] = await Promise.all([
 		api<Schemas['QueryEntity'][]>('/queries/catalog', { fetch }),
-		api<Schemas['Exports']>('/exports', { fetch }).catch(() => null)
+		api<Schemas['Exports']>('/exports', { fetch }).catch(unlessForbidden(null))
 	]);
 	const template = exports?.templates.find((t) => t.id === url.searchParams.get('modello')) ?? null;
 	const saved = (template?.filters as { q?: string } | undefined)?.q;

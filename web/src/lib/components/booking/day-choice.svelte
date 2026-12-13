@@ -3,7 +3,7 @@
 	import { availability, type Availability } from '#lib/booking-pick.js';
 	import { parseDate, today, getLocalTimeZone, type DateValue } from '@internationalized/date';
 	import { Calendar as CalendarPrimitive } from 'bits-ui';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, errorText, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Calendar } from '#lib/components/ui/calendar/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -35,26 +35,31 @@
 
 	const LIST = 10;
 	let days = $state<Schemas['SpaceDay'][] | null>(null);
-	let failed = $state(false);
+	let failed = $state<string | null>(null);
 	$effect(() => {
 		count = days?.length ?? null;
 	});
 	$effect(() => {
 		const s = space;
 		days = null;
-		failed = false;
+		failed = null;
 		if (!s) return;
+		// cambiando spazio, la risposta dello spazio di prima non scrive più
+		let stale = false;
 		api<Schemas['SpaceDay'][]>(`${open ? '/public' : ''}/spaces/${s}/days`)
 			.then((r) => {
+				if (stale) return;
 				days = r;
 				// resta il giorno scelto se si prenota ancora, se no il primo con posti
 				const ok = (d: Schemas['SpaceDay']) => d.free > 0 || waitlist;
 				if (!r.some((d) => d.day === day && ok(d))) day = (r.find(ok) ?? r[0])?.day ?? '';
 			})
-			.catch(() => {
+			.catch((e) => {
+				if (stale) return;
 				days = [];
-				failed = true;
+				failed = errorText(e);
 			});
+		return () => (stale = true);
 	});
 
 	const usable = (d: Schemas['SpaceDay']) => d.free > 0 || waitlist;
@@ -171,7 +176,7 @@
 		<Skeleton class="h-64 w-full max-w-96" />
 	</div>
 {:else if failed}
-	<ErrorAlert message={m.error_internal()} />
+	<ErrorAlert message={failed} />
 {:else if days.length === 0}
 	<p class="text-sm text-muted-foreground">{m.booking_no_dates()}</p>
 {:else if days.length === 1}

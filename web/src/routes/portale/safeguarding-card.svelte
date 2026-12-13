@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -25,8 +25,14 @@
 			? await api<Schemas['Report'][]>('/safeguarding-reports')
 			: [];
 	};
+	let loadError = $state<string | null>(null);
 	$effect(() => {
-		load().catch(() => (channels = []));
+		loadError = null;
+		load().catch((e) => {
+			// senza il permesso la card non c'è; un altro errore si dice
+			if (e instanceof ApiError && e.status === 403) channels = [];
+			else loadError = errorText(e);
+		});
 	});
 	const statuses: Record<string, () => string> = {
 		received: m.safeguarding_received,
@@ -78,6 +84,7 @@
 	const channel = $derived(channels.find((c) => c.legal_entity_id === form.entity));
 </script>
 
+{#if loadError}<ErrorAlert message={loadError} />{/if}
 {#if channels.length}
 	<Card.Root>
 		<Card.Header>

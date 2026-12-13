@@ -1,4 +1,4 @@
-import { api, type Schemas } from '#lib/api.js';
+import { api, type Schemas, unlessForbidden } from '#lib/api.js';
 import { details } from './rate.js';
 import type { PageLoad } from './$types';
 
@@ -31,8 +31,8 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 				`/bookings?${new URLSearchParams({ from: now.toISOString(), to: days(60), person_id: id })}`
 		),
 		// incarichi e codice di condotta sono un di più: se non rispondono, la home resta
-		api<Schemas['PortalConduct'][]>('/portal/conduct', { fetch }).catch(() => []),
-		api<Schemas['Engagement'][]>('/portal/engagements', { fetch }).catch(() => [])
+		api<Schemas['PortalConduct'][]>('/portal/conduct', { fetch }).catch(unlessForbidden([])),
+		api<Schemas['Engagement'][]>('/portal/engagements', { fetch }).catch(unlessForbidden([]))
 	]);
 	return { people, docs, register, bookings, conduct, engagements };
 };
