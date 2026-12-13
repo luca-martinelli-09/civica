@@ -133,18 +133,23 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
         )
         .bind(locale).all()
         .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();
+    let mut options = crate::actions::offers::options_of_many(locale, &ids).await?;
+    // le stesse voci (e lo stesso ordine) di `charges::ensure_for_enrollment`
+    let mut prices = models::OfferPrice::query()
+        .filter(models::OfferPrice::offer_id.is_in(ids))
+        .filter(models::OfferPrice::mandatory.eq(true))
+        .filter(models::OfferPrice::participant_category.is_null())
+        .order_by(models::OfferPrice::sort)
+        .order_by(models::OfferPrice::code)
+        .get()
+        .await?;
     let mut out = vec![];
     for (id, name, description, starts_on, ends_on, base_cents) in rows {
-        let options = crate::actions::offers::options_of(locale, id).await?;
-        // le stesse voci (e lo stesso ordine) di `charges::ensure_for_enrollment`
-        let prices = models::OfferPrice::query()
-            .filter(models::OfferPrice::offer_id.eq(id))
-            .filter(models::OfferPrice::mandatory.eq(true))
-            .filter(models::OfferPrice::participant_category.is_null())
-            .order_by(models::OfferPrice::sort)
-            .order_by(models::OfferPrice::code)
-            .get()
-            .await?
+        let options = options.remove(&id).unwrap_or_default();
+        let (mine, rest): (Vec<_>, Vec<_>) = prices.into_iter().partition(|p| p.offer_id == id);
+        prices = rest;
+        let prices = mine
             .into_iter()
             .map(|p| PortalPrice {
                 label: models::localized(&p.label_i18n, locale).unwrap_or_default(),

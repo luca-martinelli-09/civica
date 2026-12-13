@@ -4,7 +4,6 @@
 //! cambiare progetto: `project.manage`.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use laravel::db::col;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::Authorizable as _;
 use serde::{Deserialize, Serialize};
@@ -222,31 +221,38 @@ async fn contacts_of(task: Uuid, details: bool) -> laravel::Result<Vec<ContactDe
     .bind(task)
     .all()
     .await?;
+    let mut points = if details {
+        let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+        models::ContactPoint::query()
+            .filter(
+                models::ContactPoint::person_id.is_in(ids.clone())
+                    | models::ContactPoint::organization_id.is_in(ids),
+            )
+            .order_by("position")
+            .order_by("kind")
+            .order_by("value")
+            .get()
+            .await?
+    } else {
+        vec![]
+    };
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
-        let owner = if r.kind == "person" {
-            "person_id"
-        } else {
-            "organization_id"
-        };
-        let points = if details {
-            models::ContactPoint::query()
-                .filter(col(owner).eq(r.id))
-                .order_by("position")
-                .order_by("kind")
-                .order_by("value")
-                .get()
-                .await?
-        } else {
-            vec![]
-        };
+        let (mine, rest): (Vec<_>, Vec<_>) = points.into_iter().partition(|p| {
+            if r.kind == "person" {
+                p.person_id == Some(r.id)
+            } else {
+                p.organization_id == Some(r.id)
+            }
+        });
+        points = rest;
         out.push(ContactDetail {
             id: r.id,
             name: r.name,
             kind: r.kind,
             email: r.email.filter(|_| details),
             phone: r.phone.filter(|_| details),
-            contact_points: points.into_iter().map(ContactPoint::from).collect(),
+            contact_points: mine.into_iter().map(ContactPoint::from).collect(),
         });
     }
     Ok(out)

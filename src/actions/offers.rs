@@ -124,36 +124,65 @@ fn always() -> Value {
     serde_json::json!({"all": []})
 }
 
-/// id, codice, etichetta, minimo, massimo, opzione madre, una volta sola.
-type OptionRow = (Uuid, String, String, i16, i16, Option<String>, bool);
+/// offerta, id, codice, etichetta, minimo, massimo, opzione madre, una volta sola.
+type OptionRow = (Uuid, Uuid, String, String, i16, i16, Option<String>, bool);
+
+/// Una scelta con l'opzione a cui appartiene, per raggrupparle.
+#[derive(sqlx::FromRow)]
+struct ChoiceRow {
+    offer_option_id: Uuid,
+    #[sqlx(flatten)]
+    choice: Choice,
+}
 
 pub(crate) async fn options_of(locale: &str, offer: Uuid) -> Result<Vec<OfferOption>, AppError> {
+    Ok(options_of_many(locale, &[offer])
+        .await?
+        .remove(&offer)
+        .unwrap_or_default())
+}
+
+/// Opzioni e scelte di più offerte in due query, raggruppate per offerta.
+pub(crate) async fn options_of_many(
+    locale: &str,
+    offers: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, Vec<OfferOption>>, AppError> {
     // SQL: codice dell'opzione madre da una join della tabella con sé stessa, nome nella lingua
     let options: Vec<OptionRow> = crate::sql::query_built(&format!(
-        "select o.id, o.code, {} as label, o.min_choices, o.max_choices, p.code, o.no_repeat
+        "select o.offer_id, o.id, o.code, {} as label, o.min_choices, o.max_choices, p.code, o.no_repeat
          from offer_option o left join offer_option p on p.tenant_id = o.tenant_id and p.id = o.per_choice_of_option_id
-         where o.offer_id = $2 order by o.sort, o.code",
+         where o.offer_id = any($2) order by o.sort, o.code",
         name("o.label_i18n")
     ))
     .bind(locale)
-    .bind(offer).all()
+    .bind(offers)
+    .all()
     .await?;
-    let mut out = Vec::with_capacity(options.len());
-    for (id, code, label, min_choices, max_choices, per_choice_of, no_repeat) in options {
-        // SQL: come sopra, e posti occupati da una sottoquery con le iscrizioni vive
-        let choices: Vec<Choice> = crate::sql::query_built(&format!(
-            "select c.id, c.code, {} as label, c.price_cents, c.capacity, p.code as parent, c.min_consecutive, c.in_group_lessons,
-                    (select count(*) from enrollment_option x join enrollment e on e.tenant_id = x.tenant_id and e.id = x.enrollment_id
-                     where x.offer_option_choice_id = c.id and x.removed_at is null and e.status in {ALIVE}) as taken
-             from offer_option_choice c
-             left join offer_option_choice p on p.tenant_id = c.tenant_id and p.id = c.parent_choice_id
-             where c.offer_option_id = $2 order by c.sort, c.code",
-            name("c.label_i18n")
-        ))
-        .bind(locale)
-        .bind(id).all()
-        .await?;
-        out.push(OfferOption {
+    let ids: Vec<Uuid> = options.iter().map(|o| o.1).collect();
+    // SQL: come sopra, e posti occupati contati una volta per tutte le scelte con le iscrizioni vive
+    let mut choices: Vec<ChoiceRow> = crate::sql::query_built(&format!(
+        "select c.offer_option_id, c.id, c.code, {} as label, c.price_cents, c.capacity, p.code as parent,
+                c.min_consecutive, c.in_group_lessons, coalesce(t.taken, 0) as taken
+         from offer_option_choice c
+         left join offer_option_choice p on p.tenant_id = c.tenant_id and p.id = c.parent_choice_id
+         left join (select x.offer_option_choice_id, count(*) as taken
+                    from enrollment_option x
+                    join offer_option_choice y on y.tenant_id = x.tenant_id and y.id = x.offer_option_choice_id
+                    join enrollment e on e.tenant_id = x.tenant_id and e.id = x.enrollment_id
+                    where y.offer_option_id = any($2) and x.removed_at is null and e.status in {ALIVE}
+                    group by 1) t on t.offer_option_choice_id = c.id
+         where c.offer_option_id = any($2) order by c.sort, c.code",
+        name("c.label_i18n")
+    ))
+    .bind(locale)
+    .bind(&ids)
+    .all()
+    .await?;
+    let mut out: std::collections::HashMap<Uuid, Vec<OfferOption>> = Default::default();
+    for (offer, id, code, label, min_choices, max_choices, per_choice_of, no_repeat) in options {
+        let (mine, rest) = choices.into_iter().partition(|c| c.offer_option_id == id);
+        choices = rest;
+        out.entry(offer).or_default().push(OfferOption {
             id: Some(id),
             code,
             label,
@@ -161,7 +190,7 @@ pub(crate) async fn options_of(locale: &str, offer: Uuid) -> Result<Vec<OfferOpt
             max_choices,
             per_choice_of,
             no_repeat,
-            choices,
+            choices: mine.into_iter().map(|c: ChoiceRow| c.choice).collect(),
         });
     }
     Ok(out)
