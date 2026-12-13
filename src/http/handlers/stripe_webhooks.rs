@@ -35,7 +35,7 @@ pub async fn store(
         signature,
         &body,
         &stripe.webhook_secret,
-        Utc::now().timestamp(),
+        crate::support::time::now_utc().timestamp(),
     ) {
         return Err(AppError::TokenInvalid.into());
     }

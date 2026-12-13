@@ -155,8 +155,8 @@ pub fn proposal(
         }
     };
     let retention = match policy.get("retention") {
-        Some(r) => match r.get("percent").and_then(Value::as_f64) {
-            Some(p) => (base.max(0) as f64 * p / 100.0).round() as i64,
+        Some(r) => match r.get("percent").and_then(crate::support::money::decimal) {
+            Some(p) => crate::support::money::percent_of(base.max(0), &p),
             None => r.get("amount_cents").and_then(Value::as_i64).unwrap_or(0),
         },
         None => 0,

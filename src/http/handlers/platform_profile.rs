@@ -125,6 +125,9 @@ pub async fn password(
     {
         return Err(AppError::ConsoleWrongPassword.into());
     }
+    if p.password.len() > crate::actions::accounts::MAX_PASSWORD_BYTES {
+        return Err(AppError::PasswordTooLong.into());
+    }
     if !(MIN_PASSWORD..=200).contains(&p.password.chars().count()) {
         return Err(AppError::PasswordTooShort.into());
     }
@@ -178,6 +181,7 @@ pub async fn recovery_codes(
     }
     let (codes, hashes) = new_codes();
     crate::sql::savepoint(async || -> Result<(), AppError> {
+        // SQL: array jsonb dei codici, tabella della piattaforma
         crate::sql::query("update platform.operator set recovery_code_hashes = $2 where id = $1")
             .bind(operator.id)
             .bind(crate::sql::Jsonb(&hashes))

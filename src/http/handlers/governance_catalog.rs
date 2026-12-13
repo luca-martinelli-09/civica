@@ -6,7 +6,6 @@ use laravel::http::Json;
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 
-use crate::actions::governance::ensure_defaults;
 use crate::auth::CurrentAccount;
 use crate::models::GovernancePolicy;
 
@@ -37,7 +36,6 @@ pub struct GovernanceCatalog {
 pub async fn show(current: CurrentAccount) -> laravel::Result<Json<GovernanceCatalog>> {
     current.authorize(GovernancePolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
-    ensure_defaults(locale).await?;
     let body_types = db::table("body_type")
         .select(["code"])
         .add_select([

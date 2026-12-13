@@ -3,12 +3,13 @@
 use axum::http::HeaderMap;
 use axum_extra::extract::CookieJar;
 use laravel::db::{self, col, values};
-use laravel::http::{Json, NoContent};
+use laravel::http::NoContent;
 use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::accounts::{Purpose, consume, request_email};
 use crate::error::{AppError, ErrorBody};
+use crate::http::Valid;
 use crate::http::handlers::password_resets::EmailRequest;
 use crate::http::handlers::sessions::{LoginOutcome, SecondStep};
 use crate::models::Account;
@@ -22,7 +23,7 @@ pub async fn store(
     tenant: Tenant,
     headers: HeaderMap,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(req): Json<EmailRequest>,
+    Valid(req): Valid<EmailRequest>,
 ) -> laravel::Result<NoContent> {
     request_email(&state, &tenant, &headers, &req.email, Purpose::MagicLink).await?;
     Ok(NoContent)
@@ -32,6 +33,7 @@ pub async fn store(
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct TokenRequest {
+    #[validate(max_length(512).message("auth.token_invalid"))]
     pub token: String,
 }
 
@@ -45,7 +47,7 @@ pub async fn confirm(
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(req): Json<TokenRequest>,
+    Valid(req): Valid<TokenRequest>,
 ) -> laravel::Result<LoginOutcome> {
     let account_id = consume(&req.token, Purpose::MagicLink).await?;
     let active = db::table("account")

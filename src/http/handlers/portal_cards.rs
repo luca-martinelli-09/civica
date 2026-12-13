@@ -118,7 +118,6 @@ pub async fn pdf(
             .await?
             .ok_or(AppError::NotFound)?;
     let until = until.map(crate::support::time::to_naive);
-    crate::actions::document_templates::ensure_defaults().await?;
     let mut data = crate::actions::document_templates::context_for(
         &current.tenant,
         "membership_card",

@@ -91,6 +91,7 @@ pub(crate) struct DocumentRef {
 }
 
 pub(crate) async fn document(id: Uuid) -> Result<DocumentRef, AppError> {
+    // SQL: join sul tipo per la classe di riservatezza e colonne calcolate
     crate::sql::query(
         "select d.person_id, t.privacy_class = 'special' as special, d.status, d.portal_hidden,
                 d.link_url is not null as has_link

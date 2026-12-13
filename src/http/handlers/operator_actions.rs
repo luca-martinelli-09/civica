@@ -141,6 +141,7 @@ pub async fn index(
         crate::sql::query("select id, name from platform.operator order by lower(name), id")
             .all()
             .await?;
+    // SQL: `distinct` sulle azioni, tabella della piattaforma
     let actions: Vec<(String,)> =
         crate::sql::query("select distinct action from platform.operator_action order by action")
             .all()

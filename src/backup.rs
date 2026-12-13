@@ -127,7 +127,7 @@ pub async fn dump(tenant: Uuid) -> Result<(Vec<u8>, BTreeMap<String, usize>), Er
     serde_json::to_writer_pretty(
         &mut zip,
         &json!({"format": crate::support::EXPORT_FORMAT, "tenant": tenant, "slug": slug,
-                "taken_at": chrono::Utc::now(), "tenant_row": tenant_row, "rows": counts,
+                "taken_at": crate::support::time::now_utc(), "tenant_row": tenant_row, "rows": counts,
                 "files": files.len()}),
     )?;
     drop(tx);

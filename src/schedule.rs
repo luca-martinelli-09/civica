@@ -201,7 +201,7 @@ async fn exports() -> laravel::Result<()> {
 async fn digests(state: Inject<AppState>) -> laravel::Result<()> {
     done(
         crate::actions::notifications::send_digests(
-            chrono::Utc::now(),
+            crate::support::time::now_utc(),
             None,
             &state.base_domain,
             state.secure_cookies,

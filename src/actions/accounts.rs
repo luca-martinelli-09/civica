@@ -18,6 +18,8 @@ use crate::tenancy::{Tenant, origin};
 
 const MIN_PASSWORD_CHARS: usize = 10;
 const MAX_PASSWORD_CHARS: usize = 200;
+/// bcrypt legge solo i primi 72 byte: oltre, la parte in più non conterebbe.
+pub(crate) const MAX_PASSWORD_BYTES: usize = 72;
 /// Oltre questo numero di richieste in 15 minuti per lo stesso account non si mandano altre email.
 const MAX_REQUESTS: u64 = 3;
 
@@ -58,8 +60,11 @@ impl Purpose {
     }
 }
 
-/// La nuova password: da 10 a 200 caratteri.
+/// La nuova password: da 10 a 200 caratteri, e non oltre i 72 byte che bcrypt considera.
 pub fn check_password(password: &str) -> Result<(), AppError> {
+    if password.len() > MAX_PASSWORD_BYTES {
+        return Err(AppError::PasswordTooLong);
+    }
     let chars = password.chars().count();
     if (MIN_PASSWORD_CHARS..=MAX_PASSWORD_CHARS).contains(&chars) {
         Ok(())

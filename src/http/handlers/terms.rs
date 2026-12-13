@@ -13,18 +13,9 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level};
+use crate::models::TERMS;
 use crate::models::{self, TermLabelPolicy};
 use crate::sql::Fetch as _;
-
-pub const TERMS: &[&str] = &[
-    "section",
-    "offer",
-    "participant",
-    "staff",
-    "occurrence",
-    "event",
-    "space",
-];
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct TermLabel {

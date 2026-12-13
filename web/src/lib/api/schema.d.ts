@@ -15063,7 +15063,7 @@ export interface components {
             valid_from?: string | null;
         };
         NewPasswordRequest: {
-            /** @description Da 10 a 200 caratteri. */
+            /** @description Da 10 a 200 caratteri, al massimo 72 byte. */
             password: string;
             token: string;
         };

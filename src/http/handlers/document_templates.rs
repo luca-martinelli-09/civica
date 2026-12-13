@@ -136,7 +136,6 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Template
     current
         .authorize(DocumentTemplatePolicy::view_any, ())
         .await?;
-    ensure_defaults().await?;
     // SQL: `distinct on` per l'ultima versione di ogni modello
     let rows = crate::sql::query(
         "select distinct on (code) id, code, kind, name, paper, parent_code, subject, description, version, created_at, kind = any($1) as issuable, fields
@@ -178,7 +177,6 @@ pub async fn store(
     check(&t.kind, &draft)?;
     check_fields(&t.fields)?;
     current.authorize(DocumentTemplatePolicy::code, ()).await?;
-    ensure_defaults().await?;
     validate(&current, &code, &t.kind, &draft).await?;
     let taken = DocumentTemplate::query()
         .filter(DocumentTemplate::code.eq(&code))
@@ -188,6 +186,8 @@ pub async fn store(
         return Err(AppError::CodeTaken.into());
     }
     let saved = insert(&current, &code, &t.kind, 1, &draft).await?;
+    // un modello con la vecchia carta intestata fissa passa subito al template
+    ensure_defaults().await?;
     Ok(Created(saved))
 }
 
@@ -204,7 +204,6 @@ pub async fn show(
     current
         .authorize(DocumentTemplatePolicy::view_any, ())
         .await?;
-    ensure_defaults().await?;
     let versions = DocumentTemplate::query()
         .filter(DocumentTemplate::code.eq(&code))
         .with_count(DocumentTemplate::issued)

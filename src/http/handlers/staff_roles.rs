@@ -6,7 +6,6 @@ use serde::Serialize;
 
 use laravel::db::{self, col};
 
-use crate::actions::staff::ensure_roles;
 use crate::auth::CurrentAccount;
 use crate::models::StaffPolicy;
 
@@ -23,7 +22,6 @@ pub struct StaffRole {
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<StaffRole>>> {
     current.authorize(StaffPolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
-    ensure_roles(locale).await?;
     let rows = db::table("option_item as i")
         .join("option_list as l", col("l.id").eq(col("i.option_list_id")))
         .select(["i.code"])

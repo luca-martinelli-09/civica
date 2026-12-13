@@ -206,8 +206,8 @@ fn check_steps(effect: &Value, catalog: &[CatalogField]) -> Result<(), String> {
 
 /// Variazione (centesimi, negativa = sconto) dell'effetto su un importo.
 pub fn delta(effect: &Value, base: i64, facts: &Facts) -> i64 {
-    let apply = |s: &Value| match s.get("percent").and_then(Value::as_f64) {
-        Some(p) => (base as f64 * p / 100.0).round() as i64,
+    let apply = |s: &Value| match s.get("percent").and_then(crate::support::money::decimal) {
+        Some(p) => crate::support::money::percent_of(base, &p),
         None => s.get("amount").and_then(Value::as_i64).unwrap_or(0),
     };
     let raw = match effect.get("tiers") {

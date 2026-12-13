@@ -10,13 +10,16 @@ use uuid::Uuid;
 
 use crate::auth::{Checked, CurrentAccount, check_password, hash_password};
 use crate::error::{AppError, ErrorBody};
+use crate::http::Valid;
 use crate::tenancy::Tenant;
 
 #[laravel::input]
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct LoginRequest {
+    #[validate(max_length(254).message("auth.email_too_long"))]
     pub email: String,
+    #[validate(max_length(1024).message("auth.invalid_credentials"))]
     pub password: String,
 }
 
@@ -32,7 +35,7 @@ pub async fn store(
     auth: Auth<crate::models::Account>,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
-    Json(req): Json<LoginRequest>,
+    Valid(req): Valid<LoginRequest>,
 ) -> laravel::Result<LoginOutcome> {
     let email = req.email.trim().to_lowercase();
     if crate::auth::login_locked(&email).await? {

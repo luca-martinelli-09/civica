@@ -1,0 +1,127 @@
+//! Indici `(tenant_id, colonna)` sulle chiavi esterne che non ne avevano uno (revisione del
+//! 13/12/2026): PostgreSQL non indicizza da solo le chiavi esterne, quindi le letture «di questa
+//! persona/iscrizione/cassa…» e ogni `delete` o anonimizzazione del padre scorrevano tutta la
+//! tabella figlia. Elenco ricavato dal catalogo (FK senza un indice con le stesse colonne in
+//! testa); restano senza le colonne di chi ha fatto l'azione (`*_by_account_id`,
+//! `*_by_person_id`), lette solo per mostrare un nome.
+use laravel::db::AnyTransaction;
+
+/// Tabella e colonne indicizzate con `tenant_id` davanti.
+const FOREIGN_KEYS: &[(&str, &[&str])] = &[
+    ("legal_entity_registration", &["legal_entity_id"]),
+    ("section", &["legal_entity_id", "unit_type_id"]),
+    ("webauthn_challenge", &["account_id"]),
+    ("account_identity", &["account_id"]),
+    ("role_assignment", &["offer_id", "legal_entity_id", "role_id", "section_id", "standing_group_id"]),
+    ("oauth_grant", &["account_id", "client_id"]),
+    ("branding", &["logo_sha256", "president_signature_sha256", "secretary_signature_sha256"]),
+    ("person", &["merged_into_person_id"]),
+    ("person_note", &["author_account_id", "organization_id", "role_id"]),
+    ("person_merge", &["kept_person_id", "merged_person_id"]),
+    ("person_not_duplicate", &["other_person_id"]),
+    ("person_relationship", &["relationship_type_id", "section_id"]),
+    ("organization", &["merged_into_organization_id"]),
+    ("person_relation", &["related_organization_id", "relation_type_id"]),
+    ("organization_relation", &["relation_type_id"]),
+    ("contact_log", &["by_person_id", "task_id"]),
+    ("contact_log_party", &["organization_id", "person_id"]),
+    ("custom_field_group", &["asset_category_id"]),
+    ("custom_field_def", &["group_id", "option_list_id"]),
+    ("person_document", &["document_type_id"]),
+    ("issued_document", &["document_template_id"]),
+    ("guardian_signature", &["guardian_id", "person_id"]),
+    ("consent", &["notice_id"]),
+    ("standing_group", &["position_list_id", "section_id"]),
+    ("standing_group_membership", &["person_id"]),
+    ("document_request", &["enrollment_id", "issued_document_id"]),
+    ("membership_status_rule", &["membership_type_id"]),
+    ("membership", &["application_id", "membership_type_id", "organization_id", "party_id", "person_id", "representative_person_id"]),
+    ("membership_period", &["charge_id", "membership_type_id"]),
+    ("membership_application", &["legal_entity_id", "membership_type_id", "organization_id", "person_id", "representative_person_id"]),
+    ("card", &["affiliation_body_id", "person_id", "season_id", "section_id"]),
+    ("offer", &["season_id", "section_id", "offer_type_id"]),
+    ("offer_schedule", &["offer_id", "space_id", "staff_person_id"]),
+    ("offer_staff", &["person_id"]),
+    ("offer_teacher", &["person_id"]),
+    ("offer_price", &["installment_plan_id", "membership_type_id", "revenue_category_id"]),
+    ("offer_option", &["per_choice_of_option_id"]),
+    ("offer_option_choice", &["parent_choice_id"]),
+    ("requirement_rule", &["offer_id"]),
+    ("enrollment", &["transferred_from_enrollment_id"]),
+    ("enrollment_option", &["offer_option_choice_id"]),
+    ("charge", &["enrollment_id", "legal_entity_id", "offer_option_choice_id", "offer_price_id", "organization_id", "revenue_category_id", "season_id", "section_id"]),
+    ("charge_adjustment", &["charge_id"]),
+    ("installment", &["late_fee_for_installment_id"]),
+    ("payment", &["cash_account_id", "cash_closing_id", "legal_entity_id", "payer_organization_id"]),
+    ("refund", &["cash_closing_id", "payment_id"]),
+    ("fiscal_document", &["document_template_id", "recipient_party_id"]),
+    ("prepaid_account", &["legal_entity_id"]),
+    ("prepaid_entry", &["payment_id", "refund_id"]),
+    ("bank_transaction", &["cash_entry_id", "cash_transfer_id", "expense_id", "legal_entity_id"]),
+    ("cash_closing", &["account_id", "legal_entity_id"]),
+    ("cash_account", &["legal_entity_id"]),
+    ("cash_entry", &["cash_account_id"]),
+    ("cash_transfer", &["from_cash_account_id", "to_cash_account_id"]),
+    ("cost_center_link", &["cost_center_id"]),
+    ("expense", &["cash_account_id", "organization_id", "person_id"]),
+    ("estimate", &["invoice_id", "organization_id", "person_id"]),
+    ("space", &["parent_space_id", "price_list_id", "section_id"]),
+    ("space_closure", &["space_id"]),
+    ("space_occupation", &["origin_space_id"]),
+    ("space_period", &["price_list_id"]),
+    ("booking", &["charge_id", "person_id"]),
+    ("booking_participant", &["person_id", "share_charge_id"]),
+    ("pass", &["person_id"]),
+    ("pass_use", &["pass_id"]),
+    ("checkin_access", &["checkin_list_id"]),
+    ("checkin", &["booking_id", "booking_pass_id", "checkin_access_id"]),
+    ("inbound_hook", &["checkin_list_id"]),
+    ("occurrence", &["enrollment_id", "holiday_id", "recovers_occurrence_id", "space_id"]),
+    ("attendance", &["person_id"]),
+    ("recovery_credit", &["enrollment_id"]),
+    ("assignment", &["space_id", "staff_person_id"]),
+    ("absence_notice", &["account_id", "person_id"]),
+    ("body", &["body_type_id", "legal_entity_id"]),
+    ("office", &["person_id"]),
+    ("task_status", &["project_id"]),
+    ("task", &["status_id"]),
+    ("task_assignee", &["person_id"]),
+    ("task_contact", &["organization_id", "person_id"]),
+    ("engagement", &["letter_document_id", "section_id"]),
+    ("payout_batch", &["legal_entity_id"]),
+    ("compensation", &["paid_to_account_id", "payout_batch_id"]),
+    ("expense_claim", &["legal_entity_id", "paid_to_account_id", "payout_batch_id", "person_id"]),
+    ("insurance_policy", &["legal_entity_id"]),
+    ("safeguarding_officer", &["person_id"]),
+    ("conduct_acceptance", &["conduct_code_id"]),
+    ("safeguarding_report", &["legal_entity_id", "reporter_person_id"]),
+    ("practice", &["legal_entity_id", "organization_id", "person_id", "practice_type_id"]),
+    ("asset_category", &["variant_option_list_id"]),
+    ("asset", &["asset_category_id", "section_id"]),
+    ("asset_stock", &["section_id"]),
+    ("asset_loan", &["asset_stock_id", "deposit_charge_id", "enrollment_id", "organization_id"]),
+    ("asset_maintenance", &["asset_id"]),
+    ("inventory_check", &["asset_id"]),
+    ("loan_request", &["asset_category_id", "person_id"]),
+    ("message", &["resent_from_id"]),
+    ("unsubscribe_token", &["person_id"]),
+    ("export_run", &["export_template_id"]),
+    ("import_row", &["run_id"]),
+    ("invoice_draft", &["legal_entity_id", "organization_id", "person_id"]),
+    ("document_email", &["message_id", "party_id"]),
+    ("person_relationship_guardian_consent", &["guardian_id"]),
+];
+
+pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    for (table, columns) in FOREIGN_KEYS {
+        tx.schema()
+            .alter(*table, |t| {
+                for column in *columns {
+                    t.index(["tenant_id", *column])
+                        .name(format!("{table}_tenant_id_{column}_idx"));
+                }
+            })
+            .await?;
+    }
+    Ok(())
+}

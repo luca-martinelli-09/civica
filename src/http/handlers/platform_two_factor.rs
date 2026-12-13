@@ -198,6 +198,7 @@ pub async fn confirm(
         return Err(AppError::InvalidCode.into());
     }
     let (codes, hashes) = new_codes();
+    // SQL: conferma condizionata (una volta sola) con l'ora del database e array jsonb
     let set = crate::sql::query(
         "update platform.operator
          set totp_confirmed_at = (now() at time zone 'utc'), recovery_code_hashes = $2

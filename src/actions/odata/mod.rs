@@ -12,6 +12,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::sql::Fetch;
 use crate::tabular::{Cell, Table};
 use catalog::Kind;
 pub use parse::{MAX_ROWS, Query, parse};
@@ -62,9 +63,14 @@ pub async fn run(text: &str, account: Uuid, limit: u32) -> Result<Outcome, AppEr
     let c = compile::compile(&query, limit)?;
     allowed(&c.permissions, account).await?;
     // un tetto al tempo: le sottoquery su enti grandi non devono tenere la connessione
+    // SQL: impostazioni di sessione: `current_setting`/`set_config` locali alla transazione
+    let previous: String = crate::sql::query("select current_setting('statement_timeout')")
+        .scalar_one()
+        .await?;
     crate::sql::query("select set_config('statement_timeout', '20s', true)")
         .select()
         .await?;
+    // SQL: la query compilata dall'OData, con ogni valore legato con `bind`
     let mut q = crate::sql::query_built(&c.sql);
     for b in &c.binds {
         q = q.bind(b.clone());
@@ -78,7 +84,8 @@ pub async fn run(text: &str, account: Uuid, limit: u32) -> Result<Outcome, AppEr
             _ => e.into(),
         }
     })?;
-    crate::sql::query("select set_config('statement_timeout', '0', true)")
+    crate::sql::query("select set_config('statement_timeout', $1, true)")
+        .bind(previous)
         .select()
         .await?;
     let total = rows

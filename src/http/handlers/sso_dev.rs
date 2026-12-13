@@ -71,7 +71,7 @@ pub async fn authorize(
     let email = f.email.trim().to_lowercase();
     let claims = serde_json::json!({
         "iss": "dev", "aud": "dev", "sub": format!("dev:{email}"), "email": email,
-        "email_verified": true, "nonce": f.nonce, "exp": chrono::Utc::now().timestamp() + 300,
+        "email_verified": true, "nonce": f.nonce, "exp": crate::support::time::now_utc().timestamp() + 300,
     });
     let code = URL_SAFE_NO_PAD.encode(claims.to_string());
     Ok(Redirect::to(&format!(

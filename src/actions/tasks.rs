@@ -46,6 +46,7 @@ pub(crate) async fn ensure_default_statuses() -> Result<(), AppError> {
 /// Copia gli stati predefiniti dell'ente nel progetto nuovo.
 pub(crate) async fn copy_default_statuses(project: Uuid) -> Result<(), AppError> {
     ensure_default_statuses().await?;
+    // SQL: `insert … select` copia gli stati dell'ente in una sola istruzione
     query(
         "insert into task_status (project_id, name, category, position)
          select $1, name, category, position from task_status where project_id is null",
@@ -85,6 +86,7 @@ pub(crate) async fn can_see(current: &CurrentAccount, task: Uuid) -> Result<bool
 
 /// In un progetto archiviato non si scrive sulle sue cose da fare (si legge soltanto).
 pub(crate) async fn ensure_writable(task: Uuid) -> Result<(), AppError> {
+    // SQL: `exists` con join sul progetto
     let archived: bool = query(
         "select exists (select 1 from task t join project p on p.tenant_id = t.tenant_id and p.id = t.project_id
                         where t.id = $1 and p.archived_at is not null)",
@@ -112,6 +114,7 @@ pub(crate) async fn can_manage(current: &CurrentAccount) -> Result<bool, AppErro
 
 /// Lo stato deve essere del progetto (o dell'ente se la cosa da fare non ha progetto).
 pub(crate) async fn check_status(project: Option<Uuid>, status: Uuid) -> Result<(), AppError> {
+    // SQL: `is not distinct from` confronta anche il progetto nullo
     let ok: bool = query(
         "select exists (select 1 from task_status where id = $1 and project_id is not distinct from $2)",
     )
@@ -131,6 +134,7 @@ pub(crate) async fn first_open_status(project: Option<Uuid>) -> Result<Uuid, App
     if project.is_none() {
         ensure_default_statuses().await?;
     }
+    // SQL: `is not distinct from` confronta anche il progetto nullo
     query(
         "select id from task_status where project_id is not distinct from $1 and category = 'open'
          order by position limit 1",
@@ -173,6 +177,7 @@ async fn move_task(task: Uuid, to: Uuid) -> Result<(), AppError> {
 
 /// Numera da 0 le cose da fare di una colonna nell'ordine dato.
 async fn renumber(ids: Vec<Uuid>) -> Result<(), AppError> {
+    // SQL: `unnest … with ordinality` rinumera tutte le righe in una sola istruzione
     query(
         "update task t set position = (v.pos - 1)::int
          from unnest($1::uuid[]) with ordinality as v(id, pos) where t.id = v.id",
@@ -185,6 +190,7 @@ async fn renumber(ids: Vec<Uuid>) -> Result<(), AppError> {
 
 /// Le cose da fare della colonna in ordine, senza `except`.
 async fn column(status: Uuid, except: Uuid) -> Result<Vec<Uuid>, AppError> {
+    // SQL: ordine a più chiavi con esclusione, letto come elenco di id
     Ok(query(
         "select id from task where status_id = $1 and id <> $2 order by position, created_at, id",
     )
@@ -292,6 +298,7 @@ pub(crate) async fn replace_statuses(
     for (position, s) in statuses.iter().enumerate() {
         match s.id {
             Some(id) => {
+                // SQL: aggiornamento a più colonne per id, nel ciclo del riordino
                 query(
                     "update task_status set name = $2, category = $3, position = $4 where id = $1",
                 )
@@ -330,5 +337,69 @@ pub(crate) async fn replace_statuses(
             .exec()
             .await?;
     }
+    Ok(())
+}
+
+/// Gli assegnati, le persone e le organizzazioni citate della cosa da fare.
+pub(crate) async fn people_of(task: Uuid) -> laravel::Result<(Vec<Uuid>, Vec<Uuid>, Vec<Uuid>)> {
+    // SQL: gli assegnati e i citati di adesso
+    let assignees: Vec<Uuid> =
+        crate::sql::query("select person_id from task_assignee where task_id = $1")
+            .bind(task)
+            .scalar_all()
+            .await?;
+    let persons: Vec<Uuid> = crate::sql::query(
+        "select person_id from task_contact where task_id = $1 and person_id is not null",
+    )
+    .bind(task)
+    .scalar_all()
+    .await?;
+    let organizations: Vec<Uuid> = crate::sql::query(
+        "select organization_id from task_contact where task_id = $1 and organization_id is not null",
+    )
+    .bind(task)
+    .scalar_all()
+    .await?;
+    Ok((assignees, persons, organizations))
+}
+
+/// Gli assegnati e i contatti diventano quelli indicati (si tocca solo ciò che cambia).
+pub(crate) async fn set_people(
+    task: Uuid,
+    assignees: Vec<Uuid>,
+    persons: Vec<Uuid>,
+    organizations: Vec<Uuid>,
+) -> laravel::Result<()> {
+    // SQL: `<> all` e `unnest … on conflict do nothing` allineano le righe senza riscriverle
+    query("delete from task_assignee where task_id = $1 and person_id <> all($2)")
+        .bind(task)
+        .bind(assignees.clone())
+        .exec()
+        .await?;
+    query("insert into task_assignee (task_id, person_id) select $1, unnest($2::uuid[]) on conflict do nothing")
+        .bind(task)
+        .bind(assignees)
+        .exec()
+        .await?;
+    query(
+        "delete from task_contact where task_id = $1
+         and ((person_id is not null and person_id <> all($2))
+              or (organization_id is not null and organization_id <> all($3)))",
+    )
+    .bind(task)
+    .bind(persons.clone())
+    .bind(organizations.clone())
+    .exec()
+    .await?;
+    query("insert into task_contact (task_id, person_id) select $1, unnest($2::uuid[]) on conflict do nothing")
+        .bind(task)
+        .bind(persons)
+        .exec()
+        .await?;
+    query("insert into task_contact (task_id, organization_id) select $1, unnest($2::uuid[]) on conflict do nothing")
+        .bind(task)
+        .bind(organizations)
+        .exec()
+        .await?;
     Ok(())
 }

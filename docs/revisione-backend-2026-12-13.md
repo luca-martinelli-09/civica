@@ -91,3 +91,25 @@ where c.contype = 'f'
       and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey)
 group by 1, 2 order by 1, 2;
 ```
+
+## Stato
+
+Lavoro del 13/12/2026 sul branch `revisione-backend` (da `integrazione`), un commit per punto.
+Verifiche a ogni passo: `clippy -D warnings`, `fmt`, contratto OpenAPI confrontato byte per byte,
+test d'integrazione (database `gestionale_test_rev`).
+
+| # | Punto | Stato |
+|---|-------|-------|
+| 1 | Timeout HTTP | ✅ Stripe e SSO col client HTTP di Laravel (30 s, 10 s per la connessione); i webhook tengono il loro client (IP fissati contro il DNS rebinding) con `connect_timeout` di 5 s. |
+| 2 | Tetti di tempo sul database | ✅ `statement_timeout = 30s` e `idle_in_transaction_session_timeout = 60s` nell'SQL d'avvio delle connessioni dell'app (`app.rs`): `app_owner` non può fare `alter role`. Le connessioni del proprietario (migrazioni, comandi) restano senza. L'OData rimette il valore di prima. |
+| 3 | Indici sulle FK | ✅ Migrazione `0100_indici_delle_chiavi_esterne`: 192 indici `(tenant_id, colonna)` su 102 tabelle. Esclusi «chi l'ha creato» (`*_by_account_id`, `*_by_person_id`), le FK verso la piattaforma e le tre composite a tre colonne. Applicata a `gestionale` dopo il backup (vedi `ops/gestionale-da-applicare.md`). |
+| 4 | N+1 | ✅ Catalogo del portale: opzioni, scelte e posti presi di tutte le offerte in 2 query (`options_of_many`) più una per i prezzi. Recapiti dei contatti delle cose da fare in una query. |
+| 5 | `ensure_*` fuori dalle GET | ✅ Le liste predefinite nascono con l'ente (`actions::tenant_defaults::create`, chiamata da registrazione e seeder); tolte da tutte le letture. Per gli enti già esistenti il comando idempotente `tenants:defaults`, applicato a `gestionale` dopo un backup (vedi `ops/gestionale-da-applicare.md`). |
+| 6 | `laravel::now()` | ✅ `support::time::now_utc()` al posto di tutti gli `Utc::now()` fuori dai test; il passo del TOTP da `laravel::now()`. Resta `SystemTime::now()` nella pulizia dei media, apposta: si confronta con la data di modifica dei file. |
+| 7 | Aliquote e percentuali in `Decimal` | ✅ IVA, maggiorazioni, more, ritenute e compensi orari con `laravel::numeric::Decimal` e arrotondamento al centesimo (`support::money`, con test). Nel contratto l'aliquota resta un numero JSON: nessun cambio per il web. |
+| 8 | `lists.rs` senza `unwrap` | ✅ Filtro obbligatorio mancante = 400 `export.invalid`, non più panic. |
+| 9 | Accesso con `Valid` | ✅ Gli 8 handler di accesso usano `crate::http::Valid` con lunghezze massime (email 254, password di accesso 1024, nuove password 200 caratteri e al massimo 72 byte, nuovo errore `auth.password_too_long` tradotto in it/en/de). La registrazione OAuth della RFC resta sul suo `Json` (eccezione). Il contratto cambia solo nella descrizione della password: `openapi.json` e `schema.d.ts` rigenerati. |
+| 10 | Action che importano dagli handler | ✅ Preventivi in `actions::estimates`, etichette dei termini in `models::term_label`. |
+| 11 | `env::var` in configurazione | ✅ Segreto dei rimbalzi email e webhook verso IP privati in `AppState` (letti una volta all'avvio); i test non toccano più l'ambiente. Restano letture all'avvio nei caricatori di configurazione (SMTP, `TRUST_PROXY`, chiave maestra, backup, Stripe e SSO `from_env`, comandi): sono già il «punto unico» di ciascun servizio. |
+| 12 | HMAC | ✅ Crate `hmac`. |
+| 13 | SQL negli handler | 🟡 In parte. Fatto: l'import guidato in `actions::imports` (handler da 1.037 a 250 righe), assegnati e contatti delle cose da fare in `actions::tasks`; query banali passate al builder (file dei media, anonimizzazione, addebiti dell'iscrizione, conteggi dell'ente); commento `// SQL:` sulle 49 query che non spiegavano il perché (le altre ~36 del conteggio iniziale avevano già un commento a inizio funzione). I tre esempi di `exports.rs`, `home.rs` e `practices.rs` restano SQL: leggono array `jsonb` che il builder non decodifica, ed è scritto nel commento. Non fatto: `enrollments`, `bank_transactions`, `cash_closings`, `bookings` (restano soprattutto le query degli elenchi con filtri e conteggio a finestra, che non hanno altri chiamanti: si spostano quando si tocca il file, come dice l'ordine consigliato); verbi in sotto-risorse: cambierebbero percorsi e `operationId` del contratto e le chiamate del web, quindi lasciati. |

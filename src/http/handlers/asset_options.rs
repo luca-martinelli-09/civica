@@ -5,7 +5,7 @@ use laravel::http::Json;
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 
-use crate::actions::inventory::{LISTS, ensure_lists, items_of};
+use crate::actions::inventory::{LISTS, items_of};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::InventoryPolicy;
@@ -33,7 +33,6 @@ pub struct AssetOptions {
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<AssetOptions>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
-    ensure_lists(locale).await?;
     let mut lists = vec![];
     for (code, _, _) in LISTS {
         lists.push(

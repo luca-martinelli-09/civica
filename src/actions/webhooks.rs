@@ -81,7 +81,10 @@ async fn resolve_public(url: &str) -> Result<(String, Vec<std::net::SocketAddr>)
         return Err("solo http e https".into());
     }
     let host = parsed.host_str().ok_or("indirizzo senza host")?.to_owned();
-    if std::env::var("WEBHOOK_ALLOW_PRIVATE").is_ok_and(|v| v == "1") {
+    if laravel::resolve::<crate::AppState>()
+        .await
+        .is_ok_and(|s| s.webhook_allow_private)
+    {
         return Ok((host, vec![]));
     }
     let port = parsed.port_or_known_default().unwrap_or(443);
@@ -185,7 +188,7 @@ pub async fn deliver(
         if row.0 != "pending" || row.1 != planned {
             return Ok(None);
         }
-        if Utc::now() - row.1 > chrono::Duration::minutes(row.6.into()) {
+        if crate::support::time::now_utc() - row.1 > chrono::Duration::minutes(row.6.into()) {
             update!(models::WebhookDelivery::query().filter(models::WebhookDelivery::id.eq(delivery)) {
                 status: "skipped",
                 error: "troppo in ritardo",
@@ -207,9 +210,11 @@ pub async fn deliver(
     .map_err(|e| e.to_string())?;
     let started = Instant::now();
     let outcome = match resolve_public(&url).await.and_then(|(host, addrs)| {
-        // ci si collega agli IP appena controllati, senza proxy di sistema
+        // ci si collega agli IP appena controllati, senza proxy di sistema: per questo un client
+        // per consegna (gli indirizzi sono fissati nel client) e non quello condiviso di Laravel
         reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(10))
+            .connect_timeout(std::time::Duration::from_secs(5))
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .resolve_to_addrs(&host, &addrs)
@@ -222,7 +227,7 @@ pub async fn deliver(
             .header("content-type", "application/json")
             .header(
                 "gestionale-signature",
-                sign(&secret, Utc::now().timestamp(), &body),
+                sign(&secret, crate::support::time::now_utc().timestamp(), &body),
             )
             .header("gestionale-delivery", delivery.to_string())
             .body(body)

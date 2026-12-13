@@ -77,8 +77,8 @@ pub fn check(policy: &Value) -> Result<(), String> {
 /// La mora della politica su quanto resta della rata: (giorni dopo la scadenza, importo).
 fn late_fee(policy: &Value, left: i64) -> Option<(i64, i64)> {
     let fee = policy.get("late_fee")?;
-    let amount = match fee.get("percent").and_then(Value::as_f64) {
-        Some(p) => (left as f64 * p / 100.0).round() as i64,
+    let amount = match fee.get("percent").and_then(crate::support::money::decimal) {
+        Some(p) => crate::support::money::percent_of(left, &p),
         None => fee.get("amount_cents")?.as_i64()?,
     };
     Some((fee.get("after_days")?.as_i64()?, amount))
@@ -248,7 +248,7 @@ pub async fn send_notices() -> Result<usize, AppError> {
                             template,
                             locale: &locale,
                             payload: json!({"name": name, "person": o.person_name, "description": o.description,
-                                            "amount": format!("{:.2}", o.left_cents as f64 / 100.0).replace('.', ","),
+                                            "amount": crate::support::money::euros_it(o.left_cents),
                                             "date": o.due_date.format("%d/%m/%Y").to_string(), "tenant": tenant_name}),
                         },
                     )
@@ -327,7 +327,7 @@ async fn send_escalations(
             "- {} · {} · {} € · scaduta il {} ({})",
             o.person_name,
             o.description,
-            format!("{:.2}", o.left_cents as f64 / 100.0).replace('.', ","),
+            crate::support::money::euros_it(o.left_cents),
             o.due_date.format("%d/%m/%Y"),
             o.section_name.as_deref().unwrap_or("ente"),
         );

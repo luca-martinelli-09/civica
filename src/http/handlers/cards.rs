@@ -212,6 +212,7 @@ pub async fn types(
     Query(q): Query<TypesQuery>,
 ) -> laravel::Result<Json<Vec<String>>> {
     current.authorize(CardPolicy::view_any, ()).await?;
+    // SQL: `distinct` sui tipi di tessera, che il builder non fa
     let rows: Vec<(String,)> = crate::sql::query(
         "select distinct card_type from card
          where affiliation_body_id = $1 and card_type is not null order by 1",

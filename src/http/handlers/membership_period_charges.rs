@@ -192,6 +192,7 @@ pub async fn store(
     if row.charge_id.is_some() {
         return Err(AppError::MembershipInvalid.into());
     }
+    // SQL: tre colonne del tesseramento senza caricare il modello
     let (person, organization, entity): (Option<Uuid>, Option<Uuid>, Uuid) = crate::sql::query(
         "select person_id, organization_id, legal_entity_id from membership where id = $1",
     )

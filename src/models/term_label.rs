@@ -5,6 +5,17 @@ use laravel::str::Uuid;
 use crate::auth::CurrentAccount;
 use crate::permissions::STRUCTURE_MANAGE;
 
+/// I termini del vocabolario che un ente può rinominare.
+pub const TERMS: &[&str] = &[
+    "section",
+    "offer",
+    "participant",
+    "staff",
+    "occurrence",
+    "event",
+    "space",
+];
+
 /// Etichette di un termine del vocabolario per tutto l'ente o per un'unità: per lingua,
 /// `[singolare, plurale]`, es. `{"it": ["allievo", "allievi"]}`.
 #[model(table = "term_label")]

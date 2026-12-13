@@ -45,6 +45,8 @@
 	"error_auth_forbidden": "Sie haben keine Berechtigung für diesen Vorgang.",
 	"error_auth_token_invalid": "Der Link ist abgelaufen oder wurde bereits verwendet. Fordern Sie einen neuen an.",
 	"error_auth_password_too_short": "Das Passwort muss mindestens 10 Zeichen lang sein.",
+	"error_auth_password_too_long": "Das Passwort darf höchstens 72 Byte lang sein: weniger Zeichen bei Umlauten oder Symbolen.",
+	"error_auth_email_too_long": "E-Mail-Adresse zu lang.",
 	"error_not_found": "Element nicht gefunden.",
 	"error_person_without_email": "Die Person hat keine E-Mail-Adresse.",
 	"error_account_already_active": "Diese Person hat bereits ein aktives Konto.",

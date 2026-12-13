@@ -84,7 +84,7 @@ pub async fn store(
     Params(list): Params<Uuid>,
     Valid(a): Valid<AccessInput>,
 ) -> laravel::Result<Created<NewAccess>> {
-    if a.label.trim().is_empty() || to_utc(a.valid_until) <= Utc::now() {
+    if a.label.trim().is_empty() || to_utc(a.valid_until) <= crate::support::time::now_utc() {
         return Err(invalid("nome e scadenza futura").into());
     }
     current.authorize(SpacePolicy::manage, ()).await?;

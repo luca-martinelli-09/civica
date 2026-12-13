@@ -2,7 +2,6 @@
 //! come calendario iCal. Nessun accesso.
 
 use axum::response::{IntoResponse, Response};
-use chrono::Utc;
 use laravel::http::Json;
 
 use crate::actions::portal::{PortalOffer, open_offers};
@@ -34,7 +33,7 @@ pub async fn calendar(tenant: crate::tenancy::Tenant) -> laravel::Result<Respons
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//gestionale//attivita//IT\r\nX-WR-CALNAME:{}\r\n",
         ical_text(&tenant.name)
     );
-    let stamp = Utc::now().format("%Y%m%dT%H%M%SZ");
+    let stamp = crate::support::time::now_utc().format("%Y%m%dT%H%M%SZ");
     for o in offers.iter().filter(|o| o.starts_on.is_some()) {
         let start = o.starts_on.unwrap_or_default();
         // DTEND di giornata intera è esclusivo: il giorno dopo la fine

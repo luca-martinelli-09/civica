@@ -6,6 +6,7 @@
 
 use crate::sql::Fetch as _;
 use chrono::{DateTime, NaiveDate, Utc};
+use laravel::numeric::Decimal;
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -114,10 +115,13 @@ pub(crate) async fn preview_of(
     let rate = rate.unwrap_or(Value::Null);
     let amount = rate["amount_cents"].as_i64().unwrap_or(0);
     let (units, amount_cents) = match rate["kind"].as_str() {
-        Some("hourly") => {
-            let hours = minutes as f64 / 60.0;
-            (Some(hours), (hours * amount as f64).round() as i64)
-        }
+        // le ore si mostrano con la virgola; l'importo si calcola in centesimi esatti
+        Some("hourly") => (
+            Some(minutes as f64 / 60.0),
+            crate::support::money::round_cents(
+                &(Decimal::from(minutes * amount) / Decimal::from(60)),
+            ),
+        ),
         Some("per_lesson") => (Some(lessons as f64), lessons * amount),
         Some("flat") => (None, amount),
         _ => (None, 0),

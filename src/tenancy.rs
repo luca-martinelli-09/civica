@@ -344,6 +344,7 @@ pub async fn begin_by(
     operator_id: Option<Uuid>,
 ) -> Result<Transaction<'static, Postgres>, AppError> {
     let mut tx = pool.begin().await?;
+    // SQL: le variabili della RLS, sulla transazione appena aperta
     sqlx::query(
         "select set_config('app.tenant_id', $1, true), set_config('app.account_id', coalesce($2, ''), true),
                 set_config('app.ip', coalesce($3, ''), true), set_config('app.operator_id', coalesce($4, ''), true)",
@@ -402,7 +403,7 @@ pub async fn today() -> laravel::Result<chrono::NaiveDate> {
 
 /// Come `today`, dove non c'è una connessione a portata di mano.
 pub fn today_offline() -> chrono::NaiveDate {
-    chrono::Utc::now()
+    crate::support::time::now_utc()
         .with_timezone(&chrono_tz::Europe::Rome)
         .date_naive()
 }

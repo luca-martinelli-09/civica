@@ -9,16 +9,16 @@ use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use chrono::{Datelike, NaiveDate};
+use chrono::Datelike;
 use laravel::http::{Created, Json};
 use laravel::prelude::{Authorizable as _, Inject, Params};
-use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
 use laravel::model::{create, update};
 
 use crate::AppState;
+use crate::actions::estimates::{ESTIMATES, Estimate, file, one};
 use crate::actions::invoices::{Invoice, InvoiceInput, InvoiceLine, check_lines, total};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -46,43 +46,6 @@ pub struct EstimateInput {
     pub lines: Vec<InvoiceLine>,
     pub notes: Option<String>,
 }
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Estimate {
-    pub id: Uuid,
-    pub legal_entity_id: Uuid,
-    /// Il destinatario, persona o organizzazione.
-    pub party_id: Uuid,
-    /// Il nome del destinatario.
-    pub party_name: Option<String>,
-    /// Vuota se il destinatario è una persona.
-    pub organization_id: Option<Uuid>,
-    pub number: String,
-    pub issued_on: NaiveDate,
-    pub valid_until: Option<NaiveDate>,
-    #[sqlx(json)]
-    pub lines: Vec<InvoiceLine>,
-    pub notes: Option<String>,
-    pub total_cents: i64,
-    /// `open`, `accepted`, `rejected`, `invoiced`.
-    pub status: String,
-    pub invoice_id: Option<Uuid>,
-    /// Numero della fattura che ne è nata.
-    pub invoice_number: Option<String>,
-    /// L'ultimo invio per email: quando e a chi.
-    pub emailed_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub emailed_to: Option<String>,
-}
-
-pub(crate) const ESTIMATES: &str = "select x.id, x.legal_entity_id, x.party_id,
-            (select s.display_name from party s where s.id = x.party_id) as party_name, x.organization_id,
-            'P' || x.year || '/' || lpad(x.number::text, greatest(4, length(x.number::text)), '0') as number, x.issued_on, x.valid_until,
-            x.lines, x.notes, x.total_cents, x.status, x.invoice_id,
-            (select d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') from fiscal_document d where d.id = x.invoice_id) as invoice_number,
-            m.sent_at at time zone 'UTC' as emailed_at, m.recipient as emailed_to
-     from estimate x
-     left join lateral (select e.sent_at, e.recipient from document_email e where e.estimate_id = x.id
-                        order by e.sent_at desc limit 1) m on true";
 
 fn notes(e: &EstimateInput) -> Option<String> {
     e.notes
@@ -113,15 +76,6 @@ async fn party(e: &EstimateInput) -> Result<crate::actions::parties::Pair, AppEr
         return Err(invalid("manca il destinatario"));
     }
     Ok(party)
-}
-
-async fn one(id: Uuid) -> Result<Estimate, AppError> {
-    // SQL: numero mostrato e numero della fattura collegata (sottoquery), come nell'elenco
-    crate::sql::query_built(&format!("{ESTIMATES} where x.id = $1"))
-        .bind(id)
-        .optional()
-        .await?
-        .ok_or(AppError::NotFound)
 }
 
 /// Tutti i preventivi dell'ente, dai più recenti. Permesso `person.read`.
@@ -311,8 +265,6 @@ pub async fn invoice(
     Ok(Created(invoice))
 }
 
-const ESTIMATE_HTML: &str = include_str!("../../../templates/estimate.html");
-
 /// Il preventivo in PDF, con la carta intestata dell'entità. Permesso `person.read`.
 #[utoipa::path(get, path = "/estimates/{estimate}/pdf", tag = "money", params(("estimate" = Uuid, Path)),
     security(("session" = [])),
@@ -336,64 +288,4 @@ pub async fn pdf(
             .map_err(|err| AppError::Internal(err.to_string()))?,
     );
     Ok(res)
-}
-
-/// Il PDF del preventivo sulla carta intestata dell'entità, col nome del file.
-pub(crate) async fn file(
-    state: &AppState,
-    tenant: &crate::tenancy::Tenant,
-    id: Uuid,
-) -> Result<(Vec<u8>, String), AppError> {
-    let e = one(id).await?;
-    let mut data = crate::actions::document_templates::context_for(
-        tenant,
-        "estimate",
-        None,
-        Some(e.legal_entity_id),
-        "",
-    )
-    .await?;
-    let recipient = match e.organization_id {
-        Some(id) => {
-            let o = models::Organization::find(id)
-                .await?
-                .ok_or(AppError::NotFound)?;
-            json!({"name": o.name, "tax_code": o.tax_code, "vat_number": o.vat_number,
-                   "address": o.address})
-        }
-        None => {
-            let p = models::Person::find(e.party_id)
-                .await?
-                .ok_or(AppError::NotFound)?;
-            let address = format!(
-                "{}, {} {}",
-                p.street.unwrap_or_default(),
-                p.postal_code.unwrap_or_default(),
-                p.city.unwrap_or_default()
-            )
-            .trim_matches([',', ' '])
-            .to_owned();
-            json!({"name": format!("{} {}", p.first_name, p.last_name), "tax_code": p.tax_code,
-                   "vat_number": null, "address": address})
-        }
-    };
-    let lines: Vec<serde_json::Value> = e
-        .lines
-        .iter()
-        .map(|l| {
-            json!({"description": l.description, "quantity": l.quantity, "unit": l.unit_cents,
-                   "amount": l.quantity * l.unit_cents, "vat": l.vat_nature.clone().unwrap_or_else(|| format!("{}%", l.vat_rate))})
-        })
-        .collect();
-    let taxable: i64 = e.lines.iter().map(|l| l.quantity * l.unit_cents).sum();
-    data["estimate"] = json!({"number": e.number, "date": e.issued_on.to_string(),
-        "valid_until": e.valid_until.map(|d| d.to_string()), "notes": e.notes, "lines": lines,
-        "taxable": taxable, "vat": e.total_cents - taxable, "total": e.total_cents});
-    data["recipient"] = recipient;
-    let (html, paper) = crate::layouts::on_letterhead(ESTIMATE_HTML, &data, None).await?;
-    let bytes = crate::pdf::render(state.pdf_service.as_deref(), html, paper, false).await?;
-    Ok((
-        bytes,
-        format!("preventivo-{}.pdf", e.number.replace('/', "-")),
-    ))
 }

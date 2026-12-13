@@ -272,10 +272,7 @@ pub async fn read(m: &Media) -> Result<Vec<u8>, AppError> {
 
 /// Toglie il file: la riga subito, il disco a conferma della transazione.
 pub async fn delete(m: Media) -> laravel::Result<()> {
-    crate::sql::query("delete from media where id = $1")
-        .bind(m.id)
-        .exec()
-        .await?;
+    Media::query().filter(Media::id.eq(m.id)).delete().await?;
     crate::files::forget(m.path).await
 }
 
@@ -297,6 +294,7 @@ pub async fn copy(m: &Media, owner: Uuid) -> Result<Media, AppError> {
     if c.single() {
         clear(c, owner).await?;
     }
+    // SQL: come in `store`, la riga col proprietario polimorfico per nome
     let id: Uuid = crate::sql::query(
         "insert into media (model_type, model_id, collection, file_name, content_type, size_bytes, sha256, encrypted, path, uploaded_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id",
@@ -366,11 +364,12 @@ pub async fn sweep_all() -> Result<usize, AppError> {
 
 pub async fn sweep_older_than(age: Duration) -> laravel::Result<usize> {
     let tenant = crate::tenancy::current().await?;
-    let known: HashSet<String> = crate::sql::query("select path from media")
-        .scalar_all::<String>()
+    let known: HashSet<String> = Media::query()
+        .pluck(Media::path)
         .await?
         .into_iter()
         .collect();
+    // l'ora del sistema e non `laravel::now()`: si confronta con la data di modifica dei file
     let limit = SystemTime::now() - age;
     let mut removed = 0;
     let mut disks: Vec<&str> = Collection::ALL.iter().map(|c| c.disk()).collect();

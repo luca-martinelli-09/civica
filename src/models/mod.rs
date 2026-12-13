@@ -181,7 +181,7 @@ pub use standing_group_membership::{StandingGroupMembership, StandingGroupMember
 pub use task::{Task, TaskAssignee, TaskContact, TaskStatus};
 pub use tenant_domain::{TenantDomain, TenantDomainPolicy};
 pub use tenant_profile::TenantProfile;
-pub use term_label::{TermLabel, TermLabelPolicy};
+pub use term_label::{TERMS, TermLabel, TermLabelPolicy};
 pub use unit_type::UnitType;
 pub use webhook::{WebhookDelivery, WebhookPolicy, WebhookSubscription};
 pub use widget::{Widget, WidgetOrigin, WidgetPolicy, WidgetStyle};

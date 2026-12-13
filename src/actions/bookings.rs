@@ -97,7 +97,17 @@ impl BookingRules {
         ends_at: DateTime<Utc>,
         office: bool,
     ) -> bool {
-        let now = Utc::now();
+        self.bookable(crate::support::time::now_utc(), starts_at, ends_at, office)
+    }
+
+    /// Come `bookable_at`, all'ora data.
+    fn bookable(
+        &self,
+        now: DateTime<Utc>,
+        starts_at: DateTime<Utc>,
+        ends_at: DateTime<Utc>,
+        office: bool,
+    ) -> bool {
         let min = if office { 0 } else { self.min_advance_hours };
         let started = starts_at <= now && ends_at > now;
         // una giornata intera (23–25 ore col cambio d'ora) si prenota anche il giorno stesso
@@ -842,7 +852,7 @@ mod tests {
         let now = Utc::now();
         let day = (now - Duration::hours(2), now + Duration::hours(22));
         let slot = (now - Duration::hours(1), now + Duration::hours(1));
-        assert!(rules.bookable_at(day.0, day.1, false));
-        assert!(!rules.bookable_at(slot.0, slot.1, false));
+        assert!(rules.bookable(now, day.0, day.1, false));
+        assert!(!rules.bookable(now, slot.0, slot.1, false));
     }
 }

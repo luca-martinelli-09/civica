@@ -134,5 +134,7 @@ pub async fn create(
         tax_code: t.tax_code.trim(),
     })
     .await?;
+    // la lingua predefinita di un ente nuovo
+    crate::actions::tenant_defaults::create("it").await?;
     Ok((tenant, person, account))
 }

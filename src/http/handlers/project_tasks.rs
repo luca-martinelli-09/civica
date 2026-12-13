@@ -4,7 +4,6 @@
 //! cambiare progetto: `project.manage`.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use laravel::db::col;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::Authorizable as _;
 use serde::{Deserialize, Serialize};
@@ -222,31 +221,38 @@ async fn contacts_of(task: Uuid, details: bool) -> laravel::Result<Vec<ContactDe
     .bind(task)
     .all()
     .await?;
+    let mut points = if details {
+        let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+        models::ContactPoint::query()
+            .filter(
+                models::ContactPoint::person_id.is_in(ids.clone())
+                    | models::ContactPoint::organization_id.is_in(ids),
+            )
+            .order_by("position")
+            .order_by("kind")
+            .order_by("value")
+            .get()
+            .await?
+    } else {
+        vec![]
+    };
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
-        let owner = if r.kind == "person" {
-            "person_id"
-        } else {
-            "organization_id"
-        };
-        let points = if details {
-            models::ContactPoint::query()
-                .filter(col(owner).eq(r.id))
-                .order_by("position")
-                .order_by("kind")
-                .order_by("value")
-                .get()
-                .await?
-        } else {
-            vec![]
-        };
+        let (mine, rest): (Vec<_>, Vec<_>) = points.into_iter().partition(|p| {
+            if r.kind == "person" {
+                p.person_id == Some(r.id)
+            } else {
+                p.organization_id == Some(r.id)
+            }
+        });
+        points = rest;
         out.push(ContactDetail {
             id: r.id,
             name: r.name,
             kind: r.kind,
             email: r.email.filter(|_| details),
             phone: r.phone.filter(|_| details),
-            contact_points: points.into_iter().map(ContactPoint::from).collect(),
+            contact_points: mine.into_iter().map(ContactPoint::from).collect(),
         });
     }
     Ok(out)
@@ -364,27 +370,10 @@ async fn people(
         unique(input.persons.clone()),
         unique(input.organizations.clone()),
     );
-    let (mut have_a, mut have_p, mut have_o): (Vec<Uuid>, Vec<Uuid>, Vec<Uuid>) =
-        Default::default();
-    if let Some(t) = task {
-        // SQL: gli assegnati e i citati di adesso
-        have_a = crate::sql::query("select person_id from task_assignee where task_id = $1")
-            .bind(t)
-            .scalar_all()
-            .await?;
-        have_p = crate::sql::query(
-            "select person_id from task_contact where task_id = $1 and person_id is not null",
-        )
-        .bind(t)
-        .scalar_all()
-        .await?;
-        have_o = crate::sql::query(
-            "select organization_id from task_contact where task_id = $1 and organization_id is not null",
-        )
-        .bind(t)
-        .scalar_all()
-        .await?;
-    }
+    let (have_a, have_p, have_o) = match task {
+        Some(t) => tasks::people_of(t).await?,
+        None => Default::default(),
+    };
     let free = tasks::holds(current, PERSON_READ).await?;
     let fresh = |ids: &[Uuid], have: &[Uuid]| -> Vec<Uuid> {
         ids.iter().filter(|i| !have.contains(i)).copied().collect()
@@ -402,48 +391,6 @@ async fn people(
         models::Organization::find_or_fail(*id).await?;
     }
     Ok((a, p, o))
-}
-
-/// Gli assegnati e i contatti diventano quelli indicati (si tocca solo ciò che cambia).
-async fn set_people(
-    task: Uuid,
-    assignees: Vec<Uuid>,
-    persons: Vec<Uuid>,
-    organizations: Vec<Uuid>,
-) -> laravel::Result<()> {
-    use crate::sql::query;
-    // SQL: `<> all` e `unnest … on conflict do nothing` allineano le righe senza riscriverle
-    query("delete from task_assignee where task_id = $1 and person_id <> all($2)")
-        .bind(task)
-        .bind(assignees.clone())
-        .exec()
-        .await?;
-    query("insert into task_assignee (task_id, person_id) select $1, unnest($2::uuid[]) on conflict do nothing")
-        .bind(task)
-        .bind(assignees)
-        .exec()
-        .await?;
-    query(
-        "delete from task_contact where task_id = $1
-         and ((person_id is not null and person_id <> all($2))
-              or (organization_id is not null and organization_id <> all($3)))",
-    )
-    .bind(task)
-    .bind(persons.clone())
-    .bind(organizations.clone())
-    .exec()
-    .await?;
-    query("insert into task_contact (task_id, person_id) select $1, unnest($2::uuid[]) on conflict do nothing")
-        .bind(task)
-        .bind(persons)
-        .exec()
-        .await?;
-    query("insert into task_contact (task_id, organization_id) select $1, unnest($2::uuid[]) on conflict do nothing")
-        .bind(task)
-        .bind(organizations)
-        .exec()
-        .await?;
-    Ok(())
 }
 
 /// Il progetto esiste ed è attivo.
@@ -499,7 +446,7 @@ pub async fn store(
     .scalar_one()
     .await?;
     tasks::move_to(id, status, i32::MAX).await?;
-    set_people(id, assignees, persons, organizations).await?;
+    tasks::set_people(id, assignees, persons, organizations).await?;
     Ok(Created(Saved { id }))
 }
 
@@ -549,7 +496,7 @@ pub async fn update(
     if status != task.status_id {
         tasks::move_to(task.id, status, i32::MAX).await?;
     }
-    set_people(task.id, assignees, persons, organizations).await?;
+    tasks::set_people(task.id, assignees, persons, organizations).await?;
     Ok(NoContent)
 }
 

@@ -41,7 +41,6 @@ async fn lights() -> (String, Received) {
 #[laravel::test]
 async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     // SAFETY: solo i test dei webhook leggono la variabile, e la impostano allo stesso valore
-    unsafe { std::env::set_var("WEBHOOK_ALLOW_PRIVATE", "1") };
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
         .await
@@ -216,7 +215,6 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
 #[laravel::test]
 async fn tag_e_tipologia_nelle_prenotazioni_e_nei_webhook(app: laravel::Application) {
     // SAFETY: solo i test dei webhook leggono la variabile, e la impostano allo stesso valore
-    unsafe { std::env::set_var("WEBHOOK_ALLOW_PRIVATE", "1") };
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
         .await

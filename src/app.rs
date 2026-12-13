@@ -2,6 +2,7 @@
 
 use laravel::Application;
 use laravel::config::database::ConnectionConfig;
+use laravel::db::sqlx::SqlSafeStr;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::layer;
 use laravel::http::middleware::{
@@ -68,6 +69,16 @@ pub fn configure() -> ApplicationBuilder {
         .with_config(|config, env| {
             // La connessione predefinita è `app_user` (DATABASE_URL), soggetta alla RLS; `owner`
             // possiede le tabelle e fa le migrazioni (`migrate --database owner`).
+            // Tetti per sessione di `app_user`: una query o una transazione ferma (un servizio
+            // esterno che non risponde) non tiene una connessione del pool senza limite. Qui e non
+            // con `alter role`, che `app_owner` non può dare; migrazioni e backup (`owner`) no.
+            let default = config.database.default.clone();
+            if let Some(connection) = config.database.connections.get_mut(&default) {
+                connection.init_sql.extend([
+                    "set statement_timeout = '30s'".into_sql_str(),
+                    "set idle_in_transaction_session_timeout = '60s'".into_sql_str(),
+                ]);
+            }
             config.database.add_connection(
                 "owner",
                 ConnectionConfig::new(env.get::<String>("OWNER_DATABASE_URL").unwrap_or_default())

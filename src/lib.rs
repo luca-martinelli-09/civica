@@ -76,6 +76,10 @@ pub struct AppState {
     pub sso: Arc<actions::sso::Sso>,
     /// Servizio PDF (`PDF_SERVICE_URL`); senza, le esportazioni in PDF rispondono non disponibili.
     pub pdf_service: Option<Arc<str>>,
+    /// Segreto del webhook dei rimbalzi email (`EMAIL_WEBHOOK_SECRET`); senza, la rotta non c'è.
+    pub email_webhook_secret: Option<Arc<str>>,
+    /// I webhook in uscita verso indirizzi privati (`WEBHOOK_ALLOW_PRIVATE=1`): solo sviluppo e test.
+    pub webhook_allow_private: bool,
 }
 
 /// La `MASTER_KEY` di `.env.example`, pubblica: va bene solo in sviluppo (`SECURE_COOKIES=false`).
@@ -107,6 +111,8 @@ impl AppState {
             sso: Arc::new(actions::sso::Sso::from_env()),
             fake_payments: env("FAKE_PAYMENTS").is_ok_and(|v| v == "true"),
             stripe: actions::stripe::StripeConfig::from_env().map(Arc::new),
+            email_webhook_secret: env("EMAIL_WEBHOOK_SECRET").ok().map(Into::into),
+            webhook_allow_private: env("WEBHOOK_ALLOW_PRIVATE").is_ok_and(|v| v == "1"),
         })
     }
 }

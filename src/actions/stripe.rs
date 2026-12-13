@@ -6,11 +6,13 @@
 //! dell'evento e l'esito passa per lo stesso percorso idempotente del provider finto.
 
 use chrono::{DateTime, Duration, Utc};
+use hmac::{Hmac, Mac};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use uuid::Uuid;
 
 use laravel::db::{self, col};
+use laravel::http::client;
 
 use crate::error::AppError;
 
@@ -36,24 +38,12 @@ impl StripeConfig {
     }
 }
 
-/// HMAC-SHA256 (RFC 2104) con `sha2`: per la sola firma dei webhook non serve un'altra libreria.
+/// HMAC-SHA256 (RFC 2104), anche per i webhook in uscita e le chiavi derivate (`crypto.rs`).
 pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
-    let mut block = [0u8; 64];
-    if key.len() > 64 {
-        block[..32].copy_from_slice(&Sha256::digest(key));
-    } else {
-        block[..key.len()].copy_from_slice(key);
-    }
-    let pad = |b: u8| block.map(|x| x ^ b);
-    let inner = Sha256::new()
-        .chain_update(pad(0x36))
-        .chain_update(message)
-        .finalize();
-    Sha256::new()
-        .chain_update(pad(0x5c))
-        .chain_update(inner)
-        .finalize()
-        .into()
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(key).expect("HMAC accetta chiavi di ogni lunghezza");
+    mac.update(message);
+    mac.finalize().into_bytes().into()
 }
 
 /// Verifica `Stripe-Signature: t=<secondi>,v1=<hex>` sul corpo grezzo, entro la tolleranza.
@@ -92,23 +82,19 @@ pub(crate) async fn post(
     account: Option<&str>,
     form: &[(&str, String)],
 ) -> Result<Value, AppError> {
-    let mut request = reqwest::Client::new()
-        .post(format!("{}{path}", stripe.api_base))
-        .basic_auth(&stripe.secret_key, Some(""))
+    let mut request = client::post(format!("{}{path}", stripe.api_base))
+        .basic_auth(&stripe.secret_key, "")
         .form(form);
     if let Some(account) = account {
         request = request.header("Stripe-Account", account);
     }
     let response = request
-        .send()
         .await
         .map_err(|e| AppError::Internal(format!("Stripe: {e}")))?;
-    let ok = response.status().is_success();
     let body: Value = response
         .json()
-        .await
         .map_err(|e| AppError::Internal(format!("Stripe: {e}")))?;
-    if !ok {
+    if !response.successful() {
         let message = body["error"]["message"].as_str().unwrap_or("errore");
         return Err(AppError::PaymentInvalid(format!("Stripe: {message}")));
     }
@@ -119,19 +105,16 @@ pub(crate) async fn post(
 /// sull'account dell'entità. Se Stripe non risponde l'incasso vale lo stesso, senza commissione.
 pub(crate) async fn fee_of(stripe: &StripeConfig, account: &str, payment_intent: &str) -> i64 {
     let fetched = async {
-        reqwest::Client::new()
-            .get(format!(
-                "{}/payment_intents/{payment_intent}",
-                stripe.api_base
-            ))
-            .query(&[("expand[]", "latest_charge.balance_transaction")])
-            .basic_auth(&stripe.secret_key, Some(""))
-            .header("Stripe-Account", account)
-            .send()
-            .await?
-            .error_for_status()?
-            .json::<Value>()
-            .await
+        client::get(format!(
+            "{}/payment_intents/{payment_intent}",
+            stripe.api_base
+        ))
+        .query([("expand[]", "latest_charge.balance_transaction")])
+        .basic_auth(&stripe.secret_key, "")
+        .header("Stripe-Account", account)
+        .ensure_successful()
+        .await?
+        .json::<Value>()
     }
     .await;
     match fetched {
@@ -157,12 +140,12 @@ pub(crate) async fn ready_account(tenant: Uuid, entity: Uuid) -> Result<String, 
 
 /// Scadenza più lontana di una Checkout Session: Stripe accetta da 30 minuti a 24 ore.
 pub(crate) fn longest_expiry() -> DateTime<Utc> {
-    Utc::now() + Duration::hours(23) + Duration::minutes(55)
+    crate::support::time::now_utc() + Duration::hours(23) + Duration::minutes(55)
 }
 
 /// Scadenza per pagare entro `by`: mai prima di 30 minuti, il minimo di Stripe.
 pub(crate) fn expiry_by(by: DateTime<Utc>) -> DateTime<Utc> {
-    by.max(Utc::now() + Duration::minutes(31))
+    by.max(crate::support::time::now_utc() + Duration::minutes(31))
 }
 
 /// Checkout Session sull'account dell'entità: (identificativo, pagina di pagamento).
@@ -226,17 +209,14 @@ impl crate::actions::providers::PaymentProvider for StripeProvider {
         let stripe = self.0.clone();
         Box::pin(async move {
             let account = account.ok_or("entità senza account Stripe")?;
-            let session: Value = reqwest::Client::new()
-                .get(format!("{}/checkout/sessions/{reference}", stripe.api_base))
-                .basic_auth(&stripe.secret_key, Some(""))
-                .header("Stripe-Account", &account)
-                .send()
-                .await
-                .and_then(reqwest::Response::error_for_status)
-                .map_err(|e| e.to_string())?
-                .json()
-                .await
-                .map_err(|e| e.to_string())?;
+            let session: Value =
+                client::get(format!("{}/checkout/sessions/{reference}", stripe.api_base))
+                    .basic_auth(&stripe.secret_key, "")
+                    .header("Stripe-Account", &account)
+                    .ensure_successful()
+                    .await
+                    .and_then(|r| r.json())
+                    .map_err(|e| e.to_string())?;
             Ok(
                 match (
                     session["payment_status"].as_str(),

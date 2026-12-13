@@ -41,7 +41,7 @@ pub async fn show(
         .unwrap_or_default();
     current.require(CONFIG_EXPORT).await?;
     let mut doc = config_io::export(&only).await?;
-    doc["exported_at"] = json!(chrono::Utc::now().to_rfc3339());
+    doc["exported_at"] = json!(crate::support::time::now_utc().to_rfc3339());
     let text =
         serde_norway::to_string(&yaml(&doc)).map_err(|e| AppError::Internal(e.to_string()))?;
     let mut sections: Vec<String> = doc

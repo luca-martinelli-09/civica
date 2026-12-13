@@ -496,7 +496,7 @@ pub(crate) async fn mark(
     if !mine {
         return Err(AppError::OccurrenceInvalid("lezione di un'altra iscrizione".into()).into());
     }
-    if crate::support::time::to_utc(o.starts_at) > chrono::Utc::now() {
+    if crate::support::time::to_utc(o.starts_at) > crate::support::time::now_utc() {
         return Err(AppError::OccurrenceInvalid("la lezione non è ancora iniziata".into()).into());
     }
     let (states, attendance_states) = states_of(o.offer_id).await?;

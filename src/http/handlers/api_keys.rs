@@ -135,8 +135,8 @@ pub async fn store(
     let expires_at = k.expires_at.map(to_utc);
     // in scrittura la chiave scade per forza, entro un anno (un giorno in più per la fine del
     // giorno scelto nell'ora di chi la crea)
-    let latest = Utc::now() + chrono::Duration::days(366);
-    if expires_at.is_some_and(|at| at <= Utc::now())
+    let latest = crate::support::time::now_utc() + chrono::Duration::days(366);
+    if expires_at.is_some_and(|at| at <= crate::support::time::now_utc())
         || (writes && expires_at.is_none_or(|at| at > latest))
     {
         return Err(AppError::ApiKeyInvalid("scadenza".into()).into());
