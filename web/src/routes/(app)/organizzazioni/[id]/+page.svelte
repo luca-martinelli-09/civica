@@ -21,7 +21,7 @@
 		moneyTile,
 		type SummaryTile
 	} from '#lib/components/party/party-summary.svelte';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
@@ -85,9 +85,7 @@
 							sub: active?.covered_until
 								? `${m.members_covered()} ${date(active.covered_until)}`
 								: undefined,
-							alert:
-								!!active?.covered_until &&
-								active.covered_until < new Date().toLocaleDateString('sv'),
+							alert: !!active?.covered_until && active.covered_until < todayIso(),
 							href: tabHref('tesseramento')
 						}
 					]

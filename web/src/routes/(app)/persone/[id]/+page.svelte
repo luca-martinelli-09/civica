@@ -177,7 +177,7 @@
 		if (data.membership) {
 			const active = data.membership.members.find((x) => !x.ended_on);
 			const covered = active?.covered_until;
-			const expired = !!covered && covered < new Date().toLocaleDateString('sv');
+			const expired = !!covered && covered < today();
 			out.push({
 				label: m.person_tab_membership(),
 				value: active

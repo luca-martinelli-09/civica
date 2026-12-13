@@ -12,7 +12,7 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { time as clock } from '#lib/format.js';
+	import { time as clock, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DAYS, dayName, daysOf, weekly } from '#lib/weekdays.js';
 	import AssignmentDialog from '../../offerte/[id]/assignment-dialog.svelte';
@@ -48,7 +48,7 @@
 	let form = $state({ day: '', time: '17:00', minutes: 60, days: [] as string[] });
 	function startCourse(c: Schemas['TaughtCourse']) {
 		course = c;
-		form = { day: new Date().toLocaleDateString('sv'), time: '17:00', minutes: 60, days: [] };
+		form = { day: todayIso(), time: '17:00', minutes: 60, days: [] };
 		courseOpen = true;
 	}
 	async function saveCourse() {

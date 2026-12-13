@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today as todayIso } from '#lib/format.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { reload } from '#lib/reload.js';
@@ -25,7 +26,7 @@
 	 * partecipanti e la quota divisa, il modulo. */
 	let {
 		spaces,
-		day = $bindable(new Date().toLocaleDateString('sv')),
+		day = $bindable(todayIso()),
 		space: first = '',
 		at = null,
 		onbooked

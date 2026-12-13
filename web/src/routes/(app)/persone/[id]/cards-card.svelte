@@ -10,11 +10,11 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 
 	/** Le tessere di affiliazione della persona, con correzione ed eliminazione. */
 	let { cards }: { cards: Schemas['Card'][] } = $props();
-	const today = new Date().toLocaleDateString('sv');
+	const today = todayIso();
 
 	let editing = $state<Schemas['Card'] | null>(null);
 	let form = $state({ number: '', type: '', from: '', to: '', insurance: '' });

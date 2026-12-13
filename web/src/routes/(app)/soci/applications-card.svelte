@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -179,7 +180,7 @@
 		/>
 	{:else}
 		<!-- senza una riga la sezione sembrerebbe il titolo del libro soci che segue -->
-		<p class="text-sm text-muted-foreground">{m.apps_none()}</p>
+		<EmptyState compact title={m.apps_none()} />
 	{/if}
 </PageSection>
 

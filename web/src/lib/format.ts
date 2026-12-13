@@ -35,5 +35,9 @@ export const weekdayDate = (iso: string | Date) =>
 	parse(iso).toLocaleDateString(getLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** Oggi (o fra `days` giorni) nel fuso del browser, `YYYY-MM-DD`: mai `toISOString`, che è in UTC. */
-export const today = (days = 0) =>
-	new Date(Date.now() + days * 86_400_000).toLocaleDateString('sv');
+export const today = (days = 0) => {
+	// si sposta il giorno del calendario, non di 24 ore: la notte del cambio d'ora un giorno ne ha 23 o 25
+	const d = new Date();
+	d.setDate(d.getDate() + days);
+	return d.toLocaleDateString('sv');
+};

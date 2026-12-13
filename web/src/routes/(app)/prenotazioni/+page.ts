@@ -1,3 +1,4 @@
+import { today as todayIso } from '#lib/format.js';
 import { api, type Schemas } from '#lib/api.js';
 import { day, iso, range, type View } from '#lib/calendar.js';
 import { calView, type CalView } from '#lib/booking-calendar.js';
@@ -51,7 +52,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const p = url.searchParams;
 	const view = calView(p.get('vista'));
 	if (view) return calendar(fetch, p, view);
-	const today = new Date().toLocaleDateString('sv');
+	const today = todayIso();
 	const from = p.get('dal') ?? today;
 	const plusWeek = new Date(new Date(`${from}T12:00:00`).getTime() + 6 * 86_400_000);
 	const to = p.get('al') ?? plusWeek.toLocaleDateString('sv');

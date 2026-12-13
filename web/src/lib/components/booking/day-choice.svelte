@@ -97,9 +97,9 @@
 	const dot = (d: Schemas['SpaceDay'] | undefined) => {
 		const l: Availability | null = d ? availability(d) : null;
 		return l === 'open'
-			? 'bg-emerald-600'
+			? 'bg-success'
 			: l === 'few'
-				? 'bg-amber-500'
+				? 'bg-warning'
 				: l === 'full' && waitlist
 					? 'ring-1 ring-current ring-inset'
 					: 'bg-transparent';
@@ -238,10 +238,10 @@
 		/>
 		<ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
 			<li class="flex items-center gap-1.5">
-				<span class="size-2 rounded-full bg-emerald-600"></span>{m.booking_day_open()}
+				<span class="size-2 rounded-full bg-success"></span>{m.booking_day_open()}
 			</li>
 			<li class="flex items-center gap-1.5">
-				<span class="size-2 rounded-full bg-amber-500"></span>{m.booking_day_few()}
+				<span class="size-2 rounded-full bg-warning"></span>{m.booking_day_few()}
 			</li>
 			{#if waitlist}
 				<li class="flex items-center gap-1.5">

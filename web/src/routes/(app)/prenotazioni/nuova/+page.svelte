@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today as todayIso } from '#lib/format.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
@@ -10,7 +11,7 @@
 	/** Prenotazione allo sportello, su una pagina sua; fatta, si apre la prenotazione. */
 	let { data }: PageProps = $props();
 	// svelte-ignore state_referenced_locally
-	let day = $state(data.day ?? new Date().toLocaleDateString('sv'));
+	let day = $state(data.day ?? todayIso());
 	const list = resolve('/(app)/prenotazioni');
 </script>
 
