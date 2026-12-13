@@ -22,9 +22,6 @@ migrazioni (anch'esse idempotenti) e le registra.
   `~/backup/gestionale/gestionale-20261213-145645.dump` (letto con `pg_restore -l`).
 - Liste predefinite degli enti creati prima della revisione (canali dei contatti, ruoli dello
   staff, cariche, liste dell'inventario, stati delle cose da fare, tipi di pratica, modelli dei
-  documenti): oggi nascono con l'ente e non più alla prima lettura. Sul database di sviluppo
-  mancano per `ente-a`, `ente-b` e in parte `esempio-oratorio`. Il comando è idempotente
-  (`on conflict do nothing`), ma scrive dati: **da lanciare con l'ok dell'utente e un backup**,
-  con le API ferme o sul codice di `revisione-backend`:
-
-      ops/cargo.sh run -- tenants:defaults
+  documenti), che ora nascono con l'ente: `ops/cargo.sh run -- tenants:defaults` (idempotente)
+  **applicato a `gestionale` il 13/12/2026** su tutti gli enti, dopo il backup
+  `~/backup/gestionale/gestionale-20261213-153031.dump` (2.475 voci).
