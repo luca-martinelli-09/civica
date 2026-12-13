@@ -6,7 +6,6 @@ use laravel::http::{Created, Json};
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
-use laravel::db::{self, col};
 use laravel::model::create;
 
 use crate::actions::charges::{Charge, list};
@@ -74,9 +73,7 @@ pub(crate) async fn manual(
     };
     let category: Option<Uuid> = match &c.revenue_category {
         Some(code) => Some(
-            db::table("revenue_category")
-                .filter(col("code").eq(code.as_str()))
-                .value("id")
+            crate::actions::data::person_charges::revenue_category_id(code)
                 .await?
                 .ok_or_else(|| AppError::PaymentInvalid(format!("voce d'entrata {code}")))?,
         ),

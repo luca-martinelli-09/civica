@@ -81,7 +81,7 @@ async fn segnalazione_letta_solo_dal_responsabile(app: laravel::Application) {
         &ctx,
         &m,
         "POST",
-        "/api/portal/conduct/accept",
+        "/api/portal/conduct/acceptance",
         Some(json!({"conduct_code_id": v1["id"], "person_id": marco})),
     )
     .await);
@@ -90,7 +90,7 @@ async fn segnalazione_letta_solo_dal_responsabile(app: laravel::Application) {
         &ctx,
         &m,
         "POST",
-        "/api/portal/conduct/accept",
+        "/api/portal/conduct/acceptance",
         Some(json!({"conduct_code_id": v1["id"], "person_id": sara})),
     )
     .await;

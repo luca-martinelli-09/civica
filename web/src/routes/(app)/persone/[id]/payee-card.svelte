@@ -34,7 +34,7 @@
 	async function verify() {
 		error = null;
 		try {
-			await api(`/payee-accounts/${account!.id}/verify`, { method: 'POST' });
+			await api(`/payee-accounts/${account!.id}/verification`, { method: 'POST' });
 			await load();
 		} catch (e) {
 			error =

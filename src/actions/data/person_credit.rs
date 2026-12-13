@@ -1,0 +1,26 @@
+//! Le query di `http::handlers::person_credit`.
+
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::sql::Fetch as _;
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct Credit {
+    pub legal_entity_id: Uuid,
+    pub entity_name: String,
+    pub balance_cents: i64,
+}
+
+/// Il credito di una persona, per entità.
+pub async fn list(person: Uuid) -> laravel::Result<Vec<Credit>> {
+    // SQL: join con l'entità e il saldo di ogni conto in una sola lettura
+    crate::sql::query(
+        "select a.legal_entity_id, e.name as entity_name,
+                coalesce((select sum(x.amount_cents) from prepaid_entry x where x.prepaid_account_id = a.id), 0)::bigint as balance_cents
+         from prepaid_account a join legal_entity e on e.tenant_id = a.tenant_id and e.id = a.legal_entity_id
+         where a.person_id = $1 order by e.name",
+    )
+    .bind(person).all()
+    .await
+}

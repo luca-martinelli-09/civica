@@ -68,7 +68,7 @@
 
 	// il modello di una notifica parte dal testo di sistema
 	async function customize(code: string) {
-		await api(`/email-notices/${encodeURIComponent(code)}/customize`, { method: 'POST' });
+		await api(`/email-notices/${encodeURIComponent(code)}/customization`, { method: 'POST' });
 		await open(code);
 	}
 

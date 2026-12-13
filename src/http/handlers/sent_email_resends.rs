@@ -24,7 +24,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_logged, without_secrets};
 use crate::models::{Message, PaymentPolicy};
 use crate::permissions::EMAIL_LOG_MANAGE;
-use crate::sql::Fetch as _;
 
 /// I destinatari del rinvio, da 1 a 10.
 const MAX_RECIPIENTS: usize = 10;
@@ -50,15 +49,7 @@ pub struct ResentEmail {
 async fn document(m: &Message) -> Result<Sendable, AppError> {
     let source = match (m.source_type.as_deref(), m.source_id) {
         (Some(t), Some(id)) => Some((t.to_owned(), id)),
-        // SQL: il registro degli invii, per i messaggi scritti prima dell'origine
-        _ => crate::sql::query(
-            "select case when fiscal_document_id is not null then 'fiscal_document' else 'estimate' end,
-                    coalesce(fiscal_document_id, estimate_id)
-             from document_email where message_id = $1",
-        )
-        .bind(m.id)
-        .optional::<(String, Uuid)>()
-        .await?,
+        _ => crate::actions::data::sent_email_resends::logged_source(m.id).await?,
     };
     match source {
         Some((t, id)) if t == "fiscal_document" => Ok(Sendable::Fiscal(id)),
@@ -123,12 +114,7 @@ pub async fn store(
                     },
                 )
                 .await?;
-                // SQL: il messaggio accodato dall'invio
-                let message: Uuid =
-                    crate::sql::query("select message_id from document_email where id = $1")
-                        .bind(sent.id)
-                        .scalar_one()
-                        .await?;
+                let message = crate::actions::data::sent_email_resends::message_of(sent.id).await?;
                 (message, true)
             }
             _ => {

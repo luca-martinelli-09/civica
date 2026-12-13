@@ -22,7 +22,7 @@
 			return;
 		}
 		try {
-			await api('/auth/email-change/confirm', {
+			await api('/auth/email-change/confirmation', {
 				method: 'POST',
 				body: { token } satisfies Schemas['TokenRequest']
 			});

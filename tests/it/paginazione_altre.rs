@@ -299,7 +299,7 @@ async fn prenotazioni_a_pagine(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/bookings/{}/cancel", bookings[2]),
+        &format!("/api/bookings/{}/cancellation", bookings[2]),
         Some(json!({"reason": "Pioggia"})),
     )
     .await);
@@ -379,7 +379,7 @@ async fn registro_a_pagine(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/offers/{o}/occurrences/generate"),
+            &format!("/api/offers/{o}/occurrences/generation"),
             Some(json!({})),
         )
         .await);

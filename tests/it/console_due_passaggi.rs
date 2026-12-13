@@ -49,7 +49,7 @@ async fn senza_verifica_solo_attivazione(app: laravel::Application) {
         assert_eq!(status, 403, "{path}");
         assert_eq!(body["error"]["code"], "platform.two_factor_required");
     }
-    let (status, _, _) = code(&ctx, "/api/platform/2fa/verify", &psid, "123456").await;
+    let (status, _, _) = code(&ctx, "/api/platform/2fa/verification", &psid, "123456").await;
     assert_eq!(
         status, 400,
         "niente secondo passaggio senza verifica attiva"
@@ -77,14 +77,14 @@ async fn senza_verifica_solo_attivazione(app: laravel::Application) {
         "{:06}",
         (totp_code(&secret, 0).parse::<u32>().unwrap() + 1) % 1_000_000
     );
-    let (status, body, _) = code(&ctx, "/api/platform/2fa/confirm", &psid, &wrong).await;
+    let (status, body, _) = code(&ctx, "/api/platform/2fa/confirmation", &psid, &wrong).await;
     assert_eq!(
         (status, body["error"]["code"].as_str()),
         (400, Some("auth.invalid_code"))
     );
     let (status, body, active) = code(
         &ctx,
-        "/api/platform/2fa/confirm",
+        "/api/platform/2fa/confirmation",
         &psid,
         &totp_code(&secret, 0),
     )
@@ -143,11 +143,11 @@ async fn codice_a_ogni_accesso_e_codici_di_recupero(app: laravel::Application) {
     let (status, _, _) =
         console_call(&ctx, "GET", "/api/platform/2fa/setup", Some(&psid), None).await;
     assert_eq!(status, 409);
-    let (status, _, _) = code(&ctx, "/api/platform/2fa/verify", &psid, "000000").await;
+    let (status, _, _) = code(&ctx, "/api/platform/2fa/verification", &psid, "000000").await;
     assert_eq!(status, 400);
     // il codice dell'intervallo dopo quello della conferma
     let next = totp_code(&secret, 1);
-    let (status, body, active) = code(&ctx, "/api/platform/2fa/verify", &psid, &next).await;
+    let (status, body, active) = code(&ctx, "/api/platform/2fa/verification", &psid, &next).await;
     assert_eq!(
         (status, body["stage"].as_str()),
         (200, Some("active")),
@@ -163,11 +163,11 @@ async fn codice_a_ogni_accesso_e_codici_di_recupero(app: laravel::Application) {
 
     // lo stesso codice non vale una seconda volta; un codice di recupero sì, una volta
     let (psid, _) = login(&ctx, &email).await;
-    let (status, _, _) = code(&ctx, "/api/platform/2fa/verify", &psid, &next).await;
+    let (status, _, _) = code(&ctx, "/api/platform/2fa/verification", &psid, &next).await;
     assert_eq!(status, 400, "codice già usato");
     let (status, _, active) = code(
         &ctx,
-        "/api/platform/2fa/verify",
+        "/api/platform/2fa/verification",
         &psid,
         &recovery[0].to_uppercase(),
     )
@@ -182,7 +182,7 @@ async fn codice_a_ogni_accesso_e_codici_di_recupero(app: laravel::Application) {
     )
     .await;
     let (psid, _) = login(&ctx, &email).await;
-    let (status, _, _) = code(&ctx, "/api/platform/2fa/verify", &psid, &recovery[0]).await;
+    let (status, _, _) = code(&ctx, "/api/platform/2fa/verification", &psid, &recovery[0]).await;
     assert_eq!(status, 400, "codice di recupero già usato");
 }
 
@@ -194,10 +194,10 @@ async fn codici_sbagliati_limitati(app: laravel::Application) {
     operator_session(&ctx, &email, PASSWORD).await;
     let (psid, _) = login(&ctx, &email).await;
     for _ in 0..7 {
-        let (status, _, _) = code(&ctx, "/api/platform/2fa/verify", &psid, "000000").await;
+        let (status, _, _) = code(&ctx, "/api/platform/2fa/verification", &psid, "000000").await;
         assert_eq!(status, 400);
     }
-    let (status, body, _) = code(&ctx, "/api/platform/2fa/verify", &psid, "000000").await;
+    let (status, body, _) = code(&ctx, "/api/platform/2fa/verification", &psid, "000000").await;
     assert_eq!(
         (status, body["error"]["code"].as_str()),
         (429, Some("auth.too_many_attempts"))

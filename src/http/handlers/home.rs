@@ -2,11 +2,11 @@
 //! che sceglie. Predefinito: le lezioni di oggi per chi insegna, poi i da fare della segreteria
 //! (uno per permesso, solo quelli con qualcosa da fare), gli incassi di oggi e il portale.
 
-use crate::sql::Fetch as _;
-use laravel::db::{self, col};
+use laravel::db;
 use laravel::http::Json;
 use serde::Serialize;
 
+use crate::actions::data::home as data;
 use crate::actions::register::OccurrenceRow;
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
@@ -54,16 +54,7 @@ async fn conduct_pending() -> laravel::Result<i64> {
         let Some(code) = crate::actions::safeguarding::latest_code(entity).await? else {
             continue;
         };
-        // SQL: chi deve accettare (`REQUIRED`) e chi non l'ha fatto (`ACCEPTED`)
-        let n: i64 = crate::sql::query_built(&format!(
-            "select count(*) from ({}) r where not {}",
-            crate::actions::safeguarding::REQUIRED,
-            crate::actions::safeguarding::ACCEPTED
-        ))
-        .bind(entity)
-        .bind(code.id)
-        .scalar_one()
-        .await?;
+        let n = data::conduct_missing(entity, code.id).await?;
         total += n;
     }
     Ok(total)
@@ -85,55 +76,23 @@ async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
         count: to_record as i64,
     }];
     let checks = [
-        (
-            MEMBERSHIP_ADMIT,
-            "applications",
-            db::table("membership_application").filter(col("status").eq("pending")),
-        ),
-        (
-            ENROLLMENT_WRITE,
-            "enrollments",
-            db::table("enrollment").filter(col("status").eq("pending_approval")),
-        ),
-        (
-            PERSON_WRITE,
-            "requests",
-            db::table("document_request").filter(col("status").eq("requested")),
-        ),
-        (
-            PAYMENT_RECORD,
-            "bank",
-            db::table("bank_transaction")
-                .filter(col("payment_id").is_null() & col("amount_cents").gt(0)),
-        ),
-        (
-            PAYOUT_MANAGE,
-            "claims",
-            db::table("expense_claim").filter(col("status").eq("submitted")),
-        ),
-        (
-            PAYOUT_MANAGE,
-            "ibans",
-            db::table("payee_bank_account")
-                .filter(col("valid_to").is_null() & col("verified_at").is_null()),
-        ),
+        (MEMBERSHIP_ADMIT, "applications"),
+        (ENROLLMENT_WRITE, "enrollments"),
+        (PERSON_WRITE, "requests"),
+        (PAYMENT_RECORD, "bank"),
+        (PAYOUT_MANAGE, "claims"),
+        (PAYOUT_MANAGE, "ibans"),
     ];
-    for (permission, code, query) in checks {
+    for (permission, code) in checks {
         if has(current.id, permission).await? {
             out.push(Todo {
                 code: code.into(),
-                count: query.count().await? as i64,
+                count: data::pending(code).await? as i64,
             });
         }
     }
     if has(current.id, PERSON_READ).await? {
-        // SQL: le rate aperte col residuo (`actions::dunning::OPEN`)
-        let overdue: i64 = crate::sql::query_built(&format!(
-            "select count(*) from ({} and i.due_date < (now() at time zone 'Europe/Rome')::date) x where x.left_cents > 0",
-            crate::actions::dunning::OPEN
-        ))
-        .scalar_one()
-        .await?;
+        let overdue = data::overdue().await?;
         out.push(Todo {
             code: "overdue".into(),
             count: overdue,
@@ -180,12 +139,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
         })
         .map(|w| (*w).to_owned())
         .collect();
-    // SQL: `home_widgets` è un array jsonb, che i modelli non hanno
-    let chosen: Option<crate::sql::Jsonb<Vec<String>>> =
-        crate::sql::query("select home_widgets from account where id = $1")
-            .bind(current.id)
-            .scalar_one()
-            .await?;
+    let chosen = data::chosen_widgets(current.id).await?;
     let widgets = chosen
         .map(|c| c.0.into_iter().filter(|w| available.contains(w)).collect())
         .unwrap_or_else(|| available.clone());

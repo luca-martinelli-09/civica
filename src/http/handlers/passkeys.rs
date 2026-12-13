@@ -3,7 +3,6 @@
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
-use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Inject, Params};
 use serde::Serialize;
@@ -11,22 +10,13 @@ use uuid::Uuid;
 use webauthn_rs::prelude::{PasskeyRegistration, RegisterPublicKeyCredential};
 
 use crate::AppState;
-use crate::actions::passkeys::{failed, save_challenge, take_challenge, webauthn};
+use crate::actions::passkeys::{failed, take_challenge, webauthn};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::AccountPasskey;
-use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct PasskeyInfo {
-    pub id: Uuid,
-    pub name: String,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub created_at: chrono::DateTime<chrono::Utc>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub last_used_at: Option<chrono::DateTime<chrono::Utc>>,
-}
+pub use crate::actions::data::passkeys::PasskeyInfo;
 
 /// Passkey dell'account.
 #[utoipa::path(get, path = "/auth/passkeys", tag = "auth", security(("session" = [])),
@@ -56,38 +46,6 @@ pub struct Ceremony {
     pub ceremony_id: Uuid,
     /// `publicKey` va passato a `PublicKeyCredential.parse…OptionsFromJSON()`.
     pub options: serde_json::Value,
-}
-
-/// Inizio della creazione di una passkey per l'account.
-#[utoipa::path(post, path = "/auth/passkeys/register", tag = "auth", security(("session" = [])),
-    responses((status = 200, body = Ceremony),
-              (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
-pub async fn start(
-    state: Inject<AppState>,
-    account: CurrentAccount,
-    headers: HeaderMap,
-) -> laravel::Result<Json<Ceremony>> {
-    let webauthn = webauthn(&headers, &state, &account.tenant)?;
-    let email = crate::models::Account::find_or_fail(account.id)
-        .await?
-        .email;
-    let existing: Vec<Vec<u8>> = db::table("account_passkey")
-        .filter(col("account_id").eq(account.id))
-        .pluck("credential_id")
-        .await?;
-    let (options, registration) = webauthn
-        .start_passkey_registration(account.id, &email, &email, Some(existing))
-        .map_err(|e| AppError::Internal(format!("WebAuthn: {e}")))?;
-    let mut options =
-        serde_json::to_value(options).map_err(|e| AppError::Internal(e.to_string()))?;
-    // passkey individuabile: all'accesso basta scegliere la passkey, senza scrivere l'email
-    options["publicKey"]["authenticatorSelection"]["residentKey"] = "required".into();
-    options["publicKey"]["authenticatorSelection"]["requireResidentKey"] = true.into();
-    let ceremony_id = save_challenge(Some(account.id), "register", registration).await?;
-    Ok(Json(Ceremony {
-        ceremony_id,
-        options,
-    }))
 }
 
 #[laravel::input]
@@ -129,16 +87,14 @@ pub async fn store(
     } else {
         name
     };
-    // SQL: `on conflict do nothing returning`: una credenziale già registrata non si aggiunge due volte
-    let info = crate::sql::query(
-        "insert into account_passkey (account_id, credential_id, credential, name) values ($1, $2, $3, $4)
-         on conflict (tenant_id, credential_id) do nothing
-         returning id, name, created_at, last_used_at",
+    let credential =
+        serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?;
+    let info = crate::actions::data::passkeys::insert(
+        account.id,
+        passkey.cred_id().to_vec(),
+        credential,
+        name,
     )
-    .bind(account.id)
-    .bind(passkey.cred_id().to_vec())
-    .bind(serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?)
-    .bind(name).optional()
     .await?
     .ok_or(AppError::PasskeyFailed)?;
     Ok(Created(info))

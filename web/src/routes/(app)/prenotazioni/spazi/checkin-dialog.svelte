@@ -117,7 +117,7 @@
 	}
 	// la conferma e gli errori sono del menu della riga
 	async function revoke(id: string) {
-		await api(`/checkin-accesses/${id}/revoke`, { method: 'POST' });
+		await api(`/checkin-accesses/${id}/revocation`, { method: 'POST' });
 		accesses = await api(`/checkin-lists/${accessList!.id}/accesses`);
 	}
 	type L = Schemas['CheckinList'];

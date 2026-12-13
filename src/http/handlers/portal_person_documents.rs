@@ -1,22 +1,16 @@
 //! I documenti a scadenza di una persona della famiglia (certificato medico…), dal portale.
 
 use crate::http::Valid;
-use laravel::db::{self, col};
 use laravel::http::{Created, Json};
 use laravel::prelude::Params;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::data::portal_person_documents as data;
+use crate::actions::data::portal_person_documents::PortalDocumentType;
 use crate::actions::portal::visible;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
-
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct PortalDocumentType {
-    pub id: Uuid,
-    pub name: String,
-    pub has_expiry: bool,
-}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct PortalDocuments {
@@ -38,16 +32,7 @@ pub async fn index(
     let documents =
         crate::actions::documents::list(id, locale, crate::actions::documents::Audience::Portal)
             .await?;
-    let types = db::table("document_type")
-        .select((
-            "id",
-            crate::models::name_in(locale).alias("name"),
-            "has_expiry",
-        ))
-        .filter(col("active").eq(true))
-        .order_by(crate::models::name_in(locale))
-        .get()
-        .await?;
+    let types = data::types(locale).await?;
     Ok(Json(PortalDocuments { documents, types }))
 }
 

@@ -95,7 +95,7 @@
 		}
 		if (current.kind === 'rights')
 			return api(`/guardianships/${current.link.id}`, { method: 'PUT', body: rights });
-		return api(`/guardianships/${current.link.id}/end`, {
+		return api(`/guardianships/${current.link.id}/ending`, {
 			method: 'POST',
 			body: { end_reason: endReason } satisfies Schemas['EndGuardianship']
 		});

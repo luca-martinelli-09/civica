@@ -39,7 +39,7 @@ async fn accept(ctx: &Ctx, token: &str, password: &str) -> (u16, Value, Option<S
     console_call(
         ctx,
         "POST",
-        "/api/platform/invitation/accept",
+        "/api/platform/invitation/acceptance",
         None,
         Some(json!({"token": token, "password": password})),
     )
@@ -186,7 +186,7 @@ async fn regole_su_se_stessi_e_sugli_altri(app: laravel::Application) {
     for (method, path, body) in [
         ("POST", on(my_id, "/status"), Some(json!({"active": false}))),
         ("DELETE", on(my_id, ""), None),
-        ("POST", on(my_id, "/reset-2fa"), None),
+        ("POST", on(my_id, "/2fa-reset"), None),
     ] {
         let (status, body, _) = call(method, path.clone(), body).await;
         assert_eq!(
@@ -237,7 +237,7 @@ async fn regole_su_se_stessi_e_sugli_altri(app: laravel::Application) {
     assert_eq!(login().await.1["stage"], "challenge");
 
     // azzerata la verifica, al prossimo accesso la riattiva
-    assert_eq!(call("POST", on(other_id, "/reset-2fa"), None).await.0, 204);
+    assert_eq!(call("POST", on(other_id, "/2fa-reset"), None).await.0, 204);
     assert_eq!(login().await.1["stage"], "setup");
 
     // nome ed email; non l'email di un altro

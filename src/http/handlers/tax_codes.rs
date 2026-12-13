@@ -34,7 +34,7 @@ pub struct ComputedTaxCode {
 #[utoipa::path(post, path = "/tax-code", tag = "persons", request_body = TaxCodeRequest, security(("session" = [])),
     responses((status = 200, body = ComputedTaxCode),
               (status = 400, body = ErrorBody, description = "`tax_code.data_missing`, `tax_code.place_unknown`")))]
-pub async fn compute(
+pub async fn store(
     _current: CurrentAccount,
     Valid(r): Valid<TaxCodeRequest>,
 ) -> laravel::Result<Json<ComputedTaxCode>> {

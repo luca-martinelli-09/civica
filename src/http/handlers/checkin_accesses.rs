@@ -3,8 +3,7 @@
 
 use crate::http::Valid;
 use chrono::{DateTime, Utc};
-use laravel::db::{self, values};
-use laravel::http::{Created, Json, NoContent};
+use laravel::http::{Created, Json};
 use laravel::model::create;
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
@@ -34,11 +33,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<CheckinAccess>>> {
     current.authorize(SpacePolicy::manage, ()).await?;
     // la lista non ha un modello da legare alla rotta: se non c'è, 404 come le altre
-    if !laravel::db::table("checkin_list")
-        .filter(laravel::db::col("id").eq(list))
-        .exists()
-        .await?
-    {
+    if !crate::actions::data::checkin_accesses::list_exists(list).await? {
         return Err(AppError::NotFound.into());
     }
     let rows = models::CheckinAccess::query()
@@ -107,23 +102,4 @@ pub async fn store(
     .await?
     .id;
     Ok(Created(NewAccess { id, code }))
-}
-
-/// Revoca un codice d'accesso. Permesso `structure.manage`.
-#[utoipa::path(post, path = "/checkin-accesses/{checkin_access}/revoke", tag = "bookings", params(("checkin_access" = Uuid, Path)),
-    security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn revoke(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<NoContent> {
-    current.authorize(SpacePolicy::manage, ()).await?;
-    let done = models::CheckinAccess::query()
-        .filter(models::CheckinAccess::id.eq(id))
-        .filter(models::CheckinAccess::revoked_at.is_null())
-        .update_values(values! { revoked_at: db::raw!("now()") })
-        .await?;
-    if done == 0 {
-        return Err(AppError::NotFound.into());
-    }
-    Ok(NoContent)
 }

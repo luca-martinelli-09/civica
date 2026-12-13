@@ -15,7 +15,6 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::custom_fields::FieldSaved;
 use crate::models::{self, OptionListPolicy};
-use crate::sql::Fetch as _;
 
 #[laravel::input]
 #[derive(Serialize, utoipa::ToSchema)]
@@ -98,19 +97,14 @@ async fn save_items(list: Uuid, locale: &str, items: &[OptionItem]) -> Result<()
         if !seen.insert(code.clone()) {
             return Err(AppError::CodeTaken);
         }
-        // SQL: upsert che fonde le etichette con quelle già salvate (`label_i18n || excluded.label_i18n`)
-        crate::sql::query(
-            "insert into option_item (option_list_id, code, label_i18n, sort, active)
-             values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6)
-             on conflict (tenant_id, option_list_id, code) do update
-             set label_i18n = option_item.label_i18n || excluded.label_i18n, sort = excluded.sort, active = excluded.active",
+        crate::actions::data::option_lists::upsert_item(
+            list,
+            &code,
+            locale,
+            label,
+            sort as i32,
+            item.active,
         )
-        .bind(list)
-        .bind(&code)
-        .bind(locale)
-        .bind(label)
-        .bind(sort as i32)
-        .bind(item.active).exec()
         .await?;
     }
     let codes: Vec<String> = seen.into_iter().collect();

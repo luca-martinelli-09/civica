@@ -4,20 +4,19 @@
 //! rate non ancora pagate (si annullano e si ricreano), o una rata nuova se non ce ne sono.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use chrono::NaiveDate;
-use laravel::db::{self, col, values};
 use laravel::http::Json;
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::data::enrollment_transfers as data;
 use crate::actions::enrollments::{EnrollInput, enroll};
 use crate::actions::transfers::{cancel_installment, list_total, next_seq};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::EnrollmentPolicy;
-use crate::support::time::{from_naive, to_naive};
+use crate::support::time::to_naive;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -41,36 +40,6 @@ pub struct TransferOutcome {
     pub released_cents: i64,
 }
 
-/// Una rettifica `transfer` su un addebito.
-async fn adjust(current: &CurrentAccount, charge: Uuid, amount: i64) -> laravel::Result<u64> {
-    db::table("charge_adjustment")
-        .insert(values! {
-            charge_id: charge,
-            kind: "transfer",
-            amount_cents: amount,
-            reason: "Trasferimento",
-            created_by_account_id: current.id,
-        })
-        .await
-}
-
-/// Una rata nuova di un addebito.
-async fn add_installment(
-    charge: Uuid,
-    seq: i16,
-    due: NaiveDate,
-    amount: i64,
-) -> laravel::Result<u64> {
-    db::table("installment")
-        .insert(values! {
-            charge_id: charge,
-            seq: seq,
-            due_date: from_naive(due),
-            amount_cents: amount,
-        })
-        .await
-}
-
 /// Applica la differenza alle rate non pagate dopo `from`, rifacendole; restituisce quanto applicato.
 async fn apply_difference(
     current: &CurrentAccount,
@@ -81,25 +50,10 @@ async fn apply_difference(
     if difference == 0 {
         return Ok(0);
     }
-    // SQL: rate senza incassi validi (`not exists` su ripartizioni e incassi), bloccate con `for update of`
-    let unpaid: Vec<(Uuid, Uuid, NaiveDate, i64)> = crate::sql::query(
-        "select i.id, i.charge_id, i.due_date, i.amount_cents
-         from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         where c.enrollment_id = $1 and c.cancelled_at is null and i.cancelled_at is null and i.due_date > $2
-           and not exists (select 1 from payment_allocation pa join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                       where pa.installment_id = i.id and p.status not in ('failed', 'cancelled'))
-         order by i.due_date, i.seq
-         for update of i",
-    )
-    .bind(enrollment)
-    .bind(from).all()
-    .await?;
+    let unpaid = data::unpaid(enrollment, from).await?;
     let charge: Uuid = match unpaid.first() {
         Some(u) => u.1,
-        None => db::table("charge")
-            .filter(col("enrollment_id").eq(enrollment) & col("cancelled_at").is_null())
-            .order_by("created_at")
-            .value("id")
+        None => data::first_charge(enrollment)
             .await?
             .ok_or_else(|| AppError::PaymentInvalid("nessun addebito da correggere".into()))?,
     };
@@ -111,7 +65,7 @@ async fn apply_difference(
     if applied == 0 {
         return Ok(0);
     }
-    adjust(current, charge, applied).await?;
+    data::adjust(current.id, charge, applied).await?;
     let total = left + applied;
     let dates: Vec<NaiveDate> = if rates.is_empty() {
         vec![from.max(crate::tenancy::today().await?)]
@@ -132,7 +86,7 @@ async fn apply_difference(
         if amount <= 0 {
             continue;
         }
-        add_installment(charge, next + i as i16, *due, amount).await?;
+        data::add_installment(charge, next + i as i16, *due, amount).await?;
     }
     Ok(applied)
 }
@@ -146,19 +100,7 @@ async fn reduce_paid(
     from: NaiveDate,
     mut excess: i64,
 ) -> Result<(i64, i64), AppError> {
-    // SQL: rate con incassi validi (`exists` su ripartizioni e incassi), bloccate con `for update of`
-    let paid: Vec<(Uuid, Uuid, NaiveDate, i64)> = crate::sql::query(
-        "select i.id, i.charge_id, i.due_date, i.amount_cents
-         from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         where c.enrollment_id = $1 and c.cancelled_at is null and i.cancelled_at is null and i.due_date > $2
-           and exists (select 1 from payment_allocation pa join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                       where pa.installment_id = i.id and p.status not in ('failed', 'cancelled'))
-         order by i.due_date desc, i.seq desc
-         for update of i",
-    )
-    .bind(enrollment)
-    .bind(from).all()
-    .await?;
+    let paid = data::paid(enrollment, from).await?;
     let (mut reduced, mut released) = (0, 0);
     for (id, charge, due, amount) in paid {
         if excess == 0 {
@@ -166,44 +108,16 @@ async fn reduce_paid(
         }
         let cut = excess.min(amount);
         // le ripartizioni che contano, da spostare sulla rata ridotta fin dove ci stanno
-        let allocations: Vec<(Uuid, i64)> = db::table("payment_allocation as pa")
-            .join(
-                "payment as p",
-                col("p.tenant_id").eq(col("pa.tenant_id")) & col("p.id").eq(col("pa.payment_id")),
-            )
-            .select(["pa.payment_id", "pa.amount_cents"])
-            .filter(col("pa.installment_id").eq(id))
-            .filter(col("p.status").is_not_in(["failed", "cancelled"]))
-            .order_by("p.created_at")
-            .get()
-            .await?;
-        db::table("payment_allocation")
-            .filter(col("installment_id").eq(id))
-            .delete()
-            .await?;
+        let allocations = data::allocations(id).await?;
+        data::delete_allocations(id).await?;
         cancel_installment(id, "Trasferimento").await?;
         let mut room = amount - cut;
         if room > 0 {
-            // SQL: `insert … select` col numero successivo e `returning` dell'id, in una sola istruzione
-            let kept: Uuid = crate::sql::query(
-                "insert into installment (charge_id, seq, due_date, amount_cents)
-                 select $1, (coalesce(max(seq), 0) + 1)::smallint, $2, $3 from installment where charge_id = $1
-                 returning id",
-            )
-            .bind(charge)
-            .bind(due)
-            .bind(room).scalar_one()
-            .await?;
+            let kept = data::insert_next_installment(charge, due, room).await?;
             for (payment, part) in &allocations {
                 let moved = room.min(*part);
                 if moved > 0 {
-                    db::table("payment_allocation")
-                        .insert(values! {
-                            payment_id: *payment,
-                            installment_id: kept,
-                            amount_cents: moved,
-                        })
-                        .await?;
+                    data::allocate(*payment, kept, moved).await?;
                     room -= moved;
                 }
                 released += part - moved;
@@ -211,7 +125,7 @@ async fn reduce_paid(
         } else {
             released += allocations.iter().map(|a| a.1).sum::<i64>();
         }
-        adjust(current, charge, -cut).await?;
+        data::adjust(current.id, charge, -cut).await?;
         reduced += cut;
         excess -= cut;
     }
@@ -233,21 +147,9 @@ pub async fn store(
         .map(to_naive)
         .unwrap_or_else(crate::tenancy::today_offline);
     current.authorize(EnrollmentPolicy::write, ()).await?;
-    // SQL: `update … from … returning` col nome dell'offerta d'arrivo, in una sola istruzione
-    let (person, from_offer, category): (Uuid, Uuid, Option<String>) = crate::sql::query(
-        "update enrollment e set status = 'transferred', ended_on = $3,
-                withdrawal_reason = 'Trasferimento a ' || coalesce(o.name_i18n ->> 'it', '')
-         from offer o
-         where e.id = $1 and o.id = $2 and e.offer_id <> $2
-           and e.status not in ('withdrawn', 'rejected', 'transferred', 'waitlisted')
-         returning e.person_id, e.offer_id, e.participant_category",
-    )
-    .bind(id)
-    .bind(t.offer_id)
-    .bind(effective_on)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let (person, from_offer, category) = data::close_transferred(id, t.offer_id, effective_on)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let outcome = enroll(
         &current,
         t.offer_id,
@@ -266,10 +168,7 @@ pub async fn store(
     if outcome.status == "waitlisted" {
         return Err(AppError::OfferFull.into());
     }
-    db::table("charge")
-        .filter(col("enrollment_id").eq(id) & col("cancelled_at").is_null())
-        .update(values! { enrollment_id: outcome.id })
-        .await?;
+    data::move_charges(id, outcome.id).await?;
     let difference = list_total(t.offer_id, category.as_deref()).await?
         - list_total(from_offer, category.as_deref()).await?;
     let applied = apply_difference(&current, outcome.id, effective_on, difference).await?;

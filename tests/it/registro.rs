@@ -60,7 +60,7 @@ async fn lezioni_dal_calendario_e_registro(app: laravel::Application) {
         let (ctx, c, path) = (
             &ctx,
             c.clone(),
-            format!("/api/offers/{o}/occurrences/generate"),
+            format!("/api/offers/{o}/occurrences/generation"),
         );
         async move { ok(call(ctx, &c, "POST", &path, Some(json!({}))).await) }
     };
@@ -580,7 +580,7 @@ async fn assenza_avvisata_dal_portale_e_recupero(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/offers/{offer}/occurrences/generate"),
+        &format!("/api/offers/{offer}/occurrences/generation"),
         Some(json!({})),
     )
     .await);
@@ -1042,7 +1042,7 @@ async fn insegnanti_senza_orario(app: laravel::Application) {
         &ctx,
         &lia_c,
         "POST",
-        &format!("/api/offers/{choir}/occurrences/generate"),
+        &format!("/api/offers/{choir}/occurrences/generation"),
         Some(json!({})),
     )
     .await);
@@ -1106,7 +1106,7 @@ async fn festivita_nel_registro(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/offers/{offer}/occurrences/generate"),
+            &format!("/api/offers/{offer}/occurrences/generation"),
             Some(json!({}))
         )
         .await)["created"],

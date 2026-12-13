@@ -2,18 +2,14 @@
 //! lista da scaricare per lavorare senza rete e i passaggi fatti senza rete da caricare dopo.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
-use laravel::db::{self, col};
 use laravel::http::Json;
 use laravel::model::create;
 use laravel::time::Timestamp;
 use serde::Serialize;
-use uuid::Uuid;
 
-use crate::actions::checkin::{
-    DETAIL, HOLDER, ScanResult, VALID, access_hash, admit, find, invalid, scan,
-};
+use crate::actions::checkin::{ScanResult, admit, find, invalid, scan};
+use crate::actions::data::public_checkin::{Access, OfflineBooking};
 use crate::error::{AppError, ErrorBody};
 use crate::models;
 use crate::support::time::to_utc;
@@ -53,13 +49,7 @@ pub async fn store(
         Some(code) => Some(scan(a.list, code, None, Some(a.id)).await?),
         None => None,
     };
-    // SQL: il giorno della prenotazione nell'ora locale (`at time zone`)
-    let passed: i64 = crate::sql::query_built(&format!(
-        "select count(*) from checkin c join booking b on b.tenant_id = c.tenant_id and b.id = c.booking_id
-         where c.checkin_list_id = $1 and c.conflict is null and {VALID}"
-    ))
-    .bind(a.list).scalar_one()
-    .await?;
+    let passed = crate::actions::data::public_checkin::passed(a.list).await?;
     Ok(Json(VolunteerDesk {
         space_name: a.space_name,
         list_name: a.list_name,
@@ -70,40 +60,10 @@ pub async fn store(
     }))
 }
 
-#[derive(db::FromRow)]
-struct Access {
-    id: Uuid,
-    list: Uuid,
-    valid_until: Timestamp,
-    list_name: String,
-    space_name: String,
-    allow_offline: bool,
-}
-
 /// L'accesso del volontario, se non è revocato ed è nel suo periodo (più `grace_hours` dopo la
 /// scadenza, per caricare i passaggi fatti senza rete).
 async fn open(code: &str, locale: &str, grace_hours: i32) -> Result<Access, AppError> {
-    db::table("checkin_access as a")
-        .join(
-            "checkin_list as l",
-            col("l.tenant_id").eq(col("a.tenant_id")) & col("l.id").eq(col("a.checkin_list_id")),
-        )
-        .join(
-            "space as s",
-            col("s.tenant_id").eq(col("l.tenant_id")) & col("s.id").eq(col("l.space_id")),
-        )
-        .select(["a.id", "l.id as list", "a.valid_until", "l.name as list_name"])
-        .add_select(["l.allow_offline"])
-        .add_select([db::raw!(
-            "coalesce(s.name_i18n ->> {locale}, s.name_i18n ->> 'it')"
-        )
-        .alias("space_name")])
-        .filter(col("a.code_hash").eq(access_hash(code)) & col("a.revoked_at").is_null())
-        // l'ora del database, come per le altre scadenze
-        .filter(db::raw!(
-            "now() >= a.valid_from and now() < a.valid_until + make_interval(hours => {grace_hours}::int)"
-        ))
-        .first()
+    crate::actions::data::public_checkin::access(code, locale, grace_hours)
         .await?
         .ok_or(AppError::InvalidCredentials)
 }
@@ -113,16 +73,6 @@ async fn open(code: &str, locale: &str, grace_hours: i32) -> Result<Access, AppE
 #[derive(utoipa::ToSchema)]
 pub struct VolunteerAccess {
     pub access_code: String,
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct OfflineBooking {
-    pub code: String,
-    pub holder: String,
-    pub people: i32,
-    pub detail: String,
-    /// Già passata da questa lista.
-    pub passed: bool,
 }
 
 /// Le prenotazioni di oggi della lista, per controllare senza rete: codice, iniziali, persone e
@@ -137,24 +87,7 @@ pub async fn bookings(
     if !a.allow_offline {
         return Err(invalid("questo ingresso non lavora senza rete").into());
     }
-    // SQL: `union all` di prenotazioni e codici per persona, col giorno nell'ora locale
-    let rows = crate::sql::query_built(&format!(
-        "select b.code, {HOLDER} as holder, b.party_size as people, {DETAIL} as detail,
-                exists (select 1 from checkin c where c.checkin_list_id = l.id and c.booking_id = b.id
-                        and c.conflict is null) as passed
-         from checkin_list l join booking b on b.tenant_id = l.tenant_id and b.space_id = l.space_id
-         where l.id = $1 and b.code is not null and {VALID}
-         union all
-         select x.code, x.holder, 1, {DETAIL},
-                exists (select 1 from checkin c where c.checkin_list_id = l.id and c.booking_pass_id = x.id
-                        and c.conflict is null)
-         from checkin_list l join booking b on b.tenant_id = l.tenant_id and b.space_id = l.space_id
-         join booking_pass x on x.tenant_id = b.tenant_id and x.booking_id = b.id
-         where l.id = $1 and {VALID}
-         order by 1"
-    ))
-    .bind(a.list).all()
-    .await?;
+    let rows = crate::actions::data::public_checkin::offline_bookings(a.list).await?;
     Ok(Json(rows))
 }
 
@@ -215,12 +148,9 @@ pub async fn sync(tenant: Tenant, Valid(s): Valid<SyncInput>) -> laravel::Result
             out.rejected += 1;
             continue;
         };
-        let seen = db::table("checkin")
-            .filter(col("checkin_list_id").eq(a.list) & col("booking_id").eq(f.booking))
-            .filter(f.pass.map(|p| col("booking_pass_id").eq(p)))
-            .filter(col("device_id").eq(device) & col("at").eq(scan.at))
-            .exists()
-            .await?;
+        let seen =
+            crate::actions::data::public_checkin::seen(a.list, f.booking, f.pass, device, scan.at)
+                .await?;
         if seen {
             continue;
         }

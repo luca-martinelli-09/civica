@@ -3,21 +3,17 @@
 //! link non si apre. Solo per l'account di chi accede.
 
 use axum::http::HeaderMap;
-use laravel::db::{self, col, values};
 use laravel::http::NoContent;
 use laravel::prelude::Inject;
 use serde_json::json;
-use uuid::Uuid;
 
 use crate::AppState;
 use crate::actions::accounts::{Purpose, issue_to, notify};
 use crate::actions::contacts::clean_value;
-use crate::auth::{CurrentAccount, token_hash};
+use crate::actions::data::account_email_changes as data;
+use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::Valid;
-use crate::http::handlers::magic_links::TokenRequest;
-use crate::sql::Fetch as _;
-use crate::tenancy::Tenant;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -41,15 +37,13 @@ pub async fn store(
     Valid(req): Valid<EmailChangeRequest>,
 ) -> laravel::Result<NoContent> {
     let email = clean_value("email", req.email.trim()).map_err(|_| AppError::EmailInvalid)?;
-    let mine: String = db::table("account")
-        .filter(col("id").eq(current.id))
-        .value("email")
+    let mine: String = data::email_of(current.id)
         .await?
         .ok_or(AppError::Unauthenticated)?;
     if mine.eq_ignore_ascii_case(&email) {
         return Err(AppError::EmailUnchanged.into());
     }
-    if taken(&email, current.id).await? {
+    if data::taken(&email, current.id).await? {
         return Err(AppError::EmailTaken.into());
     }
 
@@ -72,49 +66,4 @@ pub async fn store(
     )
     .await?;
     Ok(NoContent)
-}
-
-/// Conferma la nuova email di accesso con il link ricevuto lì: da adesso si accede con lei.
-#[utoipa::path(post, path = "/auth/email-change/confirm", tag = "auth", request_body = TokenRequest,
-    responses((status = 204, description = "Email di accesso cambiata"),
-              (status = 400, body = ErrorBody, description = "`auth.token_invalid`"),
-              (status = 409, body = ErrorBody, description = "`auth.email_taken`")))]
-pub async fn confirm(
-    _tenant: Tenant,
-    Valid(req): Valid<TokenRequest>,
-) -> laravel::Result<NoContent> {
-    // SQL: `update … returning`: il token si consuma nella stessa istruzione che lo cerca
-    let (account_id, email): (Uuid, String) = crate::sql::query(
-        "update auth_token set used_at = now()
-         where token_hash = $1 and purpose = 'email_change' and used_at is null and expires_at > now()
-         returning account_id, email",
-    )
-    .bind(token_hash(&req.token))
-    .optional()
-    .await?
-    .ok_or(AppError::TokenInvalid)?;
-    if taken(&email, account_id).await? {
-        return Err(AppError::EmailTaken.into());
-    }
-    // SQL: `set_config` dell'autore per l'audit
-    crate::sql::query("select set_config('app.account_id', $1, true)")
-        .bind(account_id.to_string())
-        .exec()
-        .await?;
-    let updated = db::table("account")
-        .filter(col("id").eq(account_id) & col("status").eq("active"))
-        .update(values! { email: &email, email_verified_at: db::raw!("now()") })
-        .await?;
-    if updated == 0 {
-        return Err(AppError::TokenInvalid.into());
-    }
-    Ok(NoContent)
-}
-
-/// L'email è già di un altro account dell'ente.
-async fn taken(email: &str, account_id: Uuid) -> laravel::Result<bool> {
-    db::table("account")
-        .filter(db::raw!("lower(email) = lower({email})") & col("id").ne(account_id))
-        .exists()
-        .await
 }

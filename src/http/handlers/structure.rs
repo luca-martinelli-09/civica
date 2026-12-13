@@ -1,13 +1,13 @@
 //! Struttura dell'ente (piano F1): entità giuridiche con forma e iscrizioni a registri, tipi di
 //! unità, unità organizzative e stagioni. Tutto si configura dal back-office, senza sviluppo.
 
-use laravel::db::{self, col};
 use laravel::http::Json;
 use laravel::model::Relation as _;
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::data::structure::LegalForm;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::seasons::{Season, all_seasons};
@@ -78,14 +78,6 @@ pub struct Saved {
     pub id: Uuid,
 }
 
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct LegalForm {
-    pub code: String,
-    pub name: String,
-    pub has_members: bool,
-    pub can_be_ets: bool,
-}
-
 #[laravel::input]
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Registration {
@@ -141,14 +133,7 @@ pub struct Structure {
 pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
     current.authorize(LegalEntityPolicy::manage, ()).await?;
     let locale = &current.tenant.default_locale;
-    let legal_forms = db::table("platform.legal_form")
-        .select(["code"])
-        .add_select([models::name_in(locale).alias("name")])
-        .add_select(["has_members", "can_be_ets"])
-        .order_by(db::raw!("code = 'other'"))
-        .order_by("name")
-        .get()
-        .await?;
+    let legal_forms = crate::actions::data::structure::legal_forms(locale).await?;
     let entities = models::LegalEntity::query()
         .with(
             models::LegalEntity::registrations
@@ -157,15 +142,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
         .order_by(models::LegalEntity::name)
         .get()
         .await?;
-    // platform.stripe_account non ha la RLS: il join con legal_entity tiene solo l'ente
-    let stripe: Vec<(Uuid, bool)> = db::table("platform.stripe_account as s")
-        .join(
-            "legal_entity as e",
-            col("e.tenant_id").eq(col("s.tenant_id")) & col("e.id").eq(col("s.legal_entity_id")),
-        )
-        .select(["s.legal_entity_id", "s.charges_enabled"])
-        .get()
-        .await?;
+    let stripe = crate::actions::data::structure::stripe_accounts().await?;
     let legal_entities = entities
         .into_iter()
         .map(|e| LegalEntity {
@@ -197,12 +174,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
             payment_instructions: e.payment_instructions,
         })
         .collect();
-    let unit_types = db::table("unit_type")
-        .select(["id", "code"])
-        .add_select([models::name_in(locale).alias("name")])
-        .order_by("name")
-        .get()
-        .await?;
+    let unit_types = crate::actions::data::structure::unit_types(locale).await?;
     Ok(Json(Structure {
         legal_forms,
         legal_entities,

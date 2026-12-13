@@ -85,7 +85,7 @@ async fn rotte_nuove_solo_con_la_sessione_completa(app: laravel::Application) {
         ("GET", "/api/platform/operator-actions".into()),
         ("GET", format!("/api/platform/tenants/{id}")),
         ("POST", format!("/api/platform/tenants/{id}/archive")),
-        ("POST", format!("/api/platform/operators/{id}/reset-2fa")),
+        ("POST", format!("/api/platform/operators/{id}/2fa-reset")),
         ("DELETE", "/api/platform/profile/sessions".into()),
     ];
     for (method, path) in &calls {
@@ -250,10 +250,10 @@ async fn archivia_ripristina_esporta_ed_elimina(app: laravel::Application) {
         code(&call("POST", "/status", Some(json!({"status": "active"}))).await),
         (409, json!("console.archived"))
     );
-    assert_eq!(call("POST", "/restore", None).await.0, 204);
+    assert_eq!(call("POST", "/restoration", None).await.0, 204);
     assert_eq!(reachable(&ctx, &slug).await, 401);
     assert_eq!(
-        code(&call("POST", "/restore", None).await),
+        code(&call("POST", "/restoration", None).await),
         (409, json!("console.not_archived"))
     );
 
@@ -267,7 +267,7 @@ async fn archivia_ripristina_esporta_ed_elimina(app: laravel::Application) {
     .await
     .unwrap();
     assert_eq!(
-        code(&call("POST", "/restore", None).await),
+        code(&call("POST", "/restoration", None).await),
         (409, json!("console.archive_expired"))
     );
 

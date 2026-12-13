@@ -6,26 +6,22 @@
 //! intestata dell'entità.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use axum::http::{HeaderValue, header};
-use axum::response::{IntoResponse, Response};
 use chrono::Datelike;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Inject, Params};
+use laravel::prelude::{Authorizable as _, Params};
 use serde_json::json;
 use uuid::Uuid;
 
 use laravel::model::{create, update};
 
-use crate::AppState;
-use crate::actions::estimates::{ESTIMATES, Estimate, file, one};
-use crate::actions::invoices::{Invoice, InvoiceInput, InvoiceLine, check_lines, total};
+use crate::actions::estimates::{Estimate, one};
+use crate::actions::invoices::{InvoiceLine, check_lines, total};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
 use crate::support::time::{from_naive, to_naive};
 
-fn invalid(why: &str) -> AppError {
+pub(crate) fn invalid(why: &str) -> AppError {
     AppError::InvoiceInvalid(why.into())
 }
 
@@ -83,12 +79,7 @@ async fn party(e: &EstimateInput) -> Result<crate::actions::parties::Pair, AppEr
     responses((status = 200, body = Vec<Estimate>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Estimate>>> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: l'elenco dei preventivi
-    let rows = crate::sql::query_built(&format!(
-        "{ESTIMATES} order by x.issued_on desc, x.number desc"
-    ))
-    .all()
-    .await?;
+    let rows = crate::actions::data::estimates::list().await?;
     Ok(Json(rows))
 }
 
@@ -108,16 +99,7 @@ pub async fn store(
         None => crate::tenancy::today().await?,
     };
     let year = issued_on.year() as i16;
-    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
-    let number: i32 = crate::sql::query("select next_document_number($1, 'estimate', '', $2)")
-        .bind(e.legal_entity_id)
-        .bind(year)
-        .scalar_one()
-        .await
-        .map_err(|err| match crate::sql::db_error(&err) {
-            Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-            _ => err.into(),
-        })?;
+    let number = crate::actions::data::estimates::next_number(e.legal_entity_id, year).await?;
     let id = create!(models::Estimate {
         legal_entity_id: e.legal_entity_id,
         organization_id: party.organization_id,
@@ -175,117 +157,4 @@ pub async fn update(
     }
     let saved = one(id).await?;
     Ok(Json(saved))
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct EstimateStatus {
-    /// `open`, `accepted` o `rejected`.
-    pub status: String,
-}
-
-/// Accetta, rifiuta o riapre un preventivo non ancora fatturato. Permesso `payment.record`.
-#[utoipa::path(post, path = "/estimates/{estimate}/status", tag = "money", params(("estimate" = Uuid, Path)),
-    request_body = EstimateStatus, security(("session" = [])),
-    responses((status = 200, body = Estimate), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
-pub async fn change_status(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-    Valid(s): Valid<EstimateStatus>,
-) -> laravel::Result<Json<Estimate>> {
-    if !["open", "accepted", "rejected"].contains(&s.status.as_str()) {
-        return Err(invalid("stato: aperto, accettato o rifiutato").into());
-    }
-    current.authorize(PaymentPolicy::record, ()).await?;
-    let not_invoiced = models::Estimate::query()
-        .filter(models::Estimate::id.eq(id))
-        .filter(models::Estimate::status.ne("invoiced"));
-    let done = update!(not_invoiced { status: &s.status }).await?;
-    if done == 0 {
-        one(id).await?;
-        return Err(invalid("il preventivo è già diventato una fattura").into());
-    }
-    let saved = one(id).await?;
-    Ok(Json(saved))
-}
-
-/// Trasforma il preventivo in fattura, con le stesse righe e la data di oggi; la fattura resta
-/// collegata e il preventivo non cambia più. Permesso `payment.record`.
-#[utoipa::path(post, path = "/estimates/{estimate}/invoice", tag = "money", params(("estimate" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 201, body = Invoice),
-              (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`): rifiutato, già fatturato, o fattura non valida"),
-              (status = 404, body = ErrorBody)))]
-pub async fn invoice(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<Created<Invoice>> {
-    current.authorize(PaymentPolicy::record, ()).await?;
-    // il lucchetto sul preventivo: due clic non fanno due fatture
-    let estimate = models::Estimate::query()
-        .filter(models::Estimate::id.eq(id))
-        .lock_for_update()
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let (entity, organization, person, status) = (
-        estimate.legal_entity_id,
-        estimate.organization_id,
-        estimate.person_id,
-        estimate.status,
-    );
-    let lines: Vec<InvoiceLine> = serde_json::from_value(estimate.lines)
-        .map_err(|err| AppError::Internal(err.to_string()))?;
-    match status.as_str() {
-        "invoiced" => return Err(invalid("il preventivo è già diventato una fattura").into()),
-        "rejected" => return Err(invalid("il preventivo è stato rifiutato").into()),
-        _ => {}
-    }
-    let invoice = crate::actions::invoices::create(InvoiceInput {
-        legal_entity_id: entity,
-        party_id: person.or(organization),
-        issued_on: None,
-        lines,
-        tax_regime: None,
-    })
-    .await?;
-    update!(models::Estimate::query().filter(models::Estimate::id.eq(id)) {
-        status: "invoiced",
-        invoice_id: invoice.id,
-    })
-    .await?;
-    crate::events::emit(
-        "estimate.invoiced",
-        "estimate",
-        id,
-        json!({"invoice_id": invoice.id}),
-    )
-    .await?;
-    Ok(Created(invoice))
-}
-
-/// Il preventivo in PDF, con la carta intestata dell'entità. Permesso `person.read`.
-#[utoipa::path(get, path = "/estimates/{estimate}/pdf", tag = "money", params(("estimate" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, description = "PDF", content_type = "application/pdf"),
-              (status = 404, body = ErrorBody), (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
-pub async fn pdf(
-    state: Inject<AppState>,
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> Result<Response, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let (bytes, name) = file(&state, &current.tenant, id).await?;
-    let mut res = bytes.into_response();
-    res.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/pdf"),
-    );
-    res.headers_mut().insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_str(&format!("inline; filename=\"{name}\""))
-            .map_err(|err| AppError::Internal(err.to_string()))?,
-    );
-    Ok(res)
 }

@@ -6,7 +6,6 @@
 use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
-use laravel::db::{self, col, values};
 use laravel::http::Json;
 use laravel::prelude::Inject;
 use serde::Serialize;
@@ -71,21 +70,17 @@ pub(crate) async fn open_session(
 ) -> laravel::Result<CookieJar> {
     let token = new_token();
     let minutes = stage.minutes();
-    db::table("platform.operator_session")
-        .insert(values! {
-            operator_id: operator_id,
-            token_hash: token_hash(&token),
-            stage: stage.as_str(),
-            expires_at: db::raw!("now() + make_interval(mins => {minutes}::int)"),
-            ip: client.ip.as_deref(),
-            user_agent: client.user_agent.as_deref(),
-        })
-        .await?;
+    crate::actions::data::platform_sessions::insert_session(
+        operator_id,
+        token_hash(&token),
+        stage.as_str(),
+        minutes,
+        client.ip.as_deref(),
+        client.user_agent.as_deref(),
+    )
+    .await?;
     if stage == OperatorStage::Active {
-        db::table("platform.operator")
-            .filter(col("id").eq(operator_id))
-            .update(values! { last_login_at: db::raw!("(now() at time zone 'utc')") })
-            .await?;
+        crate::actions::data::platform_sessions::touch_last_login(operator_id).await?;
     }
     let cookie = Cookie::build((COOKIE, token))
         .http_only(true)
@@ -129,16 +124,7 @@ pub async fn store(
     count_attempt(&l.email).await?;
     let email = &l.email;
     // un invitato non ha ancora la password: per lui l'accesso fallisce come per un'email sconosciuta
-    let row: Option<(Uuid, String, Option<String>, bool)> = db::table("platform.operator")
-        .select((
-            "id",
-            "name",
-            "password_hash",
-            db::raw!("totp_confirmed_at is not null").alias("two_factor"),
-        ))
-        .filter(db::raw!("email = lower(trim({email}))") & col("active").eq(true))
-        .first()
-        .await?;
+    let row = crate::actions::data::platform_sessions::active_operator(email).await?;
     let hash = row.as_ref().and_then(|(_, _, hash, _)| hash.as_deref());
     let checked = crate::auth::check_password(&l.password, hash).await;
     let Some((id, name, _, two_factor)) =
@@ -147,10 +133,11 @@ pub async fn store(
         return Err(AppError::InvalidCredentials.into());
     };
     if checked == crate::auth::Checked::Rehash {
-        db::table("platform.operator")
-            .filter(col("id").eq(id))
-            .update(values! { password_hash: crate::auth::hash_password(&l.password).await? })
-            .await?;
+        crate::actions::data::platform_sessions::set_password_hash(
+            id,
+            crate::auth::hash_password(&l.password).await?,
+        )
+        .await?;
     }
     let stage = if two_factor {
         OperatorStage::Challenge
@@ -180,10 +167,7 @@ pub async fn show(session: OperatorSession) -> Json<OperatorMe> {
 #[utoipa::path(post, path = "/platform/logout", tag = "platform", responses((status = 204)))]
 pub async fn destroy(jar: CookieJar) -> laravel::Result<(CookieJar, StatusCode)> {
     if let Some(c) = jar.get(COOKIE) {
-        db::table("platform.operator_session")
-            .filter(col("token_hash").eq(token_hash(c.value())))
-            .delete()
-            .await?;
+        crate::actions::data::platform_sessions::delete_session(token_hash(c.value())).await?;
     }
     Ok((
         jar.remove(Cookie::build(COOKIE).path("/api/platform")),

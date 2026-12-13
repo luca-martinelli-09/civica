@@ -2,10 +2,9 @@
 //! una delega temporanea è un'assegnazione con la data di fine.
 
 use crate::http::Valid;
-use laravel::db::{self, values};
-use laravel::http::{Created, NoContent};
+use laravel::http::Created;
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::prelude::Authorizable as _;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -14,7 +13,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::http::handlers::roles::RoleSaved;
 use crate::models::{self, RoleAssignment, RolePolicy};
-use crate::sql::Fetch as _;
 use crate::support::time::from_naive;
 
 #[laravel::input]
@@ -89,54 +87,4 @@ pub async fn store(
     )
     .await?;
     Ok(Created(RoleSaved { id }))
-}
-
-/// Toglie un ruolo da oggi: l'assegnazione resta nello storico con la data di fine (o sparisce se
-/// non era ancora cominciata). L'ultimo amministratore non si toglie. Permesso `role.manage`.
-#[utoipa::path(post, path = "/role-assignments/{role_assignment}/end", tag = "roles", params(("role_assignment" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204, description = "Tolto"),
-              (status = 400, body = ErrorBody, description = "`role.last_admin`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-// prima si contano gli amministratori bloccandoli, poi si cerca l'assegnazione: niente binding
-pub async fn end(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<NoContent> {
-    current.authorize(RolePolicy::manage, ()).await?;
-    // le assegnazioni del ruolo admin si contano bloccandole: due rimozioni insieme non lasciano l'ente senza
-    // SQL: CTE con `for update` sulle assegnazioni dell'admin
-    let last_admin: bool = crate::sql::query(
-        "with admins as (
-             select ra.id from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
-             where r.is_system and r.key = 'admin' and num_nonnulls(ra.legal_entity_id, ra.section_id, ra.offer_id) = 0
-               and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
-             for update of ra)
-         select $1 in (select id from admins) and (select count(*) from admins) = 1",
-    )
-    .bind(id).scalar_one()
-    .await?;
-    if last_admin {
-        return Err(AppError::LastAdmin.into());
-    }
-    let assignment = RoleAssignment::query()
-        .filter(RoleAssignment::id.eq(id))
-        .filter(db::raw!(
-            "valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date"
-        ))
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    // cominciata: resta nello storico, finita ieri; non ancora cominciata: sparisce
-    let ended = RoleAssignment::query()
-        .filter(RoleAssignment::id.eq(id))
-        .filter(db::raw!(
-            "valid_from < (now() at time zone 'Europe/Rome')::date"
-        ))
-        .update_values(
-            values! { valid_to: db::raw!("(now() at time zone 'Europe/Rome')::date - 1") },
-        )
-        .await?;
-    if ended == 0 {
-        assignment.delete().await?;
-    }
-    events::emit("role.unassigned", "role_assignment", id, json!({})).await?;
-    Ok(NoContent)
 }

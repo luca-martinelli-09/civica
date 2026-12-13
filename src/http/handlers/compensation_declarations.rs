@@ -1,7 +1,6 @@
 //! Compensi di lavoro sportivo ricevuti da altri enti, dichiarati dal collaboratore.
 
 use crate::http::Valid;
-use laravel::db::{self, values};
 use laravel::http::NoContent;
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
@@ -31,19 +30,11 @@ pub async fn update(
         return Err(AppError::StaffInvalid("anno e importo".into()).into());
     }
     current.authorize(StaffPolicy::edit_person, &person).await?;
-    db::table("compensation_declaration")
-        .upsert(
-            values! {
-                person_id: person,
-                year: d.year,
-                other_entities_cents: d.other_entities_cents,
-            },
-            ["tenant_id", "person_id", "year"],
-            values! {
-                other_entities_cents: db::excluded("other_entities_cents"),
-                declared_on: db::raw!("(now() at time zone 'Europe/Rome')::date"),
-            },
-        )
-        .await?;
+    crate::actions::data::compensation_declarations::declare(
+        person,
+        d.year,
+        d.other_entities_cents,
+    )
+    .await?;
     Ok(NoContent)
 }

@@ -191,7 +191,7 @@ async fn passaggio_di_gruppo_nello_storico(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/conditions/person/check",
+        "/api/conditions/person/checks",
         Some(json!({"person_id": leo,
         "condition": {"field": "person.standing_groups", "op": "contains", "value": "banda"}})),
     )

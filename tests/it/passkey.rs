@@ -20,7 +20,7 @@ async fn register(ctx: &Ctx, slug: &str, cookie: &str) -> (SoftPasskey, String, 
         &ctx.app,
         "POST",
         slug,
-        "/api/auth/passkeys/register",
+        "/api/auth/passkeys/register/challenge",
         Some(cookie),
         None,
     )
@@ -63,7 +63,7 @@ async fn sign_in(
         &ctx.app,
         "POST",
         slug,
-        "/api/auth/passkeys/login",
+        "/api/auth/passkeys/login/challenge",
         None,
         None,
     )

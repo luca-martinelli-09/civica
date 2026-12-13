@@ -1,21 +1,19 @@
 //! Spese pagate da un conto.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::db::{self, col};
 use laravel::model::create;
 
 use crate::actions::ledger::{classify, invalid, unclassify};
-use crate::actions::media::Collection;
 use crate::actions::movement_edits::{remove, unlink_bank};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, LedgerPolicy};
+
+pub use crate::actions::data::expenses::Expense;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -84,18 +82,18 @@ pub async fn update(
     current.authorize(LedgerPolicy::manage, ()).await?;
     unlink_bank("expense", id).await?;
     let party = crate::actions::parties::pair(e.party_id).await?;
-    let done = db::table("expense")
-        .filter(col("id").eq(id))
-        .update(laravel::db::values! {
-            cash_account_id: e.cash_account_id,
-            organization_id: party.organization_id,
-            person_id: party.person_id,
-            supplier: e.supplier.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()),
-            description: e.description.trim(),
-            amount_cents: e.amount_cents,
-            paid_on: e.paid_on,
-        })
-        .await?;
+    let done = crate::actions::data::expenses::update(
+        id,
+        e.cash_account_id,
+        &party,
+        e.supplier
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty()),
+        e.description.trim(),
+        e.amount_cents,
+        e.paid_on,
+    )
+    .await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
     }
@@ -119,31 +117,11 @@ pub async fn destroy(
     Ok(NoContent)
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Expense {
-    pub id: Uuid,
-    pub has_attachment: bool,
-    /// Il fornitore in anagrafica, per modificare la spesa.
-    pub party_id: Option<Uuid>,
-    /// Il fornitore senza scheda.
-    pub supplier: Option<String>,
-}
-
 /// Le spese, con il fornitore e se hanno il giustificativo. Permesso `ledger.manage`.
 #[utoipa::path(get, path = "/expenses", tag = "ledger", security(("session" = [])),
     responses((status = 200, body = Vec<Expense>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Expense>>> {
     current.authorize(LedgerPolicy::manage, ()).await?;
-    // SQL: il giustificativo è una riga di media della spesa
-    let rows = crate::sql::query(
-        "select e.id, exists (select 1 from media x where x.model_type = $1 and x.model_id = e.id
-                              and x.collection = $2) as has_attachment,
-                e.party_id, e.supplier
-         from expense e order by e.paid_on desc",
-    )
-    .bind(Collection::ExpenseAttachment.model_type())
-    .bind(Collection::ExpenseAttachment.name())
-    .all()
-    .await?;
+    let rows = crate::actions::data::expenses::list().await?;
     Ok(Json(rows))
 }

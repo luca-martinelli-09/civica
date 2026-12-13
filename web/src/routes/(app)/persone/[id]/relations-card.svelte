@@ -74,7 +74,7 @@
 	const end = (r: R) =>
 		(confirmation = {
 			title: m.relations_end({ name: r.other_name }),
-			run: () => api(`/person-relations/${r.id}/end`, { method: 'POST' })
+			run: () => api(`/person-relations/${r.id}/ending`, { method: 'POST' })
 		});
 	const columns: Column<R>[] = [
 		{ label: m.members_person(), cell: nameCell, primary: true },

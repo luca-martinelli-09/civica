@@ -2,14 +2,13 @@
 //! d'accesso.
 
 use chrono::{DateTime, Utc};
-use laravel::db::{self, col, values};
-use laravel::http::{Json, NoContent};
+use laravel::http::Json;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::notifications::{PRIVATE_TEMPLATES, excerpt};
+use crate::actions::data::notifications as data;
+use crate::actions::notifications::excerpt;
 use crate::auth::CurrentAccount;
-use crate::sql::Fetch as _;
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Notification {
@@ -34,32 +33,8 @@ pub struct NotificationCenter {
 #[utoipa::path(get, path = "/notifications", tag = "portal", security(("session" = [])),
     responses((status = 200, body = NotificationCenter)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<NotificationCenter>> {
-    let filter = format!(
-        "m.person_id = $1 and m.channel = 'email' and m.status in ('queued', 'sent')
-         and m.template not like 'auth-%' and m.template <> all('{{{}}}')
-         and not exists (select 1 from jsonb_object_keys(m.payload) k
-                         where starts_with(k, '{}') and k <> 'secret_unsubscribe')",
-        PRIVATE_TEMPLATES.join(","),
-        crate::messages::SECRET_PREFIX
-    );
-    // SQL: le chiavi del payload (`jsonb_object_keys`) e la lettura dell'account, date del contratto
-    let rows: Vec<(Uuid, String, String, serde_json::Value, DateTime<Utc>, bool)> =
-        crate::sql::query_built(&format!(
-            "select m.id, m.template, m.locale, m.payload, m.queued_at at time zone 'UTC',
-                    m.queued_at > coalesce((select notifications_seen_at from account where id = $2), '-infinity')
-             from message m where {filter} order by m.queued_at desc limit 30"
-        ))
-        .bind(current.person_id)
-        .bind(current.id).all()
-        .await?;
-    // SQL: lo stesso filtro, contato
-    let unread: i64 = crate::sql::query_built(&format!(
-        "select count(*) from message m where {filter}
-           and m.queued_at > coalesce((select notifications_seen_at from account where id = $2), '-infinity')"
-    ))
-    .bind(current.person_id)
-    .bind(current.id).scalar_one()
-    .await?;
+    let rows = data::recent(current.person_id, current.id).await?;
+    let unread = data::unread(current.person_id, current.id).await?;
     let items = rows
         .into_iter()
         .map(|(id, template, locale, mut payload, queued_at, unread)| {
@@ -81,16 +56,4 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Notification
         })
         .collect();
     Ok(Json(NotificationCenter { unread, items }))
-}
-
-/// Segna come viste tutte le comunicazioni ricevute fin qui. Basta l'accesso.
-#[utoipa::path(post, path = "/notifications/seen", tag = "portal", security(("session" = [])),
-    responses((status = 204)))]
-pub async fn mark_seen(current: CurrentAccount) -> laravel::Result<NoContent> {
-    // l'ora del database, la stessa di `queued_at` con cui si confronta
-    db::table("account")
-        .filter(col("id").eq(current.id))
-        .update(values! { notifications_seen_at: db::raw!("now()") })
-        .await?;
-    Ok(NoContent)
 }

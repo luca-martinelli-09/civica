@@ -164,7 +164,7 @@ async fn fusione_annullabile(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/merges/{merge_id}/undo"),
+        &format!("/api/merges/{merge_id}/reversal"),
         None,
     )
     .await;
@@ -198,7 +198,7 @@ async fn fusione_annullabile(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/merges/{merge_id}/undo"),
+        &format!("/api/merges/{merge_id}/reversal"),
         None,
     )
     .await;
@@ -413,7 +413,14 @@ async fn fusione_con_cose_da_fare(app: laravel::Application) {
         "un solo assegnato dopo la fusione"
     );
     let id = merged.body["id"].as_str().unwrap();
-    let undo = call(&ctx, &c, "POST", &format!("/api/merges/{id}/undo"), None).await;
+    let undo = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/merges/{id}/reversal"),
+        None,
+    )
+    .await;
     assert_eq!(undo.status, StatusCode::NO_CONTENT);
     assert_eq!(
         assignees(&ctx, &c, &task).await,
@@ -466,7 +473,14 @@ async fn fusione_con_solo_il_doppione_assegnato(app: laravel::Application) {
         "passa a chi resta"
     );
     let id = merged.body["id"].as_str().unwrap();
-    let undo = call(&ctx, &c, "POST", &format!("/api/merges/{id}/undo"), None).await;
+    let undo = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/merges/{id}/reversal"),
+        None,
+    )
+    .await;
     assert_eq!(undo.status, StatusCode::NO_CONTENT, "{}", undo.body);
     assert_eq!(
         who(&ctx, &c, &task).await,
@@ -566,7 +580,7 @@ async fn merge(ctx: &Ctx, c: &str, a: &str, b: &str) -> String {
 }
 
 async fn undo(ctx: &Ctx, c: &str, id: &str) {
-    let u = call(ctx, c, "POST", &format!("/api/merges/{id}/undo"), None).await;
+    let u = call(ctx, c, "POST", &format!("/api/merges/{id}/reversal"), None).await;
     assert_eq!(u.status, StatusCode::NO_CONTENT, "{}", u.body);
 }
 

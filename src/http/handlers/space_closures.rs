@@ -2,8 +2,6 @@
 //! Comune.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use laravel::db::{self, col};
 use laravel::http::{Created, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
@@ -42,17 +40,13 @@ pub async fn store(
     }
     current.authorize(SpacePolicy::manage, ()).await?;
     let (starts_at, ends_at) = (to_utc(c.starts_at), to_utc(c.ends_at));
-    // SQL: gli istanti sono `timestamp` in UTC, da un parametro con fuso
-    let id: Uuid = crate::sql::query(
-        "insert into space_closure (space_id, starts_at, ends_at, reason, created_by_account_id)
-         values ($1, $2::timestamptz at time zone 'UTC', $3::timestamptz at time zone 'UTC', $4, $5) returning id",
+    let id = crate::actions::data::space_closures::insert(
+        space,
+        starts_at,
+        ends_at,
+        c.reason.trim(),
+        current.id,
     )
-    .bind(space)
-    .bind(starts_at)
-    .bind(ends_at)
-    .bind(c.reason.trim())
-    .bind(current.id)
-    .scalar_one()
     .await
     .map_err(|e| match crate::sql::db_error(&e) {
         Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
@@ -74,10 +68,7 @@ pub async fn destroy(
 ) -> laravel::Result<NoContent> {
     current.authorize(SpacePolicy::manage, ()).await?;
     release("closure", id).await?;
-    let done = db::table("space_closure")
-        .filter(col("id").eq(id))
-        .delete()
-        .await?;
+    let done = crate::actions::data::space_closures::delete(id).await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
     }

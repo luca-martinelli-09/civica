@@ -10,7 +10,6 @@ use crate::actions::custom_fields::{i18n, valid_code};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::NoticePolicy;
-use crate::sql::Fetch as _;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -59,17 +58,16 @@ pub async fn store(
     if is_builtin(&code) {
         return Err(AppError::ConsentKindCodeTaken.into());
     }
-    // SQL: il nome in jsonb
-    crate::sql::query("insert into consent_kind (code, name_i18n, required) values ($1, $2, $3)")
-        .bind(&code)
-        .bind(i18n(&current.tenant.default_locale, name))
-        .bind(input.required)
-        .exec()
-        .await
-        .map_err(|e| match laravel::db::is_unique_violation(&e) {
-            true => AppError::ConsentKindCodeTaken,
-            false => e.into(),
-        })?;
+    crate::actions::data::consent_kinds::insert(
+        &code,
+        i18n(&current.tenant.default_locale, name),
+        input.required,
+    )
+    .await
+    .map_err(|e| match laravel::db::is_unique_violation(&e) {
+        true => AppError::ConsentKindCodeTaken,
+        false => e.into(),
+    })?;
     Ok(Created(ConsentKind {
         code,
         name: Some(name.into()),
@@ -101,25 +99,14 @@ pub async fn update(
     }
     current.authorize(NoticePolicy::create, ()).await?;
     let name = name.map(|n| i18n(&current.tenant.default_locale, n));
-    // SQL: `on conflict` e l'archiviazione che tiene la data della prima volta
-    let sql = if builtin {
-        "insert into consent_kind (code, name_i18n, required, archived_at)
-         values ($1, $2, $3, case when $4 then (now() at time zone 'utc') end)
-         on conflict (tenant_id, code) do update set name_i18n = excluded.name_i18n,
-             required = excluded.required,
-             archived_at = case when $4 then coalesce(consent_kind.archived_at, excluded.archived_at) end"
-    } else {
-        "update consent_kind set name_i18n = $2, required = $3,
-             archived_at = case when $4 then coalesce(archived_at, (now() at time zone 'utc')) end
-         where code = $1"
-    };
-    let touched = crate::sql::query(sql)
-        .bind(&code)
-        .bind(name)
-        .bind(change.required)
-        .bind(change.archived)
-        .exec()
-        .await?;
+    let touched = crate::actions::data::consent_kinds::save(
+        &code,
+        builtin,
+        name,
+        change.required,
+        change.archived,
+    )
+    .await?;
     if touched == 0 {
         return Err(AppError::NotFound.into());
     }

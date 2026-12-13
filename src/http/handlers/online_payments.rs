@@ -12,7 +12,6 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{PaymentPolicy, Person};
-use crate::sql::Fetch as _;
 use serde_json::json;
 
 #[laravel::input]
@@ -70,16 +69,8 @@ async fn email_link(
 ) -> Result<(), AppError> {
     let person = Person::find(payer).await?.ok_or(AppError::NotFound)?;
     let email = person.email.clone().ok_or(AppError::PersonWithoutEmail)?;
-    // SQL: le descrizioni degli addebiti delle rate e la prenotazione che ne ha uno
-    let (description, booking): (String, Option<Uuid>) = crate::sql::query(
-        "select string_agg(distinct c.description, ', '), (array_agg(b.id) filter (where b.id is not null))[1]
-         from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         left join booking b on b.tenant_id = c.tenant_id and b.charge_id = c.id
-         where i.id = any($1)",
-    )
-    .bind(installments)
-    .one()
-    .await?;
+    let (description, booking) =
+        crate::actions::data::online_payments::link_details(installments).await?;
     let amount = format!("{},{:02} €", out.amount_cents / 100, out.amount_cents % 100);
     enqueue_email(NewEmail {
         person_id: Some(person.id),

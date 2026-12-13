@@ -100,7 +100,7 @@
 	let reading = $state<Schemas['PortalConduct'] | null>(null);
 	let readOpen = $state(false);
 	const accept = async () => {
-		await api('/portal/conduct/accept', {
+		await api('/portal/conduct/acceptance', {
 			method: 'POST',
 			body: {
 				conduct_code_id: reading!.code.id,

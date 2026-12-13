@@ -1,13 +1,11 @@
 //! Persone dell'ente: elenco con ricerca, ordinamento e pagine; scheda, creazione e modifica con
 //! il controllo del codice fiscale.
 
-use std::collections::HashMap;
-
 use crate::http::Query;
 use crate::http::Valid;
 use chrono::{DateTime, NaiveDate, Utc};
+use laravel::db;
 use laravel::db::sqlx::AssertSqlSafe;
-use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::update;
 use laravel::prelude::Authorizable;
@@ -15,6 +13,7 @@ use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::actions::data::persons as data;
 use crate::actions::media::{self, Collection};
 use crate::actions::party_filters::{PartyFilters, conditions};
 use crate::actions::persons::{PersonInput, store as insert, tax_code_taken, validate};
@@ -94,7 +93,7 @@ pub async fn index(
         .offset(u64::try_from(page.offset()).unwrap_or_default())
         .get()
         .await?;
-    let lights = document_lights(&people).await?;
+    let lights = data::document_lights(&people).await?;
     let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
     let photos = media::latest_ids(Collection::PartyPhoto, &ids).await?;
     let items = people
@@ -143,28 +142,6 @@ fn ordering(sort: Option<&str>) -> Option<&'static [(&'static str, bool)]> {
         "last_name" => &[("lower(last_name)", false), ("lower(first_name)", false)],
         _ => return None,
     })
-}
-
-/// Il semaforo dei documenti di ogni persona della pagina.
-async fn document_lights(people: &[models::Person]) -> laravel::Result<HashMap<Uuid, String>> {
-    let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
-    let sql = format!(
-        "select p.id, {} as light from person p where p.id = any($1)",
-        crate::actions::documents::light_of("p.id")
-    );
-    let rows = db::default_connection_for::<db::sqlx::Postgres>()?
-        .query(AssertSqlSafe(sql))
-        .bind(ids)
-        .select()
-        .await?;
-    let mut lights = HashMap::new();
-    for row in rows {
-        use db::sqlx::Row as _;
-        if let Some(light) = row.try_get::<Option<String>, _>("light")? {
-            lights.insert(row.try_get("id")?, light);
-        }
-    }
-    Ok(lights)
 }
 
 /// Le righe con l'indirizzo della foto, preso con una sola query.
@@ -239,17 +216,9 @@ pub struct Person {
 
 /// La scheda: i dati della persona, lo stato del suo account e se la sua email è bloccata.
 async fn card(p: models::Person) -> laravel::Result<Person> {
-    let account_status: Option<String> = db::table("account")
-        .filter(col("person_id").eq(p.id))
-        .value("status")
-        .await?;
+    let account_status = data::account_status(p.id).await?;
     let email_suppressed = match p.email.as_deref() {
-        Some(email) => {
-            db::table("platform.email_suppression")
-                .filter(col("email").eq(email.to_lowercase()) & col("suppressed").eq(true))
-                .exists()
-                .await?
-        }
+        Some(email) => data::email_suppressed(email).await?,
         None => false,
     };
     let photo = media::first(Collection::PartyPhoto, p.id).await?;

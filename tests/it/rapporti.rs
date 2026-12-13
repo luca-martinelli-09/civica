@@ -283,7 +283,7 @@ async fn animatore_minorenne_con_autorizzazione(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/person-relationships/{rel}/end"),
+        &format!("/api/person-relationships/{rel}/ending"),
         None,
     )
     .await;

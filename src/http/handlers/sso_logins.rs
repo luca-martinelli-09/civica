@@ -4,7 +4,6 @@
 use crate::http::Query;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Redirect, Response};
-use laravel::db::{self, values};
 use laravel::prelude::{Inject, Params};
 
 use crate::AppState;
@@ -12,7 +11,6 @@ use crate::actions::domains::{safe_next, url_escape};
 use crate::actions::sso::{Pending, login_from_provider, pkce_challenge};
 use crate::auth::{new_token, token_hash};
 use crate::error::AppError;
-use crate::sql::Fetch as _;
 use crate::tenancy::{Tenant, origin};
 
 #[laravel::query]
@@ -37,21 +35,16 @@ pub async fn start(
 ) -> laravel::Result<Redirect> {
     let p = state.sso.provider(&provider).ok_or(AppError::NotFound)?;
     let (state_token, nonce, verifier) = (new_token(), new_token(), new_token());
-    db::table("platform.sso_state")
-        .filter(db::raw!("expires_at < now()"))
-        .delete()
-        .await?;
-    db::table("platform.sso_state")
-        .insert(values! {
-            state_hash: token_hash(&state_token),
-            tenant_id: tenant.id,
-            provider: p.id,
-            nonce: &nonce,
-            code_verifier: &verifier,
-            return_origin: origin(&headers, state.secure_cookies),
-            next_path: safe_next(q.next.as_deref()),
-        })
-        .await?;
+    crate::actions::data::sso_logins::save_state(
+        token_hash(&state_token),
+        tenant.id,
+        p.id,
+        &nonce,
+        &verifier,
+        origin(&headers, state.secure_cookies),
+        safe_next(q.next.as_deref()),
+    )
+    .await?;
     let url = format!(
         "{}?response_type=code&scope=openid%20email%20profile&client_id={}&redirect_uri={}&state={state_token}&nonce={nonce}&code_challenge={}&code_challenge_method=S256&prompt=select_account",
         p.authorize_url,
@@ -84,15 +77,9 @@ pub async fn callback(
     let Some(state_token) = q.state else {
         return Err(AppError::SsoFailed.into());
     };
-    // SQL: `delete … returning`: lo stato si consuma nella stessa istruzione che lo legge
-    let pending: Pending = crate::sql::query(
-        "delete from platform.sso_state where state_hash = $1 and expires_at > now()
-         returning tenant_id, provider, nonce, code_verifier, return_origin, next_path",
-    )
-    .bind(token_hash(&state_token))
-    .optional()
-    .await?
-    .ok_or(AppError::SsoFailed)?;
+    let pending: Pending = crate::actions::data::sso_logins::take_state(token_hash(&state_token))
+        .await?
+        .ok_or(AppError::SsoFailed)?;
     let back = |code: &str| {
         Redirect::to(&format!(
             "{}/login?sso={}",

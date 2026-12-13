@@ -4,10 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::http::Valid;
-use chrono::{DateTime, Utc};
-use laravel::db::{self, col, values};
-use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::Params;
+use laravel::http::{Created, Json};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -16,37 +13,9 @@ use crate::actions::oauth::{AREAS, Level, level_map, levels};
 use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{API_KEY_MANAGE, ROLE_MANAGE};
-use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct ApiKey {
-    pub id: Uuid,
-    pub name: String,
-    pub description: Option<String>,
-    /// L'inizio della chiave, per riconoscerla.
-    pub prefix: String,
-    /// Il livello in ogni area (`actions::oauth::AREAS`).
-    #[sqlx(json)]
-    pub levels: BTreeMap<String, Level>,
-    /// I permessi di `/v1` delle chiavi di prima dei livelli: valgono Lettura in `activities`.
-    #[sqlx(json)]
-    #[serde(skip)]
-    pub scopes: Vec<String>,
-    /// Chi l'ha creata: la chiave agisce come il suo account.
-    pub created_by: Option<String>,
-    /// Indirizzi IP o reti CIDR da cui la chiave vale; vuoto = da ovunque.
-    #[sqlx(json)]
-    pub allowed_ips: Vec<String>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub expires_at: Option<DateTime<Utc>>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub created_at: DateTime<Utc>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub last_used_at: Option<DateTime<Utc>>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub revoked_at: Option<DateTime<Utc>>,
-}
+pub use crate::actions::data::api_keys::ApiKey;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ApiKeys {
@@ -60,18 +29,7 @@ pub struct ApiKeys {
     responses((status = 200, body = ApiKeys)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<ApiKeys>> {
     current.require(API_KEY_MANAGE).await?;
-    // SQL: il query builder non legge il jsonb in un `Vec`
-    let rows: Vec<ApiKey> = crate::sql::query(
-        "select k.id, k.name, k.description, k.prefix, k.levels, k.scopes, k.allowed_ips, k.expires_at,
-                k.created_at, k.last_used_at, k.revoked_at,
-                coalesce(pe.first_name || ' ' || pe.last_name, a.email) as created_by
-         from api_key k
-         left join account a on a.tenant_id = k.tenant_id and a.id = k.created_by_account_id
-         left join person pe on pe.tenant_id = a.tenant_id and pe.id = a.person_id
-         order by k.revoked_at is not null, k.created_at desc",
-    )
-    .all()
-    .await?;
+    let rows = crate::actions::data::api_keys::list().await?;
     let keys = rows
         .into_iter()
         .map(|k| ApiKey {
@@ -155,40 +113,16 @@ pub async fn store(
     if writes {
         current.require(ROLE_MANAGE).await?;
     }
-    // SQL: i livelli sono un jsonb, che il query builder non lega
-    let id = crate::sql::query(
-        "insert into api_key (name, description, prefix, token_hash, scopes, levels, expires_at,
-                              allowed_ips, created_by_account_id)
-         values ($1, nullif(trim($2), ''), $3, $4, '[]', $5, $6, $7, $8)
-         returning id",
+    let id = crate::actions::data::api_keys::insert(
+        k.name.trim(),
+        k.description.as_deref(),
+        &token[..12],
+        token_hash(&token),
+        serde_json::json!(level_map(&given)),
+        expires_at.map(|at| at.naive_utc()),
+        serde_json::json!(ips),
+        current.id,
     )
-    .bind(k.name.trim())
-    .bind(k.description.as_deref())
-    .bind(&token[..12])
-    .bind(token_hash(&token))
-    .bind(serde_json::json!(level_map(&given)))
-    .bind(expires_at.map(|at| at.naive_utc()))
-    .bind(serde_json::json!(ips))
-    .bind(current.id)
-    .scalar_one()
     .await?;
     Ok(Created(CreatedApiKey { id, token }))
-}
-
-/// Revoca una chiave: da subito non apre più nulla. Permesso `api_key.manage`.
-#[utoipa::path(post, path = "/api-keys/{api_key}/revoke", tag = "public-api", params(("api_key" = Uuid, Path)),
-    security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn revoke(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<NoContent> {
-    current.require(API_KEY_MANAGE).await?;
-    let done = db::table("api_key")
-        .filter(col("id").eq(id) & col("revoked_at").is_null())
-        .update(values! { revoked_at: db::raw!("now()") })
-        .await?;
-    if done == 0 {
-        return Err(AppError::NotFound.into());
-    }
-    Ok(NoContent)
 }

@@ -177,7 +177,7 @@ pub async fn build(
         )
         .map_err(|e| e.to_string())?;
         let code = totp.generate_current().map_err(|e| e.to_string())?;
-        api.ok("POST", "/auth/2fa/enable", Some(json!({"code": code})))
+        api.ok("POST", "/auth/2fa/activation", Some(json!({"code": code})))
             .await?;
     }
 

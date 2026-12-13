@@ -37,13 +37,13 @@
 		try {
 			const body = { code } satisfies Schemas['CodeRequest'];
 			if (stage === 'setup') {
-				const res = await api<Schemas['RecoveryCodes']>('/platform/2fa/confirm', {
+				const res = await api<Schemas['RecoveryCodes']>('/platform/2fa/confirmation', {
 					method: 'POST',
 					body
 				});
 				recoveryCodes = res.recovery_codes;
 			} else {
-				await api('/platform/2fa/verify', { method: 'POST', body });
+				await api('/platform/2fa/verification', { method: 'POST', body });
 				ondone();
 			}
 		} catch (err) {

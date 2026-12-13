@@ -1,11 +1,9 @@
 //! Cariche: nomina e chiusura, coi ruoli del gestionale che concedono.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use laravel::db::{self, values};
-use laravel::http::{Created, NoContent};
-use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::http::Created;
+use laravel::model::create;
+use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
 use crate::actions::governance::ensure_defaults;
@@ -72,65 +70,6 @@ pub async fn store(
     })
     .await?
     .id;
-    grant_roles(id).await?;
+    crate::actions::data::offices::grant_roles(id).await?;
     Ok(Created(Saved { id }))
-}
-
-/// I ruoli che la carica concede all'account della persona, fino a fine mandato. Senza account,
-/// la persona compare fra quelle da invitare negli avvisi della governance.
-async fn grant_roles(office: Uuid) -> Result<(), AppError> {
-    // SQL: `insert … select` con le chiavi dei ruoli dall'array jsonb (`jsonb_array_elements_text`)
-    crate::sql::query(
-        "insert into role_assignment (account_id, role_id, valid_from, valid_to, office_id, note)
-         select a.id, r.id, o.starts_on, coalesce(o.ended_on, o.term_ends_on), o.id, 'Carica'
-         from office o
-         join option_list l on l.tenant_id = o.tenant_id and l.code = 'office_roles'
-         join option_item i on i.tenant_id = l.tenant_id and i.option_list_id = l.id and i.code = o.role
-         cross join lateral jsonb_array_elements_text(coalesce(i.attrs -> 'grants_roles', '[]')) g(key)
-         join role r on r.tenant_id = o.tenant_id and r.key = g.key
-         join account a on a.tenant_id = o.tenant_id and a.person_id = o.person_id and a.status <> 'disabled'
-         where o.id = $1",
-    )
-    .bind(office).exec()
-    .await?;
-    Ok(())
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct OfficeEnd {
-    #[schema(value_type = NaiveDate)]
-    pub ended_on: laravel::time::civil::Date,
-    pub end_reason: Option<String>,
-}
-
-/// Chiude una carica (dimissioni, fine mandato). Permesso `governance.manage`.
-#[utoipa::path(post, path = "/offices/{office}/end", tag = "governance", params(("office" = Uuid, Path)),
-    request_body = OfficeEnd, security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn end(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-    Valid(e): Valid<OfficeEnd>,
-) -> laravel::Result<NoContent> {
-    current.authorize(GovernancePolicy::manage, ()).await?;
-    use models::Office;
-    let ended = e.ended_on;
-    let done = update!(Office::query()
-        .filter(Office::id.eq(id) & Office::ended_on.is_null() & Office::starts_on.le(ended)) {
-        ended_on: ended,
-        end_reason: e.end_reason.as_deref().map(str::trim).filter(|r| !r.is_empty()),
-    })
-    .await?;
-    if done == 0 {
-        return Err(AppError::NotFound.into());
-    }
-    // i ruoli concessi dalla carica finiscono con lei
-    models::RoleAssignment::query()
-        .filter(models::RoleAssignment::office_id.eq(id))
-        .update_values(values! {
-            valid_to: db::raw!("greatest(valid_from, least(coalesce(valid_to, {ended}), {ended}))"),
-        })
-        .await?;
-    Ok(NoContent)
 }

@@ -6,11 +6,9 @@
 use crate::http::Valid;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
-use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Inject, Params};
-use laravel::time::Timestamp;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -45,37 +43,7 @@ pub struct InboundHook {
     responses((status = 200, body = Vec<InboundHook>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<InboundHook>>> {
     current.authorize(InboundHookPolicy::manage, ()).await?;
-    #[derive(db::FromRow)]
-    struct Row {
-        id: Uuid,
-        name: String,
-        action: String,
-        checkin_list_id: Option<Uuid>,
-        target: Option<String>,
-        active: bool,
-        created_at: Timestamp,
-        last_used_at: Option<Timestamp>,
-        uses: i32,
-    }
-    let locale = &current.tenant.default_locale;
-    let rows: Vec<Row> = db::table("inbound_hook as h")
-        .left_join(
-            "checkin_list as l",
-            col("l.id").eq(col("h.checkin_list_id")),
-        )
-        .left_join(
-            "space as s",
-            col("s.tenant_id").eq(col("l.tenant_id")) & col("s.id").eq(col("l.space_id")),
-        )
-        .select(["h.id", "h.name", "h.action", "h.checkin_list_id"])
-        .add_select([db::raw!(
-            "coalesce(s.name_i18n ->> {locale}, s.name_i18n ->> 'it') || ' · ' || l.name"
-        )
-        .alias("target")])
-        .add_select(["h.active", "h.created_at", "h.last_used_at", "h.uses"])
-        .order_by(col("h.created_at").desc())
-        .get()
-        .await?;
+    let rows = crate::actions::data::inbound_hooks::list(&current.tenant.default_locale).await?;
     Ok(Json(
         rows.into_iter()
             .map(|r| InboundHook {

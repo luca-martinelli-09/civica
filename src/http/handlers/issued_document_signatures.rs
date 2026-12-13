@@ -1,7 +1,6 @@
 //! La firma di un tutore su un documento emesso a un minore, dal back-office.
 
 use crate::http::Valid;
-use laravel::db::{self, col};
 use laravel::http::NoContent;
 use laravel::prelude::Params;
 use uuid::Uuid;
@@ -23,9 +22,7 @@ pub async fn store(
     Valid(sig): Valid<SignatureInput>,
 ) -> laravel::Result<NoContent> {
     current.require(PERSON_WRITE).await?;
-    let ward: Uuid = db::table("issued_document")
-        .filter(col("id").eq(id) & col("person_id").is_not_null())
-        .value("person_id")
+    let ward = crate::actions::data::issued_document_signatures::ward(id)
         .await?
         .ok_or(AppError::NotFound)?;
     record("issued_document", id, ward, &sig, "desk").await?;

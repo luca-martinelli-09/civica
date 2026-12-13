@@ -4,53 +4,22 @@
 
 use crate::http::Query;
 use crate::http::Valid;
-use axum::response::Response;
 use chrono::{DateTime, Utc};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Inject, Params};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
-use serde_json::Value;
-use uuid::Uuid;
 
-use crate::AppState;
 use crate::actions::document_templates::{
-    Draft, ISSUABLE, TemplateField, TemplateVersion, check, check_fields, context, ensure_defaults,
-    file, given, insert, sample_values, template_version, validate,
+    Draft, TemplateField, TemplateVersion, check, check_fields, ensure_defaults, given, insert,
+    template_version, validate,
 };
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::layouts::Layout;
-use crate::models::{DocumentTemplate, DocumentTemplatePolicy, PersonPolicy};
-use crate::pdf;
+use crate::models::{DocumentTemplate, DocumentTemplatePolicy};
 use crate::permissions::TEMPLATE_CODE;
-use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct TemplateSummary {
-    pub id: Uuid,
-    pub code: String,
-    /// `receipt`, `membership_card`, `ticket`, `letter`.
-    pub kind: String,
-    pub name: String,
-    /// `a4`, `a6`, `cr80` (tessera); assente = dal template che estende.
-    pub paper: Option<String>,
-    /// Il template (`kind = layout`) che estende.
-    pub parent_code: Option<String>,
-    /// L'oggetto, per i modelli email.
-    pub subject: Option<String>,
-    /// A cosa serve.
-    pub description: Option<String>,
-    /// Versione in uso, la più recente.
-    pub version: i32,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub created_at: DateTime<Utc>,
-    /// Si può emettere a una persona dalla sua scheda.
-    pub issuable: bool,
-    /// Campi da scrivere all'emissione.
-    #[schema(value_type = Vec<TemplateField>)]
-    pub fields: Value,
-}
+pub use crate::actions::data::document_templates::TemplateSummary;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct VersionInfo {
@@ -104,31 +73,6 @@ pub struct NewTemplate {
     pub fields: Vec<TemplateField>,
 }
 
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct PreviewRequest {
-    pub kind: String,
-    /// Il codice, se è un modello o template già salvato (per riconoscere un giro di estensioni).
-    #[serde(default)]
-    pub code: Option<String>,
-    #[serde(default)]
-    pub paper: Option<String>,
-    #[serde(default)]
-    pub parent_code: Option<String>,
-    /// L'oggetto, per i modelli email.
-    #[serde(default)]
-    pub subject: Option<String>,
-    pub html: String,
-    /// Persona vera per i dati; senza, una persona d'esempio.
-    pub person_id: Option<Uuid>,
-    /// `html` (veloce, per l'anteprima dal vivo) o `pdf` (come uscirà).
-    pub format: String,
-    /// Campi da scrivere all'emissione: nell'anteprima con valori d'esempio.
-    #[serde(default)]
-    pub fields: Vec<TemplateField>,
-}
-
 /// Modelli dell'ente, ciascuno alla versione in uso. Permesso `person.read`.
 #[utoipa::path(get, path = "/document-templates", tag = "documents", security(("session" = [])),
     responses((status = 200, body = Vec<TemplateSummary>)))]
@@ -136,13 +80,7 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Template
     current
         .authorize(DocumentTemplatePolicy::view_any, ())
         .await?;
-    // SQL: `distinct on` per l'ultima versione di ogni modello
-    let rows = crate::sql::query(
-        "select distinct on (code) id, code, kind, name, paper, parent_code, subject, description, version, created_at, kind = any($1) as issuable, fields
-         from document_template order by code, version desc",
-    )
-    .bind(ISSUABLE).all()
-    .await?;
+    let rows = crate::actions::data::document_templates::latest().await?;
     Ok(Json(rows))
 }
 
@@ -229,74 +167,4 @@ pub async fn show(
         versions,
         can_code,
     }))
-}
-
-/// Anteprima di un modello non ancora salvato, con dati d'esempio o di una persona: la pagina HTML
-/// per l'anteprima dal vivo o il PDF come uscirà. Permesso `template.code`.
-#[utoipa::path(post, path = "/document-templates/preview", tag = "documents", request_body = PreviewRequest,
-    security(("session" = [])),
-    responses((status = 200, description = "Pagina HTML o PDF", content_type = "application/octet-stream"),
-              (status = 400, body = ErrorBody, description = "`template.invalid` (con `detail`)"),
-              (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
-pub async fn preview(
-    state: Inject<AppState>,
-    current: CurrentAccount,
-    Valid(p): Valid<PreviewRequest>,
-) -> laravel::Result<Response> {
-    let draft = Draft {
-        name: "anteprima",
-        description: None,
-        subject: given(&p.subject),
-        paper: given(&p.paper),
-        parent: given(&p.parent_code),
-        html: &p.html,
-        rule: None,
-        fields: &p.fields,
-    };
-    if p.kind.starts_with("email") {
-        crate::actions::template_texts::require_edit(&current).await?;
-        let code = p.code.as_deref().unwrap_or_default();
-        let html = crate::actions::emails::preview(
-            &current,
-            &p.kind,
-            code,
-            draft.subject,
-            &p.html,
-            draft.parent,
-        )
-        .await?;
-        return Ok(file(html.into_bytes(), "text/html; charset=utf-8", None)?);
-    }
-    // i campi di un template si controllano al salvataggio: l'anteprima mostra comunque la pagina
-    check(
-        if p.kind == "layout" {
-            "letter"
-        } else {
-            &p.kind
-        },
-        &draft,
-    )?;
-    crate::actions::template_texts::require_edit(&current).await?;
-    if p.person_id.is_some() {
-        current.authorize(PersonPolicy::view_any, ()).await?;
-    }
-    check_fields(&p.fields)?;
-    let mut data = context(&current, &p.kind, p.person_id, "ANTEPRIMA").await?;
-    data["fields"] = sample_values(&p.fields, data["today"].as_str().unwrap_or_default());
-    let code = p.code.as_deref().unwrap_or_default();
-    let page_src = Layout {
-        code,
-        html: &p.html,
-        paper: draft.paper,
-        parent: draft.parent,
-    };
-    // un template si vede con un testo d'esempio al posto del contenuto
-    let sample = (p.kind == "layout").then(|| crate::layouts::SAMPLE_CONTENT.to_owned());
-    let (html, format) = crate::layouts::compose_with(page_src, &data, None, sample).await?;
-    if p.format == "pdf" {
-        let bytes = pdf::render(state.pdf_service.as_deref(), html, format, false).await?;
-        Ok(file(bytes, "application/pdf", None)?)
-    } else {
-        Ok(file(html.into_bytes(), "text/html; charset=utf-8", None)?)
-    }
 }

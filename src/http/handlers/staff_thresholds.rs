@@ -2,7 +2,6 @@
 //! altri enti) come avvisi, mai blocchi [S].
 
 use crate::http::Query;
-use crate::sql::Fetch as _;
 use laravel::http::Json;
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
@@ -47,20 +46,7 @@ pub async fn index(
     Query(q): Query<YearQuery>,
 ) -> laravel::Result<Json<Vec<ThresholdRow>>> {
     current.authorize(StaffPolicy::view_any, ()).await?;
-    // SQL: somme con `filter` per anno e la dichiarazione in sottoquery, raggruppate per persona
-    let rows: Vec<(Uuid, String, i64, Option<i64>)> = crate::sql::query(
-        "select g.person_id, p.first_name || ' ' || p.last_name,
-                coalesce(sum(c.amount_cents) filter (where extract(year from c.period_end) = $1), 0)::bigint,
-                (select d.other_entities_cents from compensation_declaration d where d.person_id = g.person_id and d.year = $1)
-         from engagement g join person p on p.tenant_id = g.tenant_id and p.id = g.person_id
-         left join compensation c on c.tenant_id = g.tenant_id and c.engagement_id = g.id
-         where g.classification = 'sport_work'
-           and g.valid_from <= make_date($1, 12, 31) and (g.valid_to is null or g.valid_to >= make_date($1, 1, 1))
-         group by g.person_id, p.first_name, p.last_name
-         order by p.last_name, p.first_name",
-    )
-    .bind(q.year).all()
-    .await?;
+    let rows = crate::actions::data::staff_thresholds::compensations_of_year(q.year).await?;
     Ok(Json(
         rows.into_iter()
             .map(|(person_id, person_name, ours, others)| {

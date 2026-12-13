@@ -138,7 +138,7 @@ async fn bozze_senza_numero_ed_emissione(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/invoice-drafts/{b}/issue"),
+        &format!("/api/invoice-drafts/{b}/issuance"),
         None,
     )
     .await);
@@ -173,7 +173,7 @@ async fn bozze_senza_numero_ed_emissione(app: laravel::Application) {
     for (method, path) in [
         ("PUT", format!("/api/invoice-drafts/{b}")),
         ("DELETE", format!("/api/invoice-drafts/{b}")),
-        ("POST", format!("/api/invoice-drafts/{b}/issue")),
+        ("POST", format!("/api/invoice-drafts/{b}/issuance")),
     ] {
         let r = call(&ctx, &c, method, &path, Some(draft(lines()))).await;
         assert_eq!(
@@ -195,7 +195,10 @@ async fn bozze_senza_numero_ed_emissione(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/invoice-drafts/{}/issue", c2["id"].as_str().unwrap()),
+        &format!(
+            "/api/invoice-drafts/{}/issuance",
+            c2["id"].as_str().unwrap()
+        ),
         None,
     )
     .await);
@@ -245,7 +248,7 @@ async fn bozze_senza_numero_ed_emissione(app: laravel::Application) {
         &ctx.app,
         "POST",
         &ctx.b,
-        &format!("/api/invoice-drafts/{d}/issue"),
+        &format!("/api/invoice-drafts/{d}/issuance"),
         Some(&other),
         None,
     )
@@ -437,7 +440,7 @@ async fn invio_del_pdf_per_email(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/email-notices/document-email/customize",
+        "/api/email-notices/document-email/customization",
         None,
     )
     .await;
@@ -471,7 +474,7 @@ async fn invio_del_pdf_per_email(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/invoice-drafts/{d}/issue"),
+        &format!("/api/invoice-drafts/{d}/issuance"),
         None,
     )
     .await);

@@ -130,7 +130,7 @@ async fn certificato_in_scadenza(app: laravel::Application) {
         &c,
         "POST",
         &format!(
-            "/api/documents/{}/verify",
+            "/api/documents/{}/verification",
             docs.body[0]["id"].as_str().unwrap()
         ),
         None,
@@ -309,7 +309,7 @@ async fn certificato_caricato_cifrato_e_letto(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/documents/{doc}/verify"),
+            &format!("/api/documents/{doc}/verification"),
             None
         )
         .await

@@ -4,8 +4,6 @@ use crate::http::Valid;
 use laravel::http::{Json, NoContent};
 use serde::Serialize;
 
-use laravel::db::{self, col};
-
 use crate::actions::notifications::set;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
@@ -28,10 +26,9 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Preferen
     }
     let mut out = vec![];
     for category in categories {
-        let enabled: Option<bool> = db::table("notification_preference")
-            .filter(col("person_id").eq(current.person_id) & col("category").eq(category))
-            .value("enabled")
-            .await?;
+        let enabled =
+            crate::actions::data::notification_preferences::enabled(current.person_id, category)
+                .await?;
         out.push(Preference {
             category: category.into(),
             enabled: enabled.unwrap_or(true),

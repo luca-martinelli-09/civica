@@ -139,7 +139,11 @@ async fn ruoli_e_deleghe(app: laravel::Application) {
     assert_eq!(assignments[1]["note"], "Ferie del tesoriere");
 
     // tolta oggi (cominciata oggi: sparisce), niente più accesso
-    let res = post(&format!("/api/role-assignments/{current}/end"), json!(null)).await;
+    let res = post(
+        &format!("/api/role-assignments/{current}/ending"),
+        json!(null),
+    )
+    .await;
     assert_eq!(res.status, StatusCode::NO_CONTENT);
     let list = send(
         &ctx.app,
@@ -174,7 +178,7 @@ async fn ruoli_e_deleghe(app: laravel::Application) {
         .unwrap()
         .to_owned();
     let res = post(
-        &format!("/api/role-assignments/{admin_assignment}/end"),
+        &format!("/api/role-assignments/{admin_assignment}/ending"),
         json!(null),
     )
     .await;

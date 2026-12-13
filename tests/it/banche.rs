@@ -69,7 +69,7 @@ async fn righe_dell_estratto_assegnate_a_mano(app: laravel::Application) {
         &ctx.app,
         "POST",
         &ctx.a,
-        &format!("/api/bank/import?cash_account_id={banca}"),
+        &format!("/api/bank/imports?cash_account_id={banca}"),
         Some(&c),
         csv.as_bytes().to_vec(),
     )
@@ -241,7 +241,7 @@ async fn righe_dell_estratto_assegnate_a_mano(app: laravel::Application) {
     let twice = "Data;Importo;Descrizione;Controparte\n\
                  15/11/2026;-1,50;Commissione bonifico;\n\
                  15/11/2026;-1,50;Commissione bonifico;\n";
-    let path = format!("/api/bank/import?cash_account_id={banca}");
+    let path = format!("/api/bank/imports?cash_account_id={banca}");
     let import = || {
         send_raw(
             &ctx.app,

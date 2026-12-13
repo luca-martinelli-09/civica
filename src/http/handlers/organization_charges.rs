@@ -5,7 +5,6 @@ use laravel::http::{Created, Json};
 use laravel::prelude::Authorizable as _;
 
 use crate::actions::charges::{Charge, list};
-use crate::actions::payments::PersonPayment;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::person_charges::{ManualCharge, manual};
@@ -39,16 +38,4 @@ pub async fn store(
         return Err(crate::error::AppError::NotFound.into());
     }
     manual(current, None, Some(organization.id), c).await
-}
-
-/// Incassi pagati dall'organizzazione o ripartiti sui suoi addebiti. Permesso `person.read`.
-#[utoipa::path(get, path = "/organizations/{organization}/payments", tag = "money", params(("organization" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<PersonPayment>)))]
-pub async fn payments(
-    current: CurrentAccount,
-    organization: crate::models::Organization,
-) -> laravel::Result<Json<Vec<PersonPayment>>> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let rows = crate::actions::payments::list(organization.id).await?;
-    Ok(Json(rows))
 }

@@ -7,10 +7,10 @@ use laravel::prelude::Authorizable as _;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::actions::memberships::{MemberFilters, MemberRelation};
+use crate::actions::data::memberships::Member;
+use crate::actions::memberships::MemberFilters;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
-use crate::http::handlers::memberships::{MEMBER_SELECT, Member};
 use crate::models::MembershipPolicy;
 use crate::pagination::{Page, PageQuery};
 
@@ -78,13 +78,6 @@ pub struct MembersQuery {
     pub sort: Option<MemberSort>,
 }
 
-#[derive(sqlx::FromRow)]
-struct Counted {
-    #[sqlx(flatten)]
-    row: Member,
-    total: i64,
-}
-
 /// Libro soci a pagine, coi filtri e l'ordine delle colonne. Permesso `person.read`.
 #[utoipa::path(get, path = "/members", tag = "members", params(MembersQuery, MemberFilters, PageQuery),
     security(("session" = [])),
@@ -98,28 +91,14 @@ pub async fn index(
 ) -> laravel::Result<Json<Page<Member>>> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
     let order = q.sort.unwrap_or(MemberSort::Number).sql();
-    // SQL: le righe di `MEMBER_SELECT` filtrate, contate con una finestra e ordinate da un elenco fisso
-    let (rows, total) = page
-        .fetch(
-            |limit, offset| {
-                filters.bind(
-                    crate::sql::query_built(&format!(
-                        "select s.*, count(*) over () as total
-         from ({MEMBER_SELECT} where ($2::uuid is null or m.legal_entity_id = $2) and {}) s
-         order by {order}
-         limit $3 offset $4",
-                        MemberFilters::sql(5)
-                    ))
-                    .bind(&current.tenant.default_locale)
-                    .bind(q.legal_entity_id)
-                    .bind(limit)
-                    .bind(offset),
-                    MemberRelation::Active,
-                )
-            },
-            |r: &Counted| r.total,
-        )
-        .await?;
+    let (rows, total) = crate::actions::data::members::page(
+        &page,
+        &filters,
+        &current.tenant.default_locale,
+        q.legal_entity_id,
+        order,
+    )
+    .await?;
     Ok(Json(
         page.wrap(rows.into_iter().map(|r| r.row).collect(), total),
     ))

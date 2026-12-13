@@ -3,7 +3,6 @@
 //! rata o di ripartire un incasso oltre il suo importo; gli incassi online arrivano con i provider.
 
 use crate::http::{Query, Valid};
-use crate::sql::Fetch as _;
 use laravel::http::Created;
 use laravel::prelude::{Authorizable as _, Inject};
 use serde::Serialize;
@@ -116,20 +115,7 @@ pub async fn store(
         return Err(invalid("data dell'incasso nel futuro").into());
     }
     // residuo di ogni rata, bloccata per l'incasso; prima le più vecchie
-    // SQL: lucchetto sulle rate (`for update of i`) col residuo dagli incassi validi
-    let open: Vec<(Uuid, i64, Uuid)> = crate::sql::query(
-        "select i.id,
-                i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
-                                           join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                                           where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0)::bigint,
-                c.legal_entity_id
-         from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         where i.id = any($1) and i.cancelled_at is null and c.cancelled_at is null
-         order by i.due_date, c.created_at, i.seq
-         for update of i",
-    )
-    .bind(&p.installment_ids).all()
-    .await?;
+    let open = crate::actions::data::payments::lock_open(&p.installment_ids).await?;
     if open.len() != p.installment_ids.len() {
         return Err(invalid("rata annullata o sconosciuta").into());
     }

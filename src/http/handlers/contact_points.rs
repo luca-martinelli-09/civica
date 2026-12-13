@@ -47,7 +47,10 @@ pub struct ContactPointInput {
     pub label: Option<String>,
 }
 
-async fn list(owner: &'static str, id: Uuid) -> laravel::Result<Json<Vec<ContactPoint>>> {
+pub(crate) async fn list(
+    owner: &'static str,
+    id: Uuid,
+) -> laravel::Result<Json<Vec<ContactPoint>>> {
     let rows = models::ContactPoint::query()
         .filter(laravel::db::col(owner).eq(id))
         .order_by("position")
@@ -56,30 +59,6 @@ async fn list(owner: &'static str, id: Uuid) -> laravel::Result<Json<Vec<Contact
         .get()
         .await?;
     Ok(Json(rows.into_iter().map(ContactPoint::from).collect()))
-}
-
-/// Recapiti di una persona. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{person}/contact-points", tag = "persons", params(("person" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, body = Vec<ContactPoint>), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn person_index(
-    current: CurrentAccount,
-    person: models::Person,
-) -> laravel::Result<Json<Vec<ContactPoint>>> {
-    current.authorize(ContactPolicy::view_any, ()).await?;
-    list("person_id", person.id).await
-}
-
-/// Recapiti di un'organizzazione. Permesso `person.read`.
-#[utoipa::path(get, path = "/organizations/{organization}/contact-points", tag = "persons", params(("organization" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, body = Vec<ContactPoint>), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn organization_index(
-    current: CurrentAccount,
-    organization: models::Organization,
-) -> laravel::Result<Json<Vec<ContactPoint>>> {
-    current.authorize(ContactPolicy::view_any, ()).await?;
-    list("organization_id", organization.id).await
 }
 
 /// Nuovo recapito. Permesso `person.write`.

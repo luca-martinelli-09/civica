@@ -12,7 +12,6 @@ use crate::actions::media::{self, Collection};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::permissions::DATA_EXPORT;
-use crate::sql::Fetch as _;
 
 /// Tutti i dati di una persona in un file JSON (diritto di accesso e portabilità): la scheda e ogni
 /// riga che la nomina, tabella per tabella, senza segreti e dati cifrati. Permesso `data.export`.
@@ -22,14 +21,9 @@ use crate::sql::Fetch as _;
 pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<Response> {
     current.require(DATA_EXPORT).await?;
     let skip: Vec<String> = SKIP_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
-    // SQL: la scheda come jsonb (`to_jsonb`) senza le colonne escluse
-    let mut person: Value = crate::sql::query(
-        "select to_jsonb(p) - $2::text[] - 'tenant_id' - 'custom_special_enc' from person p where p.id = $1",
-    )
-    .bind(id)
-    .bind(&skip).scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let mut person = crate::actions::data::person_data_exports::person(id, &skip)
+        .await?
+        .ok_or(AppError::NotFound)?;
     // la foto fa parte dei dati: come data URL, perché il file è un solo JSON
     // un file mancante sul disco non blocca la richiesta d'accesso
     person["photo"] = match media::first(Collection::PartyPhoto, id).await? {
@@ -52,13 +46,8 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
             continue;
         }
         // tabella e colonna vengono dal catalogo del database, non dalla richiesta
-        // SQL: ogni riga come jsonb (`to_jsonb`) senza le colonne escluse
-        let rows: Vec<Value> = crate::sql::query_built(&format!(
-            "select to_jsonb(r) - $2::text[] - 'tenant_id' from public.\"{table}\" r where r.\"{column}\" = $1"
-        ))
-        .bind(id)
-        .bind(&skip).scalar_all()
-        .await?;
+        let rows =
+            crate::actions::data::person_data_exports::related(&table, &column, id, &skip).await?;
         if !rows.is_empty() {
             related.insert(format!("{table}.{column}"), json!(rows));
         }

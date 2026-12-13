@@ -73,7 +73,7 @@
 			} satisfies Schemas['OfficeInput']
 		});
 	async function publish(id: string, published: boolean) {
-		await api(`/bodies/${id}/published`, {
+		await api(`/bodies/${id}/publication`, {
 			method: 'PUT',
 			body: { published } satisfies Schemas['BodyPublished']
 		});
@@ -84,7 +84,7 @@
 	let endOpen = $state(false);
 	let end = $state({ on: '', reason: '' });
 	const endOffice = () =>
-		api(`/offices/${ending!.id}/end`, {
+		api(`/offices/${ending!.id}/ending`, {
 			method: 'POST',
 			body: { ended_on: end.on, end_reason: end.reason || null } satisfies Schemas['OfficeEnd']
 		});

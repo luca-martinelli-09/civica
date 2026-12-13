@@ -1,21 +1,14 @@
 //! Gli insegnanti di un corso collettivo: tengono le lezioni del corso e ne mettono l'orario.
 
 use crate::http::Valid;
-use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::offers::Teacher;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::OfferPolicy;
-
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct Teacher {
-    pub person_id: Uuid,
-    pub name: String,
-}
 
 /// Gli insegnanti del corso. Permesso `person.read`.
 #[utoipa::path(get, path = "/offers/{offer}/teachers", tag = "register", params(("offer" = Uuid, Path)),
@@ -26,15 +19,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<Teacher>>> {
     let offer = offer.id;
     current.authorize(OfferPolicy::view_any, ()).await?;
-    let rows = db::table("offer_teacher as t")
-        .join("person as p", col("p.id").eq(col("t.person_id")))
-        .select(["p.id as person_id"])
-        .add_select([db::raw!("concat_ws(' ', p.first_name, p.last_name)").alias("name")])
-        .filter(col("t.offer_id").eq(offer))
-        .order_by("p.last_name")
-        .order_by("p.first_name")
-        .get()
-        .await?;
+    let rows = crate::actions::data::offer_teachers::list(offer).await?;
     Ok(Json(rows))
 }
 
@@ -56,19 +41,9 @@ pub async fn update(
     Valid(t): Valid<TeachersInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(OfferPolicy::manage, ()).await?;
-    db::table("offer_teacher")
-        .filter(col("offer_id").eq(offer) & col("person_id").is_not_in(&t.person_ids))
-        .delete()
-        .await?;
+    crate::actions::data::offer_teachers::remove_others(offer, &t.person_ids).await?;
     if !t.person_ids.is_empty() {
-        // quelli che ci sono già restano (`on conflict do nothing`)
-        let rows: Vec<_> = t
-            .person_ids
-            .iter()
-            .map(|person| values! { offer_id: offer, person_id: *person })
-            .collect();
-        db::table("offer_teacher")
-            .insert_or_ignore(rows)
+        crate::actions::data::offer_teachers::add(offer, &t.person_ids)
             .await
             .map_err(|e| match laravel::db::is_foreign_key_violation(&e) {
                 true => AppError::NotFound,

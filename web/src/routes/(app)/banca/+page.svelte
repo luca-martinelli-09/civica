@@ -97,7 +97,7 @@
 	async function upload() {
 		const chosen = file?.[0];
 		if (!target || !chosen) throw new UserError(m.bank_import_pick());
-		report = await api<Schemas['BankImport']>(`/bank/import?cash_account_id=${target}`, {
+		report = await api<Schemas['BankImport']>(`/bank/imports?cash_account_id=${target}`, {
 			method: 'POST',
 			body: chosen
 		});

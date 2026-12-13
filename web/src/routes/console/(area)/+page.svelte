@@ -90,7 +90,7 @@
 					: [
 							{
 								label: m.console_restore(),
-								onselect: () => act(t, '/restore', m.console_restored())
+								onselect: () => act(t, '/restoration', m.console_restored())
 							}
 						]
 				: [

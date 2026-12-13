@@ -57,7 +57,7 @@ async fn lezioni_e_presenze_dall_iscrizione(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/offers/{guitar}/occurrences/generate"),
+        &format!("/api/offers/{guitar}/occurrences/generation"),
         Some(json!({})),
     )
     .await);
@@ -239,7 +239,7 @@ async fn lezioni_e_presenze_dall_iscrizione(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/offers/{piano}/occurrences/generate"),
+        &format!("/api/offers/{piano}/occurrences/generation"),
         Some(json!({})),
     )
     .await);

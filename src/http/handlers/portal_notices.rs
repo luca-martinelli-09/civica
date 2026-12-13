@@ -1,7 +1,6 @@
 //! Il testo di un'informativa dal portale, per una persona della famiglia: quella in vigore o una
 //! a cui la persona ha dato o revocato il consenso (anche una versione superata).
 
-use laravel::db::{self, col};
 use laravel::http::Json;
 use laravel::prelude::Params;
 use uuid::Uuid;
@@ -26,10 +25,7 @@ pub async fn show(
         .await?
         .ok_or(AppError::NotFound)?;
     let in_force = n.published_at.is_some() && n.retired_at.is_none();
-    let acted = db::table("consent")
-        .filter(col("person_id").eq(person) & col("notice_id").eq(notice))
-        .exists()
-        .await?;
+    let acted = crate::actions::data::portal_notices::has_acted(person, notice).await?;
     if !in_force && !acted {
         return Err(AppError::NotFound.into());
     }

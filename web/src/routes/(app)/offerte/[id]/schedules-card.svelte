@@ -88,7 +88,7 @@
 
 	const generate = () =>
 		run(async () => {
-			outcome = await api<Schemas['Generated']>(`/offers/${offer}/occurrences/generate`, {
+			outcome = await api<Schemas['Generated']>(`/offers/${offer}/occurrences/generation`, {
 				method: 'POST',
 				body: {} satisfies Schemas['GenerateInput']
 			});

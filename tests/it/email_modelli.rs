@@ -55,7 +55,7 @@ async fn modello_di_una_notifica(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/email-notices/auth-magic-link/customize",
+        "/api/email-notices/auth-magic-link/customization",
         None,
     )
     .await;

@@ -2,26 +2,18 @@
 //! un'iscrizione viva, o il riepilogo per il 730 di un anno.
 
 use crate::http::Valid;
-use laravel::db::{self, col};
 use laravel::http::{Created, Json};
 use laravel::model::create;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::data::document_requests::DocumentRequest;
+use crate::actions::data::portal_document_requests as data;
+use crate::actions::data::portal_document_requests::RequestableEnrollment;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::http::handlers::document_requests::{DocumentRequest, ROWS, invalid};
+use crate::http::handlers::document_requests::invalid;
 use crate::models::{DocumentRequest as Request, RequestKind};
-use crate::sql::Fetch as _;
-
-/// Un'iscrizione per cui si può chiedere l'attestato.
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct RequestableEnrollment {
-    pub enrollment_id: Uuid,
-    pub person_id: Uuid,
-    pub person_name: String,
-    pub offer_name: String,
-}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct PortalRequests {
@@ -37,29 +29,8 @@ pub struct PortalRequests {
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<PortalRequests>> {
     let people = crate::actions::portal::family(current.person_id).await?;
     let family: Vec<Uuid> = people.iter().map(|p| p.id).collect();
-    // SQL: join con persona, iscrizione e offerta, nome dell'offerta dal jsonb i18n
-    let requests = crate::sql::query_built(&format!(
-        "{ROWS} where r.person_id = any($2) order by r.created_at desc"
-    ))
-    .bind(&current.tenant.default_locale)
-    .bind(&family)
-    .all()
-    .await?;
-    // SQL: join con persona e offerta, nome dell'offerta dal jsonb i18n
-    let enrollments = crate::sql::query(
-        "select e.id as enrollment_id, e.person_id, p.first_name || ' ' || p.last_name as person_name,
-                coalesce(f.name_i18n ->> $1, f.name_i18n ->> 'it') as offer_name
-         from enrollment e
-         join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
-         join offer f on f.tenant_id = e.tenant_id and f.id = e.offer_id
-         where e.person_id = any($2) and e.status = any($3)
-         order by person_name, offer_name",
-    )
-    .bind(&current.tenant.default_locale)
-    .bind(&family)
-    .bind(crate::models::Enrollment::ATTENDING.to_vec())
-    .all()
-    .await?;
+    let requests = data::requests(&current.tenant.default_locale, &family).await?;
+    let enrollments = data::requestable(&current.tenant.default_locale, &family).await?;
     Ok(Json(PortalRequests {
         requests,
         enrollments,
@@ -107,12 +78,7 @@ pub async fn store(
             let enrollment = r
                 .enrollment_id
                 .ok_or_else(|| invalid("serve l'iscrizione"))?;
-            let attending = crate::models::Enrollment::ATTENDING;
-            let (person, live): (Uuid, bool) = db::table("enrollment")
-                .select(["person_id"])
-                .add_select([db::raw!("status in ({...attending})").alias("live")])
-                .filter(col("id").eq(enrollment))
-                .first()
+            let (person, live) = data::enrollment_person(enrollment)
                 .await?
                 .ok_or(AppError::NotFound)?;
             crate::actions::portal::visible(current.person_id, person).await?;

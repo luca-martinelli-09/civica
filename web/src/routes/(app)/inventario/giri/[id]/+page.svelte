@@ -37,7 +37,7 @@
 		busy = true;
 		error = null;
 		try {
-			last = await api<Schemas['StocktakeLine']>(`/inventory-sessions/${s.id}/scan`, {
+			last = await api<Schemas['StocktakeLine']>(`/inventory-sessions/${s.id}/scans`, {
 				method: 'POST',
 				body: { code: read, condition: condition || null } satisfies Schemas['StocktakeScan']
 			});
@@ -64,7 +64,7 @@
 	let closeOpen = $state(false);
 	let apply = $state(true);
 	const close = () =>
-		api(`/inventory-sessions/${s.id}/close`, {
+		api(`/inventory-sessions/${s.id}/closure`, {
 			method: 'POST',
 			body: { apply_changes: apply } satisfies Schemas['CloseInput']
 		});

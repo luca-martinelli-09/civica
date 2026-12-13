@@ -1,7 +1,6 @@
 //! Rimborsi di un incasso: denaro restituito o credito a chi ha pagato.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use laravel::http::Created;
 use laravel::prelude::{Authorizable as _, Inject, Params};
@@ -54,16 +53,10 @@ pub async fn store(
         return Err(invalid("metodo e motivo del rimborso").into());
     }
     current.authorize(PaymentPolicy::refund, ()).await?;
-    // SQL: lucchetto sull'incasso insieme alla parte libera, in una sola lettura
-    let (entity, payer, method, available): (Uuid, Option<Uuid>, String, i64) = crate::sql::query(
-        "select p.legal_entity_id, p.payer_person_id, p.method,
-                (p.amount_cents - coalesce((select sum(amount_cents) from payment_allocation where payment_id = p.id), 0)
-                                - coalesce((select sum(amount_cents) from refund where payment_id = p.id), 0))::bigint
-         from payment p where p.id = $1 and p.status = 'succeeded' for update",
-    )
-    .bind(payment).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let (entity, payer, method, available) =
+        crate::actions::data::payment_refunds::lock_free_part(payment)
+            .await?
+            .ok_or(AppError::NotFound)?;
     if r.amount_cents <= 0 || r.amount_cents > available {
         return Err(invalid("importo oltre la parte libera dell'incasso").into());
     }

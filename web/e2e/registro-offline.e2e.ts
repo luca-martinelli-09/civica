@@ -48,7 +48,7 @@ test('una lezione registrata senza rete arriva al server quando la rete torna', 
 	await api.post(`${base}/api/offers/${offer.id}/schedules`, {
 		data: { dtstart: `${tomorrow}T17:00:00`, duration_minutes: 60, rrule: null }
 	});
-	await api.post(`${base}/api/offers/${offer.id}/occurrences/generate`, { data: {} });
+	await api.post(`${base}/api/offers/${offer.id}/occurrences/generation`, { data: {} });
 	const occurrences = await api
 		.get(`${base}/api/occurrences`, {
 			params: {

@@ -13,7 +13,6 @@ use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::organizations::Organization;
 use crate::models::{self, PersonMergePolicy};
-use crate::sql::Fetch as _;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct OrganizationDuplicatePair {
@@ -24,13 +23,6 @@ pub struct OrganizationDuplicatePair {
     pub reason: String,
 }
 
-#[derive(sqlx::FromRow)]
-struct PairRow {
-    a: Uuid,
-    b: Uuid,
-    reason: String,
-}
-
 /// Possibili doppioni fra le organizzazioni: stesso codice fiscale o stessa partita IVA, senza
 /// spazi, maiuscole né il prefisso «IT». Permesso `person.merge`.
 #[utoipa::path(get, path = "/organizations/duplicates", tag = "persons", security(("session" = [])),
@@ -39,21 +31,7 @@ pub async fn index(
     current: CurrentAccount,
 ) -> laravel::Result<Json<Vec<OrganizationDuplicatePair>>> {
     current.authorize(PersonMergePolicy::create, ()).await?;
-    // SQL: CTE con le chiavi normalizzate (`regexp_replace`) e autojoin
-    let pairs: Vec<PairRow> = crate::sql::query(
-        "with o as (
-             select id, nullif(upper(regexp_replace(tax_code, '\\s', '', 'g')), '') as cf,
-                    nullif(regexp_replace(upper(regexp_replace(vat_number, '[^0-9A-Za-z]', '', 'g')), '^IT', ''), '') as vat
-               from organization where deleted_at is null and merged_into_organization_id is null)
-         select x.id as a, y.id as b,
-                case when x.cf = y.cf then 'tax_code' else 'vat_number' end as reason
-           from o x join o y on x.id < y.id
-          where x.cf = y.cf or x.vat = y.vat or x.cf = y.vat or x.vat = y.cf
-          order by 1, 2
-          limit 50",
-    )
-    .all()
-    .await?;
+    let pairs = crate::actions::data::organization_duplicates::pairs().await?;
     let ids: Vec<Uuid> = pairs.iter().flat_map(|p| [p.a, p.b]).collect();
     // i campi personalizzati non servono per scegliere e potrebbero non essere visibili
     let found: HashMap<Uuid, models::Organization> = models::Organization::query()

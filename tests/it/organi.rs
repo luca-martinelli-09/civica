@@ -93,7 +93,7 @@ async fn cariche_con_chi_le_ha_elette_e_storico(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/offices/{first}/end"),
+        &format!("/api/offices/{first}/ending"),
         Some(json!({"ended_on": "2026-01-31", "end_reason": "Dimissioni"})),
     )
     .await);
@@ -337,7 +337,7 @@ async fn il_ruolo_del_presidente_scade_col_mandato(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/offices/{office}/end"),
+        &format!("/api/offices/{office}/ending"),
         Some(json!({"ended_on": today - chrono::Duration::days(1), "end_reason": "Dimissioni"})),
     )
     .await;
@@ -445,7 +445,7 @@ async fn consiglio_e_compensi_nella_trasparenza(app: laravel::Application) {
         &ctx,
         &c,
         "PUT",
-        &format!("/api/bodies/{board}/published"),
+        &format!("/api/bodies/{board}/publication"),
         Some(json!({"published": true})),
     )
     .await;

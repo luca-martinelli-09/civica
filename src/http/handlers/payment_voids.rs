@@ -1,17 +1,16 @@
 //! Annullo di un incasso manuale registrato per errore.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use laravel::http::Json;
 use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::db::{self, col, values};
 use laravel::model::{create, update};
 
 use crate::AppState;
+use crate::actions::data::payment_voids as data;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
@@ -52,17 +51,8 @@ pub async fn store(
         return Err(invalid("motivo dell'annullo").into());
     }
     current.authorize(PaymentPolicy::void, ()).await?;
-    // SQL: lucchetto sull'incasso insieme al rimborsato, in una sola lettura
-    let (entity, payer, method, amount, provider, closing, recorded_by, refunded): VoidRow =
-        crate::sql::query(
-            "select legal_entity_id, payer_person_id, method, amount_cents, provider, cash_closing_id,
-                    recorded_by_account_id,
-                    (select coalesce(sum(amount_cents), 0) from refund r where r.payment_id = p.id)::bigint
-             from payment p where id = $1 and status = 'succeeded' for update",
-        )
-        .bind(id).optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
+    let (entity, payer, method, amount, provider, closing, recorded_by, refunded) =
+        data::lock(id).await?.ok_or(AppError::NotFound)?;
     if provider.is_some() {
         return Err(invalid("pagamento online: si rimborsa tramite il provider").into());
     }
@@ -80,10 +70,7 @@ pub async fn store(
         voided_by_account_id: current.id,
     })
     .await?;
-    db::table("bank_transaction")
-        .filter(col("payment_id").eq(id))
-        .update(values! { payment_id: None::<Uuid>, matched_at: None::<laravel::time::Timestamp> })
-        .await?;
+    data::unmatch_bank(id).await?;
     if method == "credit"
         && let Some(payer) = payer
     {
@@ -121,15 +108,3 @@ pub async fn store(
         warning,
     }))
 }
-
-/// Entità, pagante, metodo, importo, provider, chiusura di cassa, chi l'ha registrato, rimborsato.
-type VoidRow = (
-    Uuid,
-    Option<Uuid>,
-    String,
-    i64,
-    Option<String>,
-    Option<Uuid>,
-    Option<Uuid>,
-    i64,
-);

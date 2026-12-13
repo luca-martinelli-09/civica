@@ -2,45 +2,24 @@
 //! di un'azienda o di un Comune.
 
 use crate::http::Valid;
-use laravel::db;
 use laravel::http::{Created, Json};
 use laravel::model::create;
 use laravel::prelude::Authorizable as _;
-use serde::Serialize;
 use serde_json::json;
-use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::person_relations::RelationSaved;
 use crate::models::{self, RelationTarget, RelationTypePolicy};
 
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct RelationType {
-    pub id: Uuid,
-    pub code: String,
-    pub name: String,
-    /// `person` o `organization`.
-    pub target: String,
-    /// `person` o `organization`: chi sta dal lato di partenza.
-    pub source: String,
-    pub requires_document: bool,
-    pub active: bool,
-}
+pub use crate::actions::data::relation_types::RelationType;
 
 /// Tipi di relazione dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/relation-types", tag = "persons", security(("session" = [])),
     responses((status = 200, body = Vec<RelationType>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<RelationType>>> {
     current.authorize(RelationTypePolicy::view_any, ()).await?;
-    let rows = db::table("relation_type")
-        .select(["id", "code"])
-        .add_select([models::name_in(&current.tenant.default_locale).alias("name")])
-        .add_select(["target", "source", "requires_document", "active"])
-        .order_by(db::raw!("not active").asc())
-        .order_by("name")
-        .get()
-        .await?;
+    let rows = crate::actions::data::relation_types::list(&current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
 

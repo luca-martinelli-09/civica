@@ -1,7 +1,6 @@
 //! Tag della prima nota.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::{Created, Json};
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
@@ -64,15 +63,11 @@ pub async fn store(
         return Err(invalid("nome del tag").into());
     }
     current.authorize(LedgerPolicy::manage, ()).await?;
-    // SQL: upsert sull'indice parziale `lower(name) where archived_at is null`, con l'id
-    let id = crate::sql::query(
-        "insert into tag (name, color, report_line) values ($1, $2, $3)
-         on conflict (tenant_id, lower(name)) where archived_at is null do update set name = excluded.name
-         returning id",
+    let id = crate::actions::data::tags::upsert(
+        t.name.trim(),
+        t.color,
+        t.report_line.filter(|r| !r.trim().is_empty()),
     )
-    .bind(t.name.trim())
-    .bind(t.color)
-    .bind(t.report_line.filter(|r| !r.trim().is_empty())).scalar_one()
     .await?;
     Ok(Created(crate::http::handlers::structure::Saved { id }))
 }

@@ -86,7 +86,7 @@ pub struct OfferTypeSaved {
     pub id: Uuid,
 }
 
-fn platform() -> Origin {
+pub(crate) fn platform() -> Origin {
     Origin {
         level: Level::Platform,
         id: None,
@@ -310,28 +310,4 @@ pub async fn update(
         .await
         .map_err(code_taken)?;
     Ok(NoContent)
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct InheritedStates {
-    pub attendance: AttendanceSetting,
-    pub occurrence: OccurrenceSetting,
-}
-
-/// Stati che un tipo eredita se non ne ha di propri, con il livello da cui vengono.
-/// Permesso `person.read`.
-#[utoipa::path(get, path = "/offer-types/inherited", tag = "structure", security(("session" = [])),
-    responses((status = 200, body = InheritedStates)))]
-pub async fn inherited(current: CurrentAccount) -> laravel::Result<Json<InheritedStates>> {
-    current.authorize(OfferTypePolicy::view_any, ()).await?;
-    Ok(Json(InheritedStates {
-        attendance: AttendanceSetting {
-            states: default_attendance(),
-            origin: platform(),
-        },
-        occurrence: OccurrenceSetting {
-            states: default_occurrence(),
-            origin: platform(),
-        },
-    }))
 }

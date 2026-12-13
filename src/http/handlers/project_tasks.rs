@@ -6,10 +6,11 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::Authorizable as _;
-use serde::{Deserialize, Serialize};
-use sqlx::types::Json as Sql;
+use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::data::project_tasks as data;
+use crate::actions::data::project_tasks::{Named, TaskSummary};
 use crate::actions::media::{self, Collection};
 use crate::actions::tasks;
 use crate::auth::CurrentAccount;
@@ -21,44 +22,7 @@ use crate::http::handlers::task_statuses::{Status, statuses_of};
 use crate::http::{Query, Valid};
 use crate::models::{self, ProjectPolicy};
 use crate::permissions::{PERSON_READ, PERSON_WRITE, PROJECT_MANAGE, PROJECT_READ};
-use crate::sql::Fetch as _;
 use crate::support::time::to_naive;
-
-/// Una persona, con il nome.
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
-pub struct Named {
-    pub id: Uuid,
-    pub name: String,
-}
-
-/// Un contatto citato: una persona o un'organizzazione.
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ContactRef {
-    pub id: Uuid,
-    pub name: String,
-    /// `person` o `organization`.
-    pub kind: String,
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct TaskSummary {
-    pub id: Uuid,
-    pub project_id: Option<Uuid>,
-    pub project_name: Option<String>,
-    pub title: String,
-    pub status_id: Uuid,
-    pub status_name: String,
-    /// `open`, `waiting` o `closed`.
-    pub category: String,
-    pub due_on: Option<NaiveDate>,
-    /// Con scadenza passata e non chiusa.
-    pub overdue: bool,
-    pub position: i32,
-    #[schema(value_type = Vec<Named>)]
-    pub assignees: Sql<Vec<Named>>,
-    #[schema(value_type = Vec<ContactRef>)]
-    pub contacts: Sql<Vec<ContactRef>>,
-}
 
 /// Un contatto citato con i suoi recapiti (vuoti se la persona è fuori dalla portata dell'account).
 #[derive(Serialize, utoipa::ToSchema)]
@@ -113,58 +77,6 @@ pub struct TasksQuery {
     pub organization_id: Option<Uuid>,
 }
 
-/// Le cose da fare che rispondono ai filtri; `all` le dà tutte, altrimenti solo quelle in cui
-/// `me` è assegnato.
-async fn summaries(
-    q: &TasksQuery,
-    mine: bool,
-    all: bool,
-    me: Uuid,
-    only: Option<Uuid>,
-) -> laravel::Result<Vec<TaskSummary>> {
-    // SQL: assegnati e contatti aggregati in json, nomi da altre tabelle; con la RLS una persona
-    // fuori portata resta senza nome
-    crate::sql::query(
-        "select t.id, t.project_id, p.name as project_name, t.title, t.status_id, s.name as status_name,
-                s.category, t.due_on, coalesce(t.due_on < (now() at time zone 'Europe/Rome')::date and s.category <> 'closed', false) as overdue,
-                t.position,
-                coalesce((select jsonb_agg(jsonb_build_object('id', a.person_id, 'name', coalesce(pa.first_name || ' ' || pa.last_name, ''))
-                                           order by pa.last_name, pa.first_name, a.person_id)
-                          from task_assignee a
-                          left join person pa on pa.tenant_id = a.tenant_id and pa.id = a.person_id
-                          where a.tenant_id = t.tenant_id and a.task_id = t.id), '[]') as assignees,
-                coalesce((select jsonb_agg(jsonb_build_object('id', coalesce(c.person_id, c.organization_id),
-                                           'name', coalesce(cp.first_name || ' ' || cp.last_name, co.name, ''),
-                                           'kind', case when c.person_id is not null then 'person' else 'organization' end)
-                                           order by c.id)
-                          from task_contact c
-                          left join person cp on cp.tenant_id = c.tenant_id and cp.id = c.person_id
-                          left join organization co on co.tenant_id = c.tenant_id and co.id = c.organization_id
-                          where c.tenant_id = t.tenant_id and c.task_id = t.id), '[]') as contacts
-         from task t
-         join task_status s on s.tenant_id = t.tenant_id and s.id = t.status_id
-         left join project p on p.tenant_id = t.tenant_id and p.id = t.project_id
-         where ($1::uuid is null or t.id = $1)
-           and ($2::uuid is null or t.project_id = $2)
-           and (not $3 or (s.category <> 'closed' and exists (select 1 from task_assignee a where a.task_id = t.id and a.person_id = $6)))
-           and ($4::uuid is null or exists (select 1 from task_contact c where c.task_id = t.id and c.person_id = $4)
-                or exists (select 1 from task_assignee a where a.task_id = t.id and a.person_id = $4))
-           and ($5::uuid is null or exists (select 1 from task_contact c where c.task_id = t.id and c.organization_id = $5))
-           and ($7 or exists (select 1 from task_assignee a where a.task_id = t.id and a.person_id = $6))
-         order by case when $3 then t.due_on end nulls last, case when $3 then lower(p.name) end nulls last,
-                  s.position, t.position, t.created_at, t.id",
-    )
-    .bind(only)
-    .bind(q.project_id)
-    .bind(mine)
-    .bind(q.person_id)
-    .bind(q.organization_id)
-    .bind(me)
-    .bind(all)
-    .all()
-    .await
-}
-
 /// L'elenco delle cose da fare. Con `mine=true` le mie non chiuse, senza permessi; con
 /// `project_id` serve `project.read`; per `person_id` o `organization_id` basta `person.read`
 /// (la persona deve essere nella portata dell'account) ma si vedono solo le cose da fare in cui
@@ -191,36 +103,23 @@ pub async fn index(
         }
     }
     Ok(Json(
-        summaries(&q, mine, all, current.person_id, None).await?,
+        data::summaries(
+            None,
+            q.project_id,
+            mine,
+            q.person_id,
+            q.organization_id,
+            current.person_id,
+            all,
+        )
+        .await?,
     ))
-}
-
-#[derive(sqlx::FromRow)]
-struct ContactRow {
-    id: Uuid,
-    name: String,
-    kind: String,
-    email: Option<String>,
-    phone: Option<String>,
 }
 
 /// I contatti citati; i recapiti (`details`) solo a chi ha `person.read` o è assegnato, gli altri
 /// ne leggono il nome. Letti con la portata dell'account.
 async fn contacts_of(task: Uuid, details: bool) -> laravel::Result<Vec<ContactDetail>> {
-    // SQL: persona o organizzazione in un'unica colonna, ciò che la RLS nasconde resta vuoto
-    let rows: Vec<ContactRow> = crate::sql::query(
-        "select coalesce(c.person_id, c.organization_id) as id,
-                coalesce(p.first_name || ' ' || p.last_name, o.name, '') as name,
-                case when c.person_id is not null then 'person' else 'organization' end as kind,
-                coalesce(p.email, o.email) as email, coalesce(p.phone, o.phone) as phone
-         from task_contact c
-         left join person p on p.tenant_id = c.tenant_id and p.id = c.person_id
-         left join organization o on o.tenant_id = c.tenant_id and o.id = c.organization_id
-         where c.task_id = $1 order by c.id",
-    )
-    .bind(task)
-    .all()
-    .await?;
+    let rows = data::contacts(task).await?;
     let mut points = if details {
         let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
         models::ContactPoint::query()
@@ -259,30 +158,11 @@ async fn contacts_of(task: Uuid, details: bool) -> laravel::Result<Vec<ContactDe
 }
 
 async fn detail(current: &CurrentAccount, task: Uuid) -> laravel::Result<TaskDetail> {
-    let q = TasksQuery {
-        project_id: None,
-        mine: None,
-        person_id: None,
-        organization_id: None,
-    };
-    let s = summaries(&q, false, true, current.person_id, Some(task))
+    let s = data::summaries(Some(task), None, false, None, None, current.person_id, true)
         .await?
         .pop()
         .ok_or(AppError::NotFound)?;
-    // SQL: i campi che l'elenco non porta, con l'archiviazione del progetto
-    let (description, created_at, closed_at, archived): (
-        Option<String>,
-        DateTime<Utc>,
-        Option<DateTime<Utc>>,
-        bool,
-    ) = crate::sql::query(
-        "select t.description, t.created_at at time zone 'UTC', t.closed_at at time zone 'UTC', coalesce(p.archived_at is not null, false)
-         from task t left join project p on p.tenant_id = t.tenant_id and p.id = t.project_id
-         where t.id = $1",
-    )
-    .bind(task)
-    .one()
-    .await?;
+    let (description, created_at, closed_at, archived) = data::extra(task).await?;
     Ok(TaskDetail {
         id: s.id,
         project_id: s.project_id,
@@ -432,18 +312,14 @@ pub async fn store(
     };
     tasks::check_status(input.project_id, status).await?;
     let (assignees, persons, organizations) = people(&current, None, &input).await?;
-    // SQL: la posizione si fissa subito dopo, con `move_to`, che rinumera la colonna
-    let id: Uuid = crate::sql::query(
-        "insert into task (project_id, title, description, status_id, due_on, created_by_account_id)
-         values ($1, $2, $3, $4, $5, $6) returning id",
+    let id = data::insert(
+        input.project_id,
+        &title,
+        optional(input.description),
+        status,
+        input.due_on.map(to_naive),
+        current.id,
     )
-    .bind(input.project_id)
-    .bind(title)
-    .bind(optional(input.description))
-    .bind(status)
-    .bind(input.due_on.map(to_naive))
-    .bind(current.id)
-    .scalar_one()
     .await?;
     tasks::move_to(id, status, i32::MAX).await?;
     tasks::set_people(id, assignees, persons, organizations).await?;
@@ -482,49 +358,18 @@ pub async fn update(
     };
     tasks::check_status(input.project_id, status).await?;
     let (assignees, persons, organizations) = people(&current, Some(task.id), &input).await?;
-    // SQL: il progetto cambia prima dello stato, che `move_to` confronta col progetto
-    crate::sql::query(
-        "update task set project_id = $2, title = $3, description = $4, due_on = $5 where id = $1",
+    data::update(
+        task.id,
+        input.project_id,
+        &title,
+        optional(input.description),
+        input.due_on.map(to_naive),
     )
-    .bind(task.id)
-    .bind(input.project_id)
-    .bind(title)
-    .bind(optional(input.description))
-    .bind(input.due_on.map(to_naive))
-    .exec()
     .await?;
     if status != task.status_id {
         tasks::move_to(task.id, status, i32::MAX).await?;
     }
     tasks::set_people(task.id, assignees, persons, organizations).await?;
-    Ok(NoContent)
-}
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct MoveInput {
-    pub status_id: Uuid,
-    /// Il posto nella colonna, da 0; oltre la fine vale in fondo.
-    pub position: i32,
-}
-
-/// Mette la cosa da fare in una colonna a un posto, e rinumera la colonna. Chiudere imposta
-/// `closed_at` e chi l'ha chiusa. Permesso `project.read` o essere tra gli assegnati.
-#[utoipa::path(post, path = "/tasks/{task}/move", tag = "projects", params(("task" = Uuid, Path)),
-    request_body = MoveInput, security(("session" = [])),
-    responses((status = 204, description = "Spostata"),
-              (status = 400, body = ErrorBody, description = "`task.status_invalid`"),
-              (status = 403, body = ErrorBody),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn move_to(
-    current: CurrentAccount,
-    task: models::Task,
-    Valid(input): Valid<MoveInput>,
-) -> laravel::Result<NoContent> {
-    ensure_work(&current, task.id).await?;
-    tasks::ensure_writable(task.id).await?;
-    tasks::move_to(task.id, input.status_id, input.position).await?;
     Ok(NoContent)
 }
 

@@ -77,7 +77,7 @@ async fn dominio_verificato_porta_all_ente(app: laravel::Application) {
     let failed = post(
         &ctx,
         &ctx.a,
-        &format!("/api/domains/{full}/verify"),
+        &format!("/api/domains/{full}/verification"),
         Some(&admin),
         None,
     )
@@ -87,7 +87,7 @@ async fn dominio_verificato_porta_all_ente(app: laravel::Application) {
     let ok = post(
         &ctx,
         &ctx.a,
-        &format!("/api/domains/{full}/verify"),
+        &format!("/api/domains/{full}/verification"),
         Some(&admin),
         None,
     )
@@ -142,7 +142,7 @@ async fn dominio_verificato_porta_all_ente(app: laravel::Application) {
     let verify_b = post(
         &ctx,
         &ctx.b,
-        &format!("/api/domains/{full}/verify"),
+        &format!("/api/domains/{full}/verification"),
         Some(&bruno),
         None,
     )
@@ -194,7 +194,7 @@ async fn dominio_verificato_porta_all_ente(app: laravel::Application) {
     let still_old_txt = post(
         &ctx,
         &ctx.b,
-        &format!("/api/domains/{full}/verify"),
+        &format!("/api/domains/{full}/verification"),
         Some(&bruno),
         None,
     )
@@ -230,7 +230,7 @@ async fn passaggio_fra_domini_dello_stesso_ente(app: laravel::Application) {
     post(
         &ctx,
         &ctx.a,
-        &format!("/api/domains/{full}/verify"),
+        &format!("/api/domains/{full}/verification"),
         Some(&admin),
         None,
     )
@@ -284,7 +284,7 @@ async fn passaggio_fra_domini_dello_stesso_ente(app: laravel::Application) {
     let check = post(
         &ctx,
         &host,
-        "/api/auth/handoff/check",
+        "/api/auth/handoff/checks",
         None,
         Some(token.clone()),
     )
@@ -295,7 +295,7 @@ async fn passaggio_fra_domini_dello_stesso_ente(app: laravel::Application) {
     let wrong = post(
         &ctx,
         &ctx.b,
-        "/api/auth/handoff/redeem",
+        "/api/auth/handoff/redemption",
         None,
         Some(token.clone()),
     )
@@ -305,7 +305,7 @@ async fn passaggio_fra_domini_dello_stesso_ente(app: laravel::Application) {
     let redeem = post(
         &ctx,
         &host,
-        "/api/auth/handoff/redeem",
+        "/api/auth/handoff/redemption",
         None,
         Some(token.clone()),
     )
@@ -320,7 +320,7 @@ async fn passaggio_fra_domini_dello_stesso_ente(app: laravel::Application) {
     let again = post(
         &ctx,
         &host,
-        "/api/auth/handoff/redeem",
+        "/api/auth/handoff/redemption",
         None,
         Some(token.clone()),
     )
@@ -329,7 +329,7 @@ async fn passaggio_fra_domini_dello_stesso_ente(app: laravel::Application) {
         again.body["error"]["code"], "auth.token_invalid",
         "il token vale una volta"
     );
-    let check = post(&ctx, &host, "/api/auth/handoff/check", None, Some(token)).await;
+    let check = post(&ctx, &host, "/api/auth/handoff/checks", None, Some(token)).await;
     assert_eq!(check.body["error"]["code"], "auth.token_invalid");
 }
 
@@ -360,7 +360,7 @@ async fn back_office_solo_dove_consentito(app: laravel::Application) {
     post(
         &ctx,
         &ctx.a,
-        &format!("/api/domains/{full}/verify"),
+        &format!("/api/domains/{full}/verification"),
         Some(&admin),
         None,
     )

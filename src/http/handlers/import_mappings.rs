@@ -1,30 +1,15 @@
 //! Gli abbinamenti salvati delle colonne di un file d'import ai campi, per tipo d'import.
 
-use std::collections::HashMap;
-
 use crate::http::Query;
 use crate::http::Valid;
-use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::Authorizable as _;
-use serde::Serialize;
 
+use crate::actions::data::import_mappings::ImportMapping;
 use crate::actions::imports::ImportKind;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::ImportPolicy;
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct ImportMapping {
-    /// `members`, `installments`, `loans`.
-    pub kind: String,
-    pub name: String,
-    #[schema(value_type = HashMap<String, String>)]
-    #[db(json)]
-    pub mapping: HashMap<String, String>,
-}
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -41,12 +26,7 @@ pub async fn index(
     Query(q): Query<MappingQuery>,
 ) -> laravel::Result<Json<Vec<ImportMapping>>> {
     current.authorize(ImportPolicy::import, ()).await?;
-    let rows = db::table("import_mapping")
-        .select(["kind", "name", "mapping"])
-        .filter(col("kind").eq(q.kind.code()))
-        .order_by("name")
-        .get()
-        .await?;
+    let rows = crate::actions::data::import_mappings::list(q.kind.code()).await?;
     Ok(Json(rows))
 }
 
@@ -71,12 +51,6 @@ pub async fn update(
     current.authorize(ImportPolicy::import, ()).await?;
     let mapping =
         serde_json::to_value(&m.mapping).map_err(|e| AppError::Internal(e.to_string()))?;
-    db::table("import_mapping")
-        .upsert(
-            values! { kind: kind.code(), name: m.name.trim(), mapping: mapping },
-            ["tenant_id", "kind", "name"],
-            ["mapping"],
-        )
-        .await?;
+    crate::actions::data::import_mappings::save(kind.code(), m.name.trim(), mapping).await?;
     Ok(NoContent)
 }

@@ -21,7 +21,7 @@
 		ondone
 	}: {
 		endpoint:
-			'/auth/password-reset/confirm' | '/auth/invitation/accept' | '/platform/invitation/accept';
+			'/auth/password-reset/confirmation' | '/auth/invitation/acceptance' | '/platform/invitation/acceptance';
 		/** I caratteri minimi (12 per gli operatori della console). */
 		minLength?: number;
 		hint?: string;

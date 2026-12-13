@@ -8,7 +8,6 @@
 //!   ricevuta) o un giroconto con un altro conto.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use chrono::{Datelike, NaiveDate};
 use laravel::http::Created;
@@ -16,10 +15,10 @@ use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::db::{self, col, values};
 use laravel::model::create;
 
 use crate::AppState;
+use crate::actions::data::bank_transaction_assignments as data;
 use crate::actions::receipts::Receipt;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -133,10 +132,7 @@ pub async fn store(
                     .ok_or_else(|| AppError::PaymentInvalid("persona".into()))?;
                 let description = text(&a.description, "descrizione della quota")?;
                 let (category, nature): (Option<Uuid>, String) = match &a.revenue_category {
-                    Some(code) => db::table("revenue_category")
-                        .select(["id", "revenue_nature_code"])
-                        .filter(col("code").eq(code.as_str()))
-                        .first::<(Uuid, String)>()
+                    Some(code) => data::revenue_category(code)
                         .await?
                         .map(|(id, nature)| (Some(id), nature))
                         .ok_or(AppError::NotFound)?,
@@ -215,9 +211,7 @@ pub async fn store(
                 (Link::Expense(created), "expense", created)
             };
             if let Some(tag) = a.tag_id {
-                db::table("tag_link")
-                    .insert(values! { tag_id: tag, source: source, source_id: created })
-                    .await?;
+                data::tag(tag, source, created).await?;
             }
             link(id, target).await?;
         }
@@ -227,10 +221,7 @@ pub async fn store(
                 .other_account_id
                 .filter(|o| *o != account)
                 .ok_or_else(|| AppError::PaymentInvalid("l'altro conto".into()))?;
-            let same = db::table("cash_account")
-                .filter(col("id").eq(other) & col("legal_entity_id").eq(entity))
-                .exists()
-                .await?;
+            let same = data::same_entity(other, entity).await?;
             if !same {
                 return Err(AppError::PaymentInvalid("un conto della stessa entità".into()).into());
             }
@@ -338,30 +329,7 @@ async fn pay(current: &CurrentAccount, row: &Row, c: &NewCharge<'_>) -> Result<U
 /// Il periodo della tessera dal giorno del bonifico, se non è già coperto. Restituisce il socio,
 /// persona o ente.
 async fn renew(row: &Row, membership: Uuid) -> Result<(Option<Uuid>, Option<Uuid>), AppError> {
-    type Found = (
-        Option<Uuid>,
-        Option<Uuid>,
-        Uuid,
-        String,
-        i32,
-        i32,
-        Option<String>,
-        Option<String>,
-        bool,
-    );
-    // SQL: durata del tipo di tessera, con i giorni a 0
-    let found: Option<Found> = crate::sql::query(
-        "select m.person_id, m.organization_id, t.id, t.period_kind,
-                t.duration_months, 0, t.fixed_start, t.rollover_day,
-                exists (select 1 from membership_period p where p.membership_id = m.id
-                          and $2 between p.starts_on and p.ends_on)
-         from membership m join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
-         where m.id = $1 and m.legal_entity_id = $3 and m.ended_on is null",
-    )
-    .bind(membership)
-    .bind(row.booked_on)
-    .bind(row.entity).optional()
-    .await?;
+    let found = data::renewal(membership, row.booked_on, row.entity).await?;
     let (person, organization, type_id, kind, months, days, fixed_start, rollover, covered) =
         found.ok_or(AppError::NotFound)?;
     if !covered {

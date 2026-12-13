@@ -1,42 +1,19 @@
 //! Unità organizzative dell'ente: sezioni, scuole, gruppi.
 
 use crate::http::Valid;
-use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::ErrorBody;
 use crate::events;
 use crate::http::handlers::structure::{Saved, db_error, required, valid_code};
 use crate::models::{self, SectionPolicy};
 
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct Unit {
-    pub id: Uuid,
-    pub code: String,
-    pub name: String,
-    pub legal_entity_id: Uuid,
-    pub unit_type_id: Option<Uuid>,
-    pub active: bool,
-}
-
-/// Le unità (tutte o solo le attive), per nome nella lingua dell'ente.
-pub(crate) async fn sections(locale: &str, only_active: bool) -> Result<Vec<Unit>, AppError> {
-    Ok(db::table("section")
-        .select(["id", "code"])
-        .add_select([models::name_in(locale).alias("name")])
-        .add_select(["legal_entity_id", "unit_type_id", "active"])
-        .when(only_active, |q| q.filter(col("active").eq(true)))
-        .order_by(db::raw!("not active"))
-        .order_by("name")
-        .get()
-        .await?)
-}
+pub use crate::actions::data::units::{Unit, sections};
 
 #[laravel::input]
 #[validate(anyone)]

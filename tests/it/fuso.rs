@@ -93,7 +93,7 @@ async fn la_lezione_delle_18_resta_alle_18_dopo_l_ora_legale(app: laravel::Appli
         &ctx,
         &c,
         "POST",
-        &format!("/api/offers/{offer}/occurrences/generate"),
+        &format!("/api/offers/{offer}/occurrences/generation"),
         Some(json!({})),
     )
     .await);

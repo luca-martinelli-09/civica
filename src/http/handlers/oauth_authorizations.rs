@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use axum::http::HeaderMap;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use laravel::db::{self, values};
 use laravel::http::Json;
 use laravel::prelude::{Inject, Request};
 use serde::{Deserialize, Serialize};
@@ -18,7 +17,6 @@ use crate::actions::domains::url_escape;
 use crate::actions::oauth::{AREAS, Level, issuer, level_map, levels};
 use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
-use crate::sql::Fetch as _;
 
 const CODE_SECONDS: i32 = 60;
 
@@ -59,13 +57,7 @@ pub struct AuthorizePreview {
 /// l'id interno del client, il nome e lo scope.
 async fn check(p: &AuthorizeParams, iss: &str) -> Result<(Uuid, String, &'static str), AppError> {
     let invalid = |d: &str| AppError::RequestInvalid(d.to_owned());
-    // SQL: legge il jsonb degli indirizzi di ritorno
-    let client: Option<(Uuid, String, crate::sql::Jsonb<Vec<String>>)> = crate::sql::query(
-        "select id, client_name, redirect_uris from oauth_client where client_id = $1",
-    )
-    .bind(&p.client_id)
-    .optional()
-    .await?;
+    let client = crate::actions::data::oauth_authorizations::client(&p.client_id).await?;
     let (id, name, uris) = client.ok_or_else(|| invalid("client_id"))?;
     let uris = uris.0;
     if !uris.contains(&p.redirect_uri) {
@@ -183,29 +175,22 @@ pub async fn store(
     };
     let p = &d.params;
     let mut query = if d.approve {
-        // SQL: i livelli sono un jsonb, che il query builder non lega
-        let grant: Uuid = crate::sql::query(
-            "insert into oauth_grant (client_id, account_id, scope, levels) values ($1, $2, $3, $4)
-             returning id",
+        let grant = crate::actions::data::oauth_authorizations::create_grant(
+            client,
+            current.id,
+            scope,
+            serde_json::json!(level_map(&given)),
         )
-        .bind(client)
-        .bind(current.id)
-        .bind(scope)
-        .bind(serde_json::json!(level_map(&given)))
-        .scalar_one()
         .await?;
         let code = new_token();
-        let seconds = CODE_SECONDS;
-        db::table("oauth_token")
-            .insert(values! {
-                token_hash: token_hash(&code),
-                grant_id: grant,
-                kind: "code",
-                code_challenge: &p.code_challenge,
-                redirect_uri: &p.redirect_uri,
-                expires_at: db::raw!("now() + make_interval(secs => {seconds}::float8)"),
-            })
-            .await?;
+        crate::actions::data::oauth_authorizations::insert_code(
+            token_hash(&code),
+            grant,
+            &p.code_challenge,
+            &p.redirect_uri,
+            CODE_SECONDS,
+        )
+        .await?;
         format!("code={code}")
     } else {
         "error=access_denied".to_owned()

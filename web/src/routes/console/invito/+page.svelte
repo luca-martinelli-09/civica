@@ -7,7 +7,7 @@
 
 <!-- la password scelta apre la sessione che attiva la verifica in due passaggi -->
 <NewPassword
-	endpoint="/platform/invitation/accept"
+	endpoint="/platform/invitation/acceptance"
 	minLength={12}
 	hint={m.console_password_hint()}
 	title={m.console_invite_title()}

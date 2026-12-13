@@ -70,14 +70,14 @@
 			} satisfies Schemas['LoanReturnInput']
 		});
 	async function accessoriesBack(id: string, accessories: string[]) {
-		await api(`/asset-loans/${id}/accessories`, {
+		await api(`/asset-loans/${id}/accessory-returns`, {
 			method: 'POST',
 			body: { accessories } satisfies Schemas['AccessoriesBack']
 		});
 		await reload();
 	}
 	async function markSigned() {
-		await api(`/asset-loans/${current!.id}/signed`, { method: 'POST' });
+		await api(`/asset-loans/${current!.id}/signature`, { method: 'POST' });
 		await reload();
 	}
 	// passaggio diretto a un'altra persona e addebito dei danni a chi lo ha

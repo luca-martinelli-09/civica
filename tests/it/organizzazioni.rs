@@ -138,7 +138,7 @@ async fn cestino_e_ripristino(app: laravel::Application) {
         &ctx.b,
         &cb,
         "POST",
-        &format!("/api/organizations/{a}/restore"),
+        &format!("/api/organizations/{a}/restoration"),
         None,
     )
     .await;
@@ -149,7 +149,7 @@ async fn cestino_e_ripristino(app: laravel::Application) {
         &ctx.a,
         &c,
         "POST",
-        &format!("/api/organizations/{a}/restore"),
+        &format!("/api/organizations/{a}/restoration"),
         None,
     )
     .await;
@@ -559,7 +559,7 @@ async fn doppioni_e_unione(app: laravel::Application) {
         &ctx.a,
         &c,
         "POST",
-        &format!("/api/organizations/{merged}/restore"),
+        &format!("/api/organizations/{merged}/restoration"),
         None,
     )
     .await;

@@ -2,7 +2,6 @@
 
 use crate::http::Query;
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
@@ -50,18 +49,6 @@ pub struct CashAccounts {
     pub unassigned: i64,
 }
 
-/// Conto con l'apertura in vigore: id, entità, tipo, nome, metodi, attivo, giorno e importo.
-type AccountRow = (
-    Uuid,
-    Uuid,
-    String,
-    String,
-    crate::sql::Jsonb<Vec<String>>,
-    bool,
-    Option<NaiveDate>,
-    Option<i64>,
-);
-
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -82,18 +69,7 @@ pub async fn index(
         q.on.map(to_naive)
             .unwrap_or_else(crate::tenancy::today_offline);
     current.authorize(LedgerPolicy::manage, ()).await?;
-    // SQL: colonna `methods` jsonb e apertura in vigore con un `lateral`
-    let rows: Vec<AccountRow> =
-        crate::sql::query(
-            "select a.id, a.legal_entity_id, a.kind, a.name, a.methods, a.active, o.opening_on, o.opening_cents
-             from cash_account a
-             left join lateral (select opening_on, opening_cents from cash_account_opening x
-                                where x.cash_account_id = a.id and x.opening_on <= $1
-                                order by opening_on desc limit 1) o on true
-             order by a.active desc, a.kind, a.name",
-        )
-        .bind(on).all()
-        .await?;
+    let rows = crate::actions::data::cash_accounts::list(on).await?;
     let moves = movements_of(
         &current.tenant.default_locale,
         &MovementQuery {
@@ -171,15 +147,13 @@ pub async fn store(
 ) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
     check_account(&a)?;
     current.authorize(LedgerPolicy::manage, ()).await?;
-    // SQL: colonna `methods` jsonb, che il query builder non lega
-    let id = crate::sql::query(
-        "insert into cash_account (legal_entity_id, kind, name, methods, active) values ($1, $2, $3, $4, $5) returning id",
+    let id = crate::actions::data::cash_accounts::create(
+        a.legal_entity_id,
+        &a.kind,
+        a.name.trim(),
+        &a.methods,
+        a.active,
     )
-    .bind(a.legal_entity_id)
-    .bind(&a.kind)
-    .bind(a.name.trim())
-    .bind(serde_json::json!(a.methods))
-    .bind(a.active).scalar_one()
     .await?;
     Ok(Created(crate::http::handlers::structure::Saved { id }))
 }
@@ -195,16 +169,13 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     check_account(&a)?;
     current.authorize(LedgerPolicy::manage, ()).await?;
-    // SQL: come sopra
-    let done = crate::sql::query(
-        "update cash_account set kind = $2, name = $3, methods = $4, active = $5 where id = $1",
+    let done = crate::actions::data::cash_accounts::update(
+        id,
+        &a.kind,
+        a.name.trim(),
+        &a.methods,
+        a.active,
     )
-    .bind(id)
-    .bind(&a.kind)
-    .bind(a.name.trim())
-    .bind(serde_json::json!(a.methods))
-    .bind(a.active)
-    .exec()
     .await?;
     if done == 0 {
         return Err(AppError::NotFound.into());

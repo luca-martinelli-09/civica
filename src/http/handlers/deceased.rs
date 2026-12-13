@@ -2,7 +2,7 @@
 //! comunicazione. È un'operazione che si annulla insieme (`undo_operation`).
 
 use crate::http::Valid;
-use laravel::db::{self, col, values};
+use laravel::db;
 use laravel::http::NoContent;
 use laravel::model::{create, update};
 use laravel::prelude::Params;
@@ -14,7 +14,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::models::{Account, EndReason, Guardianship, Person, PersonNote};
 use crate::permissions::PERSON_SET_DECEASED;
-use crate::sql::Fetch as _;
 use crate::support::time::{from_naive, to_naive};
 use crate::tenancy::start_operation;
 
@@ -101,18 +100,7 @@ pub async fn store(
         status: "disabled",
     })
     .await?;
-    let accounts = db::table("account")
-        .select(["id"])
-        .filter(col("person_id").eq(person));
-    db::table("role_assignment")
-        .filter(col("account_id").is_in(accounts.clone()))
-        .filter(db::raw!("valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date"))
-        .update(values! { valid_to: db::raw!("greatest((now() at time zone 'Europe/Rome')::date - 1, valid_from)") })
-        .await?;
-    db::table("sessions")
-        .filter(col("user_id").is_in(accounts))
-        .delete()
-        .await?;
+    crate::actions::data::deceased::close_accounts(person).await?;
     events::emit(
         "person.deceased",
         "person",
@@ -133,24 +121,12 @@ pub async fn destroy(
     Params(person): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.require(PERSON_SET_DECEASED).await?;
-    // SQL: l'operazione dal payload jsonb (`->>`) dell'ultimo evento di decesso
-    let operation: Option<String> = crate::sql::query(
-        "select e.payload ->> 'operation_id' from domain_event e join person p on p.id = e.subject_id
-         where e.subject_table = 'person' and e.subject_id = $1 and e.type = 'person.deceased'
-           and p.deceased_on is not null
-         order by e.occurred_at desc limit 1",
-    )
-    .bind(person).scalar_optional()
-    .await?;
+    let operation = crate::actions::data::deceased::last_operation(person).await?;
     let operation = operation
         .and_then(|o| Uuid::parse_str(&o).ok())
         .ok_or(AppError::NotFound)?;
     start_operation().await?;
-    // SQL: funzione del database che annulla le scritture dell'operazione
-    crate::sql::query("select undo_operation($1)")
-        .bind(operation)
-        .exec()
-        .await?;
+    crate::actions::data::deceased::undo(operation).await?;
     events::emit("person.deceased_undone", "person", person, json!({})).await?;
     Ok(NoContent)
 }

@@ -98,7 +98,7 @@
 	async function verify(id: string) {
 		error = null;
 		try {
-			await api(`/documents/${id}/verify`, { method: 'POST' });
+			await api(`/documents/${id}/verification`, { method: 'POST' });
 			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();

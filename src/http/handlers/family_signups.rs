@@ -4,41 +4,16 @@
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
-use laravel::db::{self, col, values};
 use laravel::http::NoContent;
 use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::accounts::{invite_person, remind};
 use crate::actions::families::{adult, email_is, person_for};
-use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::Account;
-use crate::permissions::STRUCTURE_MANAGE;
 use crate::tenancy::Tenant;
 use crate::tenancy::origin;
-
-#[laravel::input]
-#[validate(anyone)]
-#[derive(utoipa::ToSchema)]
-pub struct FamilySignupSetting {
-    pub enabled: bool,
-}
-
-/// Accende o spegne la registrazione delle famiglie dal portale. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/tenant/family-signup", tag = "portal", request_body = FamilySignupSetting,
-    security(("session" = [])), responses((status = 204), (status = 403, body = ErrorBody)))]
-pub async fn set_enabled(
-    current: CurrentAccount,
-    Valid(s): Valid<FamilySignupSetting>,
-) -> laravel::Result<NoContent> {
-    current.require(STRUCTURE_MANAGE).await?;
-    db::table("platform.tenant")
-        .filter(col("id").eq(current.tenant.id))
-        .update(values! { family_signup: s.enabled })
-        .await?;
-    Ok(NoContent)
-}
 
 #[laravel::input]
 #[validate(anyone)]

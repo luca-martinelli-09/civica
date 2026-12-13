@@ -212,7 +212,7 @@ async fn note_ricerca_e_cestino(app: laravel::Application) {
         &ctx,
         &carla,
         "POST",
-        &format!("/api/persons/{giulia}/restore"),
+        &format!("/api/persons/{giulia}/restoration"),
         None,
     )
     .await;
@@ -225,7 +225,7 @@ async fn note_ricerca_e_cestino(app: laravel::Application) {
         &ctx,
         &admin,
         "POST",
-        &format!("/api/persons/{giulia}/restore"),
+        &format!("/api/persons/{giulia}/restoration"),
         None,
     )
     .await;

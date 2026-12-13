@@ -113,7 +113,7 @@ async fn invito_solo_dopo_attesa_e_senza_opposizioni(app: laravel::Application) 
     let id = first.body["id"].as_str().unwrap();
     let r = console(
         "POST",
-        format!("/api/platform/recoveries/{id}/complete"),
+        format!("/api/platform/recoveries/{id}/completion"),
         None,
     )
     .await;
@@ -128,7 +128,7 @@ async fn invito_solo_dopo_attesa_e_senza_opposizioni(app: laravel::Application) 
     let id = second.body["id"].as_str().unwrap();
     let r = console(
         "POST",
-        format!("/api/platform/recoveries/{id}/complete"),
+        format!("/api/platform/recoveries/{id}/completion"),
         None,
     )
     .await;
@@ -144,7 +144,7 @@ async fn invito_solo_dopo_attesa_e_senza_opposizioni(app: laravel::Application) 
     assert_eq!(
         console(
             "POST",
-            format!("/api/platform/recoveries/{id}/complete"),
+            format!("/api/platform/recoveries/{id}/completion"),
             None
         )
         .await
@@ -154,7 +154,7 @@ async fn invito_solo_dopo_attesa_e_senza_opposizioni(app: laravel::Application) 
     assert_eq!(
         console(
             "POST",
-            format!("/api/platform/recoveries/{id}/complete"),
+            format!("/api/platform/recoveries/{id}/completion"),
             None
         )
         .await

@@ -47,7 +47,7 @@ async fn profili_applicati_come_copia(app: laravel::Application) {
             &ctx,
             &c,
             "POST",
-            &format!("/api/profiles/{code}/apply"),
+            &format!("/api/profiles/{code}/application"),
             Some(json!({"mode": "dry_run"})),
         )
         .await;
@@ -68,7 +68,7 @@ async fn profili_applicati_come_copia(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/auth/2fa/enable",
+        "/api/auth/2fa/activation",
         Some(json!({"code": totp.generate_current().unwrap()})),
     )
     .await;
@@ -79,7 +79,7 @@ async fn profili_applicati_come_copia(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/profiles/banda/apply",
+        "/api/profiles/banda/application",
         Some(json!({"mode": "apply", "code": recovery[0]})),
     )
     .await;
@@ -122,7 +122,7 @@ async fn profili_applicati_come_copia(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        "/api/profiles/banda/apply",
+        "/api/profiles/banda/application",
         Some(json!({"mode": "dry_run"})),
     )
     .await;

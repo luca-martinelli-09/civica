@@ -8,7 +8,6 @@ use crate::actions::holidays::{apply, national};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::HolidayPolicy;
-use crate::sql::Fetch as _;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -31,15 +30,7 @@ pub async fn store(
     current.authorize(HolidayPolicy::manage, ()).await?;
     let mut added = 0;
     for (day, name) in national(n.year) {
-        // SQL: `insert … where not exists` in una sola istruzione (leggere e poi scrivere darebbe doppioni)
-        let done = crate::sql::query(
-            "insert into holiday (starts_on, ends_on, name) select $1, $1, $2
-             where not exists (select 1 from holiday where $1 between starts_on and ends_on)",
-        )
-        .bind(day)
-        .bind(name)
-        .exec()
-        .await?;
+        let done = crate::actions::data::national_holidays::add_if_free(day, name).await?;
         added += done as i64;
     }
     apply(None).await?;

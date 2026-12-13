@@ -2,7 +2,6 @@
 //! database e le invia il worker (`actions::webhooks`).
 
 use crate::http::Valid;
-use laravel::db;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Params};
@@ -10,49 +9,15 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use chrono::{DateTime, Utc};
-
 use crate::actions::webhooks::{CATALOG, check_target};
 use crate::auth::{CurrentAccount, new_token};
 use crate::error::{AppError, ErrorBody};
-use crate::http::handlers::structure::Saved;
 use crate::models::{self, WebhookPolicy};
-use crate::sql::Fetch as _;
+
+pub use crate::actions::data::webhooks::{WebhookDelivery, WebhookSubscription};
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::WebhookInvalid(why.into())
-}
-
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct WebhookSubscription {
-    pub id: Uuid,
-    pub name: String,
-    pub event_type: String,
-    pub anchor: Option<String>,
-    pub offset_minutes: i32,
-    #[schema(value_type = Object)]
-    pub filters: Value,
-    pub url: String,
-    pub max_delay_minutes: i32,
-    pub active: bool,
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct WebhookDelivery {
-    pub id: Uuid,
-    pub subscription_id: Uuid,
-    pub subscription_name: String,
-    pub event_type: String,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub scheduled_at: DateTime<Utc>,
-    /// `pending`, `sent`, `failed`, `cancelled`, `skipped`.
-    pub status: String,
-    pub attempts: i32,
-    pub response_code: Option<i32>,
-    pub duration_ms: Option<i32>,
-    pub error: Option<String>,
-    #[sqlx(try_from = "crate::support::time::Instant")]
-    pub delivered_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -67,29 +32,8 @@ pub struct Webhooks {
     responses((status = 200, body = Webhooks)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Webhooks>> {
     current.authorize(WebhookPolicy::manage, ()).await?;
-    let subscriptions = db::table("webhook_subscription")
-        .select([
-            "id",
-            "name",
-            "event_type",
-            "anchor",
-            "offset_minutes",
-            "filters",
-            "url",
-            "max_delay_minutes",
-            "active",
-        ])
-        .order_by(db::raw!("lower(name)"))
-        .get()
-        .await?;
-    // SQL: il nome del webhook da un'altra tabella, date del contratto
-    let deliveries = crate::sql::query(
-        "select d.id, d.subscription_id, s.name as subscription_name, d.event_type, d.scheduled_at, d.status,
-                d.attempts, d.response_code, d.duration_ms, d.error, d.delivered_at
-         from webhook_delivery d join webhook_subscription s on s.tenant_id = d.tenant_id and s.id = d.subscription_id
-         order by d.scheduled_at desc limit 50",
-    ).all()
-    .await?;
+    let subscriptions = crate::actions::data::webhooks::subscriptions().await?;
+    let deliveries = crate::actions::data::webhooks::deliveries().await?;
     Ok(Json(Webhooks {
         subscriptions,
         deliveries,
@@ -211,30 +155,4 @@ pub async fn update(
         return Err(AppError::NotFound.into());
     }
     Ok(NoContent)
-}
-
-/// Una consegna di prova, subito. Permesso `webhook.manage`.
-#[utoipa::path(post, path = "/webhooks/{webhook}/test", tag = "webhooks", params(("webhook" = Uuid, Path)),
-    security(("session" = [])), responses((status = 201, body = Saved), (status = 404, body = ErrorBody)))]
-pub async fn test(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<Created<Saved>> {
-    current.authorize(WebhookPolicy::manage, ()).await?;
-    // SQL: `insert … select` con la chiave e l'ora del database
-    let delivery: Uuid = crate::sql::query(
-        "insert into webhook_delivery (subscription_id, event_key, event_type, scheduled_at, payload)
-         select id, 'test-' || uuidv7(), 'webhook.test', now(), jsonb_build_object('test', true)
-         from webhook_subscription where id = $1
-         returning id",
-    )
-    .bind(id).scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    // SQL: la funzione del database che segna l'ente da accodare
-    crate::sql::query("select webhook_enqueue(d) from webhook_delivery d where d.id = $1")
-        .bind(delivery)
-        .exec()
-        .await?;
-    Ok(Created(Saved { id: delivery }))
 }

@@ -1,7 +1,6 @@
 //! La quota associativa pagata dalla scheda del socio: periodo, addebito, incasso e ricevuta.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use chrono::{Datelike, NaiveDate};
 use laravel::http::Created;
 use laravel::model::{create, update};
@@ -10,6 +9,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::data::membership_fees as data;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::memberships::Period;
@@ -72,28 +72,8 @@ pub async fn store(
     if paying {
         current.require(PAYMENT_RECORD).await?;
     }
-    type Found = (
-        Option<Uuid>,
-        Option<Uuid>,
-        Uuid,
-        Uuid,
-        String,
-        i32,
-        i32,
-        Option<String>,
-        Option<String>,
-        Option<NaiveDate>,
-    );
-    // SQL: durata del tipo di tessera da un `interval`
-    let (person, organization, entity, type_id, kind, months, days, fixed_start, rollover, ended): Found = crate::sql::query(
-        "select m.person_id, m.organization_id, m.legal_entity_id, t.id, t.period_kind,
-                t.duration_months, 0, t.fixed_start, t.rollover_day, m.ended_on
-         from membership m join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
-         where m.id = $1",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let (person, organization, entity, type_id, kind, months, days, fixed_start, rollover, ended) =
+        data::fee_terms(id).await?.ok_or(AppError::NotFound)?;
     if ended.is_some_and(|e| to_naive(f.paid_on) > e) {
         return Err(invalid("la tessera è cessata prima di questo pagamento").into());
     }
@@ -105,20 +85,8 @@ pub async fn store(
         to_naive(f.paid_on),
     )
     .ok_or(AppError::MembershipInvalid)?;
-    // SQL: `insert … where not exists` in una sola istruzione (niente doppioni con due richieste)
-    let period: Option<Period> = crate::sql::query(
-        "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
-         select $1, $2, $3, $4, $5
-         -- l'anno che la quota paga è già coperto (anche da un periodo più lungo): niente doppioni
-         where not exists (select 1 from membership_period where membership_id = $1 and starts_on <= $4 and ends_on >= $4)
-         returning id, starts_on, ends_on, source",
-    )
-    .bind(id)
-    .bind(type_id)
-    .bind(starts_on)
-    .bind(ends_on)
-    .bind(if paying { "payment" } else { "manual" }).optional()
-    .await?;
+    let source = if paying { "payment" } else { "manual" };
+    let period = data::insert_period(id, type_id, starts_on, ends_on, source).await?;
     let mut saved = FeeSaved {
         period,
         payment_id: None,

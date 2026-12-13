@@ -4,12 +4,9 @@
 //! Le scelte aggiunte fanno nascere il loro supplemento, in una rata dovuta subito.
 
 use crate::http::Valid;
-use crate::sql::Fetch as _;
-use laravel::db::{self, col, values};
 use laravel::http::Json;
 use laravel::model::create;
 use laravel::prelude::{Authorizable as _, Params};
-use laravel::time::Timestamp;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -75,11 +72,7 @@ pub async fn update(
     if !crate::actions::enrollments::fits(Uuid::nil(), None, &added).await? {
         return Err(AppError::OfferFull.into());
     }
-    db::table("enrollment_option")
-        .filter(col("enrollment_id").eq(id) & col("removed_at").is_null())
-        .filter(col("offer_option_choice_id").is_in(&removed))
-        .update(values! { removed_at: laravel::now().timestamp() })
-        .await?;
+    crate::actions::data::enrollment_choices::remove_options(id, &removed).await?;
     let mut out = Modified {
         added_cents: 0,
         removed_cents: 0,
@@ -100,18 +93,7 @@ pub async fn update(
     let enrolled_on = crate::booking_flow::day_of(to_utc(enrollment.created_at));
     let today = from_naive(crate::tenancy::today().await?);
     for choice in &added {
-        // tolta e rimessa: torna la stessa riga
-        db::table("enrollment_option")
-            .upsert(
-                values! {
-                    enrollment_id: id,
-                    offer_option_choice_id: *choice,
-                    removed_at: None::<Timestamp>,
-                },
-                ["tenant_id", "enrollment_id", "offer_option_choice_id"],
-                ["removed_at"],
-            )
-            .await?;
+        crate::actions::data::enrollment_choices::add_option(id, *choice).await?;
         // il supplemento con entità, sezione, stagione ed esercizio dell'iscrizione, e gli stessi
         // sconti che avrebbe avuto scelto all'iscrizione (charges::ensure_for_enrollment)
         let priced = OfferOptionChoice::query()
@@ -128,30 +110,14 @@ pub async fn update(
             .iter()
             .map(|(code, name, d)| serde_json::json!({"code": code, "name": name, "amount_cents": d}))
             .collect();
-        // SQL: `insert … select` con entità, sezione, stagione ed esercizio presi dall'offerta
-        let charge: Uuid = crate::sql::query(
-            "insert into charge (legal_entity_id, section_id, person_id, enrollment_id, source, description, season_id,
-                                 fiscal_year, list_amount_cents, created_by_account_id, revenue_nature_code,
-                                 offer_option_choice_id, applied_rules)
-             select s.legal_entity_id, s.id, e.person_id, e.id, 'enrollment',
-                    coalesce(c.label_i18n ->> $3, c.label_i18n ->> 'it'), o.season_id,
-                    (extract(year from $5::date)
-                     - case when extract(month from $5::date) < l.fiscal_year_start_month then 1 else 0 end)::smallint,
-                    c.price_cents, $4, 'specific_consideration', c.id, $6
-             from enrollment e
-             join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
-             join section s on s.tenant_id = o.tenant_id and s.id = o.section_id
-             join legal_entity l on l.tenant_id = s.tenant_id and l.id = s.legal_entity_id
-             join offer_option_choice c on c.tenant_id = e.tenant_id and c.id = $2
-             where e.id = $1
-             returning id",
+        let charge = crate::actions::data::enrollment_choices::insert_charge(
+            id,
+            choice,
+            locale,
+            current.id,
+            enrolled_on,
+            serde_json::Value::Array(applied_json),
         )
-        .bind(id)
-        .bind(choice)
-        .bind(locale)
-        .bind(current.id)
-        .bind(enrolled_on)
-        .bind(serde_json::Value::Array(applied_json)).scalar_one()
         .await?;
         crate::actions::charges::record_adjustments(charge, &applied, current.id).await?;
         let total = price + applied.iter().map(|a| a.2).sum::<i64>();

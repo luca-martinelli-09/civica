@@ -1,7 +1,6 @@
 //! Rate da pagare, scadute e in scadenza (lo scadenzario, analisi M6).
 
 use crate::http::Query;
-use crate::sql::Fetch as _;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use laravel::http::Json;
@@ -10,7 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::actions::dunning::{OPEN, Open, policy_of};
+use crate::actions::dunning::policy_of;
 use crate::auth::CurrentAccount;
 use crate::models::PaymentPolicy;
 use crate::pagination::PageQuery;
@@ -103,14 +102,10 @@ pub async fn index(
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<DuePage>> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: come le rate aperte dei solleciti, entro un intervallo di giorni
-    let open: Vec<Open> = crate::sql::query_built(&format!(
-        "{OPEN} and i.due_date <= (now() at time zone 'Europe/Rome')::date + make_interval(days => $1) order by i.due_date, person_name"
-    ))
-    .bind(
+    let open = crate::actions::data::due_installments::open_within(
         // al più dieci anni: un numero enorme non deve riavvolgersi nel cast a `int`
         q.within_days.unwrap_or(30).clamp(0, 3660) as i32,
-    ).all()
+    )
     .await?;
     let today = crate::tenancy::today().await?;
     let all: Vec<DueInstallment> = open

@@ -125,7 +125,7 @@ async fn tutele_di_una_famiglia(app: laravel::Application) {
         &ctx.app,
         "POST",
         &ctx.a,
-        &format!("/api/guardianships/{papa_link}/end"),
+        &format!("/api/guardianships/{papa_link}/ending"),
         c,
         Some(json!({"end_reason": "restriction"})),
     )
@@ -155,7 +155,7 @@ async fn tutele_di_una_famiglia(app: laravel::Application) {
         &ctx.app,
         "POST",
         &ctx.a,
-        &format!("/api/guardianships/{papa_link}/end"),
+        &format!("/api/guardianships/{papa_link}/ending"),
         c,
         Some(json!({"end_reason": "other"})),
     )

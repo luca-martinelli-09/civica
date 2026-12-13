@@ -154,7 +154,7 @@
 	const end = (r: R) =>
 		(confirmation = {
 			title: m.rel_end({ name: r.type_name }),
-			run: () => api(`/person-relationships/${r.id}/end`, { method: 'POST' })
+			run: () => api(`/person-relationships/${r.id}/ending`, { method: 'POST' })
 		});
 	const columns: Column<R>[] = [
 		{ label: m.rel_type(), cell: typeCell, primary: true },

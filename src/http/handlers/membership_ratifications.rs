@@ -2,7 +2,6 @@
 
 use crate::http::Query;
 use crate::http::Valid;
-use crate::sql::Fetch as _;
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
 use laravel::prelude::Authorizable as _;
@@ -10,7 +9,7 @@ use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::http::handlers::memberships::{MEMBER_SELECT, Member};
+use crate::http::handlers::memberships::Member;
 use crate::models::{Membership, MembershipPolicy};
 
 #[laravel::query]
@@ -27,15 +26,14 @@ pub(crate) async fn members_where(
     filter: &'static str,
 ) -> Result<Vec<Member>, AppError> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
-    // SQL: come nel libro soci (stato dalla regola con una `lateral`)
-    let rows = crate::sql::query_built(&format!(
-        "{MEMBER_SELECT} where ($2::uuid is null or m.legal_entity_id = $2) and m.ended_on is null and {filter}
-         order by m.legal_entity_id, m.member_number"
-    ))
-    .bind(&current.tenant.default_locale)
-    .bind(entity).all()
-    .await?;
-    Ok(rows)
+    Ok(
+        crate::actions::data::membership_ratifications::members_where(
+            &current.tenant.default_locale,
+            entity,
+            filter,
+        )
+        .await?,
+    )
 }
 
 /// Soci entrati al pagamento e non ancora ratificati dal consiglio. Permesso `person.read`.
