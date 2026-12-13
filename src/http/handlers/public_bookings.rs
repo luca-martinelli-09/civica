@@ -412,9 +412,13 @@ pub async fn reschedule(
     let change = crate::booking_flow::Change {
         starts_at: Some(starts_at),
         slots: Some(now.slots),
+        space_id: None,
         party_size: party,
         answers: &answers,
         attendees: &attendees,
+        notify: true,
+        confirm_price: false,
+        account: None,
     };
     crate::booking_flow::change(booking, &change).await?;
     let out = managed(booking, &tenant.default_locale).await?;

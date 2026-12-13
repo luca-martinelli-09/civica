@@ -24,7 +24,9 @@
 		color,
 		mode = 'line',
 		space = false,
-		style
+		style,
+		dragging = false,
+		onpointerdown
 	}: {
 		item: Item<Schemas['Booking']>;
 		/** Il colore dello spazio. */
@@ -33,6 +35,10 @@
 		/** Mostra anche lo spazio (settimana e mese, dove gli spazi si mescolano). */
 		space?: boolean;
 		style?: string;
+		/** Si sta trascinando: resta al suo posto, sbiadita, e non intralcia il puntatore. */
+		dragging?: boolean;
+		/** Si trascina (nel calendario, col mouse). */
+		onpointerdown?: (e: PointerEvent) => void;
 	} = $props();
 
 	const icons: Record<string, typeof ClockIcon> = {
@@ -64,6 +70,7 @@
 	);
 	const status = $derived(b ? (bookingStatus[b.status]?.() ?? b.status) : '');
 	const label = $derived([when, what, spaceName, status].filter(Boolean).join(' · '));
+	const title = $derived(onpointerdown ? `${label} · ${m.booking_move_drag()}` : label);
 	const Icon = $derived(b ? (icons[b.status] ?? CircleCheckIcon) : UsersIcon);
 	const day = $derived(dayOf(at.starts_at));
 	// il turno coi posti apre le sue prenotazioni nella tabella
@@ -82,7 +89,9 @@
 <a
 	{href}
 	aria-label={label}
-	title={label}
+	{title}
+	draggable="false"
+	{onpointerdown}
 	style="--space: {color}; {style ?? ''}"
 	class={cn(
 		'flex min-w-0 gap-1.5 overflow-hidden rounded border border-l-4 border-transparent text-xs text-neutral-900 outline-offset-2 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-ring',
@@ -94,7 +103,9 @@
 		mode === 'block'
 			? 'absolute flex-col gap-0 px-1.5 py-1 leading-4 *:shrink-0'
 			: 'items-baseline px-1 py-0.5',
-		'border-l-(--space)'
+		'border-l-(--space)',
+		onpointerdown && 'cursor-grab',
+		dragging && 'pointer-events-none opacity-40'
 	)}
 >
 	<span class={cn('flex min-w-0 items-center gap-1', mode === 'line' && 'shrink-0')}>

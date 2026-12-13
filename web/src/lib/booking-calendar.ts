@@ -189,3 +189,78 @@ const PALETTE = [
 	'#d8c3a8'
 ];
 export const colorOf = (index: number) => PALETTE[(index < 0 ? 0 : index) % PALETTE.length];
+
+/** Le prenotazioni che si spostano: aperte e non ancora iniziate (il server ricontrolla). */
+export const movable = (b: { status: string; starts_at: string }, now = new Date()) =>
+	['held', 'pending', 'confirmed', 'waitlist'].includes(b.status) && new Date(b.starts_at) > now;
+
+/** Un intervallo in minuti da mezzanotte. */
+export type Span = { start: number; end: number };
+
+/** I turni delle fasce a orario, in ordine d'inizio. */
+export const slotsOf = (bands: Hours[]): Span[] =>
+	bands
+		.filter((h) => !h.all_day)
+		.flatMap((h) =>
+			slotStarts(h).map((start) => ({ start, end: start + Math.max(5, h.slot_minutes) }))
+		)
+		.sort((a, b) => a.start - b.start);
+
+const nearest = (list: number[], min: number) =>
+	list.reduce((a, b) => (Math.abs(b - min) < Math.abs(a - min) ? b : a));
+
+/** Quanti turni di fila coprono esattamente `start`–`end`; `null` se non coincidono coi turni. */
+export function runLength(slots: Span[], start: number, end: number): number | null {
+	let [at, n] = [start, 0];
+	while (at < end) {
+		const s = slots.find((x) => x.start === at);
+		if (!s) return null;
+		[at, n] = [s.end, n + 1];
+	}
+	return at === end && n > 0 ? n : null;
+}
+
+/** Dove va trascinata: l'inizio sul turno più vicino (fuori dalle fasce al quarto d'ora), la stessa durata. */
+export function moveTo(slots: Span[], min: number, duration: number) {
+	const start = slots.length
+		? nearest(
+				slots.map((s) => s.start),
+				min
+			)
+		: Math.round(min / 15) * 15;
+	return { start, end: start + duration, slots: runLength(slots, start, start + duration) };
+}
+
+/** Allungata o accorciata dal fondo: la fine sul turno di fila più vicino, almeno uno. */
+export function resizeTo(slots: Span[], start: number, min: number, end: number) {
+	const ends: number[] = [];
+	for (let s = slots.find((x) => x.start === start); s; s = slots.find((x) => x.start === s!.end))
+		ends.push(s.end);
+	if (!ends.length) return { start, end, slots: null };
+	const to = nearest(ends, min);
+	return { start, end: to, slots: ends.indexOf(to) + 1 };
+}
+
+/** Perché lì non va: passato, fuori dalle fasce (`closed`), occupato o senza più posti (`busy`). */
+export type DropProblem = 'past' | 'closed' | 'busy';
+
+/**
+ * Cosa non va nel posto d'arrivo: già passato, turni che non coincidono con le fasce, o altre
+ * prenotazioni che si sovrappongono (con i posti: oltre la capienza). Il server ricontrolla.
+ */
+export function dropProblem(
+	target: Span & { slots: number | null; past: boolean },
+	others: (Span & { party: number })[],
+	party: number,
+	capacity: number | null
+): DropProblem | null {
+	if (target.past) return 'past';
+	if (target.slots == null) return 'closed';
+	const over = others.filter((o) => o.start < target.end && target.start < o.end);
+	const full =
+		capacity == null ? over.length > 0 : over.reduce((s, o) => s + o.party, 0) + party > capacity;
+	return full ? 'busy' : null;
+}
+
+/** L'istante di un giorno `AAAA-MM-GG` ai minuti dati, in ora locale. */
+export const instantAt = (day: string, min: number) => new Date(`${day}T${hhmm(min)}:00`);

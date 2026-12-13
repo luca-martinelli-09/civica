@@ -278,6 +278,19 @@ booking-place-free-body =
 
     { $tenant }
 
+booking-moved-subject = Booking moved · { $space } · { $tenant }
+booking-moved-body =
+    Hello { $name },
+
+    your booking of { $before_space } on { $before_when } has been moved: it is now { $space } on { $when }.
+
+    Booking code: { $code }
+    To see, pay or cancel it:
+
+    { $link }
+
+    { $tenant }
+
 ## Nomi e descrizioni delle notifiche e dei loro segnaposto (pagina Modelli › Email)
 
 notice-auth-password-reset-name = Password reset
@@ -326,6 +339,8 @@ notice-booking-name = Booking
 notice-booking-description = To whoever books: received, to pay, waitlisted, confirmed, refused or cancelled, depending on the status.
 notice-booking-place-free-name = Booking place free
 notice-booking-place-free-description = To whoever is on the waiting list: a place is free, first come first served.
+notice-booking-moved-name = Booking moved
+notice-booking-moved-description = To whoever booked, when the office moves the booking (if it chooses to notify): space and time before and now.
 notice-payment-link-name = Online payment link
 notice-payment-link-description = To whoever pays, when the office sends it: the link to pay the chosen instalments online.
 
@@ -353,6 +368,8 @@ email-arg-new_admin = the new administrator
 email-arg-days = the days to object
 email-arg-space = the booked space or event
 email-arg-when = the day and time
+email-arg-before_space = the space before
+email-arg-before_when = the day and time before
 email-arg-code = the booking code
 email-arg-status = the status: held (to pay), pending, waitlist, rejected, cancelled or confirmed
 email-arg-org = the organization: org.name, org.address, org.tax_code, org.primary_color, org.secondary_color

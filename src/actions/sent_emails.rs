@@ -17,6 +17,7 @@ use crate::messages::without_secrets;
 const ONE_TIME: &[&str] = &[
     "booking",
     "booking-place-free",
+    "booking-moved",
     "payment-link",
     "export-ready",
     "access-recovery-notice",

@@ -629,18 +629,27 @@ pub(crate) async fn close(booking: Uuid, reason: &str, to: &str) -> Result<(), A
     }
     notify(booking, "booking").await?;
     if was != "waitlist" {
-        let (lower, upper) = (b.starts_at, b.ends_at);
-        let waiting = Booking::query()
-            .filter(Booking::space_id.eq(space) & Booking::status.eq("waitlist"))
-            .filter(db::raw!(
-                "tsrange(starts_at, ends_at) && tsrange({lower}::timestamptz at time zone 'UTC', {upper}::timestamptz at time zone 'UTC')"
-            ))
-            .order_by(Booking::created_at)
-            .pluck(Booking::id)
-            .await?;
-        for w in waiting {
-            notify(w, "booking-place-free").await?;
-        }
+        place_freed(space, b.starts_at, b.ends_at).await?;
+    }
+    Ok(())
+}
+
+/// Chi è in lista d'attesa su un orario liberato riceve l'email del posto libero.
+async fn place_freed(
+    space: Uuid,
+    lower: laravel::time::Timestamp,
+    upper: laravel::time::Timestamp,
+) -> Result<(), AppError> {
+    let waiting = Booking::query()
+        .filter(Booking::space_id.eq(space) & Booking::status.eq("waitlist"))
+        .filter(db::raw!(
+            "tsrange(starts_at, ends_at) && tsrange({lower}::timestamptz at time zone 'UTC', {upper}::timestamptz at time zone 'UTC')"
+        ))
+        .order_by(Booking::created_at)
+        .pluck(Booking::id)
+        .await?;
+    for w in waiting {
+        notify(w, "booking-place-free").await?;
     }
     Ok(())
 }
@@ -658,6 +667,11 @@ fn euros(cents: i64) -> String {
 /// L'email a chi ha prenotato, col link firmato; senza email, codice o indirizzo d'origine non
 /// parte niente (gli appuntamenti e le prenotazioni di prima non hanno codice).
 pub(crate) async fn notify(booking: Uuid, template: &str) -> Result<(), AppError> {
+    send(booking, template, json!({})).await
+}
+
+/// Come `notify`, con altri dati per il testo.
+async fn send(booking: Uuid, template: &str, extra: Value) -> Result<(), AppError> {
     type Row = (
         Option<String>,
         Option<String>,
@@ -705,39 +719,61 @@ pub(crate) async fn notify(booking: Uuid, template: &str) -> Result<(), AppError
     else {
         return Ok(());
     };
+    let mut payload = json!({"name": name, "space": space, "when": when, "status": status,
+                            "amount": euros(amount), "reason": reason.unwrap_or_default(),
+                            "code": code, "tenant": tenant_name,
+                            "secret_link": manage_link(&origin, tenant, &code)});
+    if let (Some(payload), Value::Object(extra)) = (payload.as_object_mut(), extra) {
+        payload.extend(extra);
+    }
     enqueue_email(NewEmail {
         source: Some(("booking", booking)),
         person_id: Some(person),
         recipient: &email,
         template,
         locale: &locale,
-        payload: json!({"name": name, "space": space, "when": when, "status": status,
-                            "amount": euros(amount), "reason": reason.unwrap_or_default(),
-                            "code": code, "tenant": tenant_name,
-                            "secret_link": manage_link(&origin, tenant, &code)}),
+        payload,
     })
     .await?;
     Ok(())
 }
 
-/// Cosa cambia la segreteria: l'orario (inizio e turni di fila), le persone e i dati del modulo.
+/// Cosa cambia la segreteria: l'orario (inizio e turni di fila), lo spazio, le persone e i dati
+/// del modulo.
 pub(crate) struct Change<'a> {
     pub starts_at: Option<DateTime<Utc>>,
     pub slots: Option<i32>,
+    /// Un altro spazio; assente = lo stesso.
+    pub space_id: Option<Uuid>,
     pub party_size: i32,
     pub answers: &'a crate::forms::Answers,
     pub attendees: &'a [crate::forms::Attendee],
+    /// Spostata, lo si scrive per email a chi ha prenotato.
+    pub notify: bool,
+    /// Il nuovo prezzo (altro spazio o altri turni) è confermato: senza, `booking.price_change`.
+    pub confirm_price: bool,
+    /// Chi cambia, per le rettifiche dell'addebito; assente = dal link di chi ha prenotato, che
+    /// non cambia né spazio né turni.
+    pub account: Option<Uuid>,
 }
 
-/// La segreteria corregge una prenotazione aperta: nuovo orario nelle fasce di apertura, persone,
-/// dati. Lo spazio si libera e si rioccupa (se il nuovo orario è preso non cambia niente); il
-/// prezzo resta quello pattuito, perché gli addebiti possono essere già pagati.
+/// La segreteria corregge una prenotazione aperta: nuovo orario nelle fasce di apertura, anche in
+/// un altro spazio, persone, dati. Lo spazio si libera e si rioccupa coi controlli di una nuova
+/// (orario preso, posti, tariffe a posti contati); chi era in lista d'attesa sul vecchio orario
+/// riceve l'email del posto liberato. Spostare si può solo prima dell'inizio. Il prezzo resta
+/// quello pattuito se cambia solo l'orario; con un altro spazio o altri turni si ricalcola con
+/// le tariffe (vedi `reprice`).
 pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError> {
     let b = locked(booking).await?;
-    let (space, status) = (b.space_id, b.status);
+    let (was_space, status) = (b.space_id, b.status.clone());
     let (starts_at, ends_at) = (to_utc(b.starts_at), to_utc(b.ends_at));
     if !["held", "pending", "confirmed", "waitlist"].contains(&status.as_str()) {
         return Err(invalid("prenotazione chiusa"));
+    }
+    let space = c.space_id.unwrap_or(was_space);
+    if space != was_space {
+        // lo spazio nuovo dev'essere prenotabile, come per una prenotazione nuova
+        crate::actions::bookings::space_of(space, "it").await?;
     }
     let sp = models::Space::find_or_fail(space).await?;
     let (party_min, party_max) = (sp.party_min, sp.party_max);
@@ -750,17 +786,44 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     let (answers, attendees) = form
         .fill(c.answers, c.attendees, party as usize)
         .map_err(invalid)?;
-    let (from, to) = match c.starts_at {
+    let rules = rules_of(space).await?;
+    let at = c.starts_at.or((space != was_space).then_some(starts_at));
+    let all;
+    let run = match at {
         Some(at) => {
-            let rules = rules_of(space).await?;
-            let all = day_slots(space, day_of(at), rules.slot_minutes).await?;
-            let run = run_of(&all, at, c.slots.unwrap_or(1).max(1) as usize)
-                .ok_or_else(|| invalid("orari fuori dalle fasce di apertura o non di fila"))?;
-            (run[0].1, run[run.len() - 1].2)
+            let n = c.slots.unwrap_or(1).max(1);
+            if i64::from(n) > rules.max_slots {
+                return Err(invalid(format!(
+                    "al massimo {} turni di fila",
+                    rules.max_slots
+                )));
+            }
+            all = day_slots(space, day_of(at), rules.slot_minutes).await?;
+            Some(
+                run_of(&all, at, n as usize)
+                    .ok_or_else(|| invalid("orari fuori dalle fasce di apertura o non di fila"))?,
+            )
         }
-        None => (starts_at, ends_at),
+        None => None,
+    };
+    let (from, to) = run.map_or((starts_at, ends_at), |r| (r[0].1, r[r.len() - 1].2));
+    let moved = (from, to, space) != (starts_at, ends_at, was_space);
+    if moved {
+        if starts_at <= crate::support::time::now_utc() {
+            return Err(invalid("la prenotazione è già iniziata: non si sposta"));
+        }
+        let first_end = run.map_or(to, |r| r[0].2);
+        if !rules.bookable_at(from, first_end, true) {
+            return Err(invalid(window(&rules, true)));
+        }
+    }
+    let before = if moved {
+        place_and_time(booking).await?
+    } else {
+        None
     };
     update!(Booking::query().filter(Booking::id.eq(booking)) {
+        space_id: space,
         starts_at: from_utc(from),
         ends_at: from_utc(to),
         party_size: party,
@@ -768,17 +831,162 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
         attendees: serde_json::to_value(&attendees).expect("json"),
     })
     .await?;
-    let moved = (from, to) != (starts_at, ends_at);
     passes(booking).await?;
     if status != "waitlist" {
         crate::actions::spaces::release("booking", booking).await?;
-        crate::actions::spaces::unshare(space, starts_at, ends_at).await?;
+        crate::actions::spaces::unshare(was_space, starts_at, ends_at).await?;
         place(booking).await?;
     }
-    if moved {
-        notify(booking, "booking").await?;
+    if let Some(run) = run.filter(|r| space != was_space || r.len() as i64 != slots_taken(&b)) {
+        reprice(&b, space, run, &rules, party, c).await?;
+    }
+    if moved && status != "waitlist" {
+        place_freed(was_space, b.starts_at, b.ends_at).await?;
+    }
+    if let (true, Some((space, when))) = (moved && c.notify, before) {
+        send(
+            booking,
+            "booking-moved",
+            json!({"before_space": space, "before_when": when}),
+        )
+        .await?;
     }
     Ok(())
+}
+
+/// I turni della prenotazione com'erano al prezzo pattuito (le prenotazioni di prima: uno).
+fn slots_taken(b: &Booking) -> i64 {
+    b.rate_applied
+        .as_ref()
+        .and_then(|r| r.get("slots"))
+        .and_then(Value::as_i64)
+        .unwrap_or(1)
+}
+
+/// Il prezzo della prenotazione spostata in un altro spazio o su altri turni, con le regole di una
+/// nuova: col tariffario le tariffe scelte restano (al prezzo pattuito) e cambia solo il conto dei
+/// turni; se no la tariffa automatica dello spazio. Se il prezzo cambia lo si conferma
+/// (`booking.price_change` col vecchio e il nuovo), poi l'addebito di chi prenota passa alla
+/// differenza con una rettifica `modification` (gli sconti già fatti restano), anche se è già
+/// pagato: la differenza si incassa o si rimborsa dalla pagina. La lista d'attesa non ha addebito:
+/// cambia solo il prezzo, che si addebita prendendo il posto. Col carnet e con le quote divise il
+/// prezzo non si ricalcola: si rifiuta.
+async fn reprice(
+    b: &Booking,
+    space: Uuid,
+    run: &[crate::actions::bookings::DaySlot],
+    rules: &crate::actions::bookings::BookingRules,
+    party: i32,
+    c: &Change<'_>,
+) -> Result<(), AppError> {
+    let member = crate::space_rates::is_member(space, b.person_id).await?;
+    let lines: Option<Vec<crate::actions::price_lists::TicketLine>> = b
+        .rate_applied
+        .as_ref()
+        .filter(|r| r.get("price_list").is_some())
+        .and_then(|r| serde_json::from_value(r["lines"].clone()).ok());
+    let (applied, new) = match lines {
+        Some(lines) => {
+            let new = list_price(run, &lines, rules, party, member);
+            let mut applied = b.rate_applied.clone().expect("col tariffario");
+            applied["total_cents"] = json!(new);
+            applied["slots"] = json!(run.len());
+            (Some(applied), new)
+        }
+        None => {
+            let rates = rates_of(space).await?;
+            let (rate, new) = run_price(run, &rates, rules, party, member);
+            let applied = rate.map(|r| {
+                let mut applied = crate::space_rates::applied(r, party, new);
+                applied["split"] = json!(false);
+                applied["slots"] = json!(run.len());
+                applied
+            });
+            (applied, new)
+        }
+    };
+    let old = b.total_cents();
+    if new == old {
+        // a prezzo invariato resta la tariffa pattuita, col conto dei turni giusto
+        if let Some(mut same) = b.rate_applied.clone() {
+            same["slots"] = json!(run.len());
+            update!(Booking::query().filter(Booking::id.eq(b.id)) { rate_applied: same }).await?;
+        }
+        return Ok(());
+    }
+    let with_pass = models::PassUse::query()
+        .filter(models::PassUse::booking_id.eq(b.id))
+        .count()
+        .await?
+        > 0;
+    let shared = BookingParticipant::query()
+        .filter(BookingParticipant::booking_id.eq(b.id))
+        .filter(BookingParticipant::share_charge_id.is_not_null())
+        .count()
+        .await?
+        > 0;
+    if with_pass || shared {
+        return Err(invalid(
+            "pagata col carnet o a quote: il prezzo non si ricalcola, annullala e rifalla",
+        ));
+    }
+    if !c.confirm_price {
+        return Err(AppError::BookingPriceChange(format!("{old} {new}")));
+    }
+    let account = c
+        .account
+        .ok_or_else(|| invalid("il prezzo lo cambia la segreteria"))?;
+    update!(Booking::query().filter(Booking::id.eq(b.id)) { rate_applied: applied }).await?;
+    if b.status == "waitlist" {
+        return Ok(());
+    }
+    match b.charge_id {
+        Some(charge) => {
+            // SQL: il dovuto dell'addebito con le sue rettifiche (sconti compresi)
+            let current: i64 = crate::sql::query(
+                "select c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a
+                                                        where a.charge_id = c.id), 0)::bigint
+                 from charge c where c.id = $1",
+            )
+            .bind(charge)
+            .scalar_one()
+            .await?;
+            crate::actions::charges::change_total(
+                charge,
+                (current + new - old).max(0),
+                "modification",
+                "Prenotazione spostata",
+                account,
+            )
+            .await?;
+        }
+        None if new > 0 => {
+            let charge = bill(b.id, b.person_id, new, Some(account)).await?;
+            update!(Booking::query().filter(Booking::id.eq(b.id)) {
+                charge_id: charge,
+                payment_method: Some(b.payment_method.clone().unwrap_or_else(|| "on_site".into())),
+            })
+            .await?;
+        }
+        None => {}
+    }
+    Ok(())
+}
+
+/// Lo spazio e l'orario della prenotazione, come nelle email.
+async fn place_and_time(booking: Uuid) -> Result<Option<(String, String)>, AppError> {
+    // SQL: nome dello spazio nella lingua dell'ente e orario nell'ora locale, come in `send`
+    Ok(crate::sql::query(
+        "select coalesce(s.name_i18n ->> t.default_locale, s.name_i18n ->> 'it'),
+                to_char((b.starts_at at time zone 'UTC') at time zone 'Europe/Rome', 'DD/MM/YYYY HH24:MI') || '–'
+                  || to_char((b.ends_at at time zone 'UTC') at time zone 'Europe/Rome', 'HH24:MI')
+         from booking b join space s on s.tenant_id = b.tenant_id and s.id = b.space_id
+         join platform.tenant t on t.id = b.tenant_id
+         where b.id = $1",
+    )
+    .bind(booking)
+    .optional()
+    .await?)
 }
 
 /// Gli stati che tengono lo spazio occupato (`no_show` resta com'era: il turno è passato).

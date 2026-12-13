@@ -33,6 +33,7 @@ export const load: PageLoad = async ({ fetch, params }) => {
 	return {
 		booking,
 		space: spaces.find((s) => s.id === booking.space_id),
+		spaces,
 		activity,
 		notes,
 		minors,

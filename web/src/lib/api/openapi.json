@@ -3858,7 +3858,7 @@
         "tags": [
           "bookings"
         ],
-        "summary": "La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non\ncambia. Permesso `payment.record`.",
+        "summary": "La segreteria corregge orario, spazio, persone e dati di una prenotazione aperta; spostarla si\npuò solo prima che inizi. Il prezzo cambia solo con un altro spazio o altri turni, e\nconfermandolo. Permesso `payment.record`.",
         "operationId": "bookings.update",
         "parameters": [
           {
@@ -3896,7 +3896,7 @@
             }
           },
           "409": {
-            "description": "`space.busy`: il nuovo orario è preso",
+            "description": "`space.busy`: il nuovo orario è preso; `booking.price_change`: il prezzo cambia, con `detail` il vecchio e il nuovo in centesimi (`2000 2500`), si rimanda con `confirm_price`; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia",
             "content": {
               "application/json": {
                 "schema": {
@@ -41666,6 +41666,17 @@
               "$ref": "#/components/schemas/Attendee"
             }
           },
+          "confirm_price": {
+            "type": "boolean",
+            "description": "Il nuovo prezzo è confermato (dopo `booking.price_change`)."
+          },
+          "notify": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Spostata, lo si scrive per email a chi ha prenotato; assente = sì."
+          },
           "party_size": {
             "type": "integer",
             "format": "int32"
@@ -41676,6 +41687,14 @@
               "null"
             ],
             "format": "int32"
+          },
+          "space_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Spostata in un altro spazio, dall'orario `starts_at` (o da quello di adesso)."
           },
           "starts_at": {
             "type": [

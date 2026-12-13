@@ -272,6 +272,9 @@ pub enum AppError {
     SpaceBusy,
     #[error("i posti sono finiti: si supera la capienza solo confermandolo")]
     OverCapacity,
+    /// Spostando cambia il prezzo: nel dettaglio il vecchio e il nuovo, in centesimi (`2000 2500`).
+    #[error("il prezzo cambia: si sposta solo confermandolo")]
+    BookingPriceChange(String),
     #[error("spazio non valido: {0}")]
     SpaceInvalid(String),
     #[error("nessun socio con quel numero di tessera e cognome")]
@@ -450,6 +453,7 @@ impl AppError {
             | Self::PaymentInvalid(d)
             | Self::InvoiceInvalid(d)
             | Self::SpaceInvalid(d)
+            | Self::BookingPriceChange(d)
             | Self::BookingConsentRequired(d)
             | Self::OccurrenceInvalid(d)
             | Self::AssetInvalid(d)
@@ -622,6 +626,7 @@ impl AppError {
             Self::ReceiptExists => "receipt.exists",
             Self::SpaceBusy => "space.busy",
             Self::OverCapacity => "booking.over_capacity",
+            Self::BookingPriceChange(_) => "booking.price_change",
             Self::SpaceInvalid(_) => "space.invalid",
             Self::MemberNotFound => "booking.member_not_found",
             Self::BookingGuardianRequired => "booking.guardian_required",
@@ -841,6 +846,7 @@ impl AppError {
             | Self::ChargePaidBeyond
             | Self::SpaceBusy
             | Self::OverCapacity
+            | Self::BookingPriceChange(_)
             | Self::StaffBusy
             | Self::AssetOnLoan
             | Self::SentEmailStatus => StatusCode::CONFLICT,

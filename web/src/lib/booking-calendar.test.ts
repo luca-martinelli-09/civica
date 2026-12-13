@@ -3,9 +3,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	capacityAt,
+	dropProblem,
 	hourWindow,
+	instantAt,
 	itemsOf,
 	lanes,
+	movable,
+	moveTo,
+	resizeTo,
+	runLength,
+	slotsOf,
 	slotStarts,
 	type Hours
 } from './booking-calendar.ts';
@@ -85,4 +92,69 @@ test('nello spazio coi posti le prenotazioni dello stesso turno sono una voce so
 test('le ore da mostrare allargano le 8-20 quanto serve', () => {
 	assert.deepEqual(hourWindow([], []), { from: 8, to: 20 });
 	assert.deepEqual(hourWindow([band], [{ start: 410, end: 450 }]), { from: 6, to: 21 });
+});
+
+test('trascinata: inizio sul turno più vicino, stessa durata, chiusa fuori dalle fasce', () => {
+	// 9-12 a turni di un'ora, 15-17 a turni di mezz'ora
+	const bands: Hours[] = [
+		{
+			space_id: 's',
+			day: '2026-12-14',
+			from: '09:00',
+			to: '12:00',
+			slot_minutes: 60,
+			all_day: false
+		},
+		{
+			space_id: 's',
+			day: '2026-12-14',
+			from: '15:00',
+			to: '17:00',
+			slot_minutes: 30,
+			all_day: false
+		}
+	];
+	const slots = slotsOf(bands);
+	assert.equal(slots.length, 7);
+	assert.deepEqual(moveTo(slots, 615, 60), { start: 600, end: 660, slots: 1 });
+	assert.deepEqual(moveTo(slots, 935, 60), { start: 930, end: 990, slots: 2 });
+	// due ore dalle 11 escono dalla fascia
+	assert.equal(moveTo(slots, 660, 120).slots, null);
+	assert.equal(runLength(slots, 540, 720), 3);
+	assert.equal(runLength(slots, 570, 630), null);
+	// senza fasce: al quarto d'ora, chiusa
+	assert.deepEqual(moveTo([], 607, 60), { start: 600, end: 660, slots: null });
+});
+
+test('allungata dal fondo: la fine sui turni di fila, almeno uno', () => {
+	const slots = slotsOf([
+		{ space_id: 's', day: 'd', from: '09:00', to: '12:00', slot_minutes: 60, all_day: false }
+	]);
+	assert.deepEqual(resizeTo(slots, 540, 700, 600), { start: 540, end: 720, slots: 3 });
+	assert.deepEqual(resizeTo(slots, 540, 500, 600), { start: 540, end: 600, slots: 1 });
+	assert.deepEqual(resizeTo(slots, 545, 700, 600), { start: 545, end: 600, slots: null });
+});
+
+test("posto d'arrivo: passato, chiuso, occupato o oltre i posti", () => {
+	const target = { start: 600, end: 660, slots: 1, past: false };
+	const other = { start: 630, end: 690, party: 3 };
+	assert.equal(dropProblem(target, [], 1, null), null);
+	assert.equal(dropProblem({ ...target, past: true }, [], 1, null), 'past');
+	assert.equal(dropProblem({ ...target, slots: null }, [], 1, null), 'closed');
+	assert.equal(dropProblem(target, [other], 1, null), 'busy');
+	assert.equal(dropProblem(target, [{ ...other, start: 660 }], 1, null), null, 'si toccano');
+	assert.equal(dropProblem(target, [other], 2, 5), null);
+	assert.equal(dropProblem(target, [other], 3, 5), 'busy');
+});
+
+test('si spostano solo le aperte non ancora iniziate', () => {
+	const now = new Date(2026, 11, 13, 12);
+	const at = instantAt('2026-12-13', 13 * 60).toISOString();
+	assert.equal(movable({ status: 'confirmed', starts_at: at }, now), true);
+	assert.equal(movable({ status: 'waitlist', starts_at: at }, now), true);
+	assert.equal(movable({ status: 'cancelled', starts_at: at }, now), false);
+	assert.equal(
+		movable({ status: 'confirmed', starts_at: instantAt('2026-12-13', 600).toISOString() }, now),
+		false
+	);
 });

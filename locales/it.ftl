@@ -278,6 +278,19 @@ booking-place-free-body =
 
     { $tenant }
 
+booking-moved-subject = Prenotazione spostata · { $space } · { $tenant }
+booking-moved-body =
+    Ciao { $name },
+
+    la tua prenotazione di { $before_space } il { $before_when } è stata spostata: ora è { $space } il { $when }.
+
+    Codice della prenotazione: { $code }
+    Per vederla, pagarla o annullarla:
+
+    { $link }
+
+    { $tenant }
+
 ## Nomi e descrizioni delle notifiche e dei loro segnaposto (pagina Modelli › Email)
 
 notice-auth-password-reset-name = Reimpostazione della password
@@ -326,6 +339,8 @@ notice-booking-name = Prenotazione
 notice-booking-description = A chi prenota: ricevuta, da pagare, in lista d'attesa, confermata, rifiutata o annullata, secondo lo stato.
 notice-booking-place-free-name = Posto libero in una prenotazione
 notice-booking-place-free-description = A chi è in lista d'attesa: si è liberato un posto, vale per chi arriva primo.
+notice-booking-moved-name = Prenotazione spostata
+notice-booking-moved-description = A chi prenota, quando la segreteria sposta la prenotazione (se sceglie di avvisare): spazio e orario di prima e di adesso.
 notice-payment-link-name = Link per pagare online
 notice-payment-link-description = A chi paga, quando la segreteria glielo manda: il link per pagare online le rate scelte.
 
@@ -353,6 +368,8 @@ email-arg-new_admin = il nuovo amministratore
 email-arg-days = i giorni per opporsi
 email-arg-space = lo spazio o l'evento prenotato
 email-arg-when = il giorno e l'ora
+email-arg-before_space = lo spazio di prima
+email-arg-before_when = il giorno e l'ora di prima
 email-arg-code = il codice della prenotazione
 email-arg-status = lo stato: held (da pagare), pending, waitlist, rejected, cancelled o confermata
 email-arg-org = l'ente: org.name, org.address, org.tax_code, org.primary_color, org.secondary_color

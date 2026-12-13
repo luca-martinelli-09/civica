@@ -1104,8 +1104,9 @@ export interface paths {
         /** Una prenotazione: la segreteria tutte, gli altri le proprie e dei figli (le altre sono 404). */
         get: operations["bookings.show"];
         /**
-         * La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non
-         *     cambia. Permesso `payment.record`.
+         * La segreteria corregge orario, spazio, persone e dati di una prenotazione aperta; spostarla si
+         *     può solo prima che inizi. Il prezzo cambia solo con un altro spazio o altri turni, e
+         *     confermandolo. Permesso `payment.record`.
          */
         put: operations["bookings.update"];
         post?: never;
@@ -11458,10 +11459,19 @@ export interface components {
         BookingChange: {
             answers?: Record<string, never>;
             attendees?: components["schemas"]["Attendee"][];
+            /** @description Il nuovo prezzo è confermato (dopo `booking.price_change`). */
+            confirm_price?: boolean;
+            /** @description Spostata, lo si scrive per email a chi ha prenotato; assente = sì. */
+            notify?: boolean | null;
             /** Format: int32 */
             party_size: number;
             /** Format: int32 */
             slots?: number | null;
+            /**
+             * Format: uuid
+             * @description Spostata in un altro spazio, dall'orario `starts_at` (o da quello di adesso).
+             */
+            space_id?: string | null;
             /**
              * Format: date-time
              * @description Nuovo inizio, con `slots` turni di fila; assente lascia l'orario com'è.
@@ -21605,7 +21615,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `space.busy`: il nuovo orario è preso */
+            /** @description `space.busy`: il nuovo orario è preso; `booking.price_change`: il prezzo cambia, con `detail` il vecchio e il nuovo in centesimi (`2000 2500`), si rimanda con `confirm_price`; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia */
             409: {
                 headers: {
                     [name: string]: unknown;

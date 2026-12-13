@@ -1109,7 +1109,8 @@ ruoli fra le impostazioni).
 - **Cosa si rinvia** (`actions::sent_emails`): una copia senza segreti per le comunicazioni
   normali; `document-email` si rifà con `document_emails::send` (PDF rigenerato, serve anche
   `payment.record`); non si rinviano né si rimostrano le email con un link che vale una volta
-  (`auth-*`, `booking`, `booking-place-free`, `export-ready`, `access-recovery-notice`):
+  (`auth-*`, `booking`, `booking-place-free`, `booking-moved`, `export-ready`,
+  `access-recovery-notice`):
   `sent_email.not_resendable`, il link nuovo si chiede dalla sua pagina. Il riepilogo serale si
   rivede ma non si rinvia.
 - **Test**: `email_inviate::*` (filtri ed ente, permesso, ritenta/annulla/rinvia, non partite,
@@ -1424,3 +1425,37 @@ di ogni data.
   password); in «Consensi» «Leggi l'informativa» (`notice-dialog.svelte`, con la versione accettata
   se è un'altra); la pagina `/conferma-email`.
 - **Test**: `portale_accesso`.
+
+## Spostare le prenotazioni dal calendario (13/12/2026)
+
+- **Un solo percorso**: trascinare nel calendario e «Sposta» (pagina della prenotazione, menu della
+  riga nella tabella) usano `PUT /bookings/{booking}` → `booking_flow::change`, come la correzione
+  di prima e il cambio data dal link di chi ha prenotato. `BookingChange` ha in più `space_id`,
+  `notify` (assente = sì) e `confirm_price`. Nessuna migrazione.
+- **Controlli**: quelli di una prenotazione nuova della segreteria: spazio prenotabile, persone
+  ammesse dallo spazio, turni di fila nelle fasce e al massimo `max_slots`, anticipo massimo,
+  orario libero e posti (`place`: `space.busy`), tariffe a posti contati. Il limite per persona e
+  l'anticipo minimo non valgono per la segreteria, come prenotando. Si sposta solo prima
+  dell'inizio e da aperta (`held`, `pending`, `confirmed`, `waitlist`); i dati di una iniziata si
+  correggono ancora. Chi era in lista d'attesa sul vecchio orario riceve `booking-place-free`.
+- **Prezzo**: solo l'orario → resta quello pattuito (come prima). Altro spazio o altri turni →
+  si ricalcola con le tariffe (`run_price`, o col tariffario le stesse tariffe scelte con
+  `list_price`); se cambia, `409 booking.price_change` con `detail` «vecchio nuovo» in centesimi,
+  e con `confirm_price` l'addebito di chi prenota passa alla differenza con una rettifica
+  `modification` (`charges::change_total`, gli sconti restano), anche già pagato: la differenza si
+  incassa o si rimborsa dalla pagina (`charge.documented`, `charge.paid_beyond` come altrove).
+  Senza addebito e con un prezzo nuovo se ne fa uno. Col carnet o a quote divise non si ricalcola
+  (`space.invalid`). Si chiede conferma anche se l'addebito non è pagato: una regola sola.
+- **Email**: `booking-moved` (it/en/de, con `before_space` e `before_when`), solo se `notify`;
+  prima lo spostamento mandava l'email `booking` dello stato.
+- **Registro**: l'audit della tabella ha già prima e dopo; `space_id` ora si mostra col nome dello
+  spazio (`party_activity::REFERENCES`).
+- **Web**: `TimeGrid` (giorno: colonne per spazio; settimana: per giorno) e `SpaceWeek` (per
+  spazio: casella = spazio e giorno, stesso orario) trascinano col mouse (`lib/pointer-drag.ts`, non
+  col dito); il bordo in basso allunga o accorcia di turni. L'arrivo si vede, segnato se passato,
+  chiuso o occupato (`booking-calendar.ts`: `moveTo`, `resizeTo`, `dropProblem`, con test); il server
+  ricontrolla. I turni coi posti (eventi) non si trascinano. Rilasciando, `move-dialog.svelte`
+  mostra prima → dopo e «Avvisa per email il prenotante»; dal menu sceglie spazio, giorno e turni.
+  La scheda «Orario e dati» della prenotazione è ora «Persone e dati»: l'orario si cambia con
+  «Sposta».
+- **Test**: `prenotazioni_sposta::la_segreteria_sposta_orario_e_spazio`.

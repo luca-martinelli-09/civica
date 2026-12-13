@@ -70,6 +70,7 @@ const REFERENCES: &[&str] = &[
     "guardian_id",
     "ward_id",
     "merged_into_person_id",
+    "space_id",
 ];
 /// Valori che il registro non mostra: identificativi personali e contenuto dei documenti.
 const MASKED: &[&str] = &[
@@ -350,7 +351,8 @@ pub(crate) async fn name_references(
          union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from revenue_category where id = any($1)
          union all select id::text, name from cash_account where id = any($1)
          union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from document_type where id = any($1)
-         union all select id::text, display_name from party where id = any($1)",
+         union all select id::text, display_name from party where id = any($1)
+         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from space where id = any($1)",
     )
     .bind(&ids)
     .bind(locale)

@@ -19,10 +19,12 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { allDay, bookingStatus, payMethods } from '#lib/booking.js';
+	import { movable } from '#lib/booking-calendar.js';
 	import { dateTime, time, weekdayDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { answersText, shown } from '#lib/participation.js';
 	import { money } from '#lib/revenue.js';
+	import MoveDialog from '../move-dialog.svelte';
 	import BookingManage from './booking-manage.svelte';
 	import GuardiansCard from './guardians-card.svelte';
 	import type { PageProps } from './$types';
@@ -52,6 +54,9 @@
 				value: shown(f, (b.answers as Record<string, unknown>)[f.key])
 			}))
 	);
+
+	// «Sposta»: spazio, giorno e turni in una finestra (anche da tastiera e dal telefono)
+	let moving = $state(false);
 
 	// il cambio di stato: un dialogo, col motivo se chiude; oltre la capienza si conferma
 	let target = $state<string | null>(null);
@@ -119,7 +124,7 @@
 		{ label: m.booking_details(), cell: rowNote }
 	];
 	// i campi del registro che non dicono niente a chi legge
-	const hidden = ['charge_id', 'rate_applied', 'code', 'link_origin', 'space_id', 'booking_id'];
+	const hidden = ['charge_id', 'rate_applied', 'code', 'link_origin', 'booking_id'];
 	// il tipo delle rettifiche dell'addebito (importo, sconto, gratis, annullo)
 	const kinds: Record<string, () => string> = {
 		modification: m.charge_amount_change,
@@ -159,6 +164,9 @@
 	<Badge variant={b.status === 'confirmed' ? 'secondary' : 'outline'}>
 		{bookingStatus[b.status]?.() ?? b.status}
 	</Badge>
+	{#if movable(b)}
+		<Button variant="outline" onclick={() => (moving = true)}>{m.booking_move()}</Button>
+	{/if}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
@@ -188,6 +196,8 @@
 		{m.booking_open_person()}
 	</Button>
 </PageHeader>
+
+<MoveDialog booking={moving ? b : null} spaces={data.spaces} onclose={() => (moving = false)} />
 
 <FormDialog
 	bind:open={() => target !== null, (o) => !o && (target = null)}

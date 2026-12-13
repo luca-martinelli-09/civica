@@ -33,6 +33,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import CalendarEntry from './calendar-entry.svelte';
+	import MoveDialog, { type MoveTarget } from './move-dialog.svelte';
 	import SpaceWeek from './space-week.svelte';
 	import TimeGrid from './time-grid.svelte';
 
@@ -40,6 +41,7 @@
 	 * Il calendario delle prenotazioni: giorno (una colonna per spazio), settimana (per giorno o per
 	 * spazio) e mese (colori degli spazi, con la legenda). Vista, giorno e filtri stanno
 	 * nell'indirizzo; sul telefono giorno e settimana sono un'agenda, col giorno filtrabile per spazio.
+	 * Nella griglia (non sul telefono) le prenotazioni si trascinano: rilasciando si conferma.
 	 */
 	let {
 		spaces,
@@ -173,6 +175,10 @@
 			.filter((d) => view === 'giorno' || d.items.length)
 	);
 	const key = (i: Item<Schemas['Booking']>) => i.booking?.id ?? `${spaceOf(i)}|${startOf(i)}`;
+	// lo spostamento trascinato, da confermare
+	let moving = $state<{ booking: Schemas['Booking']; target: MoveTarget } | null>(null);
+	const onmove = (booking: Schemas['Booking'], target: MoveTarget) =>
+		(moving = { booking, target });
 	const newHref = (day: string, space?: string) =>
 		`${resolve('/(app)/prenotazioni/nuova')}?giorno=${day}${space ? `&spazio=${space}` : ''}`;
 </script>
@@ -262,6 +268,7 @@
 		{#if view === 'giorno'}
 			<TimeGrid
 				{color}
+				{onmove}
 				columns={shown.map((s) => ({
 					key: s.id,
 					label: s.name,
@@ -278,12 +285,14 @@
 				{items}
 				{hours}
 				{color}
+				{onmove}
 				onday={(day) => open({ view: 'giorno', day })}
 			/>
 		{:else}
 			{@const one = shown.length === 1 ? shown[0] : null}
 			<TimeGrid
 				{color}
+				{onmove}
 				mixed={!one}
 				columns={list.map((d) => ({
 					key: iso(d),
@@ -343,3 +352,10 @@
 		{/each}
 	</div>
 {/if}
+
+<MoveDialog
+	booking={moving?.booking ?? null}
+	target={moving?.target}
+	{spaces}
+	onclose={() => (moving = null)}
+/>

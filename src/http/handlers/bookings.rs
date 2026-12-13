@@ -216,6 +216,9 @@ pub struct BookingChange {
     #[schema(value_type = Option<DateTime<Utc>>)]
     pub starts_at: Option<laravel::time::Timestamp>,
     pub slots: Option<i32>,
+    /// Spostata in un altro spazio, dall'orario `starts_at` (o da quello di adesso).
+    #[serde(default)]
+    pub space_id: Option<Uuid>,
     pub party_size: i32,
     #[serde(default)]
     #[schema(value_type = Object)]
@@ -225,14 +228,21 @@ pub struct BookingChange {
     /// I tag della prenotazione; assente = restano quelli che ha.
     #[serde(default)]
     pub tags: Option<Vec<String>>,
+    /// Spostata, lo si scrive per email a chi ha prenotato; assente = sì.
+    #[serde(default)]
+    pub notify: Option<bool>,
+    /// Il nuovo prezzo è confermato (dopo `booking.price_change`).
+    #[serde(default)]
+    pub confirm_price: bool,
 }
 
-/// La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non
-/// cambia. Permesso `payment.record`.
+/// La segreteria corregge orario, spazio, persone e dati di una prenotazione aperta; spostarla si
+/// può solo prima che inizi. Il prezzo cambia solo con un altro spazio o altri turni, e
+/// confermandolo. Permesso `payment.record`.
 #[utoipa::path(put, path = "/bookings/{booking}", tag = "bookings", params(("booking" = Uuid, Path)),
     request_body = BookingChange, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
-              (status = 409, body = ErrorBody, description = "`space.busy`: il nuovo orario è preso")))]
+              (status = 409, body = ErrorBody, description = "`space.busy`: il nuovo orario è preso; `booking.price_change`: il prezzo cambia, con `detail` il vecchio e il nuovo in centesimi (`2000 2500`), si rimanda con `confirm_price`; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia")))]
 pub async fn update(
     current: CurrentAccount,
     Params(booking): Params<Uuid>,
@@ -242,9 +252,13 @@ pub async fn update(
     let change = crate::booking_flow::Change {
         starts_at: c.starts_at.map(to_utc),
         slots: c.slots,
+        space_id: c.space_id,
         party_size: c.party_size,
         answers: &c.answers,
         attendees: &c.attendees,
+        notify: c.notify.unwrap_or(true),
+        confirm_price: c.confirm_price,
+        account: Some(current.id),
     };
     crate::booking_flow::change(booking, &change).await?;
     if let Some(tags) = &c.tags {

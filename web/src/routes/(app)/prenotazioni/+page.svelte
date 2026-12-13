@@ -20,6 +20,7 @@
 	import { page } from '$app/state';
 	import type { Schemas } from '#lib/api.js';
 	import { bookingStatus, spaceKinds } from '#lib/booking.js';
+	import { movable } from '#lib/booking-calendar.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
@@ -28,6 +29,7 @@
 	import { money } from '#lib/revenue.js';
 	import { answersText } from '#lib/participation.js';
 	import BookingCalendar from './booking-calendar.svelte';
+	import MoveDialog from './move-dialog.svelte';
 	import type { PageProps } from './$types';
 
 	/** Tutte le prenotazioni di spazi ed eventi in un periodo, coi filtri; quelle nuove allo sportello. */
@@ -37,6 +39,8 @@
 	const dayOf = weekdayDate;
 
 	const CLOSED = ['cancelled', 'rejected'];
+	// «Sposta» dal menu della riga
+	let moving = $state<Schemas['Booking'] | null>(null);
 	// periodo, filtri, ricerca e ordine nell'indirizzo, applicati dall'API
 	const filterFields = $derived<FilterField[]>([
 		{
@@ -191,7 +195,8 @@
 	<RowMenu
 		name={`${b.person_name} · ${b.space_name}`}
 		actions={[
-			{ label: m.booking_manage(), href: resolve('/(app)/prenotazioni/[id]', { id: b.id }) }
+			{ label: m.booking_manage(), href: resolve('/(app)/prenotazioni/[id]', { id: b.id }) },
+			...(movable(b) ? [{ label: m.booking_move(), onselect: () => (moving = b) }] : [])
 		]}
 	/>
 {/snippet}
@@ -277,4 +282,5 @@
 		/>
 		<Pagination total={data.bookings.total} perPage={data.bookings.per_page} />
 	</div>
+	<MoveDialog booking={moving} spaces={data.spaces} onclose={() => (moving = null)} />
 {/if}

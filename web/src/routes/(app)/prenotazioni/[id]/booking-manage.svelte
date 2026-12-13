@@ -1,10 +1,8 @@
 <script lang="ts">
-	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import FormFill from '#lib/components/participation/form-fill.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -20,9 +18,8 @@
 	} from '#lib/participation.js';
 
 	/**
-	 * La segreteria corregge orario, persone e dati del modulo di una prenotazione (stato e
-	 * pagamenti sono nella pagina). Il prezzo resta quello pattuito anche spostando l'orario;
-	 * salvando si resta qui.
+	 * La segreteria corregge persone e dati del modulo di una prenotazione (stato, pagamenti e
+	 * «Sposta» sono nella pagina); il prezzo resta quello pattuito. Salvando si resta qui.
 	 */
 	let {
 		booking,
@@ -34,9 +31,6 @@
 
 	const ACTIVE = ['held', 'pending', 'confirmed', 'waitlist'];
 	const blankForm: ParticipationForm = { fields: [], attendees: false };
-	let day = $state('');
-	let picked = $state<string | null>(null);
-	let count = $state(1);
 	let party = $state(1);
 	let tags = $state('');
 	let answers = $state<Answers>({});
@@ -45,7 +39,6 @@
 	let busy = $state(false);
 
 	$effect(() => {
-		day = new Date(booking.starts_at).toLocaleDateString('sv');
 		party = booking.party_size;
 		tags = booking.tags.join(', ');
 		answers = { ...(booking.answers as Answers) };
@@ -78,8 +71,8 @@
 			api(`/bookings/${booking.id}`, {
 				method: 'PUT',
 				body: {
-					starts_at: picked,
-					slots: picked ? count : null,
+					starts_at: null,
+					slots: null,
 					party_size: party,
 					answers: answers as Record<string, never>,
 					attendees: space ? attendeesFor(space.form, attendees) : [],
@@ -103,29 +96,15 @@
 			</Card.Header>
 			<Card.Content>
 				<Field.FieldGroup>
-					<div class="grid gap-4 sm:grid-cols-2">
-						<Field.Field>
-							<Field.FieldLabel for="bm-day">{m.booking_day()}</Field.FieldLabel>
-							<DatePicker id="bm-day" bind:value={day} />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="bm-party">{m.booking_party()}</Field.FieldLabel>
-							<NumberField
-								id="bm-party"
-								min={space.party_min ?? 1}
-								max={space.party_max}
-								bind:value={party}
-							/>
-						</Field.Field>
-					</div>
-					<SlotPicker
-						space={booking.space_id}
-						{day}
-						{party}
-						max={space.max_slots}
-						bind:picked
-						bind:count
-					/>
+					<Field.Field class="sm:max-w-xs">
+						<Field.FieldLabel for="bm-party">{m.booking_party()}</Field.FieldLabel>
+						<NumberField
+							id="bm-party"
+							min={space.party_min ?? 1}
+							max={space.party_max}
+							bind:value={party}
+						/>
+					</Field.Field>
 					<FormFill
 						id="bm-form"
 						form={space.form ?? blankForm}

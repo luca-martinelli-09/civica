@@ -5,21 +5,32 @@
 	import { allDay } from '#lib/booking.js';
 	import {
 		dayOf,
+		dropProblem,
 		endOf,
 		hhmm,
+		HOLDING,
 		hourWindow,
+		instantAt,
 		lanes,
 		minuteIn,
 		minutes,
+		movable,
+		moveTo,
+		resizeTo,
+		slotsOf,
 		slotStarts,
 		spaceOf,
 		startOf,
+		type DropProblem,
 		type Hours,
-		type Item
+		type Item,
+		type Span
 	} from '#lib/booking-calendar.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { pointerDrag } from '#lib/pointer-drag.js';
 	import { cn } from '#lib/utils.js';
 	import CalendarEntry from './calendar-entry.svelte';
+	import type { MoveTarget } from './move-dialog.svelte';
 
 	type Column = {
 		key: string;
@@ -27,7 +38,7 @@
 		label: string;
 		day: string;
 		/** Lo spazio della colonna: solo allora i turni liberi aprono la nuova prenotazione. */
-		space: { id: string; name: string } | null;
+		space: { id: string; name: string; shared_capacity?: number | null } | null;
 		items: Item<Schemas['Booking']>[];
 		/** Le fasce d'apertura, ombreggiate. */
 		bands: Hours[];
@@ -39,17 +50,23 @@
 	 * La griglia delle ore, una colonna per spazio (giorno) o per giorno (settimana): le ore chiuse
 	 * sono ombreggiate, le prenotazioni che si sovrappongono si affiancano, la riga rossa è adesso.
 	 * Nelle colonne di uno spazio ogni turno libero apre la nuova prenotazione con spazio, giorno e
-	 * ora; le prenotazioni di tutto il giorno stanno in cima.
+	 * ora; le prenotazioni di tutto il giorno stanno in cima. Col mouse una prenotazione aperta e
+	 * non ancora iniziata si trascina in un altro orario o colonna (un altro spazio nel giorno, un
+	 * altro giorno nella settimana) e si allunga dal bordo in basso: l'arrivo si vede, segnato se
+	 * è chiuso o occupato, e rilasciando `onmove` chiede conferma.
 	 */
 	let {
 		columns,
 		color,
-		mixed = false
+		mixed = false,
+		onmove
 	}: {
 		columns: Column[];
 		color: (space: string) => string;
 		/** Le colonne mescolano gli spazi: ogni voce dice il suo. */
 		mixed?: boolean;
+		/** Una prenotazione trascinata e rilasciata in un posto libero. */
+		onmove?: (booking: Schemas['Booking'], target: MoveTarget) => void;
 	} = $props();
 
 	const HOUR = 48;
@@ -82,12 +99,109 @@
 			const top = Math.max(0, y(spans[n].start));
 			const bottom = Math.min(height, y(spans[n].end));
 			const width = 100 / l.lanes;
+			const across = `left: calc(${width * l.lane}% + 2px); width: calc(${width}% - 4px)`;
+			const tall = Math.max(bottom - top, 18) - 2;
 			return {
 				item: timed[n],
-				style: `top: ${top}px; height: ${Math.max(bottom - top, 18) - 2}px; left: calc(${width * l.lane}% + 2px); width: calc(${width}% - 4px)`
+				style: `top: ${top}px; height: ${tall}px; ${across}`,
+				// la maniglia per allungarla, sul bordo in basso
+				handle: `top: ${top + tall - 6}px; height: 8px; ${across}`
 			};
 		});
 	}
+
+	// il trascinamento: la prenotazione, e dove arriverebbe (colonna, minuti, turni, cosa non va)
+	type Landing = Span & { col: number; slots: number | null; problem: DropProblem | null };
+	let drag = $state<{ id: string; target: Landing | null } | null>(null);
+	let grid = $state<HTMLElement>();
+	const problems: Record<DropProblem, () => string> = {
+		past: m.booking_move_past,
+		closed: m.booking_move_closed,
+		busy: m.booking_move_busy
+	};
+	const minuteAt = (col: number, clientY: number) => {
+		const top = grid?.querySelector(`[data-col="${col}"]`)?.getBoundingClientRect().top ?? 0;
+		return view.from * 60 + ((clientY - top) * 60) / HOUR;
+	};
+	const spaceIn = (c: Column, b: Schemas['Booking']) => c.space?.id ?? b.space_id;
+
+	/** L'arrivo nella colonna: i turni e le altre prenotazioni del suo spazio, i posti se ne ha. */
+	function landing(
+		col: number,
+		b: Schemas['Booking'],
+		pick: (slots: Span[]) => Span & { slots: number | null }
+	): Landing {
+		const c = columns[col];
+		const space = spaceIn(c, b);
+		const bands = c.bands.filter((h) => h.space_id === space);
+		const t = pick(slotsOf(bands));
+		// la lista d'attesa non occupa niente: conta solo l'orario
+		const others =
+			b.status === 'waitlist'
+				? []
+				: c.items
+						.flatMap((i) => (i.booking ? [i.booking] : i.slot!.bookings))
+						.filter((o) => o.id !== b.id && o.space_id === space && HOLDING.includes(o.status))
+						.map((o) => ({
+							start: minuteIn(o.starts_at, c.day),
+							end: minuteIn(o.ends_at, c.day),
+							party: o.party_size
+						}));
+		const band = bands.find((h) => minutes(h.from) <= t.start && t.start < minutes(h.to));
+		const capacity =
+			c.space?.id === space && c.space.shared_capacity != null
+				? (band?.capacity ?? c.space.shared_capacity)
+				: null;
+		const past = instantAt(c.day, t.start) <= new Date();
+		return {
+			...t,
+			col,
+			problem: dropProblem({ ...t, past }, others, b.party_size, capacity)
+		};
+	}
+
+	function grab(e: PointerEvent, col: number, b: Schemas['Booking'], mode: 'move' | 'resize') {
+		const day = columns[col].day;
+		const [start, end] = [minuteIn(b.starts_at, day), minuteIn(b.ends_at, day)];
+		const offset = minuteAt(col, e.clientY) - start;
+		pointerDrag(e, {
+			move: (ev) => {
+				const over = document
+					.elementFromPoint(ev.clientX, ev.clientY)
+					?.closest<HTMLElement>('[data-col]');
+				const to = mode === 'resize' ? col : over ? Number(over.dataset.col) : null;
+				const at = to == null ? 0 : minuteAt(to, ev.clientY);
+				drag = {
+					id: b.id,
+					target:
+						to == null
+							? null
+							: landing(to, b, (slots) =>
+									mode === 'resize'
+										? resizeTo(slots, start, at, end)
+										: moveTo(slots, at - offset, end - start)
+								)
+				};
+			},
+			drop: () => {
+				const t = drag?.target;
+				drag = null;
+				if (!t || t.problem || t.slots == null) return;
+				const c = columns[t.col];
+				const space = spaceIn(c, b);
+				if (space === b.space_id && c.day === day && t.start === start && t.end === end) return;
+				onmove?.(b, {
+					space_id: space,
+					starts_at: instantAt(c.day, t.start).toISOString(),
+					ends_at: instantAt(c.day, t.end).toISOString(),
+					slots: t.slots
+				});
+			},
+			cancel: () => (drag = null)
+		});
+	}
+	const draggable = (i: Item<Schemas['Booking']>) =>
+		onmove && i.booking && !whole(i) && movable(i.booking) ? i.booking : null;
 	const newHref = (space: string, day: string, at: number) =>
 		`${resolve('/(app)/prenotazioni/nuova')}?spazio=${space}&giorno=${day}&ora=${hhmm(at)}`;
 	const key = (i: Item<Schemas['Booking']>) => i.booking?.id ?? `${spaceOf(i)}|${startOf(i)}`;
@@ -96,6 +210,7 @@
 <div class="overflow-x-auto rounded-md border bg-card">
 	<div
 		class="grid w-full"
+		bind:this={grid}
 		style="grid-template-columns: 3.5rem repeat({columns.length}, minmax(0, 1fr)); min-width: calc(3.5rem + {columns.length} * 9rem)"
 	>
 		<!-- intestazioni -->
@@ -143,9 +258,10 @@
 				>
 			{/each}
 		</div>
-		{#each columns as c (c.key)}
+		{#each columns as c, ci (c.key)}
 			<section
 				class="relative border-l bg-muted/60"
+				data-col={ci}
 				style="height: {height}px"
 				aria-label={c.space && c.label !== c.space.name ? `${c.label}, ${c.space.name}` : c.label}
 			>
@@ -184,14 +300,39 @@
 					{/each}
 				{/if}
 				{#each placed(c) as p (key(p.item))}
+					{@const b = draggable(p.item)}
 					<CalendarEntry
 						item={p.item}
 						color={color(spaceOf(p.item))}
 						mode="block"
 						space={mixed}
 						style="{p.style}; z-index: 10"
+						dragging={!!b && drag?.id === b.id}
+						onpointerdown={b ? (e) => grab(e, ci, b, 'move') : undefined}
 					/>
+					{#if b && drag?.id !== b.id}
+						<div
+							class="absolute z-20 cursor-ns-resize"
+							style={p.handle}
+							aria-hidden="true"
+							onpointerdown={(e) => grab(e, ci, b, 'resize')}
+						></div>
+					{/if}
 				{/each}
+				{#if drag?.target?.col === ci}
+					{@const t = drag.target}
+					<div
+						class={cn(
+							'pointer-events-none absolute inset-x-0.5 z-30 truncate rounded border-2 border-dashed px-1.5 py-0.5 text-xs font-medium',
+							t.problem
+								? 'border-destructive bg-destructive/10 text-destructive'
+								: 'border-primary bg-primary/10'
+						)}
+						style="top: {y(t.start)}px; height: {Math.max(y(t.end) - y(t.start), 18)}px"
+					>
+						{hhmm(t.start)}–{hhmm(t.end)}{t.problem ? ` · ${problems[t.problem]()}` : ''}
+					</div>
+				{/if}
 				{#if c.day === today}
 					{@const min = now.getHours() * 60 + now.getMinutes()}
 					{#if min >= view.from * 60 && min <= view.to * 60}
