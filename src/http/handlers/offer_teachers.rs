@@ -4,18 +4,12 @@ use crate::http::Valid;
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
-use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::offers::Teacher;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::OfferPolicy;
-
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct Teacher {
-    pub person_id: Uuid,
-    pub name: String,
-}
 
 /// Gli insegnanti del corso. Permesso `person.read`.
 #[utoipa::path(get, path = "/offers/{offer}/teachers", tag = "register", params(("offer" = Uuid, Path)),

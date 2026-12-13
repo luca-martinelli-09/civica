@@ -13,6 +13,12 @@ use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::{self, OfferOptionChoice, RequirementRule};
 
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
+pub struct Teacher {
+    pub person_id: Uuid,
+    pub name: String,
+}
+
 const NAME: &str =
     "coalesce({c} ->> $1, {c} ->> 'it', (select value from jsonb_each_text({c}) limit 1))";
 

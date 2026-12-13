@@ -27,6 +27,7 @@ pub mod domains;
 pub mod dunning;
 pub mod emails;
 pub mod enrollment_rules;
+pub mod enrollment_views;
 pub mod enrollments;
 pub mod estimates;
 pub mod exports;

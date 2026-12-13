@@ -9,10 +9,10 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::enrollment_views::{FLAGS, LESSON, MONEY};
 use crate::actions::enrollments::{EnrollInput, EnrollOutcome, enroll};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
-use crate::http::handlers::enrollments::{FLAGS, LESSON, MONEY};
 use crate::models::EnrollmentPolicy;
 
 /// Iscrive una persona allo sportello. Permesso `enrollment.write`.
