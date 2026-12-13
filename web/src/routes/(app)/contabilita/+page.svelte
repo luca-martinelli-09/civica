@@ -14,11 +14,12 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import CostCenterDialog from '#lib/components/accounting/cost-center-dialog.svelte';
+	import TagDialog from '#lib/components/accounting/tag-dialog.svelte';
+	import TransferDialog from '#lib/components/accounting/transfer-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import MoneyTable, { type MoneyRow } from '#lib/components/accounting/money-table.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
@@ -35,7 +36,7 @@
 	import { downloadCsv, euros } from '#lib/csv.js';
 	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money, toCents } from '#lib/revenue.js';
+	import { money } from '#lib/revenue.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
 	import EntryDialog from '#lib/components/accounting/entry-dialog.svelte';
 	import MovementDeleteDialog from '#lib/components/accounting/movement-delete-dialog.svelte';
@@ -474,28 +475,7 @@
 
 	// giroconto
 	let transferOpen = $state(false);
-	let transfer = $state({ from: '', to: '', euros: 0, on: '', note: '' });
-	function startTransfer() {
-		transfer = {
-			from: active.find((a) => a.kind === 'cash')?.id ?? active[0]?.id ?? '',
-			to: active.find((a) => a.kind === 'bank')?.id ?? active[1]?.id ?? '',
-			euros: 0,
-			on: today(),
-			note: ''
-		};
-		transferOpen = true;
-	}
-	const saveTransfer = () =>
-		api('/cash-transfers', {
-			method: 'POST',
-			body: {
-				from_cash_account_id: transfer.from,
-				to_cash_account_id: transfer.to,
-				amount_cents: toCents(transfer.euros),
-				transferred_on: transfer.on,
-				note: transfer.note || null
-			} satisfies Schemas['CashTransferInput']
-		});
+	const startTransfer = () => (transferOpen = true);
 
 	// movimento a mano, nuovo o da correggere
 	let entryOpen = $state(false);
@@ -522,29 +502,7 @@
 
 	// tag e centri di costo
 	let tagOpen = $state(false);
-	let tag = $state({ name: '', line: '' });
-	const saveTag = () =>
-		api('/tags', {
-			method: 'POST',
-			body: {
-				name: tag.name,
-				color: null,
-				report_line: tag.line || null
-			} satisfies Schemas['TagInput']
-		});
 	let centerOpen = $state(false);
-	let center = $state({ kind: 'project', name: '' });
-	const saveCenter = () =>
-		api('/cost-centers', {
-			method: 'POST',
-			body: { kind: center.kind, name: center.name } satisfies Schemas['CostCenterInput']
-		});
-	const centerKinds: [string, () => string][] = [
-		['section', m.ledger_center_section],
-		['event', m.ledger_center_event],
-		['project', m.ledger_center_project],
-		['fundraising', m.ledger_center_fundraising]
-	];
 </script>
 
 <svelte:head><title>{m.ledger_title()} · {m.app_name()}</title></svelte:head>
@@ -592,11 +550,8 @@
 				</DropdownMenu.Item>
 			{/if}
 			<DropdownMenu.Separator />
-			<DropdownMenu.Item onSelect={() => ((tag = { name: '', line: '' }), (tagOpen = true))}
-				>{m.ledger_new_tag()}</DropdownMenu.Item
-			>
-			<DropdownMenu.Item
-				onSelect={() => ((center = { kind: 'project', name: '' }), (centerOpen = true))}
+			<DropdownMenu.Item onSelect={() => (tagOpen = true)}>{m.ledger_new_tag()}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => (centerOpen = true)}
 				>{m.ledger_new_center()}</DropdownMenu.Item
 			>
 		</DropdownMenu.Content>
@@ -845,50 +800,7 @@
 	</div>
 </PageSection>
 
-<FormDialog
-	bind:open={transferOpen}
-	title={m.ledger_new_transfer()}
-	description={m.ledger_transfer_hint()}
-	onsubmit={saveTransfer}
->
-	<div class="grid gap-4 sm:grid-cols-2">
-		<Field.Field>
-			<Field.FieldLabel for="tr-from">{m.ledger_transfer_from()}</Field.FieldLabel>
-			<Choice
-				id="tr-from"
-				items={active.map((a) => ({ value: a.id, label: a.name }))}
-				bind:value={transfer.from}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="tr-to">{m.ledger_transfer_to()}</Field.FieldLabel>
-			<Choice
-				id="tr-to"
-				items={active.map((a) => ({ value: a.id, label: a.name }))}
-				bind:value={transfer.to}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="tr-amount">{m.ledger_amount()}</Field.FieldLabel>
-			<Input
-				id="tr-amount"
-				type="number"
-				min="0.01"
-				step="0.01"
-				required
-				bind:value={transfer.euros}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="tr-on">{m.ledger_date()}</Field.FieldLabel>
-			<DatePicker id="tr-on" required bind:value={transfer.on} />
-		</Field.Field>
-	</div>
-	<Field.Field>
-		<Field.FieldLabel for="tr-note">{m.ledger_note()}</Field.FieldLabel>
-		<Input id="tr-note" bind:value={transfer.note} />
-	</Field.Field>
-</FormDialog>
+<TransferDialog bind:open={transferOpen} accounts={active} />
 
 <EntryDialog bind:open={entryOpen} accounts={active} editing={entryEditing} />
 <ChargeDialog bind:open={chargeOpen} />
@@ -930,33 +842,6 @@
 	</BulkDialog>
 {/if}
 
-<FormDialog bind:open={tagOpen} title={m.ledger_new_tag()} onsubmit={saveTag}>
-	<Field.FieldGroup>
-		<Field.Field>
-			<Field.FieldLabel for="tg-name">{m.ledger_tag_name()}</Field.FieldLabel>
-			<Input id="tg-name" required bind:value={tag.name} />
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="tg-line">{m.ledger_report_line()}</Field.FieldLabel>
-			<Input id="tg-line" bind:value={tag.line} />
-			<Field.FieldDescription>{m.ledger_report_line_hint()}</Field.FieldDescription>
-		</Field.Field>
-	</Field.FieldGroup>
-</FormDialog>
+<TagDialog bind:open={tagOpen} />
 
-<FormDialog bind:open={centerOpen} title={m.ledger_new_center()} onsubmit={saveCenter}>
-	<div class="grid gap-4 sm:grid-cols-2">
-		<Field.Field>
-			<Field.FieldLabel for="cc-name">{m.ledger_center_name()}</Field.FieldLabel>
-			<Input id="cc-name" required bind:value={center.name} />
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="cc-kind">{m.ledger_center_kind()}</Field.FieldLabel>
-			<Choice
-				id="cc-kind"
-				items={centerKinds.map(([code, label]) => ({ value: code, label: label() }))}
-				bind:value={center.kind}
-			/>
-		</Field.Field>
-	</div>
-</FormDialog>
+<CostCenterDialog bind:open={centerOpen} />
