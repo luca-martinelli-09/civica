@@ -1444,18 +1444,34 @@ di ogni data.
   e con `confirm_price` l'addebito di chi prenota passa alla differenza con una rettifica
   `modification` (`charges::change_total`, gli sconti restano), anche già pagato: la differenza si
   incassa o si rimborsa dalla pagina (`charge.documented`, `charge.paid_beyond` come altrove).
-  Senza addebito e con un prezzo nuovo se ne fa uno. Col carnet o a quote divise non si ricalcola
-  (`space.invalid`). Si chiede conferma anche se l'addebito non è pagato: una regola sola.
+  Senza addebito e con un prezzo nuovo se ne fa uno. Si chiede conferma anche se l'addebito non è
+  pagato: una regola sola. Il `detail` di `booking.price_change` è un JSON: `before`, `after`,
+  `shares` (quote divise), `pass` (ingressi del titolo).
+- **Carnet e abbonamento**: a ogni spostamento (anche solo di giorno) il titolo si ricontrolla con
+  le regole di `passes::spend` (della persona, attivo, valido quel giorno e sullo spazio, ingressi
+  rimasti senza contare i suoi): se non copre, `booking.pass_invalid` col perché. Il prezzo resta
+  zero; con altri turni gli ingressi diventano uno per turno (`passes::respend`, la riga di
+  `pass_use` si rifà perché non si aggiorna), e per un carnet si conferma come il prezzo («2
+  ingressi invece di 1 dal carnet X»). L'abbonamento non chiede conferma.
+- **Quote divise**: il nuovo totale si ridivide con `booking_shares::shares` (il resto a chi
+  prenota) e ogni addebito, di chi prenota e dei partecipanti, cambia della differenza fra la quota
+  nuova e la vecchia con `charges::change_total`; un partecipante senza quota che ne riceve una ha
+  il suo addebito (la riga si rifà, `booking_participant` non si aggiorna). La conferma elenca ogni
+  quota prima → dopo e se è già pagata: nessuna cambia senza conferma.
 - **Email**: `booking-moved` (it/en/de, con `before_space` e `before_when`), solo se `notify`;
   prima lo spostamento mandava l'email `booking` dello stato.
 - **Registro**: l'audit della tabella ha già prima e dopo; `space_id` ora si mostra col nome dello
-  spazio (`party_activity::REFERENCES`).
+  spazio (`party_activity::REFERENCES`). Il registro della prenotazione mostra anche gli ingressi
+  del titolo (`pass_use`) e gli addebiti delle quote con le loro rettifiche.
 - **Web**: `TimeGrid` (giorno: colonne per spazio; settimana: per giorno) e `SpaceWeek` (per
   spazio: casella = spazio e giorno, stesso orario) trascinano col mouse (`lib/pointer-drag.ts`, non
   col dito); il bordo in basso allunga o accorcia di turni. L'arrivo si vede, segnato se passato,
   chiuso o occupato (`booking-calendar.ts`: `moveTo`, `resizeTo`, `dropProblem`, con test); il server
-  ricontrolla. I turni coi posti (eventi) non si trascinano. Rilasciando, `move-dialog.svelte`
+  ricontrolla. I turni coi posti (eventi) non si trascinano. Nel mese si trascina su un altro
+  giorno, stesso spazio e stesso orario (`landingAt`, condiviso con `SpaceWeek`; il giorno
+  d'arrivo è segnato da `MonthGrid` con `mark`). Rilasciando, `move-dialog.svelte`
   mostra prima → dopo e «Avvisa per email il prenotante»; dal menu sceglie spazio, giorno e turni.
   La scheda «Orario e dati» della prenotazione è ora «Persone e dati»: l'orario si cambia con
   «Sposta».
-- **Test**: `prenotazioni_sposta::la_segreteria_sposta_orario_e_spazio`.
+- **Test**: `prenotazioni_sposta::la_segreteria_sposta_orario_e_spazio`,
+  `col_carnet_si_spostano_gli_ingressi`, `a_quote_divise_si_ridivide_il_prezzo`.

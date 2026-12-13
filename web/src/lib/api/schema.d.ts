@@ -1105,8 +1105,8 @@ export interface paths {
         get: operations["bookings.show"];
         /**
          * La segreteria corregge orario, spazio, persone e dati di una prenotazione aperta; spostarla si
-         *     può solo prima che inizi. Il prezzo cambia solo con un altro spazio o altri turni, e
-         *     confermandolo. Permesso `payment.record`.
+         *     può solo prima che inizi. Il prezzo (o gli ingressi del carnet) cambia solo con un altro spazio
+         *     o altri turni, e confermandolo. Permesso `payment.record`.
          */
         put: operations["bookings.update"];
         post?: never;
@@ -11479,7 +11479,7 @@ export interface components {
         BookingChange: {
             answers?: Record<string, never>;
             attendees?: components["schemas"]["Attendee"][];
-            /** @description Il nuovo prezzo è confermato (dopo `booking.price_change`). */
+            /** @description Il nuovo prezzo, le quote o gli ingressi sono confermati (dopo `booking.price_change`). */
             confirm_price?: boolean;
             /** @description Spostata, lo si scrive per email a chi ha prenotato; assente = sì. */
             notify?: boolean | null;
@@ -21695,7 +21695,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `space.busy`: il nuovo orario è preso; `booking.price_change`: il prezzo cambia, con `detail` il vecchio e il nuovo in centesimi (`2000 2500`), si rimanda con `confirm_price`; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia */
+            /** @description `space.busy`: il nuovo orario è preso; `booking.price_change`: cambiano il prezzo, le quote divise o gli ingressi del carnet, con `detail` in JSON: `before` e `after` in centesimi, `shares` le quote (`name`, `before`, `after`, `paid`) se divisa, `pass` (`name`, `counted`, `before`, `after`) se cambiano gli ingressi; si rimanda con `confirm_price`; `booking.pass_invalid` (con `detail`): il carnet o l'abbonamento non vale dove o quando arriva, o non ha più ingressi; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia */
             409: {
                 headers: {
                     [name: string]: unknown;

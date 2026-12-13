@@ -19,8 +19,9 @@
 	/**
 	 * Spostare una prenotazione: dal calendario arriva col posto d'arrivo (`target`) e chiede solo
 	 * conferma; dal menu «Sposta» (tastiera, telefono) si scelgono spazio, giorno e turni. Mostra
-	 * prima → dopo e chiede se avvisare chi ha prenotato. Se il prezzo cambia il server lo dice
-	 * (`booking.price_change`) e si conferma col nuovo prezzo; tutti i controlli li rifà il server.
+	 * prima → dopo e chiede se avvisare chi ha prenotato. Se cambiano il prezzo, le quote divise o
+	 * gli ingressi del carnet il server lo dice (`booking.price_change`) e si conferma; tutti i
+	 * controlli li rifà il server.
 	 */
 	let {
 		booking,
@@ -41,7 +42,14 @@
 	let count = $state(1);
 	let endsAt = $state<string | null>(null);
 	let notify = $state(true);
-	let price = $state<{ before: number; after: number } | null>(null);
+	/** Cosa cambia spostandola, dal dettaglio di `booking.price_change` (in JSON). */
+	type Effect = {
+		before: number;
+		after: number;
+		shares: { name: string; before: number; after: number; paid: boolean }[];
+		pass: { name: string; counted: boolean; before: number; after: number } | null;
+	};
+	let price = $state<Effect | null>(null);
 
 	// a ogni apertura si riparte dalla prenotazione
 	$effect(() => {
@@ -94,11 +102,11 @@
 				} satisfies Schemas['BookingChange']
 			});
 		} catch (e) {
-			// il dettaglio è «vecchio nuovo» in centesimi
 			if (e instanceof ApiError && e.code === 'booking.price_change' && e.detail) {
-				const [before, after] = e.detail.split(' ').map(Number);
-				price = { before, after };
-				throw new UserError(m.booking_move_price_ask());
+				price = JSON.parse(e.detail) as Effect;
+				throw new UserError(
+					price.before === price.after ? m.booking_move_pass_ask() : m.booking_move_price_ask()
+				);
 			}
 			throw e;
 		}
@@ -110,7 +118,11 @@
 	bind:open={() => booking !== null, (o) => !o && onclose()}
 	title={m.booking_move_title()}
 	description={target ? undefined : m.booking_move_hint()}
-	submitLabel={price ? m.booking_move_confirm_price() : m.booking_move()}
+	submitLabel={price
+		? price.before === price.after
+			? m.booking_move_confirm_change()
+			: m.booking_move_confirm_price()
+		: m.booking_move()}
 	onsubmit={submit}
 >
 	{#if booking}
@@ -152,16 +164,46 @@
 			</dd>
 		</dl>
 		{#if price}
-			<p class="rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
-				{m.booking_move_price({
-					before: money(price.before),
-					after: money(price.after),
-					diff: signed(price.after - price.before)
-				})}
-				{#if booking.amount_cents > 0 && (booking.paid || booking.amount_cents > booking.due_cents)}
-					{m.booking_move_price_paid()}
+			<div
+				class="flex flex-col gap-1 rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm dark:bg-amber-950/30"
+			>
+				{#if price.before !== price.after}
+					<p>
+						{m.booking_move_price({
+							before: money(price.before),
+							after: money(price.after),
+							diff: signed(price.after - price.before)
+						})}
+						{#if !price.shares.length && booking.amount_cents > 0 && (booking.paid || booking.amount_cents > booking.due_cents)}
+							{m.booking_move_price_paid()}
+						{/if}
+					</p>
 				{/if}
-			</p>
+				{#if price.shares.length}
+					<p>{m.booking_move_shares()}</p>
+					<ul class="list-disc ps-5">
+						{#each price.shares as s, i (i)}
+							<li>
+								{m.booking_move_share({
+									name: s.name,
+									before: money(s.before),
+									after: money(s.after)
+								})}{#if s.paid && s.before > 0}
+									({m.booking_move_share_paid()}){/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if price.pass}
+					<p>
+						{m.booking_move_pass({
+							name: price.pass.name,
+							before: price.pass.before,
+							after: price.pass.after
+						})}
+					</p>
+				{/if}
+			</div>
 		{/if}
 		<label class="flex min-h-11 items-center gap-3 text-sm">
 			<Checkbox bind:checked={notify} />

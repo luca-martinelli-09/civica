@@ -153,18 +153,18 @@ pub struct BookingChange {
     /// Spostata, lo si scrive per email a chi ha prenotato; assente = sì.
     #[serde(default)]
     pub notify: Option<bool>,
-    /// Il nuovo prezzo è confermato (dopo `booking.price_change`).
+    /// Il nuovo prezzo, le quote o gli ingressi sono confermati (dopo `booking.price_change`).
     #[serde(default)]
     pub confirm_price: bool,
 }
 
 /// La segreteria corregge orario, spazio, persone e dati di una prenotazione aperta; spostarla si
-/// può solo prima che inizi. Il prezzo cambia solo con un altro spazio o altri turni, e
-/// confermandolo. Permesso `payment.record`.
+/// può solo prima che inizi. Il prezzo (o gli ingressi del carnet) cambia solo con un altro spazio
+/// o altri turni, e confermandolo. Permesso `payment.record`.
 #[utoipa::path(put, path = "/bookings/{booking}", tag = "bookings", params(("booking" = Uuid, Path)),
     request_body = BookingChange, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
-              (status = 409, body = ErrorBody, description = "`space.busy`: il nuovo orario è preso; `booking.price_change`: il prezzo cambia, con `detail` il vecchio e il nuovo in centesimi (`2000 2500`), si rimanda con `confirm_price`; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia")))]
+              (status = 409, body = ErrorBody, description = "`space.busy`: il nuovo orario è preso; `booking.price_change`: cambiano il prezzo, le quote divise o gli ingressi del carnet, con `detail` in JSON: `before` e `after` in centesimi, `shares` le quote (`name`, `before`, `after`, `paid`) se divisa, `pass` (`name`, `counted`, `before`, `after`) se cambiano gli ingressi; si rimanda con `confirm_price`; `booking.pass_invalid` (con `detail`): il carnet o l'abbonamento non vale dove o quando arriva, o non ha più ingressi; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia")))]
 pub async fn update(
     current: CurrentAccount,
     Params(booking): Params<Uuid>,

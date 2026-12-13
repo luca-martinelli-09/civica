@@ -1,6 +1,6 @@
-//! Registro delle modifiche di una prenotazione: la prenotazione stessa, i suoi partecipanti e
-//! gli addebiti con le loro rettifiche (sconti, cambi d'importo, gratis, col motivo), dalla più
-//! recente, campo per campo come nella scheda della persona.
+//! Registro delle modifiche di una prenotazione: la prenotazione stessa, i suoi partecipanti, gli
+//! ingressi col titolo e gli addebiti (anche delle quote) con le loro rettifiche (sconti, cambi
+//! d'importo, gratis, col motivo), dalla più recente, campo per campo come nella scheda della persona.
 
 use laravel::http::Json;
 use laravel::prelude::{Authorizable as _, Params};

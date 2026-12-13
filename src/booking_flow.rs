@@ -837,8 +837,20 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
         crate::actions::spaces::unshare(was_space, starts_at, ends_at).await?;
         place(booking).await?;
     }
+    // col carnet o l'abbonamento: il titolo deve valere anche dove e quando arriva
+    let pass = if moved {
+        let units = run.map_or(slots_taken(&b), |r| r.len() as i64) as i32;
+        crate::actions::passes::respend(booking, b.person_id, space, day_of(from), units)
+            .await
+            .map_err(|e| match e {
+                AppError::SpaceInvalid(why) => AppError::BookingPassInvalid(why),
+                e => e,
+            })?
+    } else {
+        None
+    };
     if let Some(run) = run.filter(|r| space != was_space || r.len() as i64 != slots_taken(&b)) {
-        reprice(&b, space, run, &rules, party, c).await?;
+        reprice(&b, space, run, &rules, party, pass.as_ref(), c).await?;
     }
     if moved && status != "waitlist" {
         place_freed(was_space, b.starts_at, b.ends_at).await?;
@@ -865,48 +877,64 @@ fn slots_taken(b: &Booking) -> i64 {
 
 /// Il prezzo della prenotazione spostata in un altro spazio o su altri turni, con le regole di una
 /// nuova: col tariffario le tariffe scelte restano (al prezzo pattuito) e cambia solo il conto dei
-/// turni; se no la tariffa automatica dello spazio. Se il prezzo cambia lo si conferma
-/// (`booking.price_change` col vecchio e il nuovo), poi l'addebito di chi prenota passa alla
-/// differenza con una rettifica `modification` (gli sconti già fatti restano), anche se è già
-/// pagato: la differenza si incassa o si rimborsa dalla pagina. La lista d'attesa non ha addebito:
-/// cambia solo il prezzo, che si addebita prendendo il posto. Col carnet e con le quote divise il
-/// prezzo non si ricalcola: si rifiuta.
+/// turni; se no la tariffa automatica dello spazio. Col titolo (carnet, abbonamento) non si paga:
+/// cambiano gli ingressi, già ricontati da `passes::respend`. Se cambia il prezzo, o gli ingressi
+/// di un carnet, lo si conferma: `booking.price_change` col dettaglio in JSON (`before` e `after`
+/// in centesimi, `shares` le quote divise col dovuto prima e dopo e se sono pagate, `pass` il
+/// titolo con gli ingressi prima e dopo). Confermato, ogni addebito (di chi prenota e, divisa, di
+/// ogni partecipante, ridivisa come prenotando) passa alla sua differenza con una rettifica
+/// `modification` (gli sconti già fatti restano), anche se è già pagato: la differenza si incassa
+/// o si rimborsa dalla pagina. La lista d'attesa non ha addebito: cambia solo il prezzo, che si
+/// addebita prendendo il posto.
 async fn reprice(
     b: &Booking,
     space: Uuid,
     run: &[crate::actions::bookings::DaySlot],
     rules: &crate::actions::bookings::BookingRules,
     party: i32,
+    pass: Option<&crate::actions::passes::PassMove>,
     c: &Change<'_>,
 ) -> Result<(), AppError> {
-    let member = crate::space_rates::is_member(space, b.person_id).await?;
+    let old = b.total_cents();
+    let split = b
+        .rate_applied
+        .as_ref()
+        .and_then(|r| r.get("split"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let lines: Option<Vec<crate::actions::price_lists::TicketLine>> = b
         .rate_applied
         .as_ref()
         .filter(|r| r.get("price_list").is_some())
         .and_then(|r| serde_json::from_value(r["lines"].clone()).ok());
-    let (applied, new) = match lines {
-        Some(lines) => {
+    let (applied, new) = match (pass, lines) {
+        // col titolo il prezzo resta zero
+        (Some(_), _) => (b.rate_applied.clone(), old),
+        (None, Some(lines)) => {
+            let member = crate::space_rates::is_member(space, b.person_id).await?;
             let new = list_price(run, &lines, rules, party, member);
             let mut applied = b.rate_applied.clone().expect("col tariffario");
             applied["total_cents"] = json!(new);
-            applied["slots"] = json!(run.len());
             (Some(applied), new)
         }
-        None => {
+        (None, None) => {
+            let member = crate::space_rates::is_member(space, b.person_id).await?;
             let rates = rates_of(space).await?;
             let (rate, new) = run_price(run, &rates, rules, party, member);
             let applied = rate.map(|r| {
                 let mut applied = crate::space_rates::applied(r, party, new);
-                applied["split"] = json!(false);
-                applied["slots"] = json!(run.len());
+                applied["split"] = json!(split);
                 applied
             });
             (applied, new)
         }
     };
-    let old = b.total_cents();
-    if new == old {
+    let applied = applied.map(|mut a| {
+        a["slots"] = json!(run.len());
+        a
+    });
+    let units = pass.filter(|p| p.counted && p.before != p.after);
+    if new == old && units.is_none() {
         // a prezzo invariato resta la tariffa pattuita, col conto dei turni giusto
         if let Some(mut same) = b.rate_applied.clone() {
             same["slots"] = json!(run.len());
@@ -914,24 +942,17 @@ async fn reprice(
         }
         return Ok(());
     }
-    let with_pass = models::PassUse::query()
-        .filter(models::PassUse::booking_id.eq(b.id))
-        .count()
-        .await?
-        > 0;
-    let shared = BookingParticipant::query()
-        .filter(BookingParticipant::booking_id.eq(b.id))
-        .filter(BookingParticipant::share_charge_id.is_not_null())
-        .count()
-        .await?
-        > 0;
-    if with_pass || shared {
-        return Err(invalid(
-            "pagata col carnet o a quote: il prezzo non si ricalcola, annullala e rifalla",
-        ));
-    }
+    let shares = if new == old {
+        vec![]
+    } else {
+        charges_after(b, split, old, new).await?
+    };
     if !c.confirm_price {
-        return Err(AppError::BookingPriceChange(format!("{old} {new}")));
+        // le quote si mostrano solo se divisa
+        let quotas = if shares.len() > 1 { &shares[..] } else { &[] };
+        return Err(AppError::BookingPriceChange(
+            json!({"before": old, "after": new, "shares": quotas, "pass": units}).to_string(),
+        ));
     }
     let account = c
         .account
@@ -940,37 +961,116 @@ async fn reprice(
     if b.status == "waitlist" {
         return Ok(());
     }
-    match b.charge_id {
-        Some(charge) => {
-            // SQL: il dovuto dell'addebito con le sue rettifiche (sconti compresi)
-            let current: i64 = crate::sql::query(
-                "select c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a
-                                                        where a.charge_id = c.id), 0)::bigint
-                 from charge c where c.id = $1",
-            )
-            .bind(charge)
-            .scalar_one()
-            .await?;
-            crate::actions::charges::change_total(
-                charge,
-                (current + new - old).max(0),
-                "modification",
-                "Prenotazione spostata",
-                account,
-            )
-            .await?;
+    for s in shares.iter().filter(|s| s.after != s.before) {
+        match (s.charge, s.participant) {
+            (Some(charge), _) => {
+                crate::actions::charges::change_total(
+                    charge,
+                    s.after,
+                    "modification",
+                    "Prenotazione spostata",
+                    account,
+                )
+                .await?;
+            }
+            (None, None) => {
+                let charge = bill(b.id, b.person_id, s.after, Some(account)).await?;
+                update!(Booking::query().filter(Booking::id.eq(b.id)) {
+                    charge_id: charge,
+                    payment_method: Some(b.payment_method.clone().unwrap_or_else(|| "on_site".into())),
+                })
+                .await?;
+            }
+            (None, Some(participant)) => {
+                // senza quota finora (prezzo sotto i centesimi delle persone): `booking_participant`
+                // non si aggiorna (permessi), si rifà con la sua quota
+                let charge = bill(b.id, s.person, s.after, Some(account)).await?;
+                BookingParticipant::query()
+                    .filter(BookingParticipant::id.eq(participant))
+                    .delete()
+                    .await?;
+                create!(BookingParticipant {
+                    booking_id: b.id,
+                    person_id: s.person,
+                    share_charge_id: Some(charge),
+                })
+                .await?;
+            }
         }
-        None if new > 0 => {
-            let charge = bill(b.id, b.person_id, new, Some(account)).await?;
-            update!(Booking::query().filter(Booking::id.eq(b.id)) {
-                charge_id: charge,
-                payment_method: Some(b.payment_method.clone().unwrap_or_else(|| "on_site".into())),
-            })
-            .await?;
-        }
-        None => {}
     }
     Ok(())
+}
+
+/// Un addebito della prenotazione spostata: di chi prenota o, divisa, la quota di un partecipante.
+#[derive(serde::Serialize)]
+struct Share {
+    #[serde(skip)]
+    participant: Option<Uuid>,
+    #[serde(skip)]
+    person: Uuid,
+    #[serde(skip)]
+    charge: Option<Uuid>,
+    name: String,
+    /// Il dovuto ora (con sconti e rettifiche) e dopo, in centesimi.
+    before: i64,
+    after: i64,
+    paid: bool,
+}
+
+/// Partecipante (assente = chi prenota), persona, nome, addebito, dovuto, pagato.
+type ShareRow = (Option<Uuid>, Uuid, String, Option<Uuid>, i64, bool);
+
+/// Gli addebiti dal prezzo `old` a `new`: chi prenota e, se la quota è divisa, i partecipanti, con
+/// le quote di `booking_shares::shares` (il resto dei centesimi a chi prenota); ognuno cambia della
+/// differenza fra la sua quota nuova e la vecchia.
+async fn charges_after(
+    b: &Booking,
+    split: bool,
+    old: i64,
+    new: i64,
+) -> Result<Vec<Share>, AppError> {
+    // SQL: chi prenota per primo, poi i partecipanti (con la quota divisa), col dovuto di ogni
+    // addebito con tutte le rettifiche (come `charges::change_total`) e se è pagato
+    let rows: Vec<ShareRow> =
+        crate::sql::query_built(&format!(
+            "select x.participant, x.person_id, concat_ws(' ', p.first_name, p.last_name), c.id,
+                    coalesce(c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a
+                                                             where a.charge_id = c.id), 0), 0)::bigint,
+                    c.id is null or {paid}
+             from (select null::uuid as participant, b.person_id, b.charge_id, 0 as ord, '' as sort_name
+                   from booking b where b.id = $1
+                   union all
+                   select bp.id, bp.person_id, bp.share_charge_id, 1, x.last_name
+                   from booking_participant bp join person x on x.tenant_id = bp.tenant_id and x.id = bp.person_id
+                   where bp.booking_id = $1 and $2) x
+             join person p on p.id = x.person_id
+             left join charge c on c.id = x.charge_id
+             order by x.ord, x.sort_name",
+            paid = crate::booking_shares::PAID
+        ))
+        .bind(b.id)
+        .bind(split)
+        .all()
+        .await?;
+    let (was, now) = (
+        crate::booking_shares::shares(old, rows.len()),
+        crate::booking_shares::shares(new, rows.len()),
+    );
+    Ok(rows
+        .into_iter()
+        .zip(was.into_iter().zip(now))
+        .map(
+            |((participant, person, name, charge, due, paid), (was, now))| Share {
+                participant,
+                person,
+                charge,
+                name,
+                before: due,
+                after: (due + now - was).max(0),
+                paid,
+            },
+        )
+        .collect())
 }
 
 /// Lo spazio e l'orario della prenotazione, come nelle email.

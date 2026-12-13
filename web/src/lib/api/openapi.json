@@ -3858,7 +3858,7 @@
         "tags": [
           "bookings"
         ],
-        "summary": "La segreteria corregge orario, spazio, persone e dati di una prenotazione aperta; spostarla si\npuò solo prima che inizi. Il prezzo cambia solo con un altro spazio o altri turni, e\nconfermandolo. Permesso `payment.record`.",
+        "summary": "La segreteria corregge orario, spazio, persone e dati di una prenotazione aperta; spostarla si\npuò solo prima che inizi. Il prezzo (o gli ingressi del carnet) cambia solo con un altro spazio\no altri turni, e confermandolo. Permesso `payment.record`.",
         "operationId": "bookings.update",
         "parameters": [
           {
@@ -3896,7 +3896,7 @@
             }
           },
           "409": {
-            "description": "`space.busy`: il nuovo orario è preso; `booking.price_change`: il prezzo cambia, con `detail` il vecchio e il nuovo in centesimi (`2000 2500`), si rimanda con `confirm_price`; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia",
+            "description": "`space.busy`: il nuovo orario è preso; `booking.price_change`: cambiano il prezzo, le quote divise o gli ingressi del carnet, con `detail` in JSON: `before` e `after` in centesimi, `shares` le quote (`name`, `before`, `after`, `paid`) se divisa, `pass` (`name`, `counted`, `before`, `after`) se cambiano gli ingressi; si rimanda con `confirm_price`; `booking.pass_invalid` (con `detail`): il carnet o l'abbonamento non vale dove o quando arriva, o non ha più ingressi; `charge.documented`, `charge.paid_beyond`: l'addebito non si cambia",
             "content": {
               "application/json": {
                 "schema": {
@@ -41725,7 +41725,7 @@
           },
           "confirm_price": {
             "type": "boolean",
-            "description": "Il nuovo prezzo è confermato (dopo `booking.price_change`)."
+            "description": "Il nuovo prezzo, le quote o gli ingressi sono confermati (dopo `booking.price_change`)."
           },
           "notify": {
             "type": [

@@ -44,6 +44,52 @@ async fn space(ctx: &Ctx, c: &str, unit: &str, code: &str, cents: i64, extra: Va
     id
 }
 
+/// Il dettaglio di `booking.price_change`, in JSON.
+fn detail_of(r: &crate::common::Resp) -> Value {
+    assert_eq!(
+        r.body["error"]["code"], "booking.price_change",
+        "{}",
+        r.body
+    );
+    serde_json::from_str(r.body["error"]["detail"].as_str().unwrap()).unwrap()
+}
+
+/// Una persona con l'email `nome@example.org`.
+async fn person(ctx: &Ctx, c: &str, first: &str) -> String {
+    ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/persons",
+        Some(
+            json!({"first_name": first, "last_name": "Sposta", "birth_date": "1980-01-01",
+                    "email": format!("{}@example.org", first.to_lowercase())}),
+        ),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Le entità del registro della prenotazione, con i campi cambiati.
+async fn activity(ctx: &Ctx, c: &str, id: &str) -> Vec<(String, Vec<String>)> {
+    ok(call(ctx, c, "GET", &format!("/api/bookings/{id}/activity"), None).await)
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let fields = e["changes"].as_array().unwrap().iter();
+            (
+                e["entity"].as_str().unwrap().to_owned(),
+                fields
+                    .map(|f| f["field"].as_str().unwrap().to_owned())
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
 /// Le email di prenotazione a un indirizzo: modello e dati.
 async fn mails(ctx: &Ctx, email: &str) -> Vec<(String, Value)> {
     let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
@@ -179,7 +225,16 @@ async fn la_segreteria_sposta_orario_e_spazio(app: laravel::Application) {
         (r.status.as_u16(), r.body["error"]["code"].as_str()),
         (409, Some("booking.price_change"))
     );
-    assert_eq!(r.body["error"]["detail"], "1000 1500");
+    let detail: Value = serde_json::from_str(r.body["error"]["detail"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        (
+            &detail["before"],
+            &detail["after"],
+            &detail["shares"],
+            &detail["pass"]
+        ),
+        (&json!(1000), &json!(1500), &json!([]), &Value::Null)
+    );
     assert_eq!(show().await["space_id"].as_str(), Some(a.as_str()));
     let r = put(moved(
         at(1),
@@ -217,7 +272,7 @@ async fn la_segreteria_sposta_orario_e_spazio(app: laravel::Application) {
     .await;
     assert_eq!(r.status, 201, "{}", r.body);
     let r = put(moved(at(1), &b, json!({"slots": 2}))).await;
-    assert_eq!(r.body["error"]["detail"], "1500 3000", "{}", r.body);
+    assert_eq!(detail_of(&r)["after"], 3000, "{}", r.body);
     let now = show().await;
     assert_eq!(
         (now["amount_cents"].as_i64(), now["paid"].as_bool()),
@@ -302,4 +357,290 @@ async fn la_segreteria_sposta_orario_e_spazio(app: laravel::Application) {
     );
     let r = put(json!({"party_size": 1, "tags": ["vip"]})).await;
     assert_eq!(r.status, 204, "{}", r.body);
+}
+
+#[laravel::test]
+async fn col_carnet_si_spostano_gli_ingressi(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let a = space(&ctx, &c, &unit, "campo-a", 1000, json!({})).await;
+    let b = space(&ctx, &c, &unit, "campo-b", 1500, json!({})).await;
+    let other = space(&ctx, &c, &unit, "campo-c", 1000, json!({})).await;
+    // il carnet: tre ingressi sui campi A e B
+    let offer = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(
+            json!({"code": "carnet", "name": "Carnet campi", "offer_type_id": kind,
+                    "section_id": unit, "status": "published"}),
+        ),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{offer}/pass-rule"),
+        Some(json!({"units": 3, "valid_days": 90, "space_ids": [a, b]})),
+    )
+    .await);
+    let marta = person(&ctx, &c, "Marta").await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/offers/{offer}/enrollments"),
+        Some(json!({"person_id": marta})),
+    )
+    .await);
+    let remaining = || {
+        let (ctx, c, marta) = (&ctx, c.clone(), marta.clone());
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "GET",
+                &format!("/api/persons/{marta}/passes"),
+                None,
+            )
+            .await)[0]["remaining"]
+                .as_i64()
+        }
+    };
+    let pass = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{marta}/passes"),
+        None,
+    )
+    .await)[0]["id"]
+        .clone();
+    let tomorrow = app::tenancy::today_offline() + chrono::Duration::days(1);
+    let slots = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/spaces/{a}/slots?day={tomorrow}"),
+        None,
+    )
+    .await);
+    let at = |i: usize| slots[i]["starts_at"].as_str().unwrap().to_owned();
+    let book = |space: &str, from: String| {
+        let body =
+            json!({"space_id": space, "person_id": marta, "starts_at": from, "pass_id": pass});
+        let (ctx, c) = (&ctx, c.clone());
+        async move { ok(call(ctx, &c, "POST", "/api/bookings", Some(body)).await) }
+    };
+    let id = book(&a, at(0)).await["id"].as_str().unwrap().to_owned();
+    let put = |space: &str, n: i64, more: Value| {
+        let mut body = json!({"starts_at": at(0), "slots": n, "space_id": space, "party_size": 1,
+                              "notify": false});
+        if let (Some(b), Value::Object(more)) = (body.as_object_mut(), more) {
+            b.extend(more);
+        }
+        let (ctx, c, id) = (&ctx, c.clone(), id.clone());
+        async move { call(ctx, &c, "PUT", &format!("/api/bookings/{id}"), Some(body)).await }
+    };
+
+    // nel campo B, che costa di più: col carnet non si paga, un ingresso resta un ingresso
+    let r = put(&b, 1, json!({})).await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    let now = ok(call(&ctx, &c, "GET", &format!("/api/bookings/{id}"), None).await);
+    assert_eq!(
+        (
+            now["space_id"].as_str(),
+            now["amount_cents"].as_i64(),
+            now["with_pass"].as_bool()
+        ),
+        (Some(b.as_str()), Some(0), Some(true))
+    );
+    assert_eq!(remaining().await, Some(2));
+
+    // due turni: due ingressi invece di uno, solo confermandolo
+    let r = put(&b, 2, json!({})).await;
+    assert_eq!(
+        detail_of(&r),
+        json!({"before": 0, "after": 0, "shares": [],
+               "pass": {"name": "Carnet campi", "counted": true, "before": 1, "after": 2}})
+    );
+    assert_eq!(remaining().await, Some(2));
+    let r = put(&b, 2, json!({"confirm_price": true})).await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    assert_eq!(remaining().await, Some(1));
+
+    // dove il carnet non vale, o senza abbastanza ingressi: no
+    let r = put(&other, 2, json!({"confirm_price": true})).await;
+    assert_eq!(
+        (
+            r.body["error"]["code"].as_str(),
+            r.body["error"]["detail"].as_str()
+        ),
+        (
+            Some("booking.pass_invalid"),
+            Some("il titolo non vale per questo spazio")
+        )
+    );
+    book(&a, at(0)).await;
+    let r = put(&b, 3, json!({"confirm_price": true})).await;
+    assert_eq!(
+        (
+            r.body["error"]["code"].as_str(),
+            r.body["error"]["detail"].as_str()
+        ),
+        (
+            Some("booking.pass_invalid"),
+            Some("ingressi del carnet finiti")
+        )
+    );
+    assert_eq!(remaining().await, Some(0));
+
+    // nel registro: gli ingressi da uno a due
+    let log = activity(&ctx, &c, &id).await;
+    assert!(
+        log.iter()
+            .any(|(e, f)| e == "pass_use" && f.contains(&"units".to_owned())),
+        "{log:?}"
+    );
+}
+
+#[laravel::test]
+async fn a_quote_divise_si_ridivide_il_prezzo(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, _) = structure(&ctx, &c).await;
+    let a = space(&ctx, &c, &unit, "campo-a", 1000, json!({})).await;
+    let b = space(&ctx, &c, &unit, "campo-b", 2001, json!({})).await;
+    let (marta, ugo) = (
+        person(&ctx, &c, "Marta").await,
+        person(&ctx, &c, "Ugo").await,
+    );
+    let tomorrow = app::tenancy::today_offline() + chrono::Duration::days(1);
+    let slots = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/spaces/{a}/slots?day={tomorrow}"),
+        None,
+    )
+    .await);
+    let booking = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bookings",
+        Some(json!({"space_id": a, "person_id": marta, "starts_at": slots[0]["starts_at"],
+                    "payment_method": "on_site", "participants": [{"person_id": ugo}], "split": true})),
+    )
+    .await);
+    let id = booking["id"].as_str().unwrap().to_owned();
+    // Ugo paga la sua quota
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{ugo}/charges"),
+        None,
+    )
+    .await);
+    assert_eq!(charges[0]["installments"][0]["amount_cents"], 500);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/payments",
+        Some(json!({"payer_person_id": ugo, "method": "cash",
+        "amount_cents": 500, "received_on": app::tenancy::today_offline(),
+        "installment_ids": [charges[0]["installments"][0]["id"]], "issue_receipt": false})),
+    )
+    .await);
+    let shares = || {
+        let (ctx, c, id) = (&ctx, c.clone(), id.clone());
+        async move {
+            let now = ok(call(ctx, &c, "GET", &format!("/api/bookings/{id}"), None).await);
+            let ugo = &now["participants"][0];
+            (
+                now["amount_cents"].as_i64(),
+                ugo["share_cents"].as_i64(),
+                ugo["paid"].as_bool(),
+            )
+        }
+    };
+    let put = |more: Value| {
+        let mut body = json!({"starts_at": slots[0]["starts_at"], "slots": 1, "space_id": b,
+                              "party_size": 2, "notify": false});
+        if let (Some(b), Value::Object(more)) = (body.as_object_mut(), more) {
+            b.extend(more);
+        }
+        let (ctx, c, id) = (&ctx, c.clone(), id.clone());
+        async move { call(ctx, &c, "PUT", &format!("/api/bookings/{id}"), Some(body)).await }
+    };
+
+    // nel campo B: la conferma mostra le quote, anche quella già pagata, che intanto non cambia
+    let r = put(json!({})).await;
+    assert_eq!(
+        detail_of(&r),
+        json!({"before": 1000, "after": 2001, "pass": null, "shares": [
+            {"name": "Marta Sposta", "before": 500, "after": 1001, "paid": false},
+            {"name": "Ugo Sposta", "before": 500, "after": 1000, "paid": true}]})
+    );
+    assert_eq!(shares().await, (Some(1000), Some(500), Some(true)));
+    let r = put(json!({"confirm_price": true})).await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    assert_eq!(shares().await, (Some(2001), Some(1000), Some(false)));
+
+    // da un centesimo, Ugo non aveva quota: ora ce l'ha
+    let cheap = space(&ctx, &c, &unit, "campo-c", 1, json!({})).await;
+    let tiny = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bookings",
+        Some(json!({"space_id": cheap, "person_id": marta, "starts_at": slots[1]["starts_at"],
+                    "payment_method": "on_site", "participants": [{"person_id": ugo}], "split": true})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/bookings/{tiny}"),
+        Some(
+            json!({"starts_at": slots[1]["starts_at"], "slots": 1, "space_id": b, "party_size": 2,
+                    "notify": false, "confirm_price": true}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    let now = ok(call(&ctx, &c, "GET", &format!("/api/bookings/{tiny}"), None).await);
+    assert_eq!(
+        (
+            now["amount_cents"].as_i64(),
+            now["participants"][0]["share_cents"].as_i64()
+        ),
+        (Some(2001), Some(1000))
+    );
+
+    // nel registro: le rettifiche dei due addebiti
+    let log = activity(&ctx, &c, &id).await;
+    assert_eq!(
+        log.iter().filter(|(e, _)| e == "charge_adjustment").count(),
+        2,
+        "{log:?}"
+    );
 }

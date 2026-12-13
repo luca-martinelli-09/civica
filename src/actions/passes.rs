@@ -73,6 +73,87 @@ pub(crate) async fn spend(
     booking: Uuid,
     units: i32,
 ) -> Result<(), AppError> {
+    covers(pass, person, space, day, units, None).await?;
+    // un ingresso per turno
+    create!(PassUse {
+        pass_id: pass,
+        booking_id: booking,
+        units: units as i16,
+    })
+    .await?;
+    Ok(())
+}
+
+/// Gli ingressi della prenotazione spostata (altro giorno, spazio o turni).
+#[derive(Serialize)]
+pub(crate) struct PassMove {
+    pub name: String,
+    /// Un carnet (ingressi contati); se no un abbonamento.
+    pub counted: bool,
+    pub before: i32,
+    pub after: i32,
+}
+
+/// La prenotazione col titolo cambia giorno, spazio o turni: il titolo deve valere ancora (le
+/// regole di `spend`, senza contare i suoi ingressi di prima) e gli ingressi diventano uno per
+/// turno. Senza titolo, niente.
+pub(crate) async fn respend(
+    booking: Uuid,
+    person: Uuid,
+    space: Uuid,
+    day: NaiveDate,
+    units: i32,
+) -> Result<Option<PassMove>, AppError> {
+    let Some(used) = PassUse::query()
+        .filter(PassUse::booking_id.eq(booking))
+        .first()
+        .await?
+    else {
+        return Ok(None);
+    };
+    let counted = covers(used.pass_id, person, space, day, units, Some(booking)).await?;
+    if i32::from(used.units) != units {
+        // `pass_use` non si aggiorna (permessi): si rifà, e il registro ha prima e dopo
+        PassUse::query()
+            .filter(PassUse::id.eq(used.id))
+            .delete()
+            .await?;
+        create!(PassUse {
+            pass_id: used.pass_id,
+            booking_id: booking,
+            units: units as i16,
+        })
+        .await?;
+    }
+    // SQL: il nome dell'offerta che ha venduto il titolo, nella lingua dell'ente
+    let name: String = crate::sql::query(
+        "select coalesce(o.name_i18n ->> t.default_locale, o.name_i18n ->> 'it')
+         from pass p join enrollment e on e.tenant_id = p.tenant_id and e.id = p.enrollment_id
+         join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
+         join platform.tenant t on t.id = p.tenant_id
+         where p.id = $1",
+    )
+    .bind(used.pass_id)
+    .scalar_one()
+    .await?;
+    Ok(Some(PassMove {
+        name,
+        counted,
+        before: used.units.into(),
+        after: units,
+    }))
+}
+
+/// Il titolo copre `units` ingressi: della persona, attivo, valido quel giorno e sullo spazio, con
+/// gli ingressi rimasti (senza quelli di `except`). Dice se è un carnet.
+async fn covers(
+    pass: Uuid,
+    person: Uuid,
+    space: Uuid,
+    day: NaiveDate,
+    units: i32,
+    except: Option<Uuid>,
+) -> Result<bool, AppError> {
     let invalid = |why: &str| AppError::SpaceInvalid(why.into());
     // SQL: `for update of t` col join sull'iscrizione e `space_ids` (jsonb)
     let row: Option<Title> = crate::sql::query(
@@ -96,21 +177,14 @@ pub(crate) async fn spend(
         return Err(invalid("il titolo non vale per questo spazio"));
     }
     if let Some(total) = units_total {
-        let used: i64 = PassUse::query()
-            .filter(PassUse::pass_id.eq(pass))
-            .sum(PassUse::units)
-            .await?
-            .unwrap_or(0);
+        let mut others = PassUse::query().filter(PassUse::pass_id.eq(pass));
+        if let Some(booking) = except {
+            others = others.filter(PassUse::booking_id.ne(booking));
+        }
+        let used: i64 = others.sum(PassUse::units).await?.unwrap_or(0);
         if used + i64::from(units) > i64::from(total) {
             return Err(invalid("ingressi del carnet finiti"));
         }
     }
-    // un ingresso per turno
-    create!(PassUse {
-        pass_id: pass,
-        booking_id: booking,
-        units: units as i16,
-    })
-    .await?;
-    Ok(())
+    Ok(units_total.is_some())
 }
