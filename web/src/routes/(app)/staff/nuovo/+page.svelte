@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { today as todayIso } from '#lib/format.js';
+	import { toCents } from '#lib/revenue.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
@@ -21,7 +23,7 @@
 		section: data.structure.units[0]?.id ?? '',
 		class: 'sport_work',
 		role: data.roles[0]?.code ?? '',
-		from: new Date().toLocaleDateString('sv'),
+		from: todayIso(),
 		to: '',
 		kind: 'hourly',
 		euros: 0
@@ -38,7 +40,7 @@
 				valid_from: form.from,
 				valid_to: form.to || null,
 				rate: (form.kind
-					? { kind: form.kind, amount_cents: Math.round(form.euros * 100) }
+					? { kind: form.kind, amount_cents: toCents(form.euros) }
 					: null) as Schemas['EngagementInput']['rate'],
 				note: null
 			} satisfies Schemas['EngagementInput']
@@ -48,6 +50,7 @@
 <svelte:head><title>{m.staff_new()} · {m.app_name()}</title></svelte:head>
 
 <FormPage
+	value={{ person: person?.id, form }}
 	title={m.staff_new()}
 	crumbs={[{ label: m.staff_title(), href: resolve('/(app)/staff') }]}
 	cancelHref={resolve('/(app)/staff')}

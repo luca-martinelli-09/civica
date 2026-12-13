@@ -6,7 +6,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 
 	/** Nota di credito elettronica (TD04) di una fattura emessa: tutto il residuo, un importo
 	 * (IVA compresa) o alcune righe della fattura. */
@@ -30,7 +30,7 @@
 
 	function submit() {
 		const body: Schemas['CreditNoteInput'] = { reason };
-		if (mode === 'amount') body.amount_cents = Math.round((euros ?? 0) * 100);
+		if (mode === 'amount') body.amount_cents = toCents(euros);
 		if (mode === 'lines') body.lines = last!.lines.filter((_, n) => picked[n]);
 		return api(`/fiscal-documents/${last!.id}/credit-note`, { method: 'POST', body });
 	}

@@ -25,10 +25,10 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
-	import { date as day } from '#lib/format.js';
+	import { date as day, today as todayIso } from '#lib/format.js';
 	import { number } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import Records from './records.svelte';
 	import { classes, classLabel, rateLabel, type Rate } from './staff.js';
 	import type { PageProps } from './$types';
@@ -87,7 +87,7 @@
 			body: {
 				period_start: period.from,
 				period_end: period.to,
-				amount_cents: period.euros != null ? Math.round(period.euros * 100) : null
+				amount_cents: period.euros != null ? toCents(period.euros) : null
 			} satisfies Schemas['CompensationInput']
 		});
 
@@ -305,7 +305,7 @@
 					onclick={() => (
 						(batch = {
 							entity: data.structure.legal_entities[0]?.id ?? '',
-							date: new Date().toLocaleDateString('sv')
+							date: todayIso()
 						}),
 						(made = null),
 						(batchOpen = true)

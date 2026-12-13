@@ -12,7 +12,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 
 	/** I conti con il saldo a fine periodo, da confrontare con l'estratto della banca. */
 	let {
@@ -80,7 +80,7 @@
 			method: 'PUT',
 			body: {
 				opening_on: opening.on,
-				opening_cents: Math.round(opening.euros * 100)
+				opening_cents: toCents(opening.euros)
 			} satisfies Schemas['OpeningInput']
 		});
 </script>
@@ -106,10 +106,7 @@
 		{/if}
 		<ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 			{#each accounts.accounts as a (a.id)}
-				{@const diff =
-					statement[a.id] == null
-						? null
-						: Math.round((statement[a.id] ?? 0) * 100) - a.balance_cents}
+				{@const diff = statement[a.id] == null ? null : toCents(statement[a.id]) - a.balance_cents}
 				<li class="flex flex-col gap-2 rounded-md border p-3 text-sm">
 					<div class="flex items-center gap-2">
 						<span class="flex-1 font-medium">{a.name}</span>

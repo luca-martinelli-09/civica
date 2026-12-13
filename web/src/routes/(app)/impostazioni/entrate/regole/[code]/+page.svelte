@@ -14,7 +14,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import { slug } from '#lib/slug.js';
 	import { fieldLabel, type Effect } from '../../price-rules.js';
 	import type { PageProps } from './$types';
@@ -53,7 +53,7 @@
 	});
 
 	function effect(): Effect {
-		const max = form.max ? { max: Math.round(form.max * 100) } : {};
+		const max = form.max ? { max: toCents(form.max) } : {};
 		if (form.kind === 'formula') return { formula: form.formula, ...max };
 		if (form.kind === 'tiers') {
 			const steps = form.steps
@@ -65,7 +65,7 @@
 		}
 		return form.kind === 'percent'
 			? { percent: Number(form.value), ...max }
-			: { amount: Math.round(Number(form.value) * 100), ...max };
+			: { amount: toCents(form.value), ...max };
 	}
 
 	function rule(): Schemas['PriceRule'] {

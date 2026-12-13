@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -122,7 +123,7 @@
 						date: form.acq_date || null
 					} as unknown as Schemas['AssetInput']['acquisition'])
 				: null,
-			value_cents: form.euros != null ? Math.round(form.euros * 100) : null,
+			value_cents: form.euros != null ? toCents(form.euros) : null,
 			disposed_on: form.disposed_on || null,
 			disposal_reason: form.disposal_reason || null
 		} satisfies Schemas['AssetInput'];

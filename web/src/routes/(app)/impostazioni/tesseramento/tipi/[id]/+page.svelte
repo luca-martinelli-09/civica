@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -74,8 +75,7 @@
 				body: {
 					...form,
 					legal_entity_id: data.entity,
-					fee_cents:
-						form.fee != null && String(form.fee) !== '' ? Math.round(form.fee * 100) : null,
+					fee_cents: form.fee != null && String(form.fee) !== '' ? toCents(form.fee) : null,
 					fixed_start: form.period_kind === 'fixed' ? form.fixed_start : null,
 					rollover_day: form.rollover_day || null,
 					categories: form.categories

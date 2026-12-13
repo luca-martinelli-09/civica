@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -59,7 +60,7 @@
 					.split(',')
 					.map((a) => a.trim())
 					.filter(Boolean),
-				deposit_cents: form.euros ? Math.round(form.euros * 100) : null,
+				deposit_cents: form.euros ? toCents(form.euros) : null,
 				note: null
 			} satisfies Schemas['LoanInput']
 		});

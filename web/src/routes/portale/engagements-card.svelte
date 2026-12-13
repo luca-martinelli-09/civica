@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
@@ -37,7 +38,7 @@
 				legal_entity_id: items[0].legal_entity_id,
 				kind: claim.kind,
 				description: claim.description,
-				amount_cents: Math.round(claim.euros * 100),
+				amount_cents: toCents(claim.euros),
 				incurred_on: claim.on
 			} satisfies Schemas['ClaimInput']
 		});
@@ -48,7 +49,7 @@
 			method: 'PUT',
 			body: {
 				year: new Date().getFullYear(),
-				other_entities_cents: Math.round(others * 100)
+				other_entities_cents: toCents(others)
 			} satisfies Schemas['DeclarationInput']
 		});
 	async function acknowledge(id: string) {

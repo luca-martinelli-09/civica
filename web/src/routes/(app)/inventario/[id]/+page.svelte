@@ -18,9 +18,9 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { date } from '#lib/format.js';
+	import { date, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import FilesCard from './files-card.svelte';
 	import type { PageProps } from './$types';
 
@@ -105,7 +105,7 @@
 			method: 'POST',
 			body: {
 				description: harm.what,
-				amount_cents: Math.round((harm.euros ?? 0) * 100)
+				amount_cents: toCents(harm.euros)
 			} satisfies Schemas['LoanDamage']
 		});
 	let maintOpen = $state(false);
@@ -122,7 +122,7 @@
 			body: {
 				done_on: maint.done_on,
 				provider: maint.provider || null,
-				cost_cents: maint.euros != null ? Math.round(maint.euros * 100) : null,
+				cost_cents: maint.euros != null ? toCents(maint.euros) : null,
 				outcome: maint.outcome || null,
 				next_due: maint.next || null
 			} satisfies Schemas['MaintenanceInput']
@@ -285,7 +285,7 @@
 							variant="outline"
 							onclick={() => (
 								(back = {
-									on: new Date().toLocaleDateString('sv'),
+									on: todayIso(),
 									condition: a.condition,
 									missing: []
 								}),
@@ -324,7 +324,7 @@
 					variant="outline"
 					onclick={() => (
 						(maint = {
-							done_on: new Date().toLocaleDateString('sv'),
+							done_on: todayIso(),
 							provider: '',
 							euros: null,
 							outcome: '',

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { api, errorText, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import Combobox, { type ComboItem } from '#lib/components/app/combobox.svelte';
@@ -63,7 +64,7 @@
 	async function save() {
 		const mv = movement;
 		if (!mv || !fields) return;
-		const cents = Math.round(form.euros * 100);
+		const cents = toCents(form.euros);
 		const body: Schemas['MovementEdit'] = {};
 		if (fields.day && form.day !== mv.day) body.day = form.day;
 		if (cents !== Math.abs(mv.amount_cents)) body.amount_cents = cents;

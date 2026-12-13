@@ -1,3 +1,4 @@
+import { toCents } from '#lib/revenue.js';
 import { api, ApiError, type Schemas, unlessForbidden } from '#lib/api.js';
 import { pageParams } from '#lib/filters.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -23,7 +24,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		if (!value) continue;
 		params[key] = value;
 		if (BOOL_KEYS.includes(key)) query[key] = String(value === '1' || value === 'true');
-		else if (CENTS_KEYS.includes(key)) query[key] = String(Math.round(Number(value) * 100));
+		else if (CENTS_KEYS.includes(key)) query[key] = String(toCents(value));
 		else query[key] = value;
 	}
 	const page = url.searchParams.get('pagina') ?? '1';

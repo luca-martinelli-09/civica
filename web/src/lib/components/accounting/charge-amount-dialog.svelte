@@ -10,7 +10,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 
 	/**
 	 * Cambia il dovuto di un addebito col motivo: un importo nuovo, uno sconto (in euro o in
@@ -49,9 +49,9 @@
 			: kind === 'discount'
 				? Math.max(
 						0,
-						by === 'percent' ? Math.round(amount * (1 - off / 100)) : amount - Math.round(off * 100)
+						by === 'percent' ? Math.round(amount * (1 - off / 100)) : amount - toCents(off)
 					)
-				: Math.round(euros * 100)
+				: toCents(euros)
 	);
 	const titles: Record<AmountKind, () => string> = {
 		modification: m.charge_amount_change,

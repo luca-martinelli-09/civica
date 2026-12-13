@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -55,7 +56,7 @@
 		note: p?.note ?? ''
 	});
 	const type = $derived(types.find((t) => t.id === form.type));
-	const cents = (v: number | null) => (v == null ? null : Math.round(v * 100));
+	const cents = (v: number | null) => (v == null ? null : toCents(v));
 	async function save() {
 		const body = {
 			practice_type_id: form.type,

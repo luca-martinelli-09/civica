@@ -20,7 +20,7 @@
 	import { date, dateTime as when } from '#lib/format.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -30,7 +30,7 @@
 	let note = $state('');
 	let error = $state<string | null>(null);
 	let busy = $state(false);
-	const difference = $derived(counted == null ? 0 : Math.round(counted * 100) - expected);
+	const difference = $derived(counted == null ? 0 : toCents(counted) - expected);
 
 	// con più enti la cassa è di uno solo alla volta
 	const filterFields = $derived<FilterField[]>(
@@ -123,7 +123,7 @@
 				method: 'POST',
 				body: {
 					legal_entity_id: data.entity,
-					counted_cents: Math.round((counted ?? 0) * 100),
+					counted_cents: toCents(counted),
 					note: note || null
 				} satisfies Schemas['ClosingInput']
 			});

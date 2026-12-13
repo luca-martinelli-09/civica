@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -63,7 +64,7 @@
 			...old,
 			code: old?.code ?? slug(form.label),
 			label: form.label,
-			amount_cents: Math.round(form.euros * 100),
+			amount_cents: toCents(form.euros),
 			revenue_category: kind === 'c' ? code : null,
 			revenue_nature: kind === 'n' ? code : null,
 			mandatory: form.mandatory,

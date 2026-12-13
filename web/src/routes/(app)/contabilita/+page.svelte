@@ -35,7 +35,7 @@
 	import { downloadCsv, euros } from '#lib/csv.js';
 	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
 	import EntryDialog from '#lib/components/accounting/entry-dialog.svelte';
 	import MovementDeleteDialog from '#lib/components/accounting/movement-delete-dialog.svelte';
@@ -491,7 +491,7 @@
 			body: {
 				from_cash_account_id: transfer.from,
 				to_cash_account_id: transfer.to,
-				amount_cents: Math.round(transfer.euros * 100),
+				amount_cents: toCents(transfer.euros),
 				transferred_on: transfer.on,
 				note: transfer.note || null
 			} satisfies Schemas['CashTransferInput']

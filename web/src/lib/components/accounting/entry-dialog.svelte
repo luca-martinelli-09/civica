@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { today } from '#lib/format.js';
 	import { api, errorText, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -50,7 +51,7 @@
 			body: {
 				cash_account_id: entry.account,
 				entry_date: entry.on,
-				amount_cents: Math.round(entry.euros * 100) * (entry.direction === 'out' ? -1 : 1),
+				amount_cents: toCents(entry.euros) * (entry.direction === 'out' ? -1 : 1),
 				description: entry.description,
 				cost_center_id: editing?.cost_center_id ?? null,
 				tag_ids: editing?.tag_ids ?? []

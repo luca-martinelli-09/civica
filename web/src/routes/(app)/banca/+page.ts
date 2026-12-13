@@ -1,3 +1,4 @@
+import { toCents } from '#lib/revenue.js';
 import { api, type Schemas, unlessForbidden } from '#lib/api.js';
 import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
@@ -23,7 +24,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const banks = accounts.filter((a) => a.kind === 'bank');
 	const account = banks.find((a) => a.id === url.searchParams.get('conto')) ?? banks[0];
 	const get = (k: string) => url.searchParams.get(k) ?? '';
-	const cents = (v: string) => String(Math.round(Number(v) * 100));
+	const cents = (v: string) => String(toCents(v));
 	const query = new URLSearchParams(
 		Object.entries({
 			cash_account_id: account?.id ?? '',

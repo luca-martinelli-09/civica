@@ -40,7 +40,7 @@
 	import Combobox, { type ComboItem } from '#lib/components/app/combobox.svelte';
 	import { searchOrganizations } from '#lib/search.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
 
 	/** Addebiti della persona (o dell'organizzazione) con le rate, quanto è pagato, e gli incassi
 	 * registrati. */
@@ -451,7 +451,7 @@
 			body: {
 				legal_entity_id: gift.entity,
 				donor_person_id: person,
-				amount_cents: Math.round((gift.euros ?? 0) * 100),
+				amount_cents: toCents(gift.euros),
 				method: gift.method,
 				received_on: gift.on
 			} satisfies Schemas['DonationInput']
@@ -586,7 +586,7 @@
 						payer_organization_id:
 							form.method === 'voucher' ? (voucherOrg?.value ?? null) : entityPays ? person : null,
 						method: form.method,
-						amount_cents: Math.round(form.euros * 100),
+						amount_cents: toCents(form.euros),
 						received_on: form.on,
 						note: form.note || null,
 						installment_ids: picked,

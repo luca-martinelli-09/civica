@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toCents } from '#lib/revenue.js';
 	import { today } from '#lib/format.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
@@ -68,7 +69,7 @@
 				party_id: expense.party?.value ?? null,
 				supplier: expense.supplier || null,
 				description: expense.description,
-				amount_cents: Math.round(expense.euros * 100),
+				amount_cents: toCents(expense.euros),
 				paid_on: expense.on,
 				cost_center_id: expense.center || null,
 				tag_ids: [...(expense.tag ? [expense.tag] : []), ...otherTags]
