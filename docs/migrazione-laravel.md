@@ -1355,3 +1355,44 @@ di ogni data.
   del mese (`?vista=calendario`, `?mese=AAAA-MM`, filtri `?dal=&al=&stato=`). `toast` accetta
   un'azione («Annulla»).
 - **Test**: `presenze_iscrizione::lezioni_e_presenze_dall_iscrizione`.
+
+## Tutori e consensi nelle prenotazioni dei minori (13/12/2026)
+
+- **Migrazione 0080** (`firme_delle_prenotazioni`): il vincolo `guardian_signature_subject_table_check`
+  si ricrea con `booking` (la firma per la persona della prenotazione) e `booking_participant` (per
+  un partecipante minore, una riga di `booking_participant`). Si può rilanciare.
+- **Regola**: `BookingRules.guardian_signature_rule` (`one` di partenza, `one_with_declaration`,
+  `both`; altro valore: `space.invalid` «firme dei tutori»), nelle regole dello spazio (eredita dallo
+  spazio padre come le altre regole: è jsonb, niente colonna). Le regole dei tutori esistenti sono
+  per tipo di offerta, offerta, modello, tipo di tessera, tipo di rapporto e informativa, non per
+  ente: lo spazio ha la sua, con gli stessi valori e `signatures::complete`.
+- **Portale** (`POST /bookings` senza `payment.record`): i minori sono la persona della prenotazione
+  e i partecipanti della famiglia (`actions::booking_guardians`). Per ognuno chi prenota dev'essere
+  un tutore con `can_sign` (`booking.guardian_required`, campo `person_id`), dà i consensi
+  obbligatori dell'entità dello spazio che il minore non ha (`BookingInput.consents`
+  `[{person_id, notice_id}]`; `booking.consent_required` col titolo in `detail`, campo `consents`) e
+  la dichiarazione se la regola dello spazio o di un'informativa accettata è `one_with_declaration`
+  e c'è un altro tutore (`BookingInput.declaration`, `booking.declaration_required`, campo
+  `declaration`). Poi si registrano la firma (`online`) e i consensi (`record_act`, dati dal tutore).
+  Con `both` e un altro tutore la prenotazione nasce con `needs_approval` (`Via.awaiting_signature`):
+  in attesa, o trattenuta e poi in attesa dopo il pagamento; l'altro tutore riceve l'email
+  `booking-signature-needed`. Un minore che prenota per sé dal portale riceve `booking.guardian_required`.
+- **Fuori**: la prenotazione pubblica resta solo per adulti (chi prenota è la persona della
+  prenotazione, i partecipanti sono nomi senza data di nascita, e non c'è un'iscrizione pubblica di
+  minori da imitare: creare un minore e una tutela da una pagina anonima darebbe a chiunque un
+  legame con le persone ritrovate per nome ed email). La segreteria prenota come prima. I
+  partecipanti indicati col numero di tessera (altre famiglie) non si controllano.
+- **Segreteria**: `GET /bookings/{id}/signatures` (`booking_signatures::index`, `MinorSigning`:
+  minore, `DocumentSignatures` con la regola di oggi dello spazio, titoli dei consensi obbligatori
+  mancanti) e `POST /bookings/{id}/signatures` (`BookingSignatureInput {person_id, guardian_id,
+  declaration}`, canale `desk`). `POST /bookings/{id}/confirm` rifiuta con
+  `booking.signatures_missing` una prenotazione con le firme iniziate ma incomplete (non tocca quelle
+  senza firme, nate prima o dalla segreteria, né il cambio di stato libero).
+- **Portale, lettura**: `GET /portal/spaces/{space}/booking-needs` (`BookingNeeds`: regola,
+  informative obbligatorie, per ogni minore della famiglia `can_sign`, `other_guardian`,
+  `missing_notices`).
+- **Web**: nel portale il passo «Altre informazioni» compare anche quando per i minori ci sono
+  consensi, dichiarazione o l'attesa dell'altro tutore (`guardianAsk` e `issuesOf` in
+  `lib/booking-steps.ts`, con i test); la card «Firme dei tutori e consensi» nella pagina della
+  prenotazione; la regola in «Prenotabilità» dello spazio.
+- **Test**: `prenotazioni_minori::minori_tutori_e_consensi_nella_prenotazione_del_portale`.

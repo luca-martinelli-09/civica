@@ -24,6 +24,7 @@
 	import { answersText, shown } from '#lib/participation.js';
 	import { money } from '#lib/revenue.js';
 	import BookingManage from './booking-manage.svelte';
+	import GuardiansCard from './guardians-card.svelte';
 	import type { PageProps } from './$types';
 
 	/**
@@ -253,6 +254,10 @@
 {#key b.id}
 	<BookingManage booking={b} space={data.space} />
 {/key}
+
+{#if data.minors.length}
+	<GuardiansCard booking={b.id} minors={data.minors} />
+{/if}
 
 {#if data.charges.length && data.family}
 	<ChargesCard
