@@ -1,8 +1,6 @@
 <script lang="ts">
-	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { resolve } from '$app/paths';
-	import Choice from '#lib/components/app/choice.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -12,11 +10,10 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { date } from '#lib/format.js';
-	import { chooseLanguage, languageNames } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale, locales } from '#lib/paraglide/runtime.js';
 	import { cn } from '#lib/utils.js';
 	import PreferencesCard from '../preferences-card.svelte';
+	import AccessCard from './access-card.svelte';
 	import ConsentsCard from './consents-card.svelte';
 	import ContactsCard from './contacts-card.svelte';
 	import { saveProfile } from './profile.js';
@@ -41,8 +38,6 @@
 		};
 		addressOpen = true;
 	}
-
-	let locale = $state(getLocale());
 
 	const pill =
 		'flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 pl-1.5 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring';
@@ -120,25 +115,7 @@
 	<ConsentsCard profile={p} />
 
 	{#if self}
-		<PageSection title={m.portal_data_access()}>
-			<DescList items={[{ label: m.portal_data_access_email(), value: data.me.email }]} />
-			<Field.Field>
-				<Field.FieldLabel for="dati-lingua">{m.language()}</Field.FieldLabel>
-				<Choice
-					id="dati-lingua"
-					items={locales.map((l) => ({ value: l, label: languageNames[l] }))}
-					bind:value={locale}
-					onchange={(l) => chooseLanguage(l)}
-				/>
-			</Field.Field>
-			<div class="flex flex-col gap-1">
-				<Button variant="outline" class="self-start" href={resolve('/password-dimenticata')}>
-					<KeyRoundIcon data-icon="inline-start" />
-					{m.portal_data_password()}
-				</Button>
-				<p class="text-sm text-muted-foreground">{m.portal_data_password_hint()}</p>
-			</div>
-		</PageSection>
+		<AccessCard me={data.me} profile={p} />
 
 		<PreferencesCard />
 	{/if}

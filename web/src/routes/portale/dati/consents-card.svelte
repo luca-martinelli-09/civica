@@ -10,6 +10,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { date, dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import NoticeDialog from './notice-dialog.svelte';
 
 	/**
 	 * I consensi della persona: lo stato, da quando, lo storico. Chi decide da sé li dà e revoca per
@@ -44,6 +45,13 @@
 		asking = { consent, granted };
 		open = true;
 	}
+	let reading = $state<C | null>(null);
+	let readOpen = $state(false);
+	function read(c: C) {
+		reading = c;
+		readOpen = true;
+	}
+
 	const save = () =>
 		api(`/portal/people/${p.person.id}/consents`, {
 			method: 'POST',
@@ -88,6 +96,14 @@
 							/>
 						{/if}
 					</div>
+					<Button
+						variant="link"
+						class="min-h-11 self-start px-0"
+						onclick={() => read(c)}
+						aria-label={m.portal_data_notice_read_of({ title: c.title })}
+					>
+						{m.portal_data_notice_read()}
+					</Button>
 					{#if canAct(c)}
 						{#if c.required && !given(c)}
 							<Button size="sm" class="self-start" onclick={() => ask(c, true)}>
@@ -148,3 +164,5 @@
 		</Field.Field>
 	{/if}
 </FormDialog>
+
+<NoticeDialog bind:open={readOpen} person={p.person.id} consent={reading} />
