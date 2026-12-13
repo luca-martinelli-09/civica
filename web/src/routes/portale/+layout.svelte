@@ -42,7 +42,7 @@
 			href: resolve('/portale/profilo'),
 			label: m.portal_nav_profile,
 			icon: CircleUserRoundIcon,
-			also: ['/portale/persona']
+			also: ['/portale/persona', '/portale/dati']
 		}
 	];
 	const active = (i: (typeof items)[number]) => {

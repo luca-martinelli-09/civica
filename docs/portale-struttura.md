@@ -31,7 +31,7 @@ Cinque voci, le stesse ovunque:
 | Iscrivi | `/portale/iscrizione` | Le attività aperte, poi l'iscrizione a passi; «Le mie iscrizioni» (`/portale/iscrizioni`) |
 | Prenota | `/portale/prenota` | Gli spazi prenotabili, le prossime prenotazioni; «Le mie prenotazioni» (`/portale/prenotazioni`) |
 | Pagamenti | `/portale/pagamenti` | Da pagare, ricevute per anno, detrazioni 730 |
-| Profilo | `/portale/profilo` | Famiglia, richieste, prestiti, incarichi, preferenze, esci |
+| Profilo | `/portale/profilo` | I miei dati, famiglia, richieste, prestiti, incarichi, preferenze, esci |
 
 Sul telefono le voci sono una barra fissa in basso (icona + etichetta, 64 px, rispetta la zona
 sicura dello schermo); sul computer stanno nella barra in alto, accanto al nome dell'ente e al
@@ -215,10 +215,20 @@ Telefono                               Computer
 
 ### Profilo
 
-`/portale/profilo`: **Famiglia** (le persone, ognuna apre la sua scheda; «Aggiungi un figlio»,
+`/portale/profilo`: in cima «I miei dati», poi **Famiglia** (le persone, ognuna apre la sua scheda; «Aggiungi un figlio»,
 «Invita l'altro genitore»), poi le card che c'erano in home: richieste di attestati, prestiti,
 incarichi (per chi collabora), segnalazioni (tutela), preferenze delle comunicazioni; in fondo
 «Esci».
+
+### I miei dati
+
+`/portale/dati?persona=…` (di serie chi accede; un selettore per sé e i figli): anagrafica da
+leggere («per correggerla chiedi alla segreteria»), contatti (principali e altri: aggiungi,
+modifica, togli, rendi principale), indirizzo, consensi con stato, data e storico (i facoltativi
+con l'interruttore, gli obbligatori si danno ma si revocano solo in segreteria); per sé anche
+«Accesso»: email di accesso, lingua, reimposta la password, preferenze delle comunicazioni.
+Contatti e indirizzo di un figlio solo per chi può iscriverlo; i suoi consensi solo per il tutore
+che firma. Ogni persona della Famiglia ha il suo collegamento.
 
 ### Scheda di una persona
 
