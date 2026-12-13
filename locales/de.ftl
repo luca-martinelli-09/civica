@@ -70,6 +70,14 @@ signature-needed-body =
     Kommen Sie im Sekretariat vorbei oder unterschreiben Sie im persönlichen Bereich: Solange sie fehlt, bleibt die Anmeldung offen.
 
     { $tenant }
+booking-signature-needed-subject = Ihre Unterschrift ist erforderlich für { $ward } · { $tenant }
+booking-signature-needed-body =
+    Hallo { $name },
+
+    die Buchung von { $ward } für { $space } wartet auch auf Ihre Unterschrift.
+    Kommen Sie im Sekretariat vorbei: Solange sie fehlt, wartet die Buchung auf die Bestätigung.
+
+    { $tenant }
 place-offered-subject = In { $offer } ist ein Platz frei geworden · { $tenant }
 place-offered-body =
     Hallo { $name },
@@ -258,6 +266,8 @@ notice-enrollment-summary-name = Anmeldeübersicht
 notice-enrollment-summary-description = An die zahlende Person, sobald die Anmeldung einen Platz hat: Raten mit Fälligkeit, Gesamtbetrag und Zahlungsweise.
 notice-signature-needed-name = Unterschrift der Eltern
 notice-signature-needed-description = An Eltern oder Vormund: die Anmeldung eines Minderjährigen wartet auf ihre Unterschrift.
+notice-booking-signature-needed-name = Unterschrift der Eltern für eine Buchung
+notice-booking-signature-needed-description = An den anderen Elternteil oder Vormund: die Buchung eines Minderjährigen wartet auch auf seine Unterschrift.
 notice-place-offered-name = Platz aus der Warteliste
 notice-place-offered-description = An die erste Person der Warteliste: ein Platz in einem Kurs ist frei, reserviert bis zu einem Datum.
 notice-installment-due-name = Rate fällig

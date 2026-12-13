@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import BookingSteps from '#lib/components/booking/booking-steps.svelte';
 	import BookingSummary from '#lib/components/booking/booking-summary.svelte';
 	import DayChoice from '#lib/components/booking/day-choice.svelte';
@@ -18,6 +19,7 @@
 		clearDraft,
 		controlId,
 		draftKey,
+		guardianAsk,
 		issuesOf,
 		loadDraft,
 		saveDraft,
@@ -105,6 +107,31 @@
 	const people = $derived(Math.max(party, participants.length + 1));
 	const orderFields = $derived(space.form.fields.some((f) => (f.scope ?? 'order') === 'order'));
 
+	// per i minori della famiglia che prenota o che partecipano: firma, consensi e dichiarazione
+	let needs = $state<Schemas['BookingNeeds'] | null>(null);
+	let needsError = $state('');
+	$effect(() => {
+		api<Schemas['BookingNeeds']>(`/portal/spaces/${space.id}/booking-needs`)
+			.then((n) => (needs = n))
+			.catch((e) => (needsError = e instanceof ApiError ? e.message : m.error_internal()));
+	});
+	const ask = $derived(
+		guardianAsk(needs, [who, ...participants.flatMap((p) => (p.person_id ? [p.person_id] : []))])
+	);
+	let given = $state<Record<string, boolean>>({});
+	let declaration = $state(false);
+	const consentKey = (c: { person: string; notice: string }) => `${c.person}.${c.notice}`;
+	const asked = $derived(
+		(needs?.notices ?? [])
+			.map((n) => ({
+				n,
+				people: ask.consents.filter((c) => c.notice === n.id).map((c) => c.person)
+			}))
+			.filter((x) => x.people.length)
+	);
+	const firstName = (id: string) => family.find((p) => p.id === id)?.first_name ?? '';
+	const guardianFields = $derived(ask.consents.length > 0 || ask.declaration || ask.awaiting);
+
 	// la bozza, finché non si prenota
 	let done = false;
 	$effect(() => {
@@ -138,7 +165,7 @@
 				!members &&
 				family.length <= 1
 		},
-		{ key: 'details', label: m.booking_step_details(), skip: !orderFields },
+		{ key: 'details', label: m.booking_step_details(), skip: !orderFields && !guardianFields },
 		{ key: 'confirm', label: m.booking_step_confirm() }
 	]);
 
@@ -149,7 +176,13 @@
 			: m.booking_party_at_least({ min: partyMin })
 	);
 	const say = (code: string) =>
-		code === 'pick' ? m.portal_book_pick_slot() : code === 'range' ? range : m.field_required();
+		code === 'pick'
+			? m.portal_book_pick_slot()
+			: code === 'range'
+				? range
+				: code === 'guardian'
+					? m.error_booking_guardian_required()
+					: m.field_required();
 	function issues(step: Step) {
 		const found = issuesOf(step, {
 			picked,
@@ -162,7 +195,14 @@
 			booker: lead,
 			companions,
 			answers,
-			contact: null
+			contact: null,
+			guardian: {
+				unsigned: ask.unsigned.length > 0,
+				consents: Object.fromEntries(
+					ask.consents.map((c) => [consentKey(c), !!given[consentKey(c)]])
+				),
+				declaration: ask.declaration ? declaration : null
+			}
 		});
 		return Object.fromEntries(
 			Object.entries(found).map(([k, code]) => [
@@ -178,7 +218,8 @@
 					{
 						space_busy: 'when',
 						booking_over_capacity: 'who',
-						booking_member_not_found: 'who'
+						booking_member_not_found: 'who',
+						booking_guardian_required: 'who'
 					} as Record<string, Step>
 				)[e.code]
 			: undefined;
@@ -221,7 +262,11 @@
 				split: split && participants.length > 0 && !pass,
 				pass_id: pass,
 				answers: answers as Record<string, never>,
-				attendees: attendeesFor(space.form, attendeesOf(lead, companions, family))
+				attendees: attendeesFor(space.form, attendeesOf(lead, companions, family)),
+				consents: ask.consents
+					.filter((c) => given[consentKey(c)])
+					.map((c) => ({ person_id: c.person, notice_id: c.notice })),
+				declaration: ask.declaration && declaration
 			} satisfies Schemas['BookingInput']
 		});
 		done = true;
@@ -245,6 +290,7 @@
 	/>
 {/snippet}
 
+{#if needsError}<ErrorAlert message={needsError} />{/if}
 <BookingSteps
 	{steps}
 	{issues}
@@ -348,6 +394,53 @@
 				bind:companions
 				bind:answers
 			/>
+			{#if guardianFields}
+				<div class="flex flex-col gap-3">
+					<p class="text-sm text-muted-foreground">
+						{m.booking_guardian_sign({
+							names: ask.minors.map(firstName).join(', ')
+						})}
+					</p>
+					{#if asked.length}
+						<div id="booking-consents" class="flex flex-col gap-3">
+							{#each asked as { n, people: minors } (n.id)}
+								<div class="flex flex-col gap-2 rounded-md border p-3">
+									<details>
+										<summary class="flex min-h-11 cursor-pointer items-center font-medium">
+											{n.title}
+										</summary>
+										<p class="mt-2 text-sm whitespace-pre-line text-muted-foreground">{n.body}</p>
+									</details>
+									{#each minors as p (p)}
+										{@const k = consentKey({ person: p, notice: n.id })}
+										<Field.Field orientation="horizontal">
+											<Checkbox
+												id="booking-consent-{p}-{n.id}"
+												checked={!!given[k]}
+												onCheckedChange={(on) => (given[k] = on)}
+											/>
+											<Field.FieldLabel for="booking-consent-{p}-{n.id}" class="font-normal">
+												{m.portal_notice_accept()} · {firstName(p)}
+											</Field.FieldLabel>
+										</Field.Field>
+									{/each}
+								</div>
+							{/each}
+						</div>
+					{/if}
+					{#if ask.declaration}
+						<Field.Field orientation="horizontal">
+							<Checkbox id="booking-declaration" bind:checked={declaration} />
+							<Field.FieldLabel for="booking-declaration" class="font-normal">
+								{m.portal_enroll_declaration()}
+							</Field.FieldLabel>
+						</Field.Field>
+					{/if}
+					{#if ask.awaiting}
+						<p class="text-sm">{m.booking_guardian_awaiting()}</p>
+					{/if}
+				</div>
+			{/if}
 		{:else}
 			<div class="flex flex-col gap-3 rounded-lg border p-4 text-sm lg:hidden">
 				{@render summary()}

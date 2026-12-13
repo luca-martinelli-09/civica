@@ -48,9 +48,11 @@ export function firstBlocked(
 /* ---- cosa manca in un passo ---- */
 
 /** Cosa manca, per chiave: `slot`, `party`, `tickets`, `first_name`, `last_name`, `email`,
- * `answers.<campo>`, `people.<n>.first|last|number|answers.<campo>` (0 è chi prenota). Il valore
- * è il codice del problema: `required`, `email`, `range`, `pick`. */
-export type Issues = Record<string, 'required' | 'email' | 'range' | 'pick'>;
+ * `answers.<campo>`, `people.<n>.first|last|number|answers.<campo>` (0 è chi prenota),
+ * `person_id` (nel portale, un minore per cui chi prenota non firma), `consents.<persona>.<informativa>`
+ * e `declaration`. Il valore è il codice del problema: `required`, `email`, `range`, `pick`,
+ * `guardian`. */
+export type Issues = Record<string, 'required' | 'email' | 'range' | 'pick' | 'guardian'>;
 
 type Field = { key: string; required?: boolean; scope?: string | null };
 type Named = { first: string; last: string; answers: Record<string, unknown> };
@@ -71,7 +73,47 @@ export type BookingState = {
 	answers: Record<string, unknown>;
 	/** Nome, cognome ed email di chi prenota senza accesso; `null` nel portale. */
 	contact: { first: string; last: string; email: string } | null;
+	/** Nel portale, per i minori della prenotazione: c'è qualcuno per cui chi prenota non firma, i
+	 * consensi obbligatori da dare (`<persona>.<informativa>` → dato) e la dichiarazione sull'altro
+	 * tutore (`null` se non serve). Assente fuori dal portale. */
+	guardian?: { unsigned: boolean; consents: Record<string, boolean>; declaration: boolean | null };
 };
+
+/** Quel che il portale sa dei minori della famiglia per uno spazio (`BookingNeeds` dell'API). */
+type Needs = {
+	guardian_signature_rule: string;
+	notices: { id: string; guardian_signature_rule: string }[];
+	minors: {
+		person_id: string;
+		can_sign: boolean;
+		other_guardian: boolean;
+		missing_notices: string[];
+	}[];
+};
+
+/** Cosa chiedere a chi prenota dal portale per i minori fra `people` (chi prenota e i familiari
+ * che partecipano), con le stesse regole del server: i minori per cui non può firmare, i consensi
+ * obbligatori che mancano (i minori stessi in `minors`), la dichiarazione se lo spazio o un'informativa la chiedono e c'è un
+ * altro tutore, e se la prenotazione aspetterà la firma dell'altro tutore (`both`). */
+export function guardianAsk(needs: Needs | null, people: string[]) {
+	const minors = (needs?.minors ?? []).filter((x) => people.includes(x.person_id));
+	const rule = needs?.guardian_signature_rule ?? 'one';
+	const ruleOf = (id: string) => needs?.notices.find((n) => n.id === id)?.guardian_signature_rule;
+	return {
+		minors: minors.map((x) => x.person_id),
+		unsigned: minors.filter((x) => !x.can_sign).map((x) => x.person_id),
+		consents: minors.flatMap((x) =>
+			x.missing_notices.map((notice) => ({ person: x.person_id, notice }))
+		),
+		declaration: minors.some(
+			(x) =>
+				x.other_guardian &&
+				(rule === 'one_with_declaration' ||
+					x.missing_notices.some((id) => ruleOf(id) === 'one_with_declaration'))
+		),
+		awaiting: rule === 'both' && minors.some((x) => x.other_guardian)
+	};
+}
 
 const blank = (v: unknown) =>
 	v === undefined || v === null || v === false || (typeof v === 'string' && v.trim() === '');
@@ -111,6 +153,7 @@ export function issuesOf(step: Step, s: BookingState): Issues {
 				Object.assign(out, missingAnswers(each, c.answers, `${p}answers.`));
 			});
 		}
+		if (s.guardian?.unsigned) out.person_id = 'guardian';
 		// un socio si riconosce da tessera e cognome, con o senza i nomi del modulo
 		s.companions.forEach((c, i) => {
 			if (c.who !== 'member') return;
@@ -127,12 +170,16 @@ export function issuesOf(step: Step, s: BookingState): Issues {
 		}
 		const order = s.form.fields.filter((f) => (f.scope ?? 'order') === 'order');
 		Object.assign(out, missingAnswers(order, s.answers, 'answers.'));
+		for (const [key, given] of Object.entries(s.guardian?.consents ?? {}))
+			if (!given) out[`consents.${key}`] = 'required';
+		if (s.guardian?.declaration === false) out.declaration = 'required';
 	}
 	return out;
 }
 
 /** L'`id` del controllo di una chiave di `issuesOf` nella pagina: `party` e `tickets` col loro
- * `id`, i recapiti con `contact` davanti (`pb-first-name`), le persone e i campi dell'ordine come
+ * `id`, i recapiti, la persona scelta (`-who`), i consensi (`-consent-<persona>-<informativa>`) e
+ * la dichiarazione con `contact` davanti (`pb-first-name`), le persone e i campi dell'ordine come
  * li chiama `party-people.svelte` (chi prenota è `-0-`, gli altri da `-2-`, l'ospite ha
  * `-guest-last`). Una chiave senza controllo (`slot`) resta com'è. */
 export function controlId(
@@ -144,6 +191,10 @@ export function controlId(
 	if (key === 'tickets') return ids.tickets;
 	if (['first_name', 'last_name', 'email'].includes(key))
 		return `${ids.contact}-${key.replace('_', '-')}`;
+	if (key === 'person_id') return `${ids.contact}-who`;
+	if (key === 'declaration') return `${ids.contact}-declaration`;
+	if (key.startsWith('consents.'))
+		return `${ids.contact}-consent-${key.slice('consents.'.length).replace('.', '-')}`;
 	if (key.startsWith('answers.')) return `${ids.people}-${key.slice('answers.'.length)}`;
 	const person = /^people\.(\d+)\.(.+)$/.exec(key);
 	if (!person) return key;

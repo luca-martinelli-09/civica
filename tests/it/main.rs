@@ -71,6 +71,7 @@ mod portale;
 mod portale_prenotazioni;
 mod pratiche;
 mod prenotazioni;
+mod prenotazioni_minori;
 mod presenze_iscrizione;
 mod preventivi;
 mod prima_nota;

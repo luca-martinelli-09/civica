@@ -3465,7 +3465,7 @@
         "tags": [
           "bookings"
         ],
-        "summary": "Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone\nammesse. Resta trattenuto per pagare (gratis = confermato subito). Basta l'accesso.",
+        "summary": "Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone\nammesse. Resta trattenuto per pagare (gratis = confermato subito). Dal portale, per un minore\ndella famiglia, chi prenota firma come tutore e dà i consensi obbligatori che mancano (vedi\n`actions::booking_guardians`). Basta l'accesso.",
         "operationId": "bookings.store",
         "requestBody": {
           "content": {
@@ -3489,7 +3489,7 @@
             }
           },
           "400": {
-            "description": "`space.invalid` (con `detail`)",
+            "description": "`space.invalid` (con `detail`); per un minore `booking.guardian_required`, `booking.declaration_required`, `booking.consent_required` (con `detail`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3928,7 +3928,7 @@
             "description": ""
           },
           "400": {
-            "description": "`space.invalid` (con `detail`)",
+            "description": "`space.invalid` (con `detail`); `booking.signatures_missing`: un minore ha la firma di un solo tutore e lo spazio li vuole entrambi",
             "content": {
               "application/json": {
                 "schema": {
@@ -4124,6 +4124,124 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/bookings/{booking}/signatures": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Firme e consensi dei minori della prenotazione (la persona e i partecipanti); vuoto se non ce\nne sono. Permesso `payment.record`.",
+        "operationId": "booking_signatures.index",
+        "parameters": [
+          {
+            "name": "booking",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MinorSigning"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Registra allo sportello la firma di un tutore per un minore della prenotazione e restituisce\nlo stato aggiornato; la prenotazione in attesa si conferma poi come le altre. Permesso\n`payment.record`.",
+        "operationId": "booking_signatures.store",
+        "parameters": [
+          {
+            "name": "booking",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingSignatureInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MinorSigning"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.signature_not_allowed`: non è un tutore che può firmare",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: la prenotazione o il minore non c'è",
             "content": {
               "application/json": {
                 "schema": {
@@ -30306,6 +30424,53 @@
         ]
       }
     },
+    "/portal/spaces/{space}/booking-needs": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Regola dei tutori e consensi per i minori della famiglia di chi accede, per uno spazio che si\nprenota. Basta l'accesso.",
+        "operationId": "portal_booking_needs.show",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingNeeds"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/tax-summary": {
       "get": {
         "tags": [
@@ -40767,6 +40932,24 @@
           }
         }
       },
+      "BookingConsent": {
+        "type": "object",
+        "description": "Il consenso che chi prenota dà per un minore a un'informativa obbligatoria.",
+        "required": [
+          "person_id",
+          "notice_id"
+        ],
+        "properties": {
+          "notice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "BookingInput": {
         "type": "object",
         "required": [
@@ -40785,6 +40968,17 @@
               "$ref": "#/components/schemas/Attendee"
             },
             "description": "Uno per persona, se lo spazio chiede i partecipanti."
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookingConsent"
+            },
+            "description": "Dal portale, per un minore della famiglia: i consensi obbligatori che non ha ancora."
+          },
+          "declaration": {
+            "type": "boolean",
+            "description": "Dal portale, per un minore: chi prenota dichiara che l'altro tutore è d'accordo (regola\n`one_with_declaration` dello spazio o di un'informativa)."
           },
           "participants": {
             "type": "array",
@@ -40843,6 +41037,34 @@
           "waitlist": {
             "type": "boolean",
             "description": "In lista d'attesa sull'orario pieno, se lo spazio la ammette."
+          }
+        }
+      },
+      "BookingNeeds": {
+        "type": "object",
+        "required": [
+          "guardian_signature_rule",
+          "notices",
+          "minors"
+        ],
+        "properties": {
+          "guardian_signature_rule": {
+            "type": "string",
+            "description": "`one`, `one_with_declaration` o `both`, dallo spazio."
+          },
+          "minors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MinorNeeds"
+            },
+            "description": "I minori della famiglia (anche chi accede, se è minorenne)."
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferNotice"
+            },
+            "description": "Le informative obbligatorie dell'entità dello spazio; vuoto se in famiglia non ci sono minori."
           }
         }
       },
@@ -40923,6 +41145,10 @@
           "default_status": {
             "type": "string",
             "description": "Stato di chi prenota (non la segreteria) quando non deve pagare online: `confirmed` o\n`pending` (la conferma la segreteria)."
+          },
+          "guardian_signature_rule": {
+            "type": "string",
+            "description": "Firme dei tutori quando prenota per un minore dal portale: `one` (basta chi prenota),\n`one_with_declaration` (chi prenota dichiara che l'altro è d'accordo) o `both` (finché\nl'altro non firma la prenotazione resta in attesa della segreteria)."
           },
           "hold_minutes": {
             "type": "integer",
@@ -41105,6 +41331,28 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "BookingSignatureInput": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "guardian_id"
+        ],
+        "properties": {
+          "declaration": {
+            "type": "boolean",
+            "description": "Il tutore che firma dichiara che l'altro è d'accordo."
+          },
+          "guardian_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Il minore della prenotazione."
           }
         }
       },
@@ -50292,6 +50540,66 @@
             "type": "string",
             "format": "uuid",
             "description": "Scheda unita nella prima: sparisce dagli elenchi, i suoi collegamenti passano all'altra."
+          }
+        }
+      },
+      "MinorNeeds": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "can_sign",
+          "other_guardian",
+          "missing_notices"
+        ],
+        "properties": {
+          "can_sign": {
+            "type": "boolean",
+            "description": "Chi accede è un suo tutore che può firmare: solo allora prenota per lui."
+          },
+          "missing_notices": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Le informative obbligatorie che non ha ancora accettato."
+          },
+          "other_guardian": {
+            "type": "boolean",
+            "description": "Ha oggi un altro tutore che può firmare."
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "MinorSigning": {
+        "type": "object",
+        "description": "Firme e consensi obbligatori di un minore della prenotazione, per la segreteria.",
+        "required": [
+          "person_id",
+          "name",
+          "signatures",
+          "missing_consents"
+        ],
+        "properties": {
+          "missing_consents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I titoli delle informative obbligatorie che il minore non ha accettato."
+          },
+          "name": {
+            "type": "string"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "signatures": {
+            "$ref": "#/components/schemas/DocumentSignatures"
           }
         }
       },

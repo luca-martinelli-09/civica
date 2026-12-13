@@ -32,6 +32,8 @@ pub(crate) struct Via<'a> {
     pub account: Option<Uuid>,
     pub office: bool,
     pub origin: &'a str,
+    /// Manca la firma di un altro tutore di un minore: la prenotazione aspetta la segreteria.
+    pub awaiting_signature: bool,
 }
 
 /// Uso della firma dei link di una prenotazione.
@@ -186,7 +188,8 @@ pub(crate) async fn create(
     // col carnet o l'abbonamento non c'è niente da pagare
     let amount = if b.pass_id.is_some() { 0 } else { full };
     let split = b.split && !others.is_empty();
-    let needs_approval = !via.office && rules.default_status == "pending";
+    let needs_approval =
+        (!via.office && rules.default_status == "pending") || via.awaiting_signature;
     let status = if waitlist {
         "waitlist"
     } else if amount > 0 && method == "online" {

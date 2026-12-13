@@ -105,6 +105,7 @@
 		max_slots: 1,
 		run_pricing: 'each',
 		default_status: 'confirmed',
+		guardian_signature_rule: 'one',
 		payment_methods: ['online'],
 		waitlist: false,
 		min_advance_hours: 0,
@@ -730,6 +731,19 @@
 					]}
 					bind:value={rules.default_status}
 				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="bk-guardians">{m.signature_rule()}</Field.FieldLabel>
+				<Choice
+					id="bk-guardians"
+					items={[
+						{ value: 'one', label: m.signature_rule_one() },
+						{ value: 'one_with_declaration', label: m.signature_rule_one_with_declaration() },
+						{ value: 'both', label: m.signature_rule_both() }
+					]}
+					bind:value={rules.guardian_signature_rule}
+				/>
+				<Field.FieldDescription>{m.booking_settings_guardians_hint()}</Field.FieldDescription>
 			</Field.Field>
 		</div>
 		<Field.FieldGroup>

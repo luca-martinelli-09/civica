@@ -6,6 +6,7 @@ import {
 	controlId,
 	draftKey,
 	firstBlocked,
+	guardianAsk,
 	issuesOf,
 	loadDraft,
 	saveDraft,
@@ -220,4 +221,73 @@ test('il controllo di ogni chiave, come lo chiamano i componenti', () => {
 	assert.equal(controlId('people.2.last', ids, mates), 'pb-people-3-last');
 	assert.equal(controlId('people.2.number', ids, mates), 'pb-people-3-number');
 	assert.equal(controlId('slot', ids, mates), 'slot');
+	assert.equal(controlId('person_id', ids, mates), 'pb-who');
+	assert.equal(controlId('declaration', ids, mates), 'pb-declaration');
+	assert.equal(controlId('consents.k1.n1', ids, mates), 'pb-consent-k1-n1');
+});
+
+test('portale, minori: chi non firma, consensi e dichiarazione', () => {
+	const guardian = { unsigned: false, consents: { 'k1.n1': false }, declaration: false };
+	assert.deepEqual(issuesOf('who', base({ guardian: { ...guardian, unsigned: true } })), {
+		person_id: 'guardian'
+	});
+	assert.deepEqual(issuesOf('details', base({ guardian })), {
+		'consents.k1.n1': 'required',
+		declaration: 'required'
+	});
+	assert.deepEqual(
+		issuesOf(
+			'details',
+			base({ guardian: { unsigned: false, consents: { 'k1.n1': true }, declaration: null } })
+		),
+		{}
+	);
+});
+
+test('portale, minori: cosa chiedere secondo la regola, i tutori e le informative', () => {
+	const minor = (over = {}) => ({
+		person_id: 'k1',
+		can_sign: true,
+		other_guardian: false,
+		missing_notices: [] as string[],
+		...over
+	});
+	const needs = (rule: string, minors: ReturnType<typeof minor>[]) => ({
+		guardian_signature_rule: rule,
+		notices: [
+			{ id: 'n1', guardian_signature_rule: 'one' },
+			{ id: 'n2', guardian_signature_rule: 'one_with_declaration' }
+		],
+		minors
+	});
+	// un adulto, o un minore che non partecipa: niente da chiedere
+	const nothing = { minors: [], unsigned: [], consents: [], declaration: false, awaiting: false };
+	assert.deepEqual(guardianAsk(null, ['a']), nothing);
+	assert.deepEqual(guardianAsk(needs('both', [minor({ other_guardian: true })]), ['a']), nothing);
+	// i consensi che mancano, per persona
+	assert.deepEqual(
+		guardianAsk(needs('one', [minor({ missing_notices: ['n1'] })]), ['a', 'k1']).consents,
+		[{ person: 'k1', notice: 'n1' }]
+	);
+	// la dichiarazione solo con un altro tutore, per la regola dello spazio o di un'informativa
+	assert.equal(guardianAsk(needs('one_with_declaration', [minor()]), ['k1']).declaration, false);
+	assert.equal(
+		guardianAsk(needs('one_with_declaration', [minor({ other_guardian: true })]), ['k1'])
+			.declaration,
+		true
+	);
+	assert.equal(
+		guardianAsk(needs('one', [minor({ other_guardian: true, missing_notices: ['n2'] })]), ['k1'])
+			.declaration,
+		true
+	);
+	// entrambi: si aspetta l'altro tutore, se c'è
+	assert.equal(guardianAsk(needs('both', [minor()]), ['k1']).awaiting, false);
+	assert.equal(
+		guardianAsk(needs('both', [minor({ other_guardian: true })]), ['k1']).awaiting,
+		true
+	);
+	assert.deepEqual(guardianAsk(needs('one', [minor({ can_sign: false })]), ['k1']).unsigned, [
+		'k1'
+	]);
 });

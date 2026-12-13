@@ -265,6 +265,14 @@ pub enum AppError {
     SpaceInvalid(String),
     #[error("nessun socio con quel numero di tessera e cognome")]
     MemberNotFound,
+    #[error("per un minore prenota un tutore che può firmare")]
+    BookingGuardianRequired,
+    #[error("serve la dichiarazione che l'altro tutore è d'accordo")]
+    BookingDeclarationRequired,
+    #[error("serve il consenso: {0}")]
+    BookingConsentRequired(String),
+    #[error("mancano le firme dei tutori che lo spazio chiede")]
+    BookingSignaturesMissing,
     #[error("l'insegnante ha già un'altra occorrenza in quell'orario")]
     StaffBusy,
     #[error("registro non valido: {0}")]
@@ -427,6 +435,7 @@ impl AppError {
             | Self::PaymentInvalid(d)
             | Self::InvoiceInvalid(d)
             | Self::SpaceInvalid(d)
+            | Self::BookingConsentRequired(d)
             | Self::OccurrenceInvalid(d)
             | Self::AssetInvalid(d)
             | Self::GovernanceInvalid(d)
@@ -595,6 +604,10 @@ impl AppError {
             Self::OverCapacity => "booking.over_capacity",
             Self::SpaceInvalid(_) => "space.invalid",
             Self::MemberNotFound => "booking.member_not_found",
+            Self::BookingGuardianRequired => "booking.guardian_required",
+            Self::BookingDeclarationRequired => "booking.declaration_required",
+            Self::BookingConsentRequired(_) => "booking.consent_required",
+            Self::BookingSignaturesMissing => "booking.signatures_missing",
             Self::StaffBusy => "occurrence.staff_busy",
             Self::OccurrenceInvalid(_) => "occurrence.invalid",
             Self::AssetInvalid(_) => "asset.invalid",
@@ -841,7 +854,11 @@ impl AppError {
             | Self::AddonParentInvalid
             | Self::NoticeNotPublished
             | Self::ConsentGuardianRequired
-            | Self::ConsentDeclarationRequired => StatusCode::BAD_REQUEST,
+            | Self::ConsentDeclarationRequired
+            | Self::BookingGuardianRequired
+            | Self::BookingDeclarationRequired
+            | Self::BookingConsentRequired(_)
+            | Self::BookingSignaturesMissing => StatusCode::BAD_REQUEST,
             Self::AlreadyMember | Self::MemberNumberTaken => StatusCode::CONFLICT,
             Self::CheckBlocked(_) => StatusCode::CONFLICT,
             Self::ConsoleSlugMismatch | Self::ConsoleWrongPassword => StatusCode::BAD_REQUEST,
@@ -906,6 +923,9 @@ const FIELDS: &[(&str, &str)] = &[
     ("document.expiry_required", "expires_on"),
     ("document.link_invalid", "link_url"),
     ("membership.number_taken", "member_number"),
+    ("booking.guardian_required", "person_id"),
+    ("booking.declaration_required", "declaration"),
+    ("booking.consent_required", "consents"),
     (
         "membership.representative_required",
         "representative_person_id",

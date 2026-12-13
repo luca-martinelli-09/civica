@@ -7,6 +7,7 @@
 //! Qui la famiglia di chi accede, le offerte aperte e le informative di un'offerta; gli handler
 //! sono in `portal_*` e `public_offers`, `public_cards`.
 
+use laravel::db::{self, col};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -165,17 +166,31 @@ pub struct OfferNotice {
 /// Informative pubblicate dell'entità di un'offerta, nella lingua dell'ente, senza quelle dei
 /// tipi archiviati; `required` viene dal tipo.
 pub async fn offer_notices(offer: Uuid, locale: &str) -> Result<Vec<OfferNotice>, AppError> {
-    // SQL: l'entità dell'offerta da una sottoquery, date chrono del contratto
+    let entity: Option<Uuid> = db::table("offer as o")
+        .join(
+            "section as s",
+            col("s.tenant_id").eq(col("o.tenant_id")) & col("s.id").eq(col("o.section_id")),
+        )
+        .filter(col("o.id").eq(offer))
+        .value("s.legal_entity_id")
+        .await?;
+    match entity {
+        Some(entity) => entity_notices(entity, locale).await,
+        None => Ok(vec![]),
+    }
+}
+
+/// Informative pubblicate di un'entità (per le iscrizioni e le prenotazioni), come `offer_notices`.
+pub async fn entity_notices(entity: Uuid, locale: &str) -> Result<Vec<OfferNotice>, AppError> {
+    // SQL: letta nella struttura del contratto, con le date di chrono che il query builder non decodifica
     let notices: Vec<crate::actions::consents::Notice> = crate::sql::query(
         "select n.id, n.legal_entity_id, n.kind, n.version, n.locale, n.title, n.body, n.self_consent_age,
                 n.guardian_signature_rule, n.published_at, n.retired_at
          from notice n
-         where n.published_at is not null and n.retired_at is null and n.locale = $2
-           and n.legal_entity_id = (select s.legal_entity_id from offer o
-                                    join section s on s.tenant_id = o.tenant_id and s.id = o.section_id where o.id = $1)
+         where n.published_at is not null and n.retired_at is null and n.locale = $2 and n.legal_entity_id = $1
          order by n.kind",
     )
-    .bind(offer)
+    .bind(entity)
     .bind(locale).all()
     .await?;
     let kinds = crate::actions::consent_kinds::all(locale).await?;
