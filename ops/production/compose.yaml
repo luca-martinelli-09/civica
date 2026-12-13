@@ -1,10 +1,10 @@
 # Esempio di avvio in produzione su un server con Docker: database, servizio PDF, API, worker delle
-# code, scheduler, pagine e Caddy (HTTPS). Guida: docs/produzione.md.
+# code, scheduler, pagine e Caddy (HTTPS). Guida: docs/production.md.
 #
-#   cp env.esempio .env    # e compilare
+#   cp env.example .env    # e compilare
 #   docker compose pull && docker compose up -d
 #
-# Le immagini le pubblica .github/workflows/immagini.yml su GHCR (IMMAGINE e VERSIONE in .env).
+# Le immagini le pubblica .github/workflows/images.yml su GHCR (IMMAGINE e VERSIONE in .env).
 
 x-app: &app
   image: ${IMMAGINE:?manca IMMAGINE in .env}-api:${VERSIONE:-latest}
@@ -68,7 +68,7 @@ services:
     environment:
       POSTGRES_DB: gestionale
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?manca POSTGRES_PASSWORD}
-      # per db-init/00-ruoli.sh, solo al primo avvio
+      # per db-init/00-roles.sh, solo al primo avvio
       APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD}
       APP_USER_PASSWORD: ${APP_USER_PASSWORD}
     volumes:

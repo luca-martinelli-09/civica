@@ -2,7 +2,7 @@
 # Le due immagini di produzione, dallo stesso Dockerfile:
 #   --target api  il binario Rust (API, worker delle code, scheduler, migrazioni e comandi)
 #   --target web  le pagine SvelteKit (adapter-node)
-# Le costruisce .github/workflows/immagini.yml; esempio di avvio in ops/produzione/.
+# Le costruisce .github/workflows/images.yml; esempio di avvio in ops/production/.
 
 ARG RUST_VERSION=1.99
 ARG NODE_VERSION=24

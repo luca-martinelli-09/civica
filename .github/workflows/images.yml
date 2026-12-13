@@ -14,7 +14,7 @@ on:
     paths:
       - Dockerfile
       - .dockerignore
-      - .github/workflows/immagini.yml
+      - .github/workflows/images.yml
   workflow_dispatch:
 
 concurrency:
