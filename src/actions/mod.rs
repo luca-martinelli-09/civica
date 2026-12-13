@@ -5,6 +5,7 @@ pub mod addons;
 pub mod affiliations;
 pub mod api_keys;
 pub mod bank;
+pub mod bank_statements;
 pub mod booking_guardians;
 pub mod bookings;
 pub mod branding;
