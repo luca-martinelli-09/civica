@@ -4,8 +4,10 @@
 use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::http::Json;
+use laravel::prelude::Inject;
 use serde::Serialize;
 
+use crate::AppState;
 use crate::auth::token_hash;
 use crate::error::{AppError, ErrorBody};
 use crate::sql::Fetch as _;
@@ -38,10 +40,14 @@ pub struct BounceOutcome {
 #[utoipa::path(post, path = "/webhooks/email", tag = "public", request_body = BounceEvent,
     responses((status = 200, body = BounceOutcome), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn store(
+    state: Inject<AppState>,
     headers: HeaderMap,
     Valid(e): Valid<BounceEvent>,
 ) -> laravel::Result<Json<BounceOutcome>> {
-    let secret = std::env::var("EMAIL_WEBHOOK_SECRET").map_err(|_| AppError::NotFound)?;
+    let secret = state
+        .email_webhook_secret
+        .clone()
+        .ok_or(AppError::NotFound)?;
     let given = headers
         .get("x-webhook-secret")
         .and_then(|h| h.to_str().ok())

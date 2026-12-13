@@ -81,7 +81,10 @@ async fn resolve_public(url: &str) -> Result<(String, Vec<std::net::SocketAddr>)
         return Err("solo http e https".into());
     }
     let host = parsed.host_str().ok_or("indirizzo senza host")?.to_owned();
-    if std::env::var("WEBHOOK_ALLOW_PRIVATE").is_ok_and(|v| v == "1") {
+    if laravel::resolve::<crate::AppState>()
+        .await
+        .is_ok_and(|s| s.webhook_allow_private)
+    {
         return Ok((host, vec![]));
     }
     let port = parsed.port_or_known_default().unwrap_or(443);

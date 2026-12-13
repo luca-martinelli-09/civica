@@ -91,6 +91,9 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
             webhook_secret: "whsec_test".into(),
             api_base: fake_stripe().await,
         })),
+        email_webhook_secret: Some("segreto-di-prova".into()),
+        // i webhook dei test vanno a un server in locale
+        webhook_allow_private: true,
     };
     // lo stato dell'API di questo test al posto di quello dell'ambiente
     app.swap(state);

@@ -97,7 +97,6 @@ async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application
 
     // il rimbalzo permanente dell'allenatore: segnato nella scheda ed escluso
     // SAFETY: solo questo test legge la variabile, che non cambia dopo
-    unsafe { std::env::set_var("EMAIL_WEBHOOK_SECRET", "segreto-di-prova") };
     let wrong = send_hook(
         &ctx,
         "sbagliato",

@@ -403,7 +403,6 @@ async fn non_partite_rimbalzi_e_anteprima_senza_segreti(app: laravel::Applicatio
     app::delivery::send_message(tenant, sent).await.unwrap();
     mail.assert_sent_where::<app::delivery::TenantEmail>(|m| m.has_to(&bouncing));
     // SAFETY: lo stesso valore del test delle notifiche, che non cambia dopo
-    unsafe { std::env::set_var("EMAIL_WEBHOOK_SECRET", "segreto-di-prova") };
     let hook = crate::notifiche::send_hook(
         &ctx,
         "segreto-di-prova",
