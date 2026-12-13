@@ -55,7 +55,6 @@ pub struct ContactLog {
     responses((status = 200, body = Vec<Channel>)))]
 pub async fn channels(current: CurrentAccount) -> laravel::Result<Json<Vec<Channel>>> {
     let locale = &current.tenant.default_locale;
-    ensure_channels(locale).await?;
     // SQL: voci di un elenco configurabile, con l'etichetta dal jsonb i18n
     let rows = crate::sql::query(
         "select i.code, coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it', i.code) as label
@@ -102,7 +101,6 @@ pub async fn index(
         return Err(AppError::ContactFilterInvalid.into());
     }
     let locale = &current.tenant.default_locale;
-    ensure_channels(locale).await?;
     // SQL: parti aggregate in json, nomi e etichette da altre tabelle, filtro su `exists`
     let rows = crate::sql::query(
         "select l.id, l.contacted_on, l.by_person_id,

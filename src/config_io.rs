@@ -784,7 +784,6 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
             .await
         }
         Kind::DocumentTemplates => {
-            document_templates::ensure_defaults().await?;
             rows(
                 "select jsonb_strip_nulls(jsonb_build_object('code', code, 'kind', kind, 'name', name, 'paper', paper,
                                           'parent', parent_code, 'subject', subject, 'description', description, 'html', html,

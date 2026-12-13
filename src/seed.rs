@@ -72,6 +72,7 @@ pub async fn tenant_with_account(slug: &str, email: &str, password: &str) -> lar
         .bind(email)
         .exec()
         .await?;
+        crate::actions::tenant_defaults::create("it").await?;
         Ok(())
     })
     .await?;

@@ -86,7 +86,6 @@ pub(crate) async fn statuses_of(project: Option<Uuid>) -> laravel::Result<Vec<St
     responses((status = 200, body = Vec<Status>), (status = 403, body = ErrorBody)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Status>>> {
     current.authorize(ProjectPolicy::view_any, ()).await?;
-    tasks::ensure_default_statuses().await?;
     Ok(Json(statuses_of(None).await?))
 }
 

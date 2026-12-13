@@ -406,7 +406,7 @@ async fn doppioni_e_unione(app: laravel::Application) {
         let log: Uuid = q("insert into contact_log (channel, subject) values ('phone', 'Sponsor') returning id")
             .scalar_one()
             .await?;
-        let status: Uuid = q("insert into task_status (name, category, position) values ('Da fare', 'open', 1) returning id")
+        let status: Uuid = q("select id from task_status where project_id is null and category = 'open' order by position limit 1")
             .scalar_one()
             .await?;
         let task: Uuid = q("insert into task (title, status_id) values ('Chiamare', $1) returning id")

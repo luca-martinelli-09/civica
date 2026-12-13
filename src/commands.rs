@@ -156,6 +156,25 @@ pub async fn backup_all(
     Ok(0)
 }
 
+/// Crea in ogni ente le liste predefinite che mancano (`actions::tenant_defaults`), nella sua
+/// lingua: per gli enti nati prima che si creassero alla registrazione. Si può rilanciare.
+#[command("tenants:defaults")]
+pub async fn tenants_defaults(console: &mut Console) -> laravel::Result<()> {
+    let tenants: Vec<(uuid::Uuid, String, String)> = crate::sql::owner()?
+        .query("select id, slug, default_locale from platform.tenant order by slug")
+        .all()
+        .await?;
+    for (id, slug, locale) in &tenants {
+        crate::seed::in_tenant(*id, async || {
+            crate::actions::tenant_defaults::create(locale).await?;
+            Ok(())
+        })
+        .await?;
+        console.info(format!("{slug}: liste predefinite a posto"));
+    }
+    Ok(())
+}
+
 /// Riporta l'ente del backup a quel momento, senza toccare gli altri.
 #[command("tenant-restore")]
 pub async fn tenant_restore(file: String, console: &mut Console) -> laravel::Result<()> {
