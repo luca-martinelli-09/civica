@@ -97,18 +97,33 @@ commit piccoli su `integrazione`, senza push.
 - **Campo numerico:** non l'ho guardato uno per uno in tutte le circa 30 sostituzioni; l'ho visto nella prenotazione (staff e pubblica).
 - **Contrasto in scuro:** controllato a occhio, non misurato.
 
-## Decisioni che restano a te
+## Esito delle decisioni (13 dicembre, mattina)
 
-1. **Aree di tocco nell'area staff su telefono.** I bottoni piccoli (`size="sm"`, 32 px) sono la scelta del sistema. 44 px è il livello AAA; il minimo AA è 24 px. Le strade sono due:
-   - alzarli solo sugli schermi touch (`pointer: coarse`), una regola globale e reversibile;
-   - lasciarli così.
+1. **Aree di tocco nell'area staff:** restano a 32 px, come deciso.
+2. **Tutori e consensi nella prenotazione:** fatti, backend e pagine.
+   - La regola delle firme è dello spazio (`booking_rules.guardian_signature_rule`: «basta uno», «uno con dichiarazione», «servono entrambi»), ereditata dallo spazio padre; si sceglie in «Prenotabilità». Di base è «basta uno».
+   - Dal portale, per un minore della propria famiglia, chi prenota deve poter firmare (`booking.guardian_required`), dare i consensi obbligatori mancanti dell'ente (`booking.consent_required`) e, se serve, la dichiarazione (`booking.declaration_required`). Il passo «Altre informazioni» compare solo se c'è qualcosa da chiedere.
+   - Con «servono entrambi» la prenotazione resta in attesa e l'altro tutore riceve l'email `booking-signature-needed`; la segreteria firma dalla scheda della prenotazione (nuova scheda «Firme dei tutori e consensi»).
+   - La prenotazione pubblica resta solo per adulti: aprirla ai minori permetterebbe a chiunque di legarsi come tutore a persone trovate per nome.
+   - Correzione dopo la prova a schermo: chi ha anche la segreteria e prenota per un figlio suo veniva trattato come sportello, quindi il server ignorava firma e consensi che il portale chiedeva. Ora vale la stessa regola degli altri genitori (con test).
+   - Migrazione `0080_firme_delle_prenotazioni` (solo il vincolo di `guardian_signature`) applicata anche a `gestionale`, dopo un backup verificato (`~/backup/gestionale/gestionale-20261213-091322.dump`, 2283 voci). Ritorno: `ops/annulla/0080-firme-prenotazioni.sql`.
+3. **Pagina pubblica più larga:** resta `5xl`.
+4. **Date:** un solo formato, con le funzioni di `web/src/lib/format.ts` (regola in `docs/convenzioni-interfaccia.md`): «12 dic 2026», «12 Dec 2026», «12. Dez. 2026»; con l'ora «12 dic 2026, 18:05» (in inglese «6:05 PM»). Restano col formato `gg/mm/aaaa` i testi scritti dal server: email, PDF, esportazioni, descrizioni di quote e prestiti (`asset_loans.rs`, `deceased.rs`, `public_bookings.rs`, `booking_flow.rs`).
+5. **Saldi in Prima nota:** ora a oggi («Saldi al 13 dic 2026»); per un anno passato restano al 31 dicembre.
+6. **La vecchia quota di prova** con «… 29/12/2026 00:00» resta com'è: è un dato di prova.
 
-   Non l'ho fatto perché cambia la densità di tutte le tabelle.
-2. **Ospiti, tutori e consensi nella prenotazione.** La prenotazione non ha tutori né consensi, né nell'API né nelle pagine, quindi il passo «I tuoi dati» chiede solo recapiti e risposte del modulo. Aggiungerli richiede il backend.
-3. **Pagina pubblica più larga.** Ora è `5xl`, prima era `2xl`, per avere il riepilogo accanto. Il portale resta stretto e usa la barra in basso anche sul computer.
-4. **Formati delle date misti.** La stessa scheda usa a volte «12 dic 2026» e a volte «12/12/26», ad esempio nel dettaglio iscrizione del portale e nella scheda persona. Va scelta una regola per `docs/convenzioni-interfaccia.md`.
-5. **«Saldi al 31 dic 2026»** in Prima nota mostra la data di fine anno anche a metà dicembre. Va deciso se mostrare «a oggi».
-6. **Una vecchia quota di prova** ha la descrizione «… 29/12/2026 00:00». Il codice di oggi non mette più l'ora nelle giornate intere; il dato si può correggere a mano oppure lasciare.
+### Verificato dopo le decisioni
+
+- Date: giro di circa 80 pagine in it/en/de, a 390 e 1440, chiaro e scuro, senza errori in console.
+- Prenotazione di un minore dal portale su `esempio-sport`, con un regolamento obbligatorio di prova pubblicato apposta: il passo del consenso compare, senza la spunta non si va avanti, e alla fine firma (canale `online`) e consenso sono salvati. Provato in it 1440 chiaro, de 390 scuro, en 1440 chiaro.
+- La scheda staff della prenotazione mostra firme e consensi mancanti.
+- Test completi (332 d'integrazione e 124 unitari, nessun errore), controlli del web (tipi, eslint, prettier, traduzioni, 37 test unitari), clippy, contratto OpenAPI identico.
+
+### Non verificato dopo le decisioni
+
+- A schermo: le regole «uno con dichiarazione» e «servono entrambi», la firma dalla scheda staff e l'email all'altro tutore (coperti dai test, non provati nel browser: negli esempi non c'è un secondo tutore).
+- Non controllati: i partecipanti minori aggiunti col numero di tessera (altre famiglie) e l'età del consenso autonomo del minore.
+- Su `banda-sona` nessuna prenotazione di minori è toccata, perché la regola vale per le nuove prenotazioni. Chi oggi prenota per un minore senza «può firmare» ora riceve un rifiuto.
 
 ## Schermate
 
@@ -123,3 +138,5 @@ In `docs/screenshot/2026-12-13/`:
 - `07-portale-pagamenti-390-scuro.png`
 - `08-staff-prenotazione-campo-numerico-1440.png`
 - `09-staff-anagrafica-intestazioni-1440.png`
+- `10-portale-prenota-minore-consenso-1440.png`
+- `11-portale-prenota-minore-consenso-390-scuro-de.png`
