@@ -81,18 +81,29 @@ Pulizia: ho revocato le chiavi e le autorizzazioni di prova e cancellato i recap
 
 ## 4. Prove dal vivo
 
-### 4a. Console superadmin: non fatta
+### 4a. Console superadmin
 
-Il comando `operator-add` per creare un operatore di prova locale è stato bloccato dai permessi
-di questa sessione, come l'altra volta. Non ho cercato vie alternative: la console non è provata
-dal vivo.
+Al secondo tentativo il comando `operator-add` è passato. Prima ho fatto un backup del database
+di sviluppo, verificato:
+`~/backup/gestionale/gestionale-20261214-163844.dump`.
 
-Per farla, serve che Luca crei l'operatore oppure autorizzi il comando. Si lancia con
-`OPERATOR_PASSWORD` nell'ambiente:
+1. **Operatore di prova.** Ho creato «Operatore di prova», `prova.console@example.org`, con una
+   password casuale che non è mai uscita da questa macchina; il file è stato cancellato a fine
+   prova. L'operatore resta attivo nel database di sviluppo, ma nessuno ne conosce la password.
+2. **Accesso con verifica in due passaggi.** Accesso da `/console/accesso`, poi la schermata della
+   verifica in due passaggi con codice QR e chiave. Il codice generato dalla chiave attiva la
+   verifica e mostra i codici di recupero.
+3. **Enti.** L'elenco ha 7 righe. La scheda di esempio-sport mostra dati dell'ente, DPA e
+   conteggi (schermata 34). Non ho aperto né modificato altri enti.
+4. **Operatori.** L'elenco ha 2 righe, ognuna con la verifica attiva; l'operatore corrente è
+   segnato «tu».
+5. **Profilo (schermata 32).** Mostra dati, password, verifica attiva, 10 codici di recupero e
+   le sessioni aperte. Ho cambiato il nome dell'operatore di prova per avere un'azione da
+   registrare.
+6. **Registro (schermata 33).** Riporta l'azione «Profilo modificato», con l'operatore, l'ora e
+   l'indirizzo.
 
-```bash
-OPERATOR_PASSWORD='…' ops/cargo.sh run -q -- operator-add prova.console@example.org "Operatore di prova"
-```
+Le schermate non mostrano dati degli enti reali.
 
 ### 4b. Pagamento online, ricevuta e rimborso (provider finto)
 
