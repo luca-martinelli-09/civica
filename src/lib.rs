@@ -80,11 +80,30 @@ pub struct AppState {
     pub email_webhook_secret: Option<Arc<str>>,
     /// I webhook in uscita verso indirizzi privati (`WEBHOOK_ALLOW_PRIVATE=1`): solo sviluppo e test.
     pub webhook_allow_private: bool,
+    /// La verifica in due passaggi degli operatori della console (`OPERATOR_2FA`, predefinita
+    /// attiva). Spenta, l'accesso chiede solo email e password; segreti e codici restano salvati.
+    pub operator_two_factor: bool,
 }
 
 /// La `MASTER_KEY` di `.env.example`, pubblica: va bene solo in sviluppo (`SECURE_COOKIES=false`).
 fn is_example_key(key: &str) -> bool {
     key.trim() == "c29sby1zdmlsdXBwby1tYWktaW4tcHJvZHV6aW9uZSE="
+}
+
+/// `OPERATOR_2FA`: `false` spegne la verifica in due passaggi della console. In produzione
+/// (`APP_ENV=production`) serve anche `OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION=true`, se no il
+/// server non parte.
+pub fn operator_two_factor(get: impl Fn(&str) -> Option<String>) -> Result<bool, String> {
+    let on = get("OPERATOR_2FA").is_none_or(|v| v.trim() != "false");
+    let production = get("APP_ENV").is_some_and(|v| v.trim() == "production");
+    let allowed =
+        get("OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION").is_some_and(|v| v.trim() == "true");
+    if !on && production && !allowed {
+        return Err("OPERATOR_2FA=false in produzione: la console resterebbe protetta dalla sola \
+                    password. Per farlo davvero aggiungere OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION=true"
+            .into());
+    }
+    Ok(on)
 }
 
 fn env(name: &str) -> Result<String, String> {
@@ -101,7 +120,10 @@ impl AppState {
                         (openssl rand -base64 32)"
                 .into());
         }
+        // l'avviso nei log e il blocco in produzione sono all'avvio (`app.rs`)
+        let operator_two_factor = operator_two_factor(|name| env(name).ok())?;
         Ok(Self {
+            operator_two_factor,
             base_domain: env("BASE_DOMAIN")?.into(),
             secure_cookies,
             master_key: crypto::MasterKey::from_env()?,
@@ -134,6 +156,37 @@ impl<S: Send + Sync> FromRequestParts<S> for State<AppState> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn verifica_degli_operatori_da_variabile() {
+        let with = |vars: &'static [(&'static str, &'static str)]| {
+            super::operator_two_factor(move |n| {
+                vars.iter()
+                    .find(|(k, _)| *k == n)
+                    .map(|(_, v)| (*v).to_owned())
+            })
+        };
+        assert_eq!(with(&[]), Ok(true), "predefinita attiva");
+        assert_eq!(with(&[("OPERATOR_2FA", "true")]), Ok(true));
+        assert_eq!(with(&[("OPERATOR_2FA", "false")]), Ok(false));
+        assert_eq!(
+            with(&[("OPERATOR_2FA", "false"), ("APP_ENV", "local")]),
+            Ok(false)
+        );
+        assert!(
+            with(&[("OPERATOR_2FA", "false"), ("APP_ENV", "production")]).is_err(),
+            "in produzione non parte"
+        );
+        assert_eq!(
+            with(&[
+                ("OPERATOR_2FA", "false"),
+                ("APP_ENV", "production"),
+                ("OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION", "true")
+            ]),
+            Ok(false)
+        );
+        assert_eq!(with(&[("APP_ENV", "production")]), Ok(true));
+    }
+
     #[test]
     fn la_chiave_d_esempio_e_quella_di_env_example() {
         let key = include_str!("../.env.example")

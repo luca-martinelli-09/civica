@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { navigating } from '$app/state';
+	import ShieldOffIcon from '@lucide/svelte/icons/shield-off';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ConsoleSidebar from './console-sidebar.svelte';
@@ -35,6 +37,15 @@
 			<span class="min-w-0 flex-1 truncate text-sm font-medium">{m.console_title()}</span>
 		</header>
 		<div id="contenuto" tabindex="-1" class="flex flex-1 flex-col gap-6 p-4 outline-none sm:p-6">
+			{#if !data.me.two_factor}
+				<Alert.Root variant="destructive" role="status">
+					<ShieldOffIcon />
+					<Alert.Title>{m.console_two_factor_off()}</Alert.Title>
+					<Alert.Description>
+						<p>{m.console_two_factor_off_hint()}</p>
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
 			{@render children()}
 		</div>
 	</Sidebar.Inset>

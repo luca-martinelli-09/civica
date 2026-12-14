@@ -94,6 +94,7 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
         email_webhook_secret: Some("segreto-di-prova".into()),
         // i webhook dei test vanno a un server in locale
         webhook_allow_private: true,
+        operator_two_factor: true,
     };
     // lo stato dell'API di questo test al posto di quello dell'ambiente
     app.swap(state);

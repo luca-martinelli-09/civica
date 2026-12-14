@@ -38,7 +38,9 @@
 				method: 'POST',
 				body: { email, password } satisfies Schemas['OperatorLogin']
 			});
-			stage = me.stage;
+			// con la verifica spenta (`OPERATOR_2FA=false`) la sessione è già completa
+			if (me.stage === 'active') await enter();
+			else stage = me.stage;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : m.error_internal();
 		} finally {

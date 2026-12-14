@@ -248,3 +248,64 @@ async fn operator_add_tiene_la_verifica_salvo_reset(app: laravel::Application) {
     assert_eq!((confirmed, codes), (false, json!([])));
     assert_eq!(login(&ctx, &email).await.1, "setup");
 }
+
+#[laravel::test]
+async fn con_operator_2fa_false_basta_la_password(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let email = new_operator(&ctx, PASSWORD).await;
+    // la verifica attivata prima resta salvata: spenta la variabile, non si chiede
+    let (psid, stage) = login(&ctx, &email).await;
+    assert_eq!(stage, "setup");
+    let (_, setup, _) =
+        console_call(&ctx, "GET", "/api/platform/2fa/setup", Some(&psid), None).await;
+    let secret = setup["secret"].as_str().unwrap().to_owned();
+    let (status, _, _) = code(
+        &ctx,
+        "/api/platform/2fa/confirmation",
+        &psid,
+        &totp_code(&secret, 0),
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let on = laravel::resolve::<app::AppState>().await.unwrap();
+    app.swap(app::AppState {
+        operator_two_factor: false,
+        ..app::AppState::clone(&on)
+    });
+    let (status, body, cookie) = console_call(
+        &ctx,
+        "POST",
+        "/api/platform/login",
+        None,
+        Some(json!({"email": email, "password": PASSWORD})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        (body["stage"].as_str(), body["two_factor"].as_bool()),
+        (Some("active"), Some(false))
+    );
+    let psid = cookie.unwrap();
+    let (status, _, _) =
+        console_call(&ctx, "GET", "/api/platform/tenants", Some(&psid), None).await;
+    assert_eq!(status, 200, "la console si apre senza codice");
+    assert!(
+        crate::console_enti::actions(&ctx, &email)
+            .await
+            .contains(&"session.login_without_2fa".to_owned())
+    );
+    let enabled: bool = sqlx::query_scalar(
+        "select totp_secret_enc is not null from platform.operator where email = $1",
+    )
+    .bind(&email)
+    .fetch_one(&ctx.owner)
+    .await
+    .unwrap();
+    assert!(enabled, "il segreto resta salvato");
+
+    // riaccesa, torna a chiedere il codice
+    app.swap(app::AppState::clone(&on));
+    let (_, stage) = login(&ctx, &email).await;
+    assert_eq!(stage, "challenge");
+}

@@ -49,6 +49,9 @@ x-app: &app
     SSO_MICROSOFT_CLIENT_ID: ${SSO_MICROSOFT_CLIENT_ID:-}
     SSO_MICROSOFT_CLIENT_SECRET: ${SSO_MICROSOFT_CLIENT_SECRET:-}
     FAKE_PAYMENTS: "false"
+    # verifica in due passaggi degli operatori della console: lasciarla accesa (docs/production.md)
+    OPERATOR_2FA: ${OPERATOR_2FA:-true}
+    OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION: ${OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION:-false}
     STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
     STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     BACKUP_DIR: /app/storage/backup

@@ -7167,7 +7167,8 @@ export interface paths {
         put?: never;
         /**
          * Accesso di un operatore della piattaforma: la password giusta apre una sessione ristretta
-         *     (`setup` o `challenge`), da completare con la verifica in due passaggi.
+         *     (`setup` o `challenge`), da completare con la verifica in due passaggi; con `OPERATOR_2FA=false`
+         *     la sessione è subito `active` e il registro lo annota (`session.login_without_2fa`).
          */
         post: operations["platform_sessions.store"];
         delete?: never;
@@ -15769,6 +15770,8 @@ export interface components {
             name: string;
             /** @description Solo con `active` la console si apre; prima i passaggi della verifica in due passaggi. */
             stage: components["schemas"]["OperatorStage"];
+            /** @description La verifica in due passaggi è richiesta (`OPERATOR_2FA`); spenta, la console lo segnala. */
+            two_factor: boolean;
         };
         OperatorProfile: {
             email: string;

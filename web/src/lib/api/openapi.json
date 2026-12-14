@@ -27460,7 +27460,7 @@
         "tags": [
           "platform"
         ],
-        "summary": "Accesso di un operatore della piattaforma: la password giusta apre una sessione ristretta\n(`setup` o `challenge`), da completare con la verifica in due passaggi.",
+        "summary": "Accesso di un operatore della piattaforma: la password giusta apre una sessione ristretta\n(`setup` o `challenge`), da completare con la verifica in due passaggi; con `OPERATOR_2FA=false`\nla sessione è subito `active` e il registro lo annota (`session.login_without_2fa`).",
         "operationId": "platform_sessions.store",
         "requestBody": {
           "content": {
@@ -54340,7 +54340,8 @@
         "type": "object",
         "required": [
           "name",
-          "stage"
+          "stage",
+          "two_factor"
         ],
         "properties": {
           "name": {
@@ -54349,6 +54350,10 @@
           "stage": {
             "$ref": "#/components/schemas/OperatorStage",
             "description": "Solo con `active` la console si apre; prima i passaggi della verifica in due passaggi."
+          },
+          "two_factor": {
+            "type": "boolean",
+            "description": "La verifica in due passaggi è richiesta (`OPERATOR_2FA`); spenta, la console lo segnala."
           }
         }
       },

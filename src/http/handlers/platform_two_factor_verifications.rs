@@ -50,6 +50,7 @@ pub async fn store(
         Json(OperatorMe {
             name: session.name.clone(),
             stage: OperatorStage::Active,
+            two_factor: state.operator_two_factor,
         }),
     ))
 }

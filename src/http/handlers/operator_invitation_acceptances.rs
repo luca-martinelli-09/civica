@@ -65,12 +65,19 @@ pub async fn store(
         Ok((id, name))
     })
     .await?;
-    let jar = open_session(&state, jar, &client, id, OperatorStage::Setup).await?;
+    // con `OPERATOR_2FA=false` l'invitato entra subito, come all'accesso
+    let stage = if state.operator_two_factor {
+        OperatorStage::Setup
+    } else {
+        OperatorStage::Active
+    };
+    let jar = open_session(&state, jar, &client, id, stage).await?;
     Ok((
         jar,
         Json(OperatorMe {
             name,
-            stage: OperatorStage::Setup,
+            stage,
+            two_factor: state.operator_two_factor,
         }),
     ))
 }

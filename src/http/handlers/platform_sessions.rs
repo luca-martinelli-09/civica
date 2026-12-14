@@ -107,10 +107,13 @@ pub struct OperatorMe {
     pub name: String,
     /// Solo con `active` la console si apre; prima i passaggi della verifica in due passaggi.
     pub stage: OperatorStage,
+    /// La verifica in due passaggi è richiesta (`OPERATOR_2FA`); spenta, la console lo segnala.
+    pub two_factor: bool,
 }
 
 /// Accesso di un operatore della piattaforma: la password giusta apre una sessione ristretta
-/// (`setup` o `challenge`), da completare con la verifica in due passaggi.
+/// (`setup` o `challenge`), da completare con la verifica in due passaggi; con `OPERATOR_2FA=false`
+/// la sessione è subito `active` e il registro lo annota (`session.login_without_2fa`).
 #[utoipa::path(post, path = "/platform/login", tag = "platform", request_body = OperatorLogin,
     responses((status = 200, body = OperatorMe), (status = 401, body = ErrorBody),
               (status = 429, body = ErrorBody, description = "`auth.too_many_attempts`")))]
@@ -139,19 +142,38 @@ pub async fn store(
         )
         .await?;
     }
-    let stage = if two_factor {
+    let stage = if !state.operator_two_factor {
+        OperatorStage::Active
+    } else if two_factor {
         OperatorStage::Challenge
     } else {
         OperatorStage::Setup
     };
     let jar = open_session(&state, jar, &client, id, stage).await?;
-    Ok((jar, Json(OperatorMe { name, stage })))
+    if !state.operator_two_factor {
+        crate::actions::console::record_as(
+            id,
+            client.ip.as_deref(),
+            "session.login_without_2fa",
+            None,
+            serde_json::json!({}),
+        )
+        .await?;
+    }
+    Ok((
+        jar,
+        Json(OperatorMe {
+            name,
+            stage,
+            two_factor: state.operator_two_factor,
+        }),
+    ))
 }
 
 /// L'operatore della sessione, con lo stadio della verifica in due passaggi.
 #[utoipa::path(get, path = "/platform/me", tag = "platform",
     responses((status = 200, body = OperatorMe), (status = 401, body = ErrorBody)))]
-pub async fn show(session: OperatorSession) -> Json<OperatorMe> {
+pub async fn show(state: Inject<AppState>, session: OperatorSession) -> Json<OperatorMe> {
     let stage = match session.stage.as_str() {
         "active" => OperatorStage::Active,
         "challenge" => OperatorStage::Challenge,
@@ -160,6 +182,7 @@ pub async fn show(session: OperatorSession) -> Json<OperatorMe> {
     Json(OperatorMe {
         name: session.name,
         stage,
+        two_factor: state.operator_two_factor,
     })
 }
 

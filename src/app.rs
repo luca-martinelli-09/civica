@@ -57,6 +57,18 @@ pub fn configure() -> ApplicationBuilder {
         .with_errors(|errors, _| {
             errors.respond(crate::error::laravel_response);
         })
+        // la verifica in due passaggi della console si decide all'avvio, non alla prima richiesta:
+        // spenta in produzione senza conferma ferma il server, spenta lo scrive nei log
+        .booted(async |_| {
+            let on = crate::operator_two_factor(|name| std::env::var(name).ok())
+                .map_err(laravel::Error::msg)?;
+            if !on {
+                tracing::warn!(
+                    "OPERATOR_2FA=false: verifica in due passaggi della console disattivata, gli operatori entrano con la sola password"
+                );
+            }
+            Ok(())
+        })
         .with_services(|app| {
             app.singleton(async |_| {
                 AppState::from_env()

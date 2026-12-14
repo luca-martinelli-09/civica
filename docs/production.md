@@ -105,6 +105,20 @@ Limiti e accortezze:
   famiglie, prenotazioni pubbliche e widget sono pubblici, e devono restare raggiungibili senza
   Access i webhook (`/api/webhooks/*`, anche Stripe) e il ritorno dell'SSO (`/api/sso/callback`).
 
+### Verifica in due passaggi della console
+
+Gli operatori della console entrano con password e codice dell'app (TOTP); la verifica è
+obbligatoria e si attiva al primo accesso. `OPERATOR_2FA=false` la spegne: si entra con la sola
+password, mentre segreti e codici di recupero già attivati restano salvati e tornano a valere
+riaccendendola.
+
+**Da non fare in produzione**: la console apre ogni ente. Con `APP_ENV=production` il server
+rifiuta di partire con `OPERATOR_2FA=false`, a meno di
+`OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION=true` (per un'emergenza, per esempio un telefono perso
+da tutti gli operatori; meglio `operator-add --reset-2fa`). Finché è spenta il server lo scrive nei
+log all'avvio, la console mostra il banner «Verifica in due passaggi disattivata» e il registro
+delle azioni annota ogni accesso fatto senza (`session.login_without_2fa`).
+
 ### Dati e backup
 
 | Volume | Contenuto |
