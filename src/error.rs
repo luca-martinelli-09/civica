@@ -427,6 +427,8 @@ pub enum AppError {
     ModuleUnknown,
     #[error("questo tipo di modello si emette dalla sua funzione (ricevute, tessere, biglietti)")]
     TemplateNotIssuable,
+    #[error("l'attestato di frequenza vuole un'iscrizione in corso")]
+    TemplateNoEnrollment,
     #[error("passkey non riconosciuta o cerimonia non valida")]
     PasskeyFailed,
     #[error("errore interno: {0}")]
@@ -593,6 +595,7 @@ impl AppError {
             Self::TemplateInvalid(_) => "template.invalid",
             Self::TemplateValuesInvalid(_) => "template.values_invalid",
             Self::TemplateNotIssuable => "template.not_issuable",
+            Self::TemplateNoEnrollment => "template.no_enrollment",
             Self::LevelNotAllowed => "level.not_allowed",
             Self::OfferTypeInvalid => "offer_type.invalid",
             Self::ConfigInvalid(_) => "config.invalid",
@@ -813,6 +816,7 @@ impl AppError {
             | Self::TemplateInvalid(_)
             | Self::TemplateValuesInvalid(_)
             | Self::TemplateNotIssuable
+            | Self::TemplateNoEnrollment
             | Self::ColorInvalid
             | Self::ContrastLow
             | Self::WidgetInvalid(_)

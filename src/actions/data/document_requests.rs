@@ -154,6 +154,26 @@ pub async fn lock_open(id: Uuid) -> laravel::Result<Option<OpenRequest>> {
     .await
 }
 
+/// L'iscrizione in corso più recente della persona, per l'attestato emesso dalla scheda: offerta,
+/// sezione e giorno d'inizio, come per una richiesta.
+pub async fn current_enrollment(
+    person: Uuid,
+) -> laravel::Result<Option<(String, String, chrono::NaiveDate)>> {
+    // SQL: join con offerta e sezione, nomi nella lingua italiana come la richiesta
+    crate::sql::query(
+        "select coalesce(f.name_i18n ->> 'it', f.code), coalesce(s.name_i18n ->> 'it', s.code),
+                ((e.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date
+         from enrollment e
+         join offer f on f.tenant_id = e.tenant_id and f.id = e.offer_id
+         join section s on s.tenant_id = f.tenant_id and s.id = f.section_id
+         where e.person_id = $1 and e.status in ('active', 'trial', 'suspended')
+         order by e.created_at desc, e.id desc limit 1",
+    )
+    .bind(person)
+    .optional()
+    .await
+}
+
 /// La persona, l'email e il nome dell'account che ha fatto la richiesta.
 pub async fn requester_contact(account: Uuid) -> laravel::Result<Option<(Uuid, String, String)>> {
     db::table("account as a")

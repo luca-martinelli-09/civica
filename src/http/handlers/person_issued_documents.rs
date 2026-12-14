@@ -4,7 +4,7 @@
 use crate::http::Valid;
 use laravel::http::{Created, Json};
 use laravel::prelude::{Authorizable as _, Params};
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::data::person_issued_documents::IssuedDocument;
@@ -52,7 +52,7 @@ pub async fn index(
 #[utoipa::path(post, path = "/persons/{person}/issued-documents", tag = "documents", params(("person" = Uuid, Path)),
     request_body = IssueRequest, security(("session" = [])),
     responses((status = 201, body = IssuedDocument),
-              (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.invalid`"),
+              (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.no_enrollment` (attestato senza iscrizione in corso), `template.invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn store(
     current: CurrentAccount,
@@ -61,19 +61,21 @@ pub async fn store(
 ) -> laravel::Result<Created<IssuedDocument>> {
     current.require(PERSON_WRITE).await?;
     ensure_defaults().await?;
-    let DocumentTemplate { kind, fields, .. } = crate::layouts::latest(&r.code).await?;
+    let DocumentTemplate {
+        kind, fields, html, ..
+    } = crate::layouts::latest(&r.code).await?;
     if !ISSUABLE.contains(&kind.as_str()) {
         return Err(AppError::TemplateNotIssuable.into());
     }
     let campi = field_values(&parse_fields(fields), &r.values)?;
-    let id = issue_document(
-        &current,
-        &r.code,
-        person,
-        Some(json!({ "fields": campi })),
-        None,
-    )
-    .await?;
+    let mut extra = json!({ "fields": campi });
+    if let (Some(Value::Object(real)), Value::Object(target)) = (
+        crate::actions::document_templates::certificate_data(&kind, &html, person).await?,
+        &mut extra,
+    ) {
+        target.extend(real);
+    }
+    let id = issue_document(&current, &r.code, person, Some(extra), None).await?;
     let doc = crate::actions::data::person_issued_documents::find(id).await?;
     Ok(Created(doc))
 }

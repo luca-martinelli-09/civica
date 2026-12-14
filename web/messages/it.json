@@ -672,6 +672,7 @@
 	"perm_template_code": "Modificare i modelli dei documenti",
 	"error_template_invalid": "Il modello contiene un errore.",
 	"error_template_not_issuable": "Questo modello si emette dalla sua funzione (ricevute, tessere, biglietti).",
+	"error_template_no_enrollment": "Per l'attestato di frequenza serve un'iscrizione in corso.",
 	"tpl_title": "Template e modelli",
 	"tpl_description": "Template e modelli dei documenti. Ogni salvataggio pubblica una nuova versione: i documenti già emessi restano come sono, con i template di allora.",
 	"tpl_kind_receipt": "Ricevuta",

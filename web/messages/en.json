@@ -672,6 +672,7 @@
 	"perm_template_code": "Edit document templates",
 	"error_template_invalid": "The template contains an error.",
 	"error_template_not_issuable": "This template is issued by its own feature (receipts, cards, tickets).",
+	"error_template_no_enrollment": "A certificate of attendance needs a current enrollment.",
 	"tpl_title": "Templates and models",
 	"tpl_description": "Document templates and models. Every save publishes a new version: documents already issued stay as they were, with the templates of the time.",
 	"tpl_kind_receipt": "Receipt",

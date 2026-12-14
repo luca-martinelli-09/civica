@@ -34868,7 +34868,7 @@ export interface operations {
                     "application/json": components["schemas"]["IssuedDocument"];
                 };
             };
-            /** @description `template.not_issuable`, `template.invalid` */
+            /** @description `template.not_issuable`, `template.no_enrollment` (attestato senza iscrizione in corso), `template.invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -34912,7 +34912,7 @@ export interface operations {
                     "text/html": unknown;
                 };
             };
-            /** @description `template.not_issuable`, `template.invalid` */
+            /** @description `template.not_issuable`, `template.no_enrollment` (attestato senza iscrizione in corso), `template.invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;

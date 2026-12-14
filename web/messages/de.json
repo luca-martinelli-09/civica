@@ -672,6 +672,7 @@
 	"perm_template_code": "Dokumentvorlagen bearbeiten",
 	"error_template_invalid": "Die Vorlage enthält einen Fehler.",
 	"error_template_not_issuable": "Diese Vorlage wird über ihre Funktion ausgestellt (Quittungen, Mitgliedskarten, Eintrittskarten).",
+	"error_template_no_enrollment": "Für die Teilnahmebescheinigung ist eine laufende Anmeldung nötig.",
 	"tpl_title": "Vorlagen und Muster",
 	"tpl_description": "Vorlagen und Muster der Dokumente. Jedes Speichern veröffentlicht eine neue Version: bereits ausgestellte Dokumente bleiben, wie sie waren, mit den damaligen Vorlagen.",
 	"tpl_kind_receipt": "Quittung",

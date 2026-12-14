@@ -21,7 +21,7 @@ use crate::models::{self, DocumentTemplate, PersonPolicy};
 #[utoipa::path(post, path = "/persons/{person}/issued-documents/preview", tag = "documents", params(("person" = Uuid, Path)),
     request_body = IssueRequest, security(("session" = [])),
     responses((status = 200, description = "Pagina HTML", content_type = "text/html"),
-              (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.invalid`"),
+              (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.no_enrollment` (attestato senza iscrizione in corso), `template.invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn store(
     current: CurrentAccount,
@@ -47,6 +47,12 @@ pub async fn store(
         .ok_or(AppError::NotFound)?;
     let fields = parse_fields(fields);
     let mut data = context(&current, &kind, Some(person), "ANTEPRIMA").await?;
+    if let (Some(Value::Object(real)), Some(target)) = (
+        crate::actions::document_templates::certificate_data(&kind, &html, person).await?,
+        data.as_object_mut(),
+    ) {
+        target.extend(real);
+    }
     let mut campi = sample_values(&fields, data["today"].as_str().unwrap_or_default());
     for f in &fields {
         if let Some(v) = r

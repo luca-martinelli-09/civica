@@ -188,8 +188,7 @@
 									name: s.name,
 									before: money(s.before),
 									after: money(s.after)
-								})}{#if s.paid && s.before > 0}
-									({m.booking_move_share_paid()}){/if}
+								})}{#if s.paid && s.before > 0}{' '}({m.booking_move_share_paid()}){/if}
 							</li>
 						{/each}
 					</ul>

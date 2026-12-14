@@ -329,6 +329,27 @@ pub(crate) async fn ensure_defaults() -> Result<(), AppError> {
     Ok(())
 }
 
+/// I dati veri di un attestato emesso dalla scheda della persona, al posto di quelli d'esempio: la
+/// sua iscrizione in corso più recente. Un modello che la stampa (`enrollment.`) senza iscrizione
+/// non si emette.
+pub(crate) async fn certificate_data(
+    kind: &str,
+    html: &str,
+    person: Uuid,
+) -> Result<Option<Value>, AppError> {
+    if kind != "certificate" {
+        return Ok(None);
+    }
+    let enrollment = crate::actions::data::document_requests::current_enrollment(person).await?;
+    if enrollment.is_none() && html.contains("enrollment.") {
+        return Err(AppError::TemplateNoEnrollment);
+    }
+    let enrollment = enrollment.map(|(offer, section, since)| {
+        json!({"offer": offer, "section": section, "since": since.to_string()})
+    });
+    Ok(Some(json!({"enrollment": enrollment, "purpose": ""})))
+}
+
 /// Dati d'esempio per i documenti che in emissione ricevono i dati dalla loro funzione.
 fn sample(kind: &str) -> Value {
     match kind {

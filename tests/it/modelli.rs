@@ -144,6 +144,63 @@ async fn versioni_anteprima_ed_emissione(app: laravel::Application) {
     .await;
     assert_eq!(not_issuable.body["error"]["code"], "template.not_issuable");
 
+    // l'attestato porta l'iscrizione vera della persona, mai quella d'esempio; senza, non si emette
+    let attestato = || {
+        let (ctx, c, person) = (&ctx, c.clone(), person.clone());
+        async move {
+            call(
+                ctx,
+                &c,
+                "POST",
+                &format!("/api/persons/{person}/issued-documents"),
+                Some(json!({"code": "attestato-frequenza"})),
+            )
+            .await
+        }
+    };
+    assert_eq!(
+        attestato().await.body["error"]["code"],
+        "template.no_enrollment"
+    );
+    let (unit, kind) = crate::offerte::structure(&ctx, &c).await;
+    let offer = crate::offerte::ok(
+        call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/offers",
+            Some(
+                json!({"code": "nuoto", "name": "Nuoto ragazzi", "offer_type_id": kind,
+                        "section_id": unit, "status": "published"}),
+            ),
+        )
+        .await,
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    crate::offerte::ok(
+        call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/offers/{offer}/enrollments"),
+            Some(json!({"person_id": person})),
+        )
+        .await,
+    );
+    let cert = attestato().await;
+    assert_eq!(cert.status, StatusCode::CREATED, "{}", cert.body);
+    let data: Value = tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        sql::query("select data from issued_document where id = $1")
+            .bind(Uuid::parse_str(cert.body["id"].as_str().unwrap()).unwrap())
+            .scalar_one::<Value>()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(data["enrollment"]["offer"], "Nuoto ragazzi");
+
     let v2 = call(&ctx, &c, "POST", "/api/document-templates/lettera/versions",
         Some(json!({"name": "Lettera", "paper": "a4", "html": "<p>Nuovo testo per {{ person.first_name }}</p>"}))).await;
     assert_eq!(v2.status, StatusCode::CREATED, "{}", v2.body);
