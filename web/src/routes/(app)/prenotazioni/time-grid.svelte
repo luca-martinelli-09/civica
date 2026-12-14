@@ -70,6 +70,31 @@
 	} = $props();
 
 	const HOUR = 48;
+	let grid = $state<HTMLElement>();
+	// la larghezza del riquadro, e se le colonne ci stanno (se no scorre di lato)
+	let frame = $state(0);
+	const wide = $derived(!!grid && frame > 0 && grid.scrollWidth > frame + 1);
+	const head = $derived(wide ? 'sticky' : 'sticky top-(--page-header,0px)');
+
+	// all'apertura (e cambiando giorni o spazi) la pagina scende all'ora attuale o alla prima
+	// prenotazione, se sono fuori vista
+	let shownFor = '';
+	$effect(() => {
+		const k = columns.map((c) => c.key).join('|');
+		if (!grid || k === shownFor) return;
+		shownFor = k;
+		const g = grid;
+		requestAnimationFrame(() => {
+			const marks = [
+				...g.querySelectorAll<HTMLElement>('[data-now], section[data-col] > a[title]')
+			];
+			const tops = marks.map((e) => e.getBoundingClientRect().top);
+			if (!tops.length) return;
+			const top = g.querySelector('[data-now]') ? tops[0] : Math.min(...tops);
+			if (top > 0 && top < innerHeight - 80) return;
+			scrollBy({ top: top - innerHeight / 3 });
+		});
+	});
 	let now = $state(new Date());
 	$effect(() => {
 		const timer = setInterval(() => (now = new Date()), 60_000);
@@ -113,7 +138,6 @@
 	// il trascinamento: la prenotazione, e dove arriverebbe (colonna, minuti, turni, cosa non va)
 	type Landing = Span & { col: number; slots: number | null; problem: DropProblem | null };
 	let drag = $state<{ id: string; target: Landing | null } | null>(null);
-	let grid = $state<HTMLElement>();
 	const problems: Record<DropProblem, () => string> = {
 		past: m.booking_move_past,
 		closed: m.booking_move_closed,
@@ -207,16 +231,24 @@
 	const key = (i: Item<Schemas['Booking']>) => i.booking?.id ?? `${spaceOf(i)}|${startOf(i)}`;
 </script>
 
-<div class="overflow-x-auto rounded-md border bg-card">
+<!-- scorre di lato solo se le colonne non ci stanno: se no scorre la pagina, e le intestazioni
+     restano in vista sotto la sua testata -->
+<div
+	class={cn(
+		'isolate rounded-md border bg-card',
+		wide ? 'overflow-x-auto overflow-y-hidden' : 'overflow-clip'
+	)}
+	bind:clientWidth={frame}
+>
 	<div
 		class="grid w-full"
 		bind:this={grid}
 		style="grid-template-columns: 3.5rem repeat({columns.length}, minmax(0, 1fr)); min-width: calc(3.5rem + {columns.length} * 9rem)"
 	>
 		<!-- intestazioni -->
-		<div class="sticky left-0 z-20 border-b bg-card"></div>
+		<div class={cn('left-0 z-30 border-b bg-card', head)}></div>
 		{#each columns as c (c.key)}
-			<div class="flex min-w-0 flex-col border-b border-l">
+			<div class={cn('z-30 flex min-w-0 flex-col border-b border-l bg-card', head)}>
 				{#if c.onheader}
 					<button
 						type="button"
@@ -343,11 +375,12 @@
 				{/if}
 				{#if c.day === today}
 					{@const min = now.getHours() * 60 + now.getMinutes()}
-					{#if min >= view.from * 60 && min <= view.to * 60}
+					{#if min >= view.from * 60 && min < view.to * 60}
 						<div
 							class="pointer-events-none absolute inset-x-0 z-[25] h-0.5 bg-destructive"
 							style="top: {y(min)}px"
 							role="img"
+							data-now
 							aria-label={m.bookings_cal_now({ time: hhmm(min) })}
 						>
 							<span class="absolute -top-1 -left-1 size-2.5 rounded-full bg-destructive"></span>

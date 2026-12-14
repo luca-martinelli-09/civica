@@ -48,6 +48,17 @@
 		stuck = atTop && (stuck || room);
 	}
 	onMount(measure);
+
+	// la sua altezza, per chi resta in vista sotto di lei (le intestazioni del calendario)
+	$effect(() => {
+		if (!el || !sticky) return;
+		const root = document.documentElement.style;
+		const observer = new ResizeObserver(() =>
+			root.setProperty('--page-header', `${el!.offsetHeight}px`)
+		);
+		observer.observe(el);
+		return () => (observer.disconnect(), root.removeProperty('--page-header'));
+	});
 </script>
 
 <svelte:window onscroll={measure} />

@@ -99,7 +99,8 @@
 		onmove ? dragOf(i, allDay) : { booking: undefined, reason: undefined };
 </script>
 
-<div class="overflow-x-auto rounded-md border bg-card">
+<!-- di lato soltanto: in verticale scorre la pagina -->
+<div class="overflow-x-auto overflow-y-hidden rounded-md border bg-card">
 	<table class="w-full min-w-max table-fixed border-collapse text-sm">
 		<thead>
 			<tr>
