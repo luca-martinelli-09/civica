@@ -163,6 +163,25 @@
 	body {
 		@apply bg-background text-foreground;
 	}
+	/* barre di scorrimento sottili coi colori del tema, chiaro e scuro: la pagina e ogni area che
+	   scorre; `no-scrollbar` (utilità, che vince sulla base) le toglie */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: color-mix(in oklab, var(--muted-foreground) 40%, transparent) transparent;
+	}
+	/* Safari, che non legge `scrollbar-color` */
+	::-webkit-scrollbar {
+		width: 8px;
+		height: 8px;
+	}
+	::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	::-webkit-scrollbar-thumb {
+		border: 2px solid transparent;
+		border-radius: 9999px;
+		background: color-mix(in oklab, var(--muted-foreground) 40%, transparent) padding-box;
+	}
 	/* una cella di griglia non si allarga oltre lo schermo per una riga lunga: va a capo o scorre */
 	:where(.grid) > * {
 		min-width: 0;

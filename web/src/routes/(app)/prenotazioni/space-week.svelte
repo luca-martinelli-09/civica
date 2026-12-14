@@ -6,7 +6,7 @@
 	import {
 		dayOf,
 		landingAt,
-		movable,
+		dragOf,
 		spaceOf,
 		startOf,
 		type DropProblem,
@@ -96,9 +96,7 @@
 		});
 	}
 	const draggable = (i: Item<Schemas['Booking']>) =>
-		onmove && i.booking && movable(i.booking) && !allDay(i.booking.starts_at, i.booking.ends_at)
-			? i.booking
-			: null;
+		onmove ? dragOf(i, allDay) : { booking: undefined, reason: undefined };
 </script>
 
 <div class="overflow-x-auto rounded-md border bg-card">
@@ -163,11 +161,13 @@
 									</span>
 								{/if}
 								{#each cell(s.id, day) as i (key(i))}
-									{@const b = draggable(i)}
+									{@const d = draggable(i)}
+									{@const b = d.booking}
 									<CalendarEntry
 										item={i}
 										color={color(s.id)}
 										dragging={!!b && drag?.id === b.id}
+										stuck={d.reason}
 										onpointerdown={b ? (e) => grab(e, b) : undefined}
 									/>
 								{/each}

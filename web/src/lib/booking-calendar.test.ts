@@ -10,6 +10,7 @@ import {
 	landingAt,
 	lanes,
 	movable,
+	dragOf,
 	moveTo,
 	resizeTo,
 	runLength,
@@ -158,6 +159,35 @@ test('si spostano solo le aperte non ancora iniziate', () => {
 		movable({ status: 'confirmed', starts_at: instantAt('2026-12-13', 600).toISOString() }, now),
 		false
 	);
+});
+
+test('si trascina la prenotazione, anche la sola di un turno coi posti, o si dice perché no', () => {
+	const now = new Date(2026, 11, 13, 12);
+	const at = (min: number) => instantAt('2026-12-13', min).toISOString();
+	const b = (id: string, status = 'confirmed', start = 13 * 60) => ({
+		id,
+		status,
+		starts_at: at(start),
+		ends_at: at(start + 60)
+	});
+	const whole = () => false;
+	const slot = (bookings: ReturnType<typeof b>[]) => ({
+		slot: {
+			space_id: 's',
+			starts_at: at(780),
+			ends_at: at(840),
+			seats: 1,
+			capacity: 2,
+			waitlist: 0,
+			bookings
+		}
+	});
+	assert.equal(dragOf({ booking: b('a') }, whole, now).booking?.id, 'a');
+	assert.equal(dragOf(slot([b('a'), b('x', 'cancelled')]), whole, now).booking?.id, 'a');
+	assert.equal(dragOf(slot([b('a'), b('c')]), whole, now).reason, 'shared');
+	assert.equal(dragOf({ booking: b('a', 'confirmed', 600) }, whole, now).reason, 'started');
+	assert.equal(dragOf({ booking: b('a', 'cancelled') }, whole, now).reason, 'closed');
+	assert.equal(dragOf({ booking: b('a') }, () => true, now).reason, 'all_day');
 });
 
 test('un altro giorno allo stesso orario: chiuso, occupato, passato o libero', () => {

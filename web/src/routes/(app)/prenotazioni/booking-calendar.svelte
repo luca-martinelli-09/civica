@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -18,7 +19,7 @@
 		dayOf,
 		itemsOf,
 		landingAt,
-		movable,
+		dragOf,
 		spaceOf,
 		startOf,
 		type CalView,
@@ -56,7 +57,8 @@
 		view,
 		anchor,
 		span,
-		hours
+		hours,
+		switcher
 	}: {
 		spaces: Schemas['BookableSpace'][];
 		bookings: Schemas['BookingPage'];
@@ -64,6 +66,8 @@
 		anchor: Date;
 		span: { from: Date; to: Date };
 		hours: Hours[];
+		/** Tabella o calendario, in testa alla barra. */
+		switcher?: Snippet;
 	} = $props();
 
 	const q = $derived(page.url.searchParams);
@@ -216,68 +220,72 @@
 			cancel: () => (monthDrag = null)
 		});
 	}
-	const draggable = (i: Item<Schemas['Booking']>) =>
-		i.booking && movable(i.booking) && !allDay(i.booking.starts_at, i.booking.ends_at)
-			? i.booking
-			: null;
+	const draggable = (i: Item<Schemas['Booking']>) => dragOf(i, allDay);
 	const newHref = (day: string, space?: string) =>
 		`${resolve('/(app)/prenotazioni/nuova')}?giorno=${day}${space ? `&spazio=${space}` : ''}`;
 </script>
 
-<div class="flex flex-wrap items-center gap-2">
-	<div role="group" aria-label={m.register_view()} class="flex rounded-md border p-0.5">
-		{#each CAL_VIEWS as v (v)}
+<!-- una riga sola su schermo largo: vista, giorni, periodo, data, opzioni e «Filtro» -->
+<FilterBar {fields} search={false}>
+	{#snippet lead()}
+		{@render switcher?.()}
+		<div role="group" aria-label={m.register_view()} class="flex rounded-md border p-0.5">
+			{#each CAL_VIEWS as v (v)}
+				<Button
+					size="sm"
+					variant={v === view ? 'secondary' : 'ghost'}
+					aria-pressed={v === view}
+					onclick={() => open({ view: v })}
+				>
+					{labels[v]()}
+				</Button>
+			{/each}
+		</div>
+		<div class="flex items-center gap-1">
 			<Button
-				size="sm"
-				variant={v === view ? 'secondary' : 'ghost'}
-				aria-pressed={v === view}
-				onclick={() => open({ view: v })}
+				variant="outline"
+				size="icon-sm"
+				aria-label={m.register_previous()}
+				onclick={() => step(-1)}
 			>
-				{labels[v]()}
+				<ChevronLeftIcon />
 			</Button>
-		{/each}
-	</div>
-	<div class="flex items-center gap-1">
-		<Button
-			variant="outline"
-			size="icon"
-			aria-label={m.register_previous()}
-			onclick={() => step(-1)}
-		>
-			<ChevronLeftIcon />
+			<span
+				class="min-w-28 text-center text-sm font-medium tabular-nums first-letter:uppercase"
+				aria-live="polite">{title}</span
+			>
+			<Button
+				variant="outline"
+				size="icon-sm"
+				aria-label={m.register_next()}
+				onclick={() => step(1)}
+			>
+				<ChevronRightIcon />
+			</Button>
+		</div>
+		<Button variant="ghost" size="sm" onclick={() => open({ day: iso(new Date()) })}>
+			{m.register_today()}
 		</Button>
-		<span
-			class="min-w-36 text-center font-medium tabular-nums first-letter:uppercase"
-			aria-live="polite">{title}</span
-		>
-		<Button variant="outline" size="icon" aria-label={m.register_next()} onclick={() => step(1)}>
-			<ChevronRightIcon />
-		</Button>
-	</div>
-	<Button variant="ghost" size="sm" onclick={() => open({ day: iso(new Date()) })}>
-		{m.register_today()}
-	</Button>
-	<DatePicker
-		class="w-auto"
-		value={iso(anchor)}
-		required
-		aria-label={m.bookings_cal_pick_day()}
-		onValueChange={(d) => d && open({ day: d })}
-	/>
-	{#if view === 'settimana'}
-		<Button
-			variant={bySpace ? 'secondary' : 'outline'}
-			size="sm"
-			class="max-md:hidden"
-			aria-pressed={bySpace}
-			onclick={() => open({ bySpace: !bySpace })}
-		>
-			{m.bookings_cal_by_space()}
-		</Button>
-	{/if}
-</div>
-
-<FilterBar {fields} search={false} />
+		<DatePicker
+			class="w-auto max-sm:hidden"
+			value={iso(anchor)}
+			required
+			aria-label={m.bookings_cal_pick_day()}
+			onValueChange={(d) => d && open({ day: d })}
+		/>
+		{#if view === 'settimana'}
+			<Button
+				variant={bySpace ? 'secondary' : 'outline'}
+				size="sm"
+				class="max-md:hidden"
+				aria-pressed={bySpace}
+				onclick={() => open({ bySpace: !bySpace })}
+			>
+				{m.bookings_cal_by_space()}
+			</Button>
+		{/if}
+	{/snippet}
+</FilterBar>
 
 {#if view !== 'giorno' && !(view === 'settimana' && bySpace) && shown.length > 1}
 	<ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label={m.spaces_title()}>
@@ -310,12 +318,14 @@
 		}}
 	>
 		{#snippet entry(i)}
-			{@const b = draggable(i)}
+			{@const d = draggable(i)}
+			{@const b = d.booking}
 			<CalendarEntry
 				item={i}
 				color={color(spaceOf(i))}
 				space
 				dragging={!!b && monthDrag?.id === b.id}
+				stuck={d.reason}
 				onpointerdown={b ? (e) => grab(e, b) : undefined}
 			/>
 		{/snippet}

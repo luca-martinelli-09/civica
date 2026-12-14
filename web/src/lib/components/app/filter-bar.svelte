@@ -48,6 +48,7 @@
 		quick,
 		search = 'cerca',
 		searchLabel = m.filters_search(),
+		lead,
 		actions
 	}: {
 		fields?: FilterField[];
@@ -56,6 +57,8 @@
 		/** Il parametro della ricerca libera; `false` senza ricerca. */
 		search?: string | false;
 		searchLabel?: string;
+		/** A sinistra, prima della ricerca: la vista (tabella o calendario) e i suoi comandi. */
+		lead?: Snippet;
 		/** A destra: esporta, colonne… */
 		actions?: Snippet;
 	} = $props();
@@ -356,6 +359,7 @@
 <!-- sul telefono il gruppo si scioglie: «Filtro» e le azioni stanno sulla stessa riga -->
 <div class="flex flex-wrap items-center gap-2 [header+&]:-mt-3">
 	<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:contents">
+		{@render lead?.()}
 		{#if search}
 			<InputGroup.Root class="w-full md:w-60">
 				<InputGroup.Addon><SearchIcon /></InputGroup.Addon>

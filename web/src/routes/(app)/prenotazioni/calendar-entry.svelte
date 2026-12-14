@@ -8,7 +8,7 @@
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
 	import { allDay, bookingStatus } from '#lib/booking.js';
-	import { dayOf, type Item } from '#lib/booking-calendar.js';
+	import { dayOf, type Item, type Undraggable } from '#lib/booking-calendar.js';
 	import { time } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
@@ -26,6 +26,7 @@
 		space = false,
 		style,
 		dragging = false,
+		stuck,
 		onpointerdown
 	}: {
 		item: Item<Schemas['Booking']>;
@@ -37,6 +38,8 @@
 		style?: string;
 		/** Si sta trascinando: resta al suo posto, sbiadita, e non intralcia il puntatore. */
 		dragging?: boolean;
+		/** Nel calendario non si trascina: il perché, nel suggerimento. */
+		stuck?: Undraggable;
 		/** Si trascina (nel calendario, col mouse). */
 		onpointerdown?: (e: PointerEvent) => void;
 	} = $props();
@@ -70,7 +73,19 @@
 	);
 	const status = $derived(b ? (bookingStatus[b.status]?.() ?? b.status) : '');
 	const label = $derived([when, what, spaceName, status].filter(Boolean).join(' · '));
-	const title = $derived(onpointerdown ? `${label} · ${m.booking_move_drag()}` : label);
+	const why: Record<Undraggable, () => string> = {
+		started: m.booking_drag_started,
+		closed: m.booking_drag_closed,
+		all_day: m.booking_drag_all_day,
+		shared: m.booking_drag_shared
+	};
+	const title = $derived(
+		onpointerdown
+			? `${label} · ${m.booking_move_drag()}`
+			: stuck
+				? `${label} · ${why[stuck]()}`
+				: label
+	);
 	const Icon = $derived(b ? (icons[b.status] ?? CircleCheckIcon) : UsersIcon);
 	const day = $derived(dayOf(at.starts_at));
 	// il turno coi posti apre le sue prenotazioni nella tabella

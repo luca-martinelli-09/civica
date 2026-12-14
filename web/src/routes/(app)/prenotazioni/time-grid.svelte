@@ -14,7 +14,7 @@
 		lanes,
 		minuteIn,
 		minutes,
-		movable,
+		dragOf,
 		moveTo,
 		resizeTo,
 		slotsOf,
@@ -201,7 +201,7 @@
 		});
 	}
 	const draggable = (i: Item<Schemas['Booking']>) =>
-		onmove && i.booking && !whole(i) && movable(i.booking) ? i.booking : null;
+		onmove ? dragOf(i, allDay) : { booking: undefined, reason: undefined };
 	const newHref = (space: string, day: string, at: number) =>
 		`${resolve('/(app)/prenotazioni/nuova')}?spazio=${space}&giorno=${day}&ora=${hhmm(at)}`;
 	const key = (i: Item<Schemas['Booking']>) => i.booking?.id ?? `${spaceOf(i)}|${startOf(i)}`;
@@ -251,10 +251,13 @@
 		<!-- le ore -->
 		<div class="sticky left-0 z-20 bg-card" style="height: {height}px" aria-hidden="true">
 			{#each hours as h, n (h)}
+				<!-- la prima ora sotto il bordo, le altre a cavallo della loro riga -->
 				<span
-					class="absolute right-1 -translate-y-1/2 text-[0.6875rem] text-muted-foreground tabular-nums"
-					style="top: {n * HOUR}px"
-					class:hidden={n === 0}>{hhmm(h * 60)}</span
+					class={cn(
+						'absolute right-1 text-[0.6875rem] text-muted-foreground tabular-nums',
+						n === 0 ? 'mt-0.5' : '-translate-y-1/2'
+					)}
+					style="top: {n * HOUR}px">{hhmm(h * 60)}</span
 				>
 			{/each}
 		</div>
@@ -300,7 +303,8 @@
 					{/each}
 				{/if}
 				{#each placed(c) as p (key(p.item))}
-					{@const b = draggable(p.item)}
+					{@const d = draggable(p.item)}
+					{@const b = d.booking}
 					<CalendarEntry
 						item={p.item}
 						color={color(spaceOf(p.item))}
@@ -308,6 +312,7 @@
 						space={mixed}
 						style="{p.style}; z-index: 10"
 						dragging={!!b && drag?.id === b.id}
+						stuck={d.reason}
 						onpointerdown={b ? (e) => grab(e, ci, b, 'move') : undefined}
 					/>
 					{#if b && drag?.id !== b.id}
@@ -340,7 +345,7 @@
 					{@const min = now.getHours() * 60 + now.getMinutes()}
 					{#if min >= view.from * 60 && min <= view.to * 60}
 						<div
-							class="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-destructive"
+							class="pointer-events-none absolute inset-x-0 z-[25] h-0.5 bg-destructive"
 							style="top: {y(min)}px"
 							role="img"
 							aria-label={m.bookings_cal_now({ time: hhmm(min) })}

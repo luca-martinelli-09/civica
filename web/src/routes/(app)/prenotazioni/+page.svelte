@@ -209,6 +209,24 @@
 	</Button>
 {/snippet}
 
+<!-- tabella o calendario: a segmenti, in testa alla barra dei comandi della vista -->
+{#snippet switcher()}
+	<div role="group" aria-label={m.bookings_view()} class="flex shrink-0 rounded-md border p-0.5">
+		{#each [{ calendar: false, label: m.att_view_table(), icon: TableIcon }, { calendar: true, label: m.att_view_calendar(), icon: CalendarDaysIcon }] as v (v.calendar)}
+			<Button
+				size="sm"
+				variant={!!data.view === v.calendar ? 'secondary' : 'ghost'}
+				aria-pressed={!!data.view === v.calendar}
+				aria-label={v.label}
+				onclick={() => !!data.view !== v.calendar && switchTo(v.calendar)}
+			>
+				<v.icon data-icon="inline-start" />
+				<span class="max-sm:hidden">{v.label}</span>
+			</Button>
+		{/each}
+	</div>
+{/snippet}
+
 <svelte:head><title>{m.bookings_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader
@@ -217,25 +235,6 @@
 	description={m.bookings_description()}
 >
 	{@render add('default')}
-	{#snippet toolbar()}
-		<div
-			role="group"
-			aria-label={m.bookings_view()}
-			class="flex self-start rounded-md border p-0.5"
-		>
-			{#each [{ calendar: false, label: m.att_view_table(), icon: TableIcon }, { calendar: true, label: m.att_view_calendar(), icon: CalendarDaysIcon }] as v (v.calendar)}
-				<Button
-					size="sm"
-					variant={!!data.view === v.calendar ? 'secondary' : 'ghost'}
-					aria-pressed={!!data.view === v.calendar}
-					onclick={() => !!data.view !== v.calendar && switchTo(v.calendar)}
-				>
-					<v.icon data-icon="inline-start" />
-					{v.label}
-				</Button>
-			{/each}
-		</div>
-	{/snippet}
 </PageHeader>
 
 {#if data.view && data.anchor && data.span}
@@ -247,11 +246,12 @@
 			anchor={data.anchor}
 			span={data.span}
 			hours={data.hours}
+			{switcher}
 		/>
 	</div>
 {:else}
 	<div class="flex flex-col gap-4">
-		<FilterBar fields={filterFields} searchLabel={m.lc_booking_search()}>
+		<FilterBar fields={filterFields} searchLabel={m.lc_booking_search()} lead={switcher}>
 			{#snippet actions()}
 				{#if data.spaces.length}
 					<ExportLink

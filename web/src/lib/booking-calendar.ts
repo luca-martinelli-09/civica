@@ -194,6 +194,29 @@ export const colorOf = (index: number) => PALETTE[(index < 0 ? 0 : index) % PALE
 export const movable = (b: { status: string; starts_at: string }, now = new Date()) =>
 	['held', 'pending', 'confirmed', 'waitlist'].includes(b.status) && new Date(b.starts_at) > now;
 
+/** Perché una voce del calendario non si trascina. */
+export type Undraggable = 'started' | 'closed' | 'all_day' | 'shared';
+
+/**
+ * Cosa si trascina di una voce: la sua prenotazione, anche quella sola di un turno coi posti, o
+ * perché non si può. Un turno con più prenotazioni non si sposta in blocco: una alla volta.
+ */
+export function dragOf<T extends { status: string; starts_at: string; ends_at: string }>(
+	i: Item<T>,
+	allDay: (from: string, to: string) => boolean,
+	now = new Date()
+): { booking: T; reason?: never } | { booking?: never; reason: Undraggable } {
+	const open = i.booking
+		? [i.booking]
+		: i.slot!.bookings.filter((b) => [...HOLDING, 'waitlist'].includes(b.status));
+	if (open.length > 1) return { reason: 'shared' };
+	const b = open[0] ?? i.booking;
+	if (!b) return { reason: 'closed' };
+	if (allDay(b.starts_at, b.ends_at)) return { reason: 'all_day' };
+	if (movable(b, now)) return { booking: b };
+	return { reason: [...HOLDING, 'waitlist'].includes(b.status) ? 'started' : 'closed' };
+}
+
 /** Un intervallo in minuti da mezzanotte. */
 export type Span = { start: number; end: number };
 
