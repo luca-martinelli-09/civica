@@ -3249,6 +3249,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fiscal/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ricevute, fatture e note di credito del periodo per serie, col controllo che i numeri siano
+         *     progressivi e senza buchi. Permesso `payment.record`.
+         */
+        get: operations["fiscal_series.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fiscal/tax-summary": {
         parameters: {
             query?: never;
@@ -9325,6 +9345,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reminders/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gli avvisi che partirebbero da oggi, con le regole salvate o con quelle indicate; non manda
+         *     nulla. Permesso `person.read`.
+         */
+        post: operations["reminder_previews.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/revenue-categories": {
         parameters: {
             query?: never;
@@ -12927,7 +12967,7 @@ export interface components {
             needs_verification?: boolean;
             /** @description `common` o `special`. */
             privacy_class: string;
-            /** @description Giorni di anticipo degli avvisi, fra 0 e 365. */
+            /** @description Giorni degli avvisi, fra -365 e 365: prima della scadenza, o dopo se negativi. */
             reminder_days: number[];
         };
         DocumentUpdate: {
@@ -13779,6 +13819,53 @@ export interface components {
             message: string;
             name: string;
             severity: string;
+        };
+        /**
+         * @description Una serie di documenti con almeno un documento nel periodo. Il controllo dei numeri guarda
+         *     tutta la serie dell'anno, anche fuori dal periodo.
+         */
+        FiscalSeries: {
+            /**
+             * Format: int64
+             * @description Documenti del periodo.
+             */
+            count: number;
+            /**
+             * Format: int32
+             * @description Primo numero del periodo.
+             */
+            first: number;
+            /** @description `receipt`, `donation_receipt`, `invoice`, `credit_note`. */
+            kind: string;
+            /**
+             * Format: int32
+             * @description Ultimo numero del periodo.
+             */
+            last: number;
+            legal_entity: string;
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** @description I numeri saltati fra il primo e l'ultimo dell'anno. */
+            missing: components["schemas"]["NumberRange"][];
+            /**
+             * Format: int64
+             * @description Documenti con una data precedente a quella del numero prima.
+             */
+            out_of_order: number;
+            /** @description Il prefisso, vuoto se non c'è; `fe` per le note di credito elettroniche. */
+            series: string;
+            /**
+             * Format: int32
+             * @description Il primo numero dell'anno: più di 1 se la serie è partita da un numero scelto.
+             */
+            starts_at: number;
+            /**
+             * Format: int64
+             * @description Totale del periodo; negativo per le note di credito.
+             */
+            total_cents: number;
+            /** Format: int32 */
+            year: number;
         };
         FlaggedPerson: {
             first_name: string;
@@ -15446,6 +15533,13 @@ export interface components {
         NumberChange: {
             /** Format: int32 */
             member_number: number;
+        };
+        /** @description Numeri mancanti consecutivi, estremi compresi. */
+        NumberRange: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int32 */
+            to: number;
         };
         Occupation: {
             /** Format: date-time */
@@ -17932,6 +18026,27 @@ export interface components {
             min_age?: number | null;
             name: string;
         };
+        ReminderPreviewInput: {
+            /**
+             * Format: int64
+             * @description Quanti giorni guardare oltre a oggi, fino a 31 (predefinito 7).
+             */
+            days?: number | null;
+            /**
+             * Format: uuid
+             * @description Il tipo di documento di `reminder_days`.
+             */
+            document_type_id?: string | null;
+            /**
+             * Format: uuid
+             * @description L'entità giuridica di `policy`.
+             */
+            legal_entity_id?: string | null;
+            /** @description La politica dei solleciti da provare al posto di quella salvata dell'entità. */
+            policy?: Record<string, never> | null;
+            /** @description I giorni degli avvisi da provare al posto di quelli salvati del tipo. */
+            reminder_days?: number[] | null;
+        };
         Renewal: {
             membership_ids: string[];
             /**
@@ -19316,6 +19431,33 @@ export interface components {
         };
         Unsubscribe: {
             category: string;
+        };
+        /** @description Un avviso che partirebbe. */
+        UpcomingReminder: {
+            /**
+             * Format: date
+             * @description La scadenza della rata o del documento.
+             */
+            due_date: string;
+            /**
+             * Format: int64
+             * @description Quanto resta della rata; assente per i documenti.
+             */
+            left_cents?: number | null;
+            /**
+             * Format: date
+             * @description Il giorno in cui parte.
+             */
+            on: string;
+            /** Format: uuid */
+            person_id: string;
+            person_name: string;
+            /** @description Gli indirizzi a cui arriva; vuoto se nessuno ha un'email. */
+            recipients: string[];
+            /** @description Per cosa: la descrizione dell'addebito o il tipo di documento. */
+            subject: string;
+            /** @description Il tipo d'email: `installment-due`, `installment-overdue`, `document-expiring`, `document-expired`. */
+            template: string;
         };
         Verification: {
             /** Format: date */
@@ -26842,6 +26984,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "fiscal_series.index": {
+        parameters: {
+            query: {
+                /** @description Solo le serie di questa entità. */
+                legal_entity_id?: string | null;
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalSeries"][];
                 };
             };
         };
@@ -40720,6 +40886,38 @@ export interface operations {
             };
         };
     };
+    "reminder_previews.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderPreviewInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpcomingReminder"][];
+                };
+            };
+            /** @description `price.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "revenue_categories.index": {
         parameters: {
             query?: never;
@@ -41321,7 +41519,7 @@ export interface operations {
             query?: {
                 /** @description `queued`, `sent`, `failed`, `bounced`, `cancelled`, `skipped`. */
                 status?: string | null;
-                /** @description Il tipo (`booking`, `document-email`…). */
+                /** @description Il tipo (`booking`, `document-email`…), o più d'uno separati da virgola. */
                 template?: string | null;
                 /** @description Testo cercato in destinatario, oggetto e nome della persona. */
                 q?: string | null;

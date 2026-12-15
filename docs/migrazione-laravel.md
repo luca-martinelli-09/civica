@@ -1475,3 +1475,34 @@ di ogni data.
   «Sposta».
 - **Test**: `prenotazioni_sposta::la_segreteria_sposta_orario_e_spazio`,
   `col_carnet_si_spostano_gli_ingressi`, `a_quote_divise_si_ridivide_il_prezzo`.
+
+## Punti aperti: incassi, fatture, solleciti, commercialista (15/12/2026)
+
+- **Incasso di una prenotazione annullata**: la scheda della prenotazione, in segreteria e nel
+  portale (`PortalBooking.payments`), legge gli incassi dell'addebito con `payments::of_charge`
+  anche quando l'annullo ha tolto la ripartizione: prima il pagamento spariva.
+- **Numerazione delle fatture**: `legal_entity.invoice_prefix` e
+  `PUT /legal-entities/{id}/invoice-counter`, come per le ricevute (`receipts::start_at` e
+  `next_number` prendono il tipo). Prefisso fino a 8 caratteri: con anno e numero la FatturaPA ne
+  ammette 20. Migrazione `0112`.
+- **Promemoria e solleciti**: una pagina sola (Impostazioni → Promemoria e solleciti) per le rate
+  (politica dell'entità) e i documenti a scadenza (giorni del tipo). Spento = nessun giorno, senza
+  un interruttore a parte nel database. I giorni di `document_type.reminder_days` possono essere
+  negativi: dopo la scadenza, col modello `document-expired`, finché non c'è un documento nuovo.
+  Se il worker resta fermo l'avviso di un documento si recupera entro 3 giorni
+  (`documents::CATCH_UP_DAYS`); oltre no, così accendere gli avvisi non scrive a chi ha documenti
+  scaduti da anni. Le rate invece mandano l'ultima soglia raggiunta anche a chi è in ritardo da
+  mesi: per questo la finestra ha «Prova: chi li riceverebbe» prima di salvare.
+- **Anteprima**: `POST /reminders/preview` (`actions/reminders.rs`) usa le stesse funzioni
+  dell'invio (`dunning::due_notice`, `documents::reminder_due`, i due `recipients`), con le regole
+  salvate o con quelle passate nel corpo; non scrive nulla. Non considera gli incassi futuri né la
+  mora. Il registro è quello delle email: il filtro `template` di `/sent-emails` accetta più tipi
+  separati da virgola.
+- **Per il commercialista** (Contabilità): `GET /fiscal/series` dà le serie con documenti nel
+  periodo, i totali, i numeri mancanti e le date fuori ordine; il controllo guarda tutta la serie
+  dell'anno, non solo il periodo. I file sono due elenchi del catalogo, `fiscal_documents` (un
+  documento per riga, con imponibile e IVA delle fatture) e `fiscal_series`: così valgono anche
+  Excel, CSV, PDF, modelli salvati e invio mensile. Il titolo del PDF di un elenco porta il periodo.
+- **Test lenti**: i lavori periodici girano su tutti gli enti attivi, e `gestionale_test` ne
+  accumula uno o più a ogni test. Con decine di migliaia di enti i test di solleciti e avvisi
+  durano minuti; su un database appena creato, secondi. Conviene ricrearlo ogni tanto.

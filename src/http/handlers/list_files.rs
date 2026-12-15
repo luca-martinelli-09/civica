@@ -1,6 +1,7 @@
 //! Il file di un elenco, in `xlsx`, `csv` o `pdf`; l'esportazione resta nel registro delle attività.
 
 use crate::http::Query;
+use crate::support::time::to_naive;
 use axum::response::Response;
 use laravel::prelude::{Inject, Params};
 use serde_json::json;
@@ -39,12 +40,21 @@ pub async fn show(
         json!({"list": code, "rows": table.rows.len(), "filters": p}),
     )
     .await?;
+    // il titolo del PDF dice anche il periodo, se l'elenco ne ha uno
     let label = info(&code)?.label;
+    let title = match (p.from.map(to_naive), p.to.map(to_naive)) {
+        (Some(from), Some(to)) => format!(
+            "{label} dal {} al {}",
+            from.format("%d/%m/%Y"),
+            to.format("%d/%m/%Y")
+        ),
+        _ => label.to_owned(),
+    };
     Ok(table
         .download(
             f.format.unwrap_or(FileFormat::Xlsx),
             state.pdf_service.as_deref(),
-            label,
+            &title,
         )
         .await?)
 }

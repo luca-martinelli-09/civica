@@ -231,3 +231,11 @@ che firma. Ogni persona della famiglia ha il suo collegamento.
 `/portale/persona/[id]`: percorso «Profilo › Nome» (nel menu accende «La mia famiglia»), foto, tessera con QR, iscrizioni, registro
 (lezioni, assenze, recuperi), documenti a scadenza (con «Registra il documento»), e un
 collegamento a Pagamenti per quella persona.
+
+## Dalla prova completa del 15/12/2026
+
+- I documenti che aspettano la mia firma stanno in «Da fare» nella Panoramica.
+- Il testo di un'informativa chiuso si apre da un pulsante visibile (`notice-fold.svelte`), uguale
+  in iscrizione e prenotazione.
+- Una prenotazione annullata mostra ancora il pagamento e la ricevuta.
+- Salvando o annullando, i moduli ripartono dai dati salvati.

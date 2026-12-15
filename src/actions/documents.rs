@@ -21,7 +21,7 @@ use crate::sql::Fetch as _;
 /// altrimenti a posto. `d` è il documento, `t` il suo tipo.
 pub(crate) const LIGHT: &str = "case when d.expires_on is null then 'ok'
          when d.expires_on < (now() at time zone 'Europe/Rome')::date then 'expired'
-         when d.expires_on <= (now() at time zone 'Europe/Rome')::date + coalesce((select max(x::int) from jsonb_array_elements_text(t.reminder_days) x), 30) then 'expiring'
+         when d.expires_on <= (now() at time zone 'Europe/Rome')::date + coalesce((select max(x::int) from jsonb_array_elements_text(t.reminder_days) x where x::int >= 0), 30) then 'expiring'
          else 'ok' end";
 
 /// Il semaforo dei documenti di una persona (la colonna `person`): il peggiore fra l'ultimo
@@ -183,18 +183,77 @@ pub(crate) async fn insert(
 
 // ───────────────────────── Avvisi di scadenza ─────────────────────────
 
+/// L'ultimo documento di un tipo che ha una persona, con gli avvisi già partiti.
 #[derive(sqlx::FromRow)]
-struct Due {
+pub(crate) struct Expiring {
     document_id: Uuid,
-    days: i32,
-    person_id: Uuid,
-    person_name: String,
-    type_name: String,
-    expires_on: NaiveDate,
+    pub(crate) document_type_id: Uuid,
+    /// Giorni alla scadenza da oggi; negativi se è passata.
+    pub(crate) left: i32,
+    pub(crate) person_id: Uuid,
+    pub(crate) person_name: String,
+    pub(crate) type_name: String,
+    pub(crate) expires_on: NaiveDate,
+    #[sqlx(json)]
+    pub(crate) reminder_days: Vec<i32>,
+    #[sqlx(json)]
+    pub(crate) sent: Vec<i32>,
 }
 
-/// Avvisi del giorno, per ogni ente: a chi ha il documento in scadenza (se ha un'email) e ai
-/// suoi tutori che ricevono le comunicazioni. Ogni avviso parte una volta sola. Restituisce
+/// Se il giorno giusto salta (server fermo) l'avviso parte entro questi giorni; dopo no, così chi
+/// accende gli avvisi non scrive a tutti i documenti scaduti da anni.
+const CATCH_UP_DAYS: i32 = 3;
+
+/// L'avviso da mandare quando mancano `left` giorni: il giorno della lista appena raggiunto
+/// (positivo prima della scadenza, negativo dopo), se non è già partito.
+pub(crate) fn reminder_due(days: &[i32], left: i32, sent: &[i32]) -> Option<i32> {
+    let day = days.iter().copied().filter(|d| *d >= left).min()?;
+    (left > day - CATCH_UP_DAYS && !sent.contains(&day)).then_some(day)
+}
+
+/// I documenti che scadono o sono scaduti entro un anno da oggi, quelli che gli avvisi guardano:
+/// solo l'ultimo di ogni tipo (un certificato già rinnovato non va ricordato).
+pub(crate) async fn expiring(locale: &str) -> laravel::Result<Vec<Expiring>> {
+    // SQL: `not exists` correlato, giorni fra date e gli avvisi partiti in un jsonb
+    crate::sql::query(
+        "select d.id as document_id, d.document_type_id, (d.expires_on - (now() at time zone 'Europe/Rome')::date) as \"left\",
+                p.id as person_id, p.first_name || ' ' || p.last_name as person_name,
+                coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name, d.expires_on, t.reminder_days,
+                coalesce((select jsonb_agg(r.days_before) from document_reminder r where r.person_document_id = d.id), '[]') as sent
+         from person_document d
+         join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
+         join person p on p.tenant_id = d.tenant_id and p.id = d.person_id
+         where t.active
+           and d.expires_on between (now() at time zone 'Europe/Rome')::date - 370 and (now() at time zone 'Europe/Rome')::date + 400
+           and p.deleted_at is null and p.merged_into_person_id is null and p.deceased_on is null
+           and not exists (select 1 from person_document n where n.tenant_id = d.tenant_id
+                           and n.person_id = d.person_id and n.document_type_id = d.document_type_id
+                           and n.expires_on > d.expires_on)
+         order by d.expires_on, person_name",
+    )
+    .bind(locale)
+    .all()
+    .await
+}
+
+/// A chi scrivere dei documenti di una persona: lei e i tutori che ricevono le comunicazioni, se
+/// hanno un'email. (Persona, email, nome.)
+pub(crate) async fn recipients(person: Uuid) -> laravel::Result<Vec<(Uuid, String, String)>> {
+    // SQL: `union` della persona con i suoi tutori
+    crate::sql::query(
+        "select p.id, p.email, p.first_name from person p where p.id = $1 and p.email is not null
+         union
+         select g.id, g.email, g.first_name from guardianship gs
+         join person g on g.tenant_id = gs.tenant_id and g.id = gs.guardian_id
+         where gs.ward_id = $1 and gs.valid_to is null and gs.receives_communications and g.email is not null",
+    )
+    .bind(person)
+    .all()
+    .await
+}
+
+/// Avvisi del giorno, per ogni ente: a chi ha il documento in scadenza o scaduto (se ha un'email)
+/// e ai suoi tutori che ricevono le comunicazioni. Ogni avviso parte una volta sola. Restituisce
 /// quanti documenti hanno avuto l'avviso.
 pub async fn send_reminders() -> Result<usize, AppError> {
     let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
@@ -205,61 +264,34 @@ pub async fn send_reminders() -> Result<usize, AppError> {
     let mut sent = 0;
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
-            // solo l'ultimo documento di ogni tipo: un certificato già rinnovato non va ricordato
-            // SQL: scadenza fra i giorni d'avviso del tipo (`reminder_days @> …`) e `not exists` correlati
-            let due: Vec<Due> = crate::sql::query(
-                "select d.id as document_id, (d.expires_on - (now() at time zone 'Europe/Rome')::date) as days, p.id as person_id,
-                        p.first_name || ' ' || p.last_name as person_name,
-                        coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name, d.expires_on
-                 from person_document d
-                 join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
-                 join person p on p.tenant_id = d.tenant_id and p.id = d.person_id
-                 where t.active and d.expires_on is not null
-                   and t.reminder_days @> jsonb_build_array(d.expires_on - (now() at time zone 'Europe/Rome')::date)
-                   and p.deleted_at is null and p.merged_into_person_id is null and p.deceased_on is null
-                   and not exists (select 1 from person_document n where n.tenant_id = d.tenant_id
-                                   and n.person_id = d.person_id and n.document_type_id = d.document_type_id
-                                   and n.expires_on > d.expires_on)
-                   and not exists (select 1 from document_reminder r where r.person_document_id = d.id
-                                   and r.days_before = d.expires_on - (now() at time zone 'Europe/Rome')::date)",
-            )
-            .bind(&locale).all()
-            .await?;
-            for d in due {
-                // SQL: `union` della persona con i suoi tutori
-                let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
-                    "select p.id, p.email, p.first_name from person p where p.id = $1 and p.email is not null
-                     union
-                     select g.id, g.email, g.first_name from guardianship gs
-                     join person g on g.tenant_id = gs.tenant_id and g.id = gs.guardian_id
-                     where gs.ward_id = $1 and gs.valid_to is null and gs.receives_communications and g.email is not null",
-                )
-                .bind(d.person_id).all()
-                .await?;
-                for (person_id, email, first_name) in recipients {
-                    enqueue_email(
-                        NewEmail {
-                            source: None,
-                            person_id: Some(person_id),
-                            recipient: &email,
-                            template: "document-expiring",
-                            locale: &locale,
-                            payload: json!({
-                                "name": first_name,
-                                "person": d.person_name,
-                                "document": d.type_name,
-                                "date": d.expires_on.format("%d/%m/%Y").to_string(),
-                                "tenant": tenant_name,
-                            }),
-                        },
-                    )
+            for d in expiring(&locale).await? {
+                let Some(day) = reminder_due(&d.reminder_days, d.left, &d.sent) else {
+                    continue;
+                };
+                let template = if d.left < 0 {
+                    "document-expired"
+                } else {
+                    "document-expiring"
+                };
+                for (person_id, email, first_name) in recipients(d.person_id).await? {
+                    enqueue_email(NewEmail {
+                        source: None,
+                        person_id: Some(person_id),
+                        recipient: &email,
+                        template,
+                        locale: &locale,
+                        payload: json!({
+                            "name": first_name,
+                            "person": d.person_name,
+                            "document": d.type_name,
+                            "date": d.expires_on.format("%d/%m/%Y").to_string(),
+                            "tenant": tenant_name,
+                        }),
+                    })
                     .await?;
                 }
                 db::table("document_reminder")
-                    .insert(values! {
-                        person_document_id: d.document_id,
-                        days_before: d.days,
-                    })
+                    .insert(values! { person_document_id: d.document_id, days_before: day })
                     .await?;
                 sent += 1;
             }
@@ -269,4 +301,23 @@ pub async fn send_reminders() -> Result<usize, AppError> {
         crate::tenancy::logged(tenant, "avvisi dei documenti", one);
     }
     Ok(sent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reminder_due;
+
+    #[test]
+    fn avvisi_prima_e_dopo_la_scadenza() {
+        let days = [30, 15, 0, -7];
+        assert_eq!(reminder_due(&days, 31, &[]), None);
+        assert_eq!(reminder_due(&days, 30, &[]), Some(30));
+        assert_eq!(reminder_due(&days, 28, &[]), Some(30), "recuperato");
+        assert_eq!(reminder_due(&days, 28, &[30]), None, "già partito");
+        assert_eq!(reminder_due(&days, 27, &[]), None, "troppo tardi");
+        assert_eq!(reminder_due(&days, 0, &[30, 15]), Some(0));
+        assert_eq!(reminder_due(&days, -7, &[30, 15, 0]), Some(-7));
+        assert_eq!(reminder_due(&days, -400, &[]), None, "scaduto da anni");
+        assert_eq!(reminder_due(&[], 0, &[]), None);
+    }
 }

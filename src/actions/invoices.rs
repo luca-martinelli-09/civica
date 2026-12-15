@@ -133,7 +133,7 @@ fn euros(cents: i64) -> String {
 }
 
 /// Imponibile e imposta per aliquota e natura: le righe del riepilogo.
-fn summary(lines: &[InvoiceLine]) -> Vec<(Decimal, Option<String>, i64, i64)> {
+pub(crate) fn summary(lines: &[InvoiceLine]) -> Vec<(Decimal, Option<String>, i64, i64)> {
     let mut out: Vec<(Decimal, Option<String>, i64, i64)> = vec![];
     for l in lines {
         let taxable = l.quantity * l.unit_cents;

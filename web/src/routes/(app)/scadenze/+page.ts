@@ -1,6 +1,7 @@
 import { toCents } from '#lib/revenue.js';
 import { api, type Schemas } from '#lib/api.js';
 import { pageParams, sortParam } from '#lib/filters.js';
+import type { DunningPolicy } from '#lib/reminders.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -33,14 +34,12 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	]);
 	const entity = url.searchParams.get('entita') ?? entities[0]?.legal_entity_id ?? '';
 	const policy = entity
-		? await api<Record<string, unknown> | null>(`/legal-entities/${entity}/dunning-policy`, {
+		? await api<DunningPolicy | null>(`/legal-entities/${entity}/dunning-policy`, {
 				fetch
 			})
 		: null;
 	return {
 		due,
-		entity,
-		entities: entities.map((e) => ({ id: e.legal_entity_id, name: e.name })),
 		policy
 	};
 };

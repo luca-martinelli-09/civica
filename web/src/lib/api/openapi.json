@@ -11961,6 +11961,68 @@
         ]
       }
     },
+    "/fiscal/series": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Ricevute, fatture e note di credito del periodo per serie, col controllo che i numeri siano\nprogressivi e senza buchi. Permesso `payment.record`.",
+        "operationId": "fiscal_series.index",
+        "parameters": [
+          {
+            "name": "legal_entity_id",
+            "in": "query",
+            "description": "Solo le serie di questa entità.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FiscalSeries"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/fiscal/tax-summary": {
       "get": {
         "tags": [
@@ -34696,6 +34758,55 @@
         ]
       }
     },
+    "/reminders/preview": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Gli avvisi che partirebbero da oggi, con le regole salvate o con quelle indicate; non manda\nnulla. Permesso `person.read`.",
+        "operationId": "reminder_previews.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UpcomingReminder"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`price.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/revenue-categories": {
       "get": {
         "tags": [
@@ -35673,7 +35784,7 @@
           {
             "name": "template",
             "in": "query",
-            "description": "Il tipo (`booking`, `document-email`…).",
+            "description": "Il tipo (`booking`, `document-email`…), o più d'uno separati da virgola.",
             "required": false,
             "schema": {
               "type": [
@@ -45807,7 +45918,7 @@
               "type": "integer",
               "format": "int32"
             },
-            "description": "Giorni di anticipo degli avvisi, fra 0 e 365."
+            "description": "Giorni degli avvisi, fra -365 e 365: prima della scadenza, o dopo se negativi."
           }
         }
       },
@@ -48428,6 +48539,82 @@
           },
           "severity": {
             "type": "string"
+          }
+        }
+      },
+      "FiscalSeries": {
+        "type": "object",
+        "description": "Una serie di documenti con almeno un documento nel periodo. Il controllo dei numeri guarda\ntutta la serie dell'anno, anche fuori dal periodo.",
+        "required": [
+          "legal_entity_id",
+          "legal_entity",
+          "kind",
+          "series",
+          "year",
+          "count",
+          "first",
+          "last",
+          "total_cents",
+          "starts_at",
+          "missing",
+          "out_of_order"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Documenti del periodo."
+          },
+          "first": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Primo numero del periodo."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`receipt`, `donation_receipt`, `invoice`, `credit_note`."
+          },
+          "last": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Ultimo numero del periodo."
+          },
+          "legal_entity": {
+            "type": "string"
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NumberRange"
+            },
+            "description": "I numeri saltati fra il primo e l'ultimo dell'anno."
+          },
+          "out_of_order": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Documenti con una data precedente a quella del numero prima."
+          },
+          "series": {
+            "type": "string",
+            "description": "Il prefisso, vuoto se non c'è; `fe` per le note di credito elettroniche."
+          },
+          "starts_at": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Il primo numero dell'anno: più di 1 se la serie è partita da un numero scelto."
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Totale del periodo; negativo per le note di credito."
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -53357,6 +53544,24 @@
         ],
         "properties": {
           "member_number": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "NumberRange": {
+        "type": "object",
+        "description": "Numeri mancanti consecutivi, estremi compresi.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "to": {
             "type": "integer",
             "format": "int32"
           }
@@ -60959,6 +61164,53 @@
           }
         }
       },
+      "ReminderPreviewInput": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Quanti giorni guardare oltre a oggi, fino a 31 (predefinito 7)."
+          },
+          "document_type_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il tipo di documento di `reminder_days`."
+          },
+          "legal_entity_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "L'entità giuridica di `policy`."
+          },
+          "policy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "La politica dei solleciti da provare al posto di quella salvata dell'entità."
+          },
+          "reminder_days": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "I giorni degli avvisi da provare al posto di quelli salvati del tipo."
+          }
+        }
+      },
       "Renewal": {
         "type": "object",
         "required": [
@@ -65056,6 +65308,61 @@
         "properties": {
           "category": {
             "type": "string"
+          }
+        }
+      },
+      "UpcomingReminder": {
+        "type": "object",
+        "description": "Un avviso che partirebbe.",
+        "required": [
+          "on",
+          "template",
+          "person_id",
+          "person_name",
+          "subject",
+          "due_date",
+          "recipients"
+        ],
+        "properties": {
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "description": "La scadenza della rata o del documento."
+          },
+          "left_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Quanto resta della rata; assente per i documenti."
+          },
+          "on": {
+            "type": "string",
+            "format": "date",
+            "description": "Il giorno in cui parte."
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_name": {
+            "type": "string"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gli indirizzi a cui arriva; vuoto se nessuno ha un'email."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Per cosa: la descrizione dell'addebito o il tipo di documento."
+          },
+          "template": {
+            "type": "string",
+            "description": "Il tipo d'email: `installment-due`, `installment-overdue`, `document-expiring`, `document-expired`."
           }
         }
       },

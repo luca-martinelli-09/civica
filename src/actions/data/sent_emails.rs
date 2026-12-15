@@ -58,7 +58,7 @@ pub async fn list(
                  from message m left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
                  where m.channel = 'email'
                    and ($1::text is null or m.status = $1)
-                   and ($2::text is null or m.template = $2)
+                   and ($2::text is null or m.template = any(string_to_array($2, ',')))
                    and ($3::date is null or ((m.queued_at at time zone 'UTC') at time zone 'Europe/Rome')::date >= $3)
                    and ($4::date is null or ((m.queued_at at time zone 'UTC') at time zone 'Europe/Rome')::date <= $4)
                    and concat_ws(' ', m.recipient, m.subject, p.first_name, p.last_name) ilike all($5::text[])

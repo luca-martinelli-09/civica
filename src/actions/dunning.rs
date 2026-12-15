@@ -116,6 +116,7 @@ pub fn due_notice(
 pub(crate) struct Open {
     pub(crate) id: Uuid,
     pub(crate) charge_id: Uuid,
+    pub(crate) legal_entity_id: Uuid,
     /// La rata è la mora di un'altra rata.
     pub(crate) is_late_fee: bool,
     pub(crate) section_id: Option<Uuid>,
@@ -130,7 +131,7 @@ pub(crate) struct Open {
     pub(crate) offer_policy: Option<Value>,
 }
 
-pub(crate) const OPEN: &str = "select i.id, c.id as charge_id, i.late_fee_for_installment_id is not null as is_late_fee, c.section_id, coalesce(s.name_i18n ->> 'it', s.code) as section_name, i.due_date,
+pub(crate) const OPEN: &str = "select i.id, c.id as charge_id, c.legal_entity_id, i.late_fee_for_installment_id is not null as is_late_fee, c.section_id, coalesce(s.name_i18n ->> 'it', s.code) as section_name, i.due_date,
         i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
                                    join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
                                    where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0)::bigint as left_cents,
@@ -160,6 +161,34 @@ pub(crate) fn policy_of(o: &Open) -> Value {
     .value
 }
 
+/// Le rate aperte con un residuo, dalla più vecchia.
+pub(crate) async fn with_balance() -> laravel::Result<Vec<Open>> {
+    // SQL: rate aperte col residuo e le politiche di entità, tipo e offerta (sette join)
+    crate::sql::query_built(&format!(
+        "select * from ({OPEN}) x where x.left_cents > 0 order by x.due_date"
+    ))
+    .all()
+    .await
+}
+
+/// Gli avvisi già partiti, (tipo, giorni) per rata.
+pub(crate) type Sent = std::collections::HashMap<Uuid, Vec<(String, i64)>>;
+
+/// Gli avvisi già partiti delle rate, in una lettura sola.
+pub(crate) async fn already_sent(open: &[Open]) -> laravel::Result<Sent> {
+    let ids: Vec<Uuid> = open.iter().map(|o| o.id).collect();
+    let logged: Vec<(Uuid, String, i64)> = db::table("dunning_log")
+        .select(["installment_id", "kind", "days"])
+        .filter(col("installment_id").is_in(&ids))
+        .get()
+        .await?;
+    let mut sent = Sent::new();
+    for (installment, kind, days) in logged {
+        sent.entry(installment).or_default().push((kind, days));
+    }
+    Ok(sent)
+}
+
 /// Manda promemoria e solleciti del giorno, ente per ente. Restituisce quanti avvisi sono partiti.
 pub async fn send_notices() -> Result<usize, AppError> {
     let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
@@ -171,23 +200,8 @@ pub async fn send_notices() -> Result<usize, AppError> {
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
             let today = crate::tenancy::today().await?;
-            // solo le rate con un residuo, e gli avvisi già partiti in una lettura sola: le rate
-            // pagate di tutti gli anni non passano più da qui una per una
-            // SQL: rate aperte col residuo e le politiche di entità, tipo e offerta (sette join)
-            let open: Vec<Open> = crate::sql::query_built(&format!(
-                "select * from ({OPEN}) x where x.left_cents > 0 order by x.due_date"
-            )).all()
-            .await?;
-            let ids: Vec<Uuid> = open.iter().map(|o| o.id).collect();
-            let logged: Vec<(Uuid, String, i64)> = db::table("dunning_log")
-                .select(["installment_id", "kind", "days"])
-                .filter(col("installment_id").is_in(&ids))
-                .get()
-                .await?;
-            let mut sent_of: std::collections::HashMap<Uuid, Vec<(String, i64)>> = Default::default();
-            for (installment, kind, days) in logged {
-                sent_of.entry(installment).or_default().push((kind, days));
-            }
+            let open = with_balance().await?;
+            let mut sent_of = already_sent(&open).await?;
             let mut escalated = vec![];
             for o in &open {
                 let policy = policy_of(o);
@@ -218,28 +232,12 @@ pub async fn send_notices() -> Result<usize, AppError> {
                 if kind == "reminder" && o.is_late_fee {
                     continue;
                 }
-                // a chi scrivere: i tutori che pagano per un minore, altrimenti la persona
-                // SQL: `union` di tutori e persona, con l'età dalla data di oggi del database
-                let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
-                    "select g.id, g.email, g.first_name
-                     from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
-                     join person p on p.tenant_id = t.tenant_id and p.id = t.ward_id
-                     where t.ward_id = $1 and t.can_pay and g.email is not null
-                       and t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)
-                       and p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'
-                     union
-                     select p.id, p.email, p.first_name from person p
-                     where p.id = $1 and p.email is not null
-                       and (p.birth_date is null or p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years')",
-                )
-                .bind(o.person_id).all()
-                .await?;
                 let template = if kind == "notice" {
                     "installment-overdue"
                 } else {
                     "installment-due"
                 };
-                for (to, email, name) in recipients {
+                for (to, email, name) in recipients(o.person_id).await? {
                     enqueue_email(
                         NewEmail {
                             source: None,
@@ -264,6 +262,27 @@ pub async fn send_notices() -> Result<usize, AppError> {
         crate::tenancy::logged(tenant, "promemoria e solleciti delle rate", one);
     }
     Ok(sent_count)
+}
+
+/// A chi scrivere delle rate di una persona: i tutori che pagano per un minore, altrimenti la
+/// persona. (Persona, email, nome.)
+pub(crate) async fn recipients(person: Uuid) -> laravel::Result<Vec<(Uuid, String, String)>> {
+    // SQL: `union` di tutori e persona, con l'età dalla data di oggi del database
+    crate::sql::query(
+        "select g.id, g.email, g.first_name
+         from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
+         join person p on p.tenant_id = t.tenant_id and p.id = t.ward_id
+         where t.ward_id = $1 and t.can_pay and g.email is not null
+           and t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)
+           and p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'
+         union
+         select p.id, p.email, p.first_name from person p
+         where p.id = $1 and p.email is not null
+           and (p.birth_date is null or p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years')",
+    )
+    .bind(person)
+    .all()
+    .await
 }
 
 async fn log(installment: Uuid, kind: &str, days: i64) -> Result<(), AppError> {

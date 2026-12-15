@@ -126,6 +126,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 		tabs: [
 			{ route: '/(app)/contabilita', label: m.nav_ledger },
 			{ route: '/(app)/contabilita/documenti', label: m.nav_documents },
+			{ route: '/(app)/contabilita/commercialista', label: m.nav_accountant },
 			{ route: '/(app)/scadenze', label: m.nav_due },
 			{ route: '/(app)/banca', label: m.nav_bank },
 			{ route: '/(app)/cassa', label: m.nav_cash },
@@ -152,6 +153,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 			{ route: '/(app)/impostazioni/informative', label: m.nav_notices },
 			{ route: '/(app)/impostazioni/entrate', label: m.nav_revenue },
 			{ route: '/(app)/impostazioni/ruoli', label: m.nav_roles },
+			{ route: '/(app)/impostazioni/promemoria', label: m.nav_reminders },
 			{ route: '/(app)/impostazioni/email-inviate', label: m.nav_sent_emails },
 			{ route: '/(app)/impostazioni/configurazione', label: m.nav_config, advanced: true },
 			{ route: '/(app)/impostazioni/import', label: m.nav_import, advanced: true },

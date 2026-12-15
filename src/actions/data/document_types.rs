@@ -33,7 +33,7 @@ pub struct DocumentTypeInput {
     pub privacy_class: String,
     #[serde(default)]
     pub needs_verification: bool,
-    /// Giorni di anticipo degli avvisi, fra 0 e 365.
+    /// Giorni degli avvisi, fra -365 e 365: prima della scadenza, o dopo se negativi.
     pub reminder_days: Vec<i32>,
     pub active: bool,
 }

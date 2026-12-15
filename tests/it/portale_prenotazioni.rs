@@ -142,9 +142,11 @@ async fn dettaglio_proprio_altrui_404_e_annullo_con_la_regola(app: laravel::Appl
         &c,
         "POST",
         "/api/payments",
-        Some(json!({"payer_person_id": mom, "method": "cash", "amount_cents": 2000,
+        Some(
+            json!({"payer_person_id": mom, "method": "cash", "amount_cents": 2000,
                     "received_on": app::tenancy::today_offline(),
-                    "installment_ids": [money["charges"][0]["installments"][0]["id"]]})),
+                    "installment_ids": [money["charges"][0]["installments"][0]["id"]]}),
+        ),
     )
     .await;
     assert_eq!(r.status, 201, "{}", r.body);

@@ -104,6 +104,19 @@ async fn certificato_in_scadenza(app: laravel::Application) {
     app::actions::documents::send_reminders().await.unwrap();
     assert_eq!(messages().await, 1, "una volta sola");
 
+    // l'anteprima: col giorno 0 fra quindici giorni, e a chi arriva
+    let preview = |body: Value| call(&ctx, &c, "POST", "/api/reminders/preview", Some(body));
+    let next = preview(json!({"days": 15})).await;
+    assert_eq!(next.body.as_array().unwrap().len(), 1, "{}", next.body);
+    assert_eq!(next.body[0]["on"], json!(today + Duration::days(15)));
+    assert_eq!(next.body[0]["template"], "document-expiring");
+    assert_eq!(next.body[0]["recipients"], json!(["ada.sole@example.org"]));
+    // i giorni che si stanno scrivendo contano al posto dei salvati, senza mandare nulla
+    let draft =
+        preview(json!({"days": 0, "document_type_id": certificato, "reminder_days": [16]})).await;
+    assert_eq!(draft.body.as_array().unwrap().len(), 1, "{}", draft.body);
+    assert_eq!(messages().await, 1);
+
     // rinnovato: il semaforo torna verde
     id(&call(
         &ctx,

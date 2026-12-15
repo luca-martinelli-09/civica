@@ -150,6 +150,7 @@ pub const AREAS: [(&str, &[&str]); 8] = [
             "/charges",
             "/installments",
             "/installment-plans",
+            "/reminders",
             "/bookings/*/payments",
             "/bank",
             "/cash",

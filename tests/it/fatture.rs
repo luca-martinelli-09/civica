@@ -791,4 +791,63 @@ async fn fatture_col_prefisso_e_numero_iniziale(app: laravel::Application) {
     // senza prefisso si riprende la serie di prima
     ok(set_prefix("").await);
     assert_eq!(issue().await["number"], format!("{year}/0002"));
+
+    // il riepilogo per il commercialista: la serie BSO parte da 40 e ha un buco dopo la ripartenza
+    ok(set_prefix("bso").await);
+    ok(call(&ctx, &c, "PUT", &counter, Some(json!({"next": 44}))).await);
+    issue().await;
+    let period = format!("legal_entity_id={entity}&from={year}-01-01&to={year}-12-31");
+    let series = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/fiscal/series?{period}"),
+        None,
+    )
+    .await);
+    let of = |kind: &str, code: &str| {
+        series
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["kind"] == kind && s["series"] == code)
+            .unwrap_or_else(|| panic!("{kind} {code}: {series}"))
+            .clone()
+    };
+    let bso = of("invoice", "BSO");
+    assert_eq!(bso["missing"], json!([{"from": 41, "to": 43}]));
+    assert_eq!(
+        (&bso["starts_at"], &bso["count"], &bso["total_cents"]),
+        (&json!(40), &json!(2), &json!(162_000))
+    );
+    let plain = of("invoice", "");
+    assert_eq!(
+        (&plain["missing"], &plain["last"], &plain["out_of_order"]),
+        (&json!([]), &json!(2), &json!(0))
+    );
+    assert_eq!(of("credit_note", "fe")["total_cents"], -81_000);
+
+    // il registro in Excel: una riga per documento, con imponibile, IVA e lo storno in negativo
+    let path = format!("/api/lists/fiscal_documents/file?{period}&format=xlsx");
+    let rows = app::tabular::read(&call(&ctx, &c, "GET", &path, None).await.raw).unwrap();
+    assert_eq!(rows.len(), 7, "intestazione, cinque fatture e uno storno");
+    let at = |r: &Vec<app::tabular::Cell>, h: &str| {
+        let i = rows[0]
+            .iter()
+            .position(|c| app::actions::lists::text(c) == h)
+            .unwrap();
+        app::actions::lists::text(&r[i])
+    };
+    let note = rows
+        .iter()
+        .find(|r| at(r, "Tipo") == "Nota di credito")
+        .unwrap();
+    assert_eq!(
+        (at(note, "Imponibile"), at(note, "IVA"), at(note, "Totale")),
+        ("-700".into(), "-110".into(), "-810".into())
+    );
+    assert_eq!(at(note, "Riferito a"), format!("BSO-{year}/0040"));
+    let path = format!("/api/lists/fiscal_series/file?{period}&format=csv");
+    let csv = String::from_utf8(call(&ctx, &c, "GET", &path, None).await.raw.to_vec()).unwrap();
+    assert!(csv.contains("41-43"), "{csv}");
 }

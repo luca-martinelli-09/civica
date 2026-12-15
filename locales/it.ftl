@@ -87,6 +87,14 @@ document-expiring-body =
     Per continuare le attività senza interruzioni, rinnovalo e consegnalo alla segreteria.
 
     { $tenant }
+document-expired-subject = { $document } di { $person } scaduto · { $tenant }
+document-expired-body =
+    Ciao { $name },
+
+    { $document } di { $person } è scaduto il { $date }.
+    Per riprendere o continuare le attività, rinnovalo e consegnalo alla segreteria. Se l'hai già consegnato, ignora questo messaggio.
+
+    { $tenant }
 export-persons-title = Elenco delle persone
 signature-needed-subject = Serve la tua firma per { $ward } · { $tenant }
 signature-needed-body =
@@ -305,6 +313,8 @@ notice-account-email-change-name = Avviso di cambio dell'email di accesso
 notice-account-email-change-description = All'email di accesso di adesso, quando si chiede di accedere con un'altra.
 notice-account-password-changed-name = Password cambiata
 notice-account-password-changed-description = A chi ha appena cambiato la password dal portale: un avviso, nel caso non sia stato lui.
+notice-document-expired-name = Documento scaduto
+notice-document-expired-description = Avvisa che un documento (es. il certificato medico) è scaduto e non è stato rinnovato.
 notice-document-expiring-name = Documento in scadenza
 notice-document-expiring-description = Avvisa che un documento (es. il certificato medico) sta per scadere e va rinnovato.
 notice-enrollment-summary-name = Riepilogo dell'iscrizione

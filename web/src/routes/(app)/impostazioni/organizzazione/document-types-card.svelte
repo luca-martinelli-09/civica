@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
@@ -12,6 +13,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { documentDays } from '#lib/reminders.js';
 	import { slug } from '#lib/slug.js';
 
 	let { types }: { types: Schemas['DocumentType'][] } = $props();
@@ -19,8 +21,6 @@
 	let open = $state(false);
 	let editing = $state<string | null>(null);
 	let codeTouched = $state(false);
-	/** I giorni di avviso si scrivono separati da virgola: "30, 15, 0". */
-	let days = $state('30, 15, 0');
 	let form = $state<Schemas['DocumentTypeInput']>(blank());
 
 	function blank(): Schemas['DocumentTypeInput'] {
@@ -39,22 +39,13 @@
 		editing = t?.id ?? null;
 		codeTouched = !!t;
 		form = t ? { ...t } : blank();
-		days = form.reminder_days.join(', ');
 		open = true;
 	}
 
 	function save() {
-		const body = {
-			...form,
-			reminder_days: days
-				.split(',')
-				.map((d) => d.trim())
-				.filter(Boolean)
-				.map(Number)
-		};
 		return editing
-			? api(`/document-types/${editing}`, { method: 'PUT', body })
-			: api('/document-types', { method: 'POST', body });
+			? api(`/document-types/${editing}`, { method: 'PUT', body: form })
+			: api('/document-types', { method: 'POST', body: form });
 	}
 
 	type T = Schemas['DocumentType'];
@@ -66,9 +57,7 @@
 </script>
 
 {#snippet nameCell(t: T)}<span class="font-medium">{t.name}</span>{/snippet}
-{#snippet remindersCell(t: T)}{t.has_expiry
-		? m.doctypes_reminders({ days: t.reminder_days.join(', ') })
-		: '—'}{/snippet}
+{#snippet remindersCell(t: T)}{(t.has_expiry && documentDays(t.reminder_days)) || '—'}{/snippet}
 {#snippet privacyCell(t: T)}
 	{#if t.privacy_class === 'special'}<Badge variant="outline">{m.privacy_special()}</Badge
 		>{:else}{m.privacy_common()}{/if}
@@ -78,7 +67,12 @@
 {/snippet}
 
 <PageSection bare title={m.doctypes_title()}>
-	{#snippet description()}{m.doctypes_description()}{/snippet}
+	{#snippet description()}
+		{m.doctypes_description()}
+		<a class="underline underline-offset-4" href={resolve('/(app)/impostazioni/promemoria')}
+			>{m.nav_reminders()}</a
+		>
+	{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
@@ -124,13 +118,6 @@
 				>{m.doctypes_has_expiry()}</Field.FieldLabel
 			>
 		</Field.Field>
-		{#if form.has_expiry}
-			<Field.Field>
-				<Field.FieldLabel for="dt-days">{m.doctypes_days()}</Field.FieldLabel>
-				<Input id="dt-days" inputmode="numeric" bind:value={days} />
-				<Field.FieldDescription>{m.doctypes_days_hint()}</Field.FieldDescription>
-			</Field.Field>
-		{/if}
 		<Field.Field>
 			<Field.FieldLabel for="dt-privacy">{m.field_privacy()}</Field.FieldLabel>
 			<Choice

@@ -87,6 +87,14 @@ document-expiring-body =
     Um die Aktivitäten ohne Unterbrechung fortzusetzen, erneuern Sie es bitte und geben Sie es im Sekretariat ab.
 
     { $tenant }
+document-expired-subject = { $document } von { $person } ist abgelaufen · { $tenant }
+document-expired-body =
+    Hallo { $name },
+
+    { $document } von { $person } ist am { $date } abgelaufen.
+    Um die Aktivitäten fortzusetzen, erneuern Sie es bitte und geben Sie es im Sekretariat ab. Falls das bereits geschehen ist, ignorieren Sie diese Nachricht.
+
+    { $tenant }
 export-persons-title = Personenverzeichnis
 signature-needed-subject = Ihre Unterschrift ist erforderlich für { $ward } · { $tenant }
 signature-needed-body =
@@ -305,6 +313,8 @@ notice-account-email-change-name = Hinweis auf Änderung der Anmelde-E-Mail
 notice-account-email-change-description = An die aktuelle Anmelde-E-Mail, wenn eine andere angefragt wird.
 notice-account-password-changed-name = Passwort geändert
 notice-account-password-changed-description = An wer gerade das Passwort im Portal geändert hat: ein Hinweis, falls es nicht die Person selbst war.
+notice-document-expired-name = Dokument abgelaufen
+notice-document-expired-description = Meldet, dass ein Dokument (z. B. das ärztliche Attest) abgelaufen ist und nicht erneuert wurde.
 notice-document-expiring-name = Dokument läuft ab
 notice-document-expiring-description = Meldet, dass ein Dokument (z. B. das ärztliche Attest) bald abläuft und erneuert werden muss.
 notice-enrollment-summary-name = Anmeldeübersicht

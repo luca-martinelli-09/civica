@@ -38,18 +38,18 @@ use crate::http::handlers::{
     expense_claim_decisions, expense_claims, expenses, export_run_files, export_runs,
     export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
     family_signup_settings, family_signups, fiscal_credit_notes, fiscal_document_archives,
-    fiscal_document_emails, fiscal_document_reissues, fiscal_documents, governance_catalog,
-    governance_warnings, guardianship_endings, guardianships, handoff_checks, handoff_redemptions,
-    handoffs, holidays, home, home_layout, import_mappings, import_reversals, import_runs, imports,
-    inbound_hook_calls, inbound_hooks, inherited_offer_types, installment_plans,
-    insurance_policies, inventory_scans, inventory_session_closures, inventory_session_reports,
-    inventory_sessions, invitation_acceptances, invoice_counters, invoice_draft_issuances,
-    invoice_draft_pdfs, invoice_drafts, invoice_xmls, invoices, issued_document_pdfs,
-    issued_document_signatures, lapsing_memberships, legal_entities, list_files, list_previews,
-    lists, loan_request_decisions, loan_requests, login_failures, magic_link_confirmations,
-    magic_links, me, members, membership_application_decisions, membership_application_payments,
-    membership_application_signatures, membership_applications, membership_book,
-    membership_categories, membership_fees, membership_numbers,
+    fiscal_document_emails, fiscal_document_reissues, fiscal_documents, fiscal_series,
+    governance_catalog, governance_warnings, guardianship_endings, guardianships, handoff_checks,
+    handoff_redemptions, handoffs, holidays, home, home_layout, import_mappings, import_reversals,
+    import_runs, imports, inbound_hook_calls, inbound_hooks, inherited_offer_types,
+    installment_plans, insurance_policies, inventory_scans, inventory_session_closures,
+    inventory_session_reports, inventory_sessions, invitation_acceptances, invoice_counters,
+    invoice_draft_issuances, invoice_draft_pdfs, invoice_drafts, invoice_xmls, invoices,
+    issued_document_pdfs, issued_document_signatures, lapsing_memberships, legal_entities,
+    list_files, list_previews, lists, loan_request_decisions, loan_requests, login_failures,
+    magic_link_confirmations, magic_links, me, members, membership_application_decisions,
+    membership_application_payments, membership_application_signatures, membership_applications,
+    membership_book, membership_categories, membership_fees, membership_numbers,
     membership_period_charge_candidates, membership_period_charges, membership_periods,
     membership_ratifications, membership_renewals, membership_status_rules, membership_statuses,
     membership_types, memberships, merge_reversals, merges, movement_classifications,
@@ -99,14 +99,14 @@ use crate::http::handlers::{
     public_documents, public_exports, public_offers, public_space_slots, public_transparency,
     public_unsubscribes, public_widget_origins, public_widgets, query_catalog, query_files,
     query_previews, receipt_counters, recovery_grants, relation_types, relationship_types,
-    resolved_terms, revenue_categories, revenue_natures, revenue_overview, role_assignment_endings,
-    role_assignments, roles, safeguarding, safeguarding_channels, safeguarding_officers,
-    safeguarding_report_statuses, safeguarding_reports, search, seasons, section_revenue,
-    section_revenue_exports, seen_notifications, sent_email_cancellations, sent_email_resends,
-    sent_email_retries, sent_emails, sessions, signups, site, space_booking_exports,
-    space_booking_settings, space_checkin_lists, space_closures, space_days, space_occupations,
-    space_slots, spaces, sso_dev, sso_logins, sso_providers, staff_hours, staff_roles,
-    staff_thresholds, standing_group_member_changes, standing_group_member_endings,
+    reminder_previews, resolved_terms, revenue_categories, revenue_natures, revenue_overview,
+    role_assignment_endings, role_assignments, roles, safeguarding, safeguarding_channels,
+    safeguarding_officers, safeguarding_report_statuses, safeguarding_reports, search, seasons,
+    section_revenue, section_revenue_exports, seen_notifications, sent_email_cancellations,
+    sent_email_resends, sent_email_retries, sent_emails, sessions, signups, site,
+    space_booking_exports, space_booking_settings, space_checkin_lists, space_closures, space_days,
+    space_occupations, space_slots, spaces, sso_dev, sso_logins, sso_providers, staff_hours,
+    staff_roles, staff_thresholds, standing_group_member_changes, standing_group_member_endings,
     standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure, tags,
     task_files, task_moves, task_statuses, tax_codes, tax_rules, tax_summaries,
     tax_summary_exports, teaching, template_texts, tenant_exports, tenant_language, tenant_modules,
@@ -669,6 +669,7 @@ fn routes_3() -> Api {
         .routes(routes!(portal_recoveries::index))
         .routes(routes!(recovery_grants::store))
         .routes(routes!(section_revenue::index))
+        .routes(routes!(fiscal_series::index))
         .routes(routes!(section_revenue_exports::show))
         .routes(routes!(revenue_overview::show))
         .routes(routes!(webhooks::index, webhooks::store))
@@ -765,6 +766,7 @@ fn routes_4() -> Api {
         .routes(routes!(open_cash::show))
         .routes(routes!(cash_closings::store, cash_closings::index))
         .routes(routes!(due_installments::index))
+        .routes(routes!(reminder_previews::store))
         .routes(routes!(person_credit::index))
         .routes(routes!(payment_refunds::store))
         .routes(routes!(price_rules::index, price_rules::update))

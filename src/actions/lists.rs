@@ -159,6 +159,20 @@ pub(crate) const LISTS: &[List] = &[
         required: &["legal_entity", "period"],
     },
     List {
+        code: "fiscal_documents",
+        label: "Ricevute e fatture",
+        permission: PAYMENT_RECORD,
+        filters: &["legal_entity", "period"],
+        required: &["period"],
+    },
+    List {
+        code: "fiscal_series",
+        label: "Serie di ricevute e fatture",
+        permission: PAYMENT_RECORD,
+        filters: &["legal_entity", "period"],
+        required: &["period"],
+    },
+    List {
         code: "relationships",
         label: "Rapporti",
         permission: PERSON_READ,
@@ -281,6 +295,15 @@ pub(crate) async fn build(
                 to.ok_or_else(|| required("period"))?,
             )
             .await
+        }
+        "fiscal_documents" | "fiscal_series" => {
+            let from = from.ok_or_else(|| required("period"))?;
+            let to = to.ok_or_else(|| required("period"))?;
+            if code == "fiscal_series" {
+                crate::actions::fiscal_register::series_table(p.legal_entity_id, from, to).await
+            } else {
+                crate::actions::fiscal_register::documents_table(p.legal_entity_id, from, to).await
+            }
         }
         "relationships" => {
             let f = crate::actions::relationships::RelationshipFilter {

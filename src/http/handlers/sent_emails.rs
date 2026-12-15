@@ -34,7 +34,7 @@ pub struct SentEmailQuery {
     /// `queued`, `sent`, `failed`, `bounced`, `cancelled`, `skipped`.
     #[param(nullable)]
     pub status: Option<String>,
-    /// Il tipo (`booking`, `document-email`…).
+    /// Il tipo (`booking`, `document-email`…), o più d'uno separati da virgola.
     #[param(nullable)]
     pub template: Option<String>,
     /// Testo cercato in destinatario, oggetto e nome della persona.

@@ -35,7 +35,7 @@ fn check_type(t: &DocumentTypeInput) -> Result<(String, String), AppError> {
     }
     let name = t.name.trim();
     if !matches!(t.privacy_class.as_str(), "common" | "special")
-        || t.reminder_days.iter().any(|d| !(0..=365).contains(d))
+        || t.reminder_days.iter().any(|d| !(-365..=365).contains(d))
     {
         return Err(AppError::DocumentTypeInvalid);
     }

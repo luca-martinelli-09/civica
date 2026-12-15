@@ -1324,6 +1324,27 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
     app::actions::dunning::send_notices().await.unwrap();
     assert_eq!(emails(tenant).await, ["installment-due"]);
 
+    // l'anteprima con una politica da provare: il sollecito fra tre giorni; il promemoria è già partito
+    let preview = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/reminders/preview",
+        Some(json!({"days": 7, "legal_entity_id": entity,
+                    "policy": {"reminders": [{"days_before": 0}], "notices": [{"days_after": 3}]}})),
+    )
+    .await);
+    let mine: Vec<&Value> = preview
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["person_id"] == ada.as_str())
+        .collect();
+    assert_eq!(mine.len(), 1, "{preview}");
+    assert_eq!(mine[0]["template"], "installment-overdue");
+    assert_eq!(mine[0]["recipients"], json!(["ada.coro@example.org"]));
+    assert_eq!(mine[0]["left_cents"], 4000);
+
     // dieci giorni dopo: sollecito, e la rata è da segnalare al responsabile
     tenancy::run(tenant, async || {
         Installment::query()

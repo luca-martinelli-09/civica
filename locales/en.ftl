@@ -87,6 +87,14 @@ document-expiring-body =
     To keep taking part without interruptions, renew it and hand it to the office.
 
     { $tenant }
+document-expired-subject = { $person }'s { $document } has expired · { $tenant }
+document-expired-body =
+    Hello { $name },
+
+    { $person }'s { $document } expired on { $date }.
+    To resume or keep taking part, renew it and hand it to the office. If you already did, ignore this message.
+
+    { $tenant }
 export-persons-title = People list
 signature-needed-subject = Your signature is needed for { $ward } · { $tenant }
 signature-needed-body =
@@ -305,6 +313,8 @@ notice-account-email-change-name = Sign-in email change notice
 notice-account-email-change-description = To the current sign-in email, when someone asks to sign in with another one.
 notice-account-password-changed-name = Password changed
 notice-account-password-changed-description = To whoever just changed their password from the portal: a notice, in case it wasn't them.
+notice-document-expired-name = Document expired
+notice-document-expired-description = Warns that a document (e.g. the medical certificate) has expired and has not been renewed.
 notice-document-expiring-name = Document expiring
 notice-document-expiring-description = Warns that a document (e.g. the medical certificate) is about to expire and must be renewed.
 notice-enrollment-summary-name = Enrolment summary

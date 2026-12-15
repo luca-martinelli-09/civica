@@ -38,7 +38,7 @@
 			key: 'tipo',
 			label: m.se_kind(),
 			icon: MailIcon,
-			kind: 'select',
+			kind: 'multi',
 			options: data.emails.kinds.map((k) => ({ value: k.code, label: k.name }))
 		},
 		{

@@ -64,6 +64,8 @@
 		movements: m.exp_list_movements,
 		deductions: m.exp_list_deductions,
 		section_revenue: m.exp_list_section_revenue,
+		fiscal_documents: m.exp_list_fiscal_documents,
+		fiscal_series: m.exp_list_fiscal_series,
 		relationships: m.exp_list_relationships,
 		bookings: m.exp_list_bookings,
 		query: m.qx_list

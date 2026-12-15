@@ -10,19 +10,14 @@
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import EuroIcon from '@lucide/svelte/icons/euro';
 	import SirenIcon from '@lucide/svelte/icons/siren';
-	import { api, type Schemas } from '#lib/api.js';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import type { Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { NumberField } from '#lib/components/ui/number-field/index.js';
-	import SwitchField from '#lib/components/app/switch-field.svelte';
-	import Choice from '#lib/components/app/choice.svelte';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money, toCents } from '#lib/revenue.js';
+	import { policyText } from '#lib/reminders.js';
+	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -63,70 +58,6 @@
 		]
 	};
 	// filtri e ordine li applica l'API, su tutte le pagine
-
-	type Policy = {
-		reminders?: { days_before: number }[];
-		notices?: { days_after: number }[];
-		escalate_after_days?: number | null;
-		late_fee?: { after_days: number; amount_cents?: number; percent?: number } | null;
-	};
-	const policy = $derived((data.policy ?? {}) as Policy);
-	const list = (xs: number[] | undefined) => (xs ?? []).join(', ');
-	const parse = (s: string) =>
-		s
-			.split(/[\s,;]+/)
-			.filter(Boolean)
-			.map(Number)
-			.filter((n) => Number.isInteger(n));
-
-	let open = $state(false);
-	// segnalazione al responsabile e mora: nascoste finché non servono
-	let advanced = $state(false);
-	let form = $state({
-		reminders: '',
-		notices: '',
-		escalate: '',
-		feeAfter: '',
-		feeValue: '',
-		feeUnit: 'eur'
-	});
-	function edit() {
-		form = {
-			reminders: list(policy.reminders?.map((r) => r.days_before)),
-			notices: list(policy.notices?.map((n) => n.days_after)),
-			escalate: policy.escalate_after_days?.toString() ?? '',
-			feeAfter: policy.late_fee?.after_days.toString() ?? '',
-			feeValue:
-				policy.late_fee?.percent != null
-					? String(policy.late_fee.percent)
-					: policy.late_fee?.amount_cents != null
-						? String(policy.late_fee.amount_cents / 100)
-						: '',
-			feeUnit: policy.late_fee?.percent != null ? 'pct' : 'eur'
-		};
-		advanced = !!(form.escalate || form.feeAfter);
-		open = true;
-	}
-	const save = () =>
-		api(`/legal-entities/${data.entity}/dunning-policy`, {
-			method: 'PUT',
-			body: {
-				policy: {
-					reminders: parse(form.reminders).map((d) => ({ days_before: d })),
-					notices: parse(form.notices).map((d) => ({ days_after: d })),
-					escalate_after_days: form.escalate ? Number(form.escalate) : null,
-					late_fee:
-						form.feeAfter && form.feeValue
-							? form.feeUnit === 'pct'
-								? { after_days: Number(form.feeAfter), percent: Number(form.feeValue) }
-								: {
-										after_days: Number(form.feeAfter),
-										amount_cents: toCents(form.feeValue)
-									}
-							: null
-				}
-			}
-		});
 </script>
 
 {#snippet personCell(d: Due)}
@@ -191,78 +122,10 @@
 <Pagination total={data.due.total} perPage={data.due.per_page} />
 
 <PageSection title={m.due_policy()}>
-	{#snippet description()}
-		{#if data.policy}
-			{m.due_policy_summary({
-				reminders: list(policy.reminders?.map((r) => r.days_before)) || '—',
-				notices: list(policy.notices?.map((n) => n.days_after)) || '—'
-			})}
-			{#if policy.escalate_after_days}
-				{m.due_policy_escalate({ days: policy.escalate_after_days })}
-			{/if}
-			{#if policy.late_fee}
-				{m.due_policy_late_fee({
-					amount:
-						policy.late_fee.percent != null
-							? `${policy.late_fee.percent}%`
-							: money(policy.late_fee.amount_cents ?? 0),
-					days: policy.late_fee.after_days
-				})}
-			{/if}
-		{:else}
-			{m.due_policy_none()}
-		{/if}
-	{/snippet}
+	{#snippet description()}{policyText(data.policy) || m.due_policy_none()}{/snippet}
 	{#snippet action()}
-		<Button variant="outline" onclick={edit} disabled={!data.entity}>{m.due_policy_edit()}</Button>
+		<Button variant="outline" href={resolve('/(app)/impostazioni/promemoria')}>
+			{m.due_policy_edit()}
+		</Button>
 	{/snippet}
 </PageSection>
-
-<FormDialog bind:open title={m.due_policy()} onsubmit={save}>
-	<Field.FieldGroup>
-		<Field.Field>
-			<Field.FieldLabel for="policy-reminders">{m.due_reminders()}</Field.FieldLabel>
-			<Input id="policy-reminders" placeholder="7, 1" bind:value={form.reminders} />
-			<Field.FieldDescription>{m.due_reminders_hint()}</Field.FieldDescription>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="policy-notices">{m.due_notices()}</Field.FieldLabel>
-			<Input id="policy-notices" placeholder="7, 30" bind:value={form.notices} />
-			<Field.FieldDescription>{m.due_notices_hint()}</Field.FieldDescription>
-		</Field.Field>
-		<SwitchField id="policy-advanced" label={m.due_advanced()} bind:checked={advanced} />
-		<Field.Field hidden={!advanced}>
-			<Field.FieldLabel for="policy-escalate">{m.due_escalate()}</Field.FieldLabel>
-			<NumberField id="policy-escalate" min={1} bind:value={form.escalate} />
-			<Field.FieldDescription>{m.due_escalate_hint()}</Field.FieldDescription>
-		</Field.Field>
-		<div class="grid grid-cols-3 gap-3" hidden={!advanced}>
-			<Field.Field>
-				<Field.FieldLabel for="policy-fee-after">{m.due_late_fee_after()}</Field.FieldLabel>
-				<NumberField class="w-full" id="policy-fee-after" min={1} bind:value={form.feeAfter} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="policy-fee-amount">{m.due_late_fee_amount()}</Field.FieldLabel>
-				<Input
-					id="policy-fee-amount"
-					type="number"
-					min="0.01"
-					step="0.01"
-					required={!!form.feeAfter}
-					bind:value={form.feeValue}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="policy-fee-unit">{m.due_late_fee_unit()}</Field.FieldLabel>
-				<Choice
-					id="policy-fee-unit"
-					items={[
-						{ value: 'eur', label: '€' },
-						{ value: 'pct', label: m.due_late_fee_percent() }
-					]}
-					bind:value={form.feeUnit}
-				/>
-			</Field.Field>
-		</div>
-	</Field.FieldGroup>
-</FormDialog>
