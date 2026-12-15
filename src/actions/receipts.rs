@@ -364,14 +364,20 @@ pub const DONATION_HTML: &str = r#"<style>
 {% if stamp_duty %}<p class="deduction">{{ stamp_duty.wording }}</p>{% endif %}
 <footer class="muted">{% if verify_qr %}<div style="width:22mm">{{ verify_qr }}</div>{% endif %}Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</footer>"#;
 
-/// Il numero che avrà la prossima ricevuta della serie nell'anno.
-pub(crate) async fn next_number(entity: Uuid, series: &str, year: i16) -> Result<i32, AppError> {
+/// Il numero che avrà il prossimo documento del tipo (`receipt`, `invoice`) e della serie nell'anno.
+pub(crate) async fn next_number(
+    entity: Uuid,
+    kind: &str,
+    series: &str,
+    year: i16,
+) -> Result<i32, AppError> {
     // SQL: l'ultimo numero del contatore, se c'è
     let last: Option<(i32,)> = crate::sql::query(
         "select last_number from document_counter
-         where legal_entity_id = $1 and kind = 'receipt' and series = $2 and year = $3",
+         where legal_entity_id = $1 and kind = $2 and series = $3 and year = $4",
     )
     .bind(entity)
+    .bind(kind)
     .bind(series)
     .bind(year)
     .optional()
@@ -379,28 +385,33 @@ pub(crate) async fn next_number(entity: Uuid, series: &str, year: i16) -> Result
     Ok(last.map_or(0, |l| l.0) + 1)
 }
 
-/// Fa ripartire la serie delle ricevute dell'anno da `next`, per seguire una numerazione tenuta
-/// altrove; solo in avanti, mai sotto l'ultimo numero emesso.
+/// Fa ripartire la serie dell'anno da `next`, per seguire una numerazione tenuta altrove; solo in
+/// avanti, mai sotto l'ultimo numero emesso: `false` se sarebbe tornata indietro.
 pub(crate) async fn start_at(
     entity: Uuid,
+    kind: &str,
     series: &str,
     year: i16,
     next: i32,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
+    if !(1..=999_999).contains(&next) {
+        return Ok(false);
+    }
     // SQL: upsert che sposta il contatore solo in avanti; nessuna riga = sarebbe tornato indietro
     let moved: Option<(i32,)> = crate::sql::query(
         "insert into document_counter (legal_entity_id, kind, series, year, last_number)
-         values ($1, 'receipt', $2, $3, $4)
+         values ($1, $2, $3, $4, $5)
          on conflict (tenant_id, legal_entity_id, kind, series, year)
              do update set last_number = excluded.last_number
              where document_counter.last_number <= excluded.last_number
          returning last_number",
     )
     .bind(entity)
+    .bind(kind)
     .bind(series)
     .bind(year)
     .bind(next - 1)
     .optional()
     .await?;
-    moved.map(|_| ()).ok_or(AppError::ReceiptCounterBackwards)
+    Ok(moved.is_some())
 }

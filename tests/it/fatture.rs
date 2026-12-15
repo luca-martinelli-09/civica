@@ -699,3 +699,96 @@ async fn righe_e_collegamenti_dei_documenti(app: laravel::Application) {
     .await;
     assert_eq!(r.status, 404, "{}", r.body);
 }
+
+#[laravel::test]
+async fn fatture_col_prefisso_e_numero_iniziale(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let (c, entity, bar) = issuer(&ctx).await;
+    let entity = entity.as_str().unwrap().to_owned();
+    let path = format!("/api/legal-entities/{entity}");
+    let set_prefix = async |prefix: &str| {
+        let body = json!({"code": "ssd", "name": "SSD Nuoto & Co", "legal_form": "ssd",
+            "tax_code": "07654321012", "vat_number": "07654321012",
+            "address": "Via Roma 1, 37060 Sona (VR)", "fiscal_year_start_month": 1,
+            "invoice_prefix": prefix});
+        call(&ctx, &c, "PUT", &path, Some(body)).await
+    };
+    let issue = async || {
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/invoices",
+            Some(json!({"legal_entity_id": entity, "party_id": bar, "lines": lines()})),
+        )
+        .await)
+    };
+    let next = async || {
+        ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == entity.as_str())
+            .unwrap()["next_invoice_number"]
+            .clone()
+    };
+    let plain = issue().await;
+    let year = plain["issued_on"].as_str().unwrap()[..4].to_owned();
+    assert_eq!(plain["number"], format!("{year}/0001"));
+
+    // al più 8: con anno e numero la fattura elettronica ne ammette 20
+    let long = set_prefix("ABCDEFGHI").await;
+    assert_eq!(
+        long.body["error"]["code"],
+        "legal_entity.invoice_prefix_invalid"
+    );
+    ok(set_prefix(" bso ").await);
+    assert_eq!(next().await, format!("BSO-{year}/0001"));
+    let counter = format!("{path}/invoice-counter");
+    ok(call(&ctx, &c, "PUT", &counter, Some(json!({"next": 40}))).await);
+    let first = issue().await;
+    assert_eq!(first["number"], format!("BSO-{year}/0040"));
+    let back = call(&ctx, &c, "PUT", &counter, Some(json!({"next": 40}))).await;
+    assert_eq!(
+        (back.status.as_u16(), back.body["error"]["code"].as_str()),
+        (409, Some("legal_entity.invoice_counter_backwards"))
+    );
+
+    // il numero è nell'XML, e il progressivo d'invio non si ripete cambiando prefisso
+    ok(set_prefix("ALTRO").await);
+    let second = issue().await;
+    assert_eq!(second["number"], format!("ALTRO-{year}/0001"));
+    let xml = async |i: &Value| {
+        let path = format!("/api/invoices/{}/xml", i["id"].as_str().unwrap());
+        String::from_utf8(call(&ctx, &c, "GET", &path, None).await.raw.to_vec()).unwrap()
+    };
+    let sent = [xml(&plain).await, xml(&first).await, xml(&second).await];
+    assert!(sent[1].contains(&format!("<Numero>BSO-{year}/0040</Numero>")));
+    let yy = &year[2..];
+    for (x, progressive) in sent.iter().zip(["00001", "F00001", "F00002"]) {
+        let wanted = progressive.replacen("0", &format!("{yy}0"), 1);
+        assert!(
+            x.contains(&format!("<ProgressivoInvio>{wanted}</ProgressivoInvio>")),
+            "{wanted}: {x}"
+        );
+    }
+
+    // la nota di credito resta nel suo sezionale e cita la fattura col prefisso
+    let note = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!(
+            "/api/fiscal-documents/{}/credit-note",
+            first["id"].as_str().unwrap()
+        ),
+        Some(json!({"reason": "Errore"})),
+    )
+    .await);
+    assert_eq!(note["number"], format!("NC{year}/0001"));
+    assert!(xml(&note).await.contains(&format!("BSO-{year}/0040")));
+
+    // senza prefisso si riprende la serie di prima
+    ok(set_prefix("").await);
+    assert_eq!(issue().await["number"], format!("{year}/0002"));
+}

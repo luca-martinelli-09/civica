@@ -14419,7 +14419,7 @@
             }
           },
           "400": {
-            "description": "`structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `legal_entity.receipt_prefix_invalid`, `structure.dates_invalid`",
+            "description": "`structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `legal_entity.receipt_prefix_invalid`, `legal_entity.invoice_prefix_invalid`, `structure.dates_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -14925,6 +14925,66 @@
           },
           "400": {
             "description": "`price.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/legal-entities/{legal_entity}/invoice-counter": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Fa ripartire le fatture dell'anno, nella serie del prefisso salvato, dal numero dato: per\nseguire una numerazione tenuta altrove. Solo in avanti. Permesso `structure.manage`.",
+        "operationId": "invoice_counters.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceCounterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Impostato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`legal_entity.invoice_counter_backwards`: sotto l'ultimo numero emesso, o fuori da 1-999999",
             "content": {
               "application/json": {
                 "schema": {
@@ -49682,6 +49742,19 @@
           }
         }
       },
+      "InvoiceCounterInput": {
+        "type": "object",
+        "required": [
+          "next"
+        ],
+        "properties": {
+          "next": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Il numero della prossima fattura dell'anno in corso."
+          }
+        }
+      },
       "InvoiceDraft": {
         "type": "object",
         "required": [
@@ -50091,6 +50164,8 @@
           "admits_entity_members",
           "receipt_prefix",
           "next_receipt_number",
+          "invoice_prefix",
+          "next_invoice_number",
           "registrations"
         ],
         "properties": {
@@ -50126,11 +50201,19 @@
             "type": "string",
             "format": "uuid"
           },
+          "invoice_prefix": {
+            "type": "string",
+            "description": "Prefisso delle fatture; vuoto = nessuno."
+          },
           "legal_form": {
             "type": "string"
           },
           "name": {
             "type": "string"
+          },
+          "next_invoice_number": {
+            "type": "string",
+            "description": "Il numero della prossima fattura dell'anno, col prefisso."
           },
           "next_receipt_number": {
             "type": "string",
@@ -50226,6 +50309,10 @@
           "fiscal_year_start_month": {
             "type": "integer",
             "format": "int32"
+          },
+          "invoice_prefix": {
+            "type": "string",
+            "description": "Prefisso delle fatture, come quello delle ricevute ma al più 8 caratteri; le note di credito\nelettroniche tengono la loro numerazione (NC)."
           },
           "legal_form": {
             "type": "string",

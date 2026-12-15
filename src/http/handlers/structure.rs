@@ -118,6 +118,10 @@ pub struct LegalEntity {
     pub receipt_prefix: String,
     /// Il numero della prossima ricevuta dell'anno, col prefisso.
     pub next_receipt_number: String,
+    /// Prefisso delle fatture; vuoto = nessuno.
+    pub invoice_prefix: String,
+    /// Il numero della prossima fattura dell'anno, col prefisso.
+    pub next_invoice_number: String,
     /// Stripe: assente = non collegata, falso = onboarding da completare, vero = incassa.
     pub stripe_charges_enabled: Option<bool>,
     pub registrations: Vec<Registration>,
@@ -151,10 +155,19 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
     let year = crate::tenancy::today().await?.year() as i16;
     let mut legal_entities = Vec::with_capacity(entities.len());
     for e in entities {
-        let next = crate::actions::receipts::next_number(e.id, &e.receipt_prefix, year).await?;
+        let next =
+            crate::actions::receipts::next_number(e.id, "receipt", &e.receipt_prefix, year).await?;
+        let next_invoice =
+            crate::actions::receipts::next_number(e.id, "invoice", &e.invoice_prefix, year).await?;
         legal_entities.push(LegalEntity {
             next_receipt_number: crate::actions::fiscal::label(&e.receipt_prefix, year, next),
             receipt_prefix: e.receipt_prefix,
+            next_invoice_number: crate::actions::fiscal::label(
+                &e.invoice_prefix,
+                year,
+                next_invoice,
+            ),
+            invoice_prefix: e.invoice_prefix,
             stripe_charges_enabled: stripe.iter().find(|(id, _)| *id == e.id).map(|s| s.1),
             registrations: e
                 .registrations

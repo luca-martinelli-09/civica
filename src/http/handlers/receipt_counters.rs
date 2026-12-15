@@ -32,12 +32,11 @@ pub async fn update(
     Valid(input): Valid<ReceiptCounterInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(LegalEntityPolicy::manage, ()).await?;
-    if !(1..=999_999).contains(&input.next) {
-        return Err(AppError::ReceiptCounterBackwards.into());
-    }
     let year = crate::tenancy::today().await?.year() as i16;
     let series = entity.receipt_prefix;
-    crate::actions::receipts::start_at(entity.id, &series, year, input.next).await?;
+    if !crate::actions::receipts::start_at(entity.id, "receipt", &series, year, input.next).await? {
+        return Err(AppError::ReceiptCounterBackwards.into());
+    }
     events::emit(
         "legal_entity.receipt_counter_set",
         "legal_entity",

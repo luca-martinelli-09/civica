@@ -35,6 +35,9 @@ pub struct LegalEntity {
     /// Prefisso delle ricevute, la loro serie: vuoto = nessuno.
     #[default]
     pub receipt_prefix: String,
+    /// Prefisso delle fatture, la loro serie: vuoto = nessuno.
+    #[default]
+    pub invoice_prefix: String,
     #[default]
     pub created_at: Timestamp,
 

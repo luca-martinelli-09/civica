@@ -376,18 +376,28 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
     let today = crate::tenancy::today().await?;
     let issued_on = i.issued_on.map(to_naive).unwrap_or(today);
     let year = issued_on.year() as i16;
+    // SQL: il prefisso dell'entità è la serie; il lucchetto mette in fila le emissioni anche quando
+    // il prefisso cambia
+    let series: String = crate::sql::query(
+        "select invoice_prefix from legal_entity where id = $1 for no key update",
+    )
+    .bind(i.legal_entity_id)
+    .scalar_one()
+    .await?;
     // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico; preso
     // prima del controllo sulla data, così la riga della serie fa da lucchetto e due emissioni
     // insieme non danno numeri fuori dall'ordine delle date (un errore annulla tutto)
-    let number: i32 = crate::sql::query("select next_document_number($1, 'invoice', '', $2)")
+    let number: i32 = crate::sql::query("select next_document_number($1, 'invoice', $2, $3)")
         .bind(i.legal_entity_id)
+        .bind(&series)
         .bind(year)
         .scalar_one()
         .await?;
-    // la numerazione delle fatture segue le date: niente date future né prima dell'ultima fattura
+    // la numerazione di una serie segue le date: niente date future né prima della sua ultima fattura
     let last: Option<NaiveDate> = models::FiscalDocument::query()
         .filter(models::FiscalDocument::legal_entity_id.eq(i.legal_entity_id))
         .filter(models::FiscalDocument::kind.eq("invoice"))
+        .filter(models::FiscalDocument::series.eq(series.as_str()))
         .filter(models::FiscalDocument::year.eq(year))
         .max::<laravel::time::civil::Date>(models::FiscalDocument::issued_on)
         .await?
@@ -397,7 +407,8 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
             "data della fattura: non nel futuro né prima dell'ultima fattura emessa",
         ));
     }
-    let shown = crate::actions::fiscal::label("", year, number);
+    let shown = crate::actions::fiscal::label(&series, year, number);
+    let progressive = progressive(i.legal_entity_id, &series, year, number).await?;
     let total = total(&i.lines);
     // bollo sulle operazioni senza IVA, con la regola dell'entità
     let untaxed: i64 = i
@@ -413,7 +424,7 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
         "lines": i.lines,
         "stamp_duty": stamp,
         "invoice": {"number": shown, "date": issued_on.to_string(), "total": total, "tax_regime": regime,
-                    "progressive": format!("{:02}{number:05}", year % 100)},
+                    "progressive": progressive},
     });
     // si emette solo ciò che diventa un XML valido
     fattura_pa(&data).map_err(AppError::InvoiceInvalid)?;
@@ -426,6 +437,7 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
         id,
         legal_entity_id: i.legal_entity_id,
         kind: "invoice",
+        series: &series,
         year,
         number,
         issued_on: from_naive(issued_on),
@@ -444,6 +456,28 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
         issued_on,
         total_cents: total,
     })
+}
+
+/// Il progressivo d'invio dell'XML, che non si ripete fra le serie dell'entità: il numero, o con un
+/// prefisso il conto delle fatture dell'anno in tutte le serie con prefisso, dopo una «F».
+async fn progressive(
+    entity: Uuid,
+    series: &str,
+    year: i16,
+    number: i32,
+) -> Result<String, AppError> {
+    let yy = year % 100;
+    if series.is_empty() {
+        return Ok(format!("{yy:02}{number:05}"));
+    }
+    let before = models::FiscalDocument::query()
+        .filter(models::FiscalDocument::legal_entity_id.eq(entity))
+        .filter(models::FiscalDocument::kind.eq("invoice"))
+        .filter(models::FiscalDocument::series.ne(""))
+        .filter(models::FiscalDocument::year.eq(year))
+        .count()
+        .await?;
+    Ok(format!("F{yy:02}{:05}", before + 1))
 }
 
 /// Quanto resta da stornare di una fattura: il totale meno le sue note di credito (negative).

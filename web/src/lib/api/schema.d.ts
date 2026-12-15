@@ -4055,6 +4055,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legal-entities/{legal_entity}/invoice-counter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Fa ripartire le fatture dell'anno, nella serie del prefisso salvato, dal numero dato: per
+         *     seguire una numerazione tenuta altrove. Solo in avanti. Permesso `structure.manage`.
+         */
+        put: operations["invoice_counters.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/legal-entities/{legal_entity}/membership-status-rules": {
         parameters: {
             query?: never;
@@ -14187,6 +14207,13 @@ export interface components {
              */
             total_cents: number;
         };
+        InvoiceCounterInput: {
+            /**
+             * Format: int32
+             * @description Il numero della prossima fattura dell'anno in corso.
+             */
+            next: number;
+        };
         InvoiceDraft: {
             /** Format: uuid */
             id: string;
@@ -14351,8 +14378,12 @@ export interface components {
             fiscal_year_start_month: number;
             /** Format: uuid */
             id: string;
+            /** @description Prefisso delle fatture; vuoto = nessuno. */
+            invoice_prefix: string;
             legal_form: string;
             name: string;
+            /** @description Il numero della prossima fattura dell'anno, col prefisso. */
+            next_invoice_number: string;
             /** @description Il numero della prossima ricevuta dell'anno, col prefisso. */
             next_receipt_number: string;
             /** @description Come pagare, nel riepilogo che riceve chi si iscrive. */
@@ -14384,6 +14415,11 @@ export interface components {
             ets_branch?: boolean;
             /** Format: int32 */
             fiscal_year_start_month: number;
+            /**
+             * @description Prefisso delle fatture, come quello delle ricevute ma al più 8 caratteri; le note di credito
+             *     elettroniche tengono la loro numerazione (NC).
+             */
+            invoice_prefix?: string;
             /** @description Codice di `legal_forms`. */
             legal_form: string;
             name: string;
@@ -28339,7 +28375,7 @@ export interface operations {
                     "application/json": components["schemas"]["Saved"];
                 };
             };
-            /** @description `structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `legal_entity.receipt_prefix_invalid`, `structure.dates_invalid` */
+            /** @description `structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `legal_entity.receipt_prefix_invalid`, `legal_entity.invoice_prefix_invalid`, `structure.dates_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28673,6 +28709,48 @@ export interface operations {
             };
             /** @description `price.invalid` */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "invoice_counters.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceCounterInput"];
+            };
+        };
+        responses: {
+            /** @description Impostato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `legal_entity.invoice_counter_backwards`: sotto l'ultimo numero emesso, o fuori da 1-999999 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -168,6 +168,7 @@ pub mod inventory_session_closures;
 pub mod inventory_session_reports;
 pub mod inventory_sessions;
 pub mod invitation_acceptances;
+pub mod invoice_counters;
 pub mod invoice_draft_issuances;
 pub mod invoice_draft_pdfs;
 pub mod invoice_drafts;

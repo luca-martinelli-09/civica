@@ -52,6 +52,7 @@
 		admits_entity_members: e?.admits_entity_members ?? false,
 		payment_instructions: e?.payment_instructions ?? '',
 		receipt_prefix: e?.receipt_prefix ?? '',
+		invoice_prefix: e?.invoice_prefix ?? '',
 		registrations: (e?.registrations ?? []).map((r) => ({ ...r }))
 	});
 
@@ -60,14 +61,44 @@
 		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
 		{ label: m.nav_organization(), href: back }
 	];
+	/** Ricevute e fatture si numerano allo stesso modo: prefisso, prossimo numero e numero iniziale. */
+	const numberings = {
+		receipt: {
+			field: 'receipt_prefix',
+			next: 'next_receipt_number',
+			max: 10,
+			section: m.org_section_receipt_numbers,
+			prefix: m.org_receipt_prefix,
+			hint: m.org_receipt_prefix_hint,
+			nextLabel: m.org_receipt_next,
+			unsaved: m.org_receipt_prefix_unsaved,
+			dialog: m.org_receipt_next_dialog,
+			number: m.org_receipt_next_number
+		},
+		invoice: {
+			field: 'invoice_prefix',
+			next: 'next_invoice_number',
+			max: 8,
+			section: m.org_section_invoice_numbers,
+			prefix: m.org_invoice_prefix,
+			hint: m.org_invoice_prefix_hint,
+			nextLabel: m.org_invoice_next,
+			unsaved: m.org_invoice_prefix_unsaved,
+			dialog: m.org_invoice_next_dialog,
+			number: m.org_invoice_next_number
+		}
+	} as const;
+	type Numbering = keyof typeof numberings;
 	/** Il prefisso scritto è ancora quello salvato: l'anteprima e il numero iniziale valgono per lui. */
-	const samePrefix = $derived(
-		form.receipt_prefix.trim().toUpperCase() === (data.entity?.receipt_prefix ?? '')
-	);
+	const samePrefix = (kind: Numbering) => {
+		const field = numberings[kind].field;
+		return form[field].trim().toUpperCase() === (data.entity?.[field] ?? '');
+	};
+	let counting = $state<Numbering>('receipt');
 	let counterOpen = $state(false);
 	let next = $state<number | null>(null);
 	async function setCounter() {
-		await api(`/legal-entities/${e!.id}/receipt-counter`, {
+		await api(`/legal-entities/${e!.id}/${counting}-counter`, {
 			method: 'PUT',
 			body: { next: next ?? 0 } satisfies Schemas['ReceiptCounterInput']
 		});
@@ -98,6 +129,48 @@
 <svelte:head>
 	<title>{title} · {m.app_name()}</title>
 </svelte:head>
+
+{#snippet numbering(kind: Numbering)}
+	{@const n = numberings[kind]}
+	<FormSection title={n.section()}>
+		<Field.Field>
+			<Field.FieldLabel for={`le-${kind}-prefix`}>{n.prefix()}</Field.FieldLabel>
+			<Input
+				id={`le-${kind}-prefix`}
+				class="font-mono uppercase"
+				maxlength={n.max}
+				autocomplete="off"
+				placeholder={m.org_receipt_prefix_example()}
+				bind:value={form[n.field]}
+			/>
+			<Field.FieldDescription>{n.hint()}</Field.FieldDescription>
+		</Field.Field>
+		{#if data.entity}
+			<Field.Field>
+				<Field.FieldLabel>{n.nextLabel()}</Field.FieldLabel>
+				{#if samePrefix(kind)}
+					<div class="flex min-h-9 flex-wrap items-center gap-3">
+						<span class="font-mono font-medium">{data.entity[n.next]}</span>
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => {
+								next = null;
+								counting = kind;
+								counterOpen = true;
+							}}
+						>
+							{m.org_receipt_next_change()}
+						</Button>
+					</div>
+					<Field.FieldDescription>{m.org_receipt_next_hint()}</Field.FieldDescription>
+				{:else}
+					<p class="text-sm text-muted-foreground">{n.unsaved()}</p>
+				{/if}
+			</Field.Field>
+		{/if}
+	</FormSection>
+{/snippet}
 
 <FormPage {title} {crumbs} cancelHref={e ? undefined : back} value={form} onsubmit={save}>
 	<FormSection title={m.booking_section_general()}>
@@ -214,43 +287,8 @@
 		</Field.Field>
 	</FormSection>
 
-	<FormSection title={m.org_section_receipt_numbers()}>
-		<Field.Field>
-			<Field.FieldLabel for="le-prefix">{m.org_receipt_prefix()}</Field.FieldLabel>
-			<Input
-				id="le-prefix"
-				class="font-mono uppercase"
-				maxlength={10}
-				autocomplete="off"
-				placeholder={m.org_receipt_prefix_example()}
-				bind:value={form.receipt_prefix}
-			/>
-			<Field.FieldDescription>{m.org_receipt_prefix_hint()}</Field.FieldDescription>
-		</Field.Field>
-		{#if data.entity}
-			<Field.Field>
-				<Field.FieldLabel>{m.org_receipt_next()}</Field.FieldLabel>
-				{#if samePrefix}
-					<div class="flex min-h-9 flex-wrap items-center gap-3">
-						<span class="font-mono font-medium">{data.entity.next_receipt_number}</span>
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={() => {
-								next = null;
-								counterOpen = true;
-							}}
-						>
-							{m.org_receipt_next_change()}
-						</Button>
-					</div>
-					<Field.FieldDescription>{m.org_receipt_next_hint()}</Field.FieldDescription>
-				{:else}
-					<p class="text-sm text-muted-foreground">{m.org_receipt_prefix_unsaved()}</p>
-				{/if}
-			</Field.Field>
-		{/if}
-	</FormSection>
+	{@render numbering('receipt')}
+	{@render numbering('invoice')}
 
 	<FormSection title={m.org_section_payments()}>
 		<Field.Field class="md:col-span-2">
@@ -319,12 +357,12 @@
 	<FormDialog
 		bind:open={counterOpen}
 		title={m.org_receipt_next_change()}
-		description={m.org_receipt_next_dialog({ current: data.entity.next_receipt_number })}
+		description={numberings[counting].dialog({ current: data.entity[numberings[counting].next] })}
 		submitLabel={m.org_receipt_next_confirm()}
 		onsubmit={setCounter}
 	>
 		<Field.Field>
-			<Field.FieldLabel for="le-next">{m.org_receipt_next_number()}</Field.FieldLabel>
+			<Field.FieldLabel for="le-next">{numberings[counting].number()}</Field.FieldLabel>
 			<Input id="le-next" type="number" min="1" max="999999" required bind:value={next} />
 		</Field.Field>
 	</FormDialog>
