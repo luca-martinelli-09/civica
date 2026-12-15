@@ -39,6 +39,7 @@
 		current,
 		header,
 		extra,
+		full = false,
 		children
 	}: {
 		submitLabel?: string;
@@ -65,6 +66,8 @@
 		header?: Snippet;
 		/** Azioni secondarie nella barra in fondo, a sinistra (es. Elimina). */
 		extra?: Snippet;
+		/** Senza titolo, dentro una pagina a tutta larghezza (es. una scheda): niente colonna stretta. */
+		full?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -136,6 +139,7 @@
 			{submitLabel}
 			{cancelHref}
 			{extra}
+			{full}
 			clean={editing && value !== undefined && !dirty}
 			oncancel={() => (editing ? redrawForm() : (leaving = true))}
 		/>
@@ -145,7 +149,7 @@
 {#if title}
 	<FormLayout {title} {description} {crumbs} {current} {header}>{@render form()}</FormLayout>
 {:else}
-	<div class="mx-auto flex w-full max-w-230 flex-col gap-6">{@render form()}</div>
+	<div class={['mx-auto flex w-full flex-col gap-6', !full && 'max-w-230']}>{@render form()}</div>
 {/if}
 
 <UnsavedGuard dirty={dirty && !pending && !leaving} />

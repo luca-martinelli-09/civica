@@ -12,7 +12,8 @@
 		label,
 		current = $bindable()
 	}: {
-		tabs: { id: string; label: string }[];
+		/** Con `count`, quante cose contiene accanto al nome (come nella scheda della persona). */
+		tabs: { id: string; label: string; count?: number }[];
 		label: string;
 		current?: string;
 	} = $props();
@@ -47,6 +48,7 @@
 			data-sveltekit-replacestate
 		>
 			{t.label}
+			{#if t.count}<span class="text-xs text-muted-foreground tabular-nums">{t.count}</span>{/if}
 		</Button>
 	{/each}
 </nav>

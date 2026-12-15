@@ -6,8 +6,9 @@
 
 	/**
 	 * La barra di Annulla e Salva in fondo a ogni modulo, sempre nello stesso posto: fissa in
-	 * basso mentre si scorre, allineata a destra. `clean`: un modulo di modifica ancora com'è
-	 * salvato, i due pulsanti spenti finché non si cambia qualcosa.
+	 * basso mentre si scorre, a tutta larghezza del contenuto come la testata (stesso fondo, bordo
+	 * sottile in alto), coi pulsanti a destra della colonna del modulo. `clean`: un modulo di
+	 * modifica ancora com'è salvato, i due pulsanti spenti finché non si cambia qualcosa.
 	 */
 	let {
 		pending = false,
@@ -15,6 +16,7 @@
 		submitLabel = m.save(),
 		cancelHref,
 		oncancel,
+		full = false,
 		extra
 	}: {
 		pending?: boolean;
@@ -22,26 +24,32 @@
 		submitLabel?: string;
 		cancelHref?: string;
 		oncancel?: () => void;
+		/** Il modulo è largo quanto il contenuto: i pulsanti vanno al suo bordo destro. */
+		full?: boolean;
 		/** A sinistra: azioni secondarie (es. Elimina). */
 		extra?: Snippet;
 	} = $props();
 </script>
 
+<!-- da qualunque colonna esce fino ai bordi di #contenuto (`@container/contenuto`, coi suoi
+     margini interni): 50% è metà della colonna, 50cqw metà del contenuto -->
 <div
-	class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-t-xl bg-background/95 px-1 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+	class="sticky bottom-0 z-10 mx-[calc(50%-50cqw-1rem)] border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-[calc(50%-50cqw-1.5rem)] sm:px-6"
 >
-	{#if extra}<div class="flex items-center gap-2">{@render extra()}</div>{/if}
-	<div class="ml-auto flex items-center gap-2">
-		{#if clean}<span class="text-sm text-muted-foreground">{m.unsaved_none()}</span>{/if}
-		{#if cancelHref}
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- chi chiama passa un indirizzo da resolve() -->
-			<Button variant="ghost" href={cancelHref} onclick={oncancel}>{m.cancel()}</Button>
-		{:else if oncancel}
-			<Button variant="ghost" disabled={clean || pending} onclick={oncancel}>{m.cancel()}</Button>
-		{/if}
-		<Button type="submit" disabled={pending || clean}>
-			{#if pending}<Spinner data-icon="inline-start" />{/if}
-			{pending ? m.saving() : submitLabel}
-		</Button>
+	<div class={['mx-auto flex w-full flex-wrap items-center gap-2', !full && 'max-w-230']}>
+		{#if extra}<div class="flex items-center gap-2">{@render extra()}</div>{/if}
+		<div class="ml-auto flex items-center gap-2">
+			{#if clean}<span class="text-sm text-muted-foreground">{m.unsaved_none()}</span>{/if}
+			{#if cancelHref}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- chi chiama passa un indirizzo da resolve() -->
+				<Button variant="ghost" href={cancelHref} onclick={oncancel}>{m.cancel()}</Button>
+			{:else if oncancel}
+				<Button variant="ghost" disabled={clean || pending} onclick={oncancel}>{m.cancel()}</Button>
+			{/if}
+			<Button type="submit" disabled={pending || clean}>
+				{#if pending}<Spinner data-icon="inline-start" />{/if}
+				{pending ? m.saving() : submitLabel}
+			</Button>
+		</div>
 	</div>
 </div>

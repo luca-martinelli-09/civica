@@ -36,7 +36,12 @@
 			<Sidebar.Trigger aria-label={m.nav_menu()} />
 			<span class="min-w-0 flex-1 truncate text-sm font-medium">{m.console_title()}</span>
 		</header>
-		<div id="contenuto" tabindex="-1" class="flex flex-1 flex-col gap-6 p-4 outline-none sm:p-6">
+		<!-- un contenitore (`@container`): la barra dei moduli prende tutta la sua larghezza -->
+		<div
+			id="contenuto"
+			tabindex="-1"
+			class="@container/contenuto flex flex-1 flex-col gap-6 p-4 outline-none sm:p-6"
+		>
 			{#if !data.me.two_factor}
 				<Alert.Root variant="destructive" role="status">
 					<ShieldOffIcon />

@@ -7,6 +7,7 @@
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PageSections from '#lib/components/app/page-sections.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import EnrollmentActivity from '#lib/components/enrollments/enrollment-activity.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
@@ -27,12 +28,15 @@
 	import MoveDialog from '../move-dialog.svelte';
 	import BookingManage from './booking-manage.svelte';
 	import GuardiansCard from './guardians-card.svelte';
+	import { paymentsOf } from './sections.js';
 	import type { PageProps } from './$types';
 
 	/**
-	 * La pagina di una prenotazione per la segreteria: in testata lo stato e il menu per cambiarlo
-	 * (in qualunque stato, anche riaprendo un'annullata; oltre la capienza lo si conferma), sotto i
-	 * dati, il pagamento, le note, i partecipanti, la modifica e il registro delle modifiche.
+	 * La pagina di una prenotazione per la segreteria: in testata lo stato, «Sposta», il menu per
+	 * cambiare lo stato (in qualunque stato, anche riaprendo un'annullata; oltre la capienza lo si
+	 * conferma) e la scheda della persona; sotto, a schede (`?sezione=`): riepilogo con dati,
+	 * modulo, partecipanti e la loro modifica; pagamenti; firme e consensi, se servono; note;
+	 * registro delle modifiche. Ogni scheda carica i suoi dati (`+page.ts`).
 	 */
 	let { data }: PageProps = $props();
 
@@ -55,6 +59,16 @@
 			}))
 	);
 
+	const tabs = $derived([
+		{ id: 'riepilogo', label: m.booking_tab_summary() },
+		...(b.charge_id ? [{ id: 'pagamenti', label: m.person_tab_payments() }] : []),
+		...(data.minors.length
+			? [{ id: 'firme', label: m.booking_tab_signatures(), count: data.minors.length }]
+			: []),
+		...(data.notes ? [{ id: 'note', label: m.notes_title(), count: data.notes.length }] : []),
+		{ id: 'registro', label: m.party_tab_changes() }
+	]);
+
 	// «Sposta»: spazio, giorno e turni in una finestra (anche da tastiera e dal telefono)
 	let moving = $state(false);
 
@@ -63,16 +77,19 @@
 	let reason = $state('');
 	let over = $state(false);
 	// annullando, il già pagato si rimborsa o va a credito (la finestra del rimborso dell'incasso)
+	// i pagamenti: quelli della scheda, o chiesti quando un cambio di stato chiude
+	let fetched = $state<Awaited<ReturnType<typeof paymentsOf>> | null>(null);
+	const pay = $derived(data.money ?? fetched);
 	// annullando le ripartizioni si liberano: conta quanto ciascun incasso ha messo sulla prenotazione
 	const installmentIds = $derived(
-		new Set(data.charges.flatMap((c) => c.installments.map((i) => i.id)))
+		new Set((pay?.charges ?? []).flatMap((c) => c.installments.map((i) => i.id)))
 	);
 	const onBooking = (p: Schemas['PersonPayment']) =>
 		p.allocations
 			.filter((a) => installmentIds.has(a.installment_id))
 			.reduce((s, a) => s + a.amount_cents, 0);
 	const refundable = $derived(
-		data.payments.filter((p) => p.status === 'succeeded' && onBooking(p) > 0)
+		(pay?.payments ?? []).filter((p) => p.status === 'succeeded' && onBooking(p) > 0)
 	);
 	let refundAfter = $state(true);
 	let actions = $state<PaymentActions>();
@@ -81,6 +98,8 @@
 		reason = '';
 		over = false;
 		refundAfter = true;
+		if ((status === 'cancelled' || status === 'rejected') && b.charge_id && !pay)
+			paymentsOf(b).then((loaded) => (fetched = loaded));
 	}
 	const closes = $derived(target === 'cancelled' || target === 'rejected');
 	async function apply() {
@@ -100,7 +119,9 @@
 		const refund = closes && refundAfter ? refundable[0]?.id : undefined;
 		await reload();
 		// l'incasso com'è dopo l'annullo, con il disponibile da rimborsare
-		const fresh = data.allPayments.find((p) => p.id === refund);
+		const all = refund ? (await paymentsOf(b)).allPayments : [];
+		fetched = null;
+		const fresh = all.find((p) => p.id === refund);
 		if (fresh && fresh.available_cents > 0) actions?.start('refund', fresh);
 	}
 
@@ -195,6 +216,9 @@
 	>
 		{m.booking_open_person()}
 	</Button>
+	{#snippet toolbar()}
+		<PageSections label={m.booking_tabs()} {tabs} />
+	{/snippet}
 </PageHeader>
 
 <MoveDialog booking={moving ? b : null} spaces={data.spaces} onclose={() => (moving = false)} />
@@ -230,80 +254,80 @@
 	{/if}
 </FormDialog>
 
-<div class="grid items-stretch gap-4 md:grid-cols-2">
-	<PageSection title={m.booking_details()}>
-		<DescList
-			items={[
-				{ label: m.booking_space(), value: b.space_name },
-				{ label: m.booking_when(), value: when.charAt(0).toUpperCase() + when.slice(1) },
-				{ label: m.booking_party(), value: b.party_size },
-				{
-					label: m.booking_manage_payment(),
-					value: b.with_pass
-						? m.booking_manage_with_pass()
-						: b.amount_cents
-							? `${money(b.amount_cents)} · ${b.paid || b.due_cents === 0 ? m.booking_share_paid() : m.booking_share_due()}`
-							: m.booking_free()
-				},
-				{ label: m.public_booking_code().replace(/:$/, ''), value: b.code },
-				{ label: m.space_tags(), value: b.tags.join(', ') },
-				{
-					label: m.booking_checked_in(),
-					value: b.checked_in_at ? dateTime(b.checked_in_at) : null
-				}
+{#if data.section === 'riepilogo'}
+	<div class="grid items-stretch gap-4 md:grid-cols-2">
+		<PageSection title={m.booking_details()}>
+			<DescList
+				items={[
+					{ label: m.booking_space(), value: b.space_name },
+					{ label: m.booking_when(), value: when.charAt(0).toUpperCase() + when.slice(1) },
+					{ label: m.booking_party(), value: b.party_size },
+					{
+						label: m.booking_manage_payment(),
+						value: b.with_pass
+							? m.booking_manage_with_pass()
+							: b.amount_cents
+								? `${money(b.amount_cents)} · ${b.paid || b.due_cents === 0 ? m.booking_share_paid() : m.booking_share_due()}`
+								: m.booking_free()
+					},
+					{ label: m.public_booking_code().replace(/:$/, ''), value: b.code },
+					{ label: m.space_tags(), value: b.tags.join(', ') },
+					{
+						label: m.booking_checked_in(),
+						value: b.checked_in_at ? dateTime(b.checked_in_at) : null
+					}
+				]}
+			/>
+		</PageSection>
+		<PageSection title={m.pform_title()}>
+			<DescList
+				items={answers.length ? answers : [{ label: m.booking_answers_none(), value: null }]}
+			/>
+		</PageSection>
+	</div>
+
+	{#if people.length}
+		<PageSection title={m.booking_people()} count={people.length} bare>
+			<DataTable
+				rows={people}
+				key={(r) => r.key}
+				name={(r) => r.name}
+				label={m.booking_people()}
+				{columns}
+			/>
+		</PageSection>
+	{/if}
+
+	{#key b.id}
+		<BookingManage booking={b} space={data.space} movable={movable(b)} />
+	{/key}
+{:else if data.section === 'pagamenti'}
+	{#if pay?.charges.length && pay.family}
+		<ChargesCard
+			person={b.person_id}
+			charges={pay.charges}
+			payments={pay.payments}
+			credit={pay.credit}
+			payers={[
+				{ id: b.person_id, name: b.person_name },
+				...pay.family.guardians
+					.filter((g) => g.can_pay && !g.valid_to)
+					.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
 			]}
 		/>
-	</PageSection>
-	<PageSection title={m.pform_title()}>
-		<DescList
-			items={answers.length ? answers : [{ label: m.booking_answers_none(), value: null }]}
-		/>
-	</PageSection>
-</div>
-
-{#key b.id}
-	<BookingManage booking={b} space={data.space} />
-{/key}
-
-{#if data.minors.length}
+	{:else}
+		<p class="text-sm text-muted-foreground">{m.booking_payments_none()}</p>
+	{/if}
+{:else if data.section === 'firme' && data.minors.length}
 	<GuardiansCard booking={b.id} minors={data.minors} />
-{/if}
-
-{#if data.charges.length && data.family}
-	<ChargesCard
-		person={b.person_id}
-		charges={data.charges}
-		payments={data.payments}
-		credit={data.credit}
-		payers={[
-			{ id: b.person_id, name: b.person_name },
-			...data.family.guardians
-				.filter((g) => g.can_pay && !g.valid_to)
-				.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
-		]}
+{:else if data.section === 'note' && data.notes}
+	<NotesCard path={`/bookings/${b.id}/notes`} notes={data.notes} />
+{:else if data.section === 'registro'}
+	<EnrollmentActivity
+		items={data.activity ?? []}
+		statusPrefix="booking_"
+		{format}
+		hidden={[...hidden, ...allDayHidden]}
 	/>
 {/if}
 <PaymentActions bind:this={actions} />
-
-{#if data.notes}
-	<NotesCard path={`/bookings/${b.id}/notes`} notes={data.notes} />
-{/if}
-
-{#if people.length}
-	<PageSection title={m.booking_people()} count={people.length} bare>
-		<DataTable
-			rows={people}
-			key={(r) => r.key}
-			name={(r) => r.name}
-			label={m.booking_people()}
-			{columns}
-		/>
-	</PageSection>
-{/if}
-
-<EnrollmentActivity
-	items={data.activity}
-	statusPrefix="booking_"
-	{format}
-	hidden={[...hidden, ...allDayHidden]}
-/>

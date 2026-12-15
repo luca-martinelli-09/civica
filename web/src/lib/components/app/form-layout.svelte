@@ -4,7 +4,8 @@
 	import type { Crumb } from '#lib/components/app/crumbs.svelte';
 
 	/**
-	 * La pagina di un modulo: centrata, larga al massimo 920px, percorso e titolo in testa. La usa
+	 * La pagina di un modulo: percorso e titolo in testa allineati come in ogni altra pagina, il
+	 * modulo centrato e largo al massimo 920px. La usa
 	 * `FormPage`; i moduli con la loro logica (es. la persona) la usano direttamente.
 	 */
 	let {
@@ -25,7 +26,7 @@
 </script>
 
 <!-- la testata fuori dal contenitore stretto, perché la sua fascia sticky prenda tutta la larghezza -->
-<PageHeader {title} {description} {crumbs} {current} narrow>
+<PageHeader {title} {description} {crumbs} {current}>
 	{#if header}{@render header()}{/if}
 </PageHeader>
 <div class="mx-auto flex w-full max-w-230 flex-col gap-6">

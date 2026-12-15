@@ -59,7 +59,12 @@
 			</header>
 			<GlobalSearch />
 		{/if}
-		<div id="contenuto" tabindex="-1" class="flex flex-1 flex-col gap-6 p-4 outline-none sm:p-6">
+		<!-- un contenitore (`@container`): la barra dei moduli prende tutta la sua larghezza -->
+		<div
+			id="contenuto"
+			tabindex="-1"
+			class="@container/contenuto flex flex-1 flex-col gap-6 p-4 outline-none sm:p-6"
+		>
 			{#if data.me.read_only}
 				<Alert.Root variant="destructive" role="status">
 					<LockIcon />
