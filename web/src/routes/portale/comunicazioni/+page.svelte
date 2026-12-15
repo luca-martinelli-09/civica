@@ -16,12 +16,27 @@
 	 */
 	let { data }: PageProps = $props();
 
-	// le comunicazioni aperte per intero ("Leggi tutto"); l'estratto è di 240 caratteri
+	// il testo con i suoi a capo (come nell'email), chiuso a quattro righe; «Leggi tutto» lo apre,
+	// e compare solo se il testo è davvero più lungo di così
 	const open = new SvelteSet<string>();
+	const cut = new SvelteSet<string>();
 	const toggle = (id: string) => {
 		if (!open.delete(id)) open.add(id);
 	};
-	const longer = (n: { excerpt: string; body: string }) => n.body !== '' && n.excerpt.endsWith('…');
+	/** Il testo chiuso: gli a capo restano, le righe vuote no (le quattro righe vanno al contenuto). */
+	const preview = (n: { body: string; excerpt: string }) =>
+		n.body ? n.body.trim().replace(/\n\s*\n+/g, '\n') : n.excerpt;
+	/** Segna se il testo chiuso è tagliato, anche quando cambia la larghezza. */
+	function clamped(el: HTMLElement, id: string) {
+		const check = () => {
+			if (open.has(id)) return;
+			if (el.scrollHeight > el.clientHeight + 1) cut.add(id);
+			else cut.delete(id);
+		};
+		const observer = new ResizeObserver(check);
+		observer.observe(el);
+		return { destroy: () => observer.disconnect() };
+	}
 
 	$effect(() => {
 		if (!data.center.unread) return;
@@ -54,16 +69,18 @@
 						<span class="font-semibold">{n.subject}</span>
 						{#if n.unread}<Chip>{m.notifications_new()}</Chip>{/if}
 					</span>
-					{#if open.has(n.id)}
-						<span id="testo-{n.id}" class="max-w-prose text-sm whitespace-pre-line">{n.body}</span>
-					{:else}
-						<span id="testo-{n.id}" class="max-w-prose text-sm text-muted-foreground">
-							{n.excerpt}
-						</span>
-					{/if}
+					<!-- il testo intero se c'è (con gli a capo), altrimenti l'estratto -->
+					<span
+						id="testo-{n.id}"
+						use:clamped={n.id}
+						class={[
+							'max-w-4xl text-sm whitespace-pre-line',
+							open.has(n.id) ? 'text-foreground' : 'line-clamp-4 text-muted-foreground'
+						]}>{open.has(n.id) ? (n.body || n.excerpt).trim() : preview(n)}</span
+					>
 					<span class="flex flex-wrap items-center gap-x-3 gap-y-1">
 						<span class="text-xs text-muted-foreground">{dateTime(n.queued_at)}</span>
-						{#if longer(n)}
+						{#if cut.has(n.id) || open.has(n.id)}
 							<button
 								type="button"
 								class="min-h-11 rounded-sm text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring sm:min-h-0"
