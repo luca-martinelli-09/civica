@@ -1,11 +1,11 @@
 //! Pagamenti online con provider modulari (analisi M7). L'incasso nasce "in attesa", già ripartito
-//! sulle rate (così non si paga due volte la stessa rata), e l'esito arriva dal webhook del
-//! provider. Ogni evento si elabora una volta sola (`platform.webhook_event`) e uno stato finale
+//! sulle rate (così non si paga due volte la stessa rata), e l'esito si chiede al provider: al
+//! ritorno di chi paga e col controllo periodico. Ogni evento si elabora una volta sola (`platform.webhook_event`) e uno stato finale
 //! non torna indietro: eventi ripetuti o fuori ordine non creano doppi incassi. Le commissioni del
 //! provider si registrano a parte sull'incasso.
 //!
-//! Il provider finto (`fake`), per sviluppo e test, è attivo solo con `FAKE_PAYMENTS=true`; Stripe
-//! Connect (`stripe.rs`) usa lo stesso percorso quando l'entità ha collegato il suo account.
+//! Carta (`stripe.rs`) e PayPal (`paypal.rs`) usano le chiavi dell'entità; la carta di prova
+//! (provider `fake`), per sviluppo e test, c'è solo con `FAKE_PAYMENTS=true`.
 
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
@@ -16,6 +16,7 @@ use laravel::db::{self, col, values};
 use laravel::model::{create, update};
 
 use crate::AppState;
+use crate::actions::provider_accounts::keys_of;
 use crate::error::AppError;
 use crate::models;
 use crate::tenancy::Tenant;
@@ -34,7 +35,6 @@ pub struct Checkout {
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn start(
     state: &AppState,
-    tenant: Uuid,
     // chi avvia il pagamento; nessuno per chi compra senza account
     by_account: Option<Uuid>,
     payer: Uuid,
@@ -47,12 +47,6 @@ pub(crate) async fn start(
     expires: DateTime<Utc>,
 ) -> Result<Checkout, AppError> {
     let invalid = |d: &str| AppError::PaymentInvalid(d.into());
-    match provider_choice {
-        "fake" if !state.fake_payments => return Err(invalid("provider finto spento")),
-        "stripe" if state.stripe.is_none() => return Err(invalid("provider non collegato")),
-        "fake" | "stripe" | "card" | "paypal" | "auto" => {}
-        _ => return Err(invalid("provider non collegato")),
-    }
     if installment_ids.is_empty() {
         return Err(invalid("rate"));
     }
@@ -90,60 +84,51 @@ pub(crate) async fn start(
     }
     let id = Uuid::new_v4();
     let entity = open[0].2;
-    // `auto`: la carta se l'entità la incassa, se no PayPal
-    let paypal = match provider_choice {
-        "paypal" => true,
-        "auto" => {
-            let active = crate::actions::payment_methods::active(entity).await?;
-            match active
-                .iter()
-                .find(|m| crate::actions::payment_methods::is_online(m))
-            {
-                Some(first) => first == "paypal",
-                None => return Err(invalid("l'entità non ha un metodo online attivo")),
-            }
-        }
-        _ => false,
-    };
-    let (provider, (reference, checkout_url)) = if paypal {
-        let keys = crate::actions::paypal::keys_of(state, entity)
+    // `auto`: il primo metodo online attivo dell'entità
+    let method = match provider_choice {
+        "auto" => crate::actions::payment_methods::active(entity)
             .await?
-            .ok_or_else(|| invalid("l'entità non ha collegato PayPal"))?;
-        let order =
-            crate::actions::paypal::create_order(state, &keys, id, amount, origin, back).await?;
-        ("paypal", order)
-    } else {
-        let account = match state.stripe {
-            Some(_) if provider_choice != "fake" => {
-                let ready = crate::actions::stripe::ready_account(tenant, entity).await;
-                match ready {
-                    Err(_) if provider_choice != "stripe" => None,
-                    other => Some(other?),
-                }
-            }
-            _ => None,
-        };
-        match (account, state.stripe.as_deref()) {
-            (Some(account), Some(stripe)) => (
-                "stripe",
-                crate::actions::stripe::checkout_session(
-                    stripe, &account, tenant, id, amount, origin, back, expires,
-                )
-                .await?,
-            ),
-            _ if state.fake_payments => {
-                let reference = format!("fake_{}", Uuid::new_v4().simple());
-                let url = format!("{origin}/pagamento-finto/{reference}?back={}", encode(back));
-                ("fake", (reference, url))
-            }
-            _ => return Err(invalid("l'entità non ha un account Stripe attivo")),
+            .into_iter()
+            .find(|m| crate::actions::payment_methods::is_online(m))
+            .ok_or_else(|| invalid("l'entità non ha un metodo online attivo"))?,
+        chosen => chosen.to_owned(),
+    };
+    let (provider, (reference, checkout_url)) = match method.as_str() {
+        "card" => {
+            let keys = keys_of(state, entity, "stripe")
+                .await?
+                .ok_or_else(|| invalid("l'entità non ha collegato Stripe"))?;
+            let session = crate::actions::stripe::checkout_session(
+                state, &keys, id, amount, origin, back, expires,
+            )
+            .await?;
+            ("stripe", session)
         }
+        "paypal" => {
+            let keys = keys_of(state, entity, "paypal")
+                .await?
+                .ok_or_else(|| invalid("l'entità non ha collegato PayPal"))?;
+            let order =
+                crate::actions::paypal::create_order(state, &keys, id, amount, origin, back)
+                    .await?;
+            ("paypal", order)
+        }
+        "card_test" if state.fake_payments => {
+            let reference = format!("fake_{}", Uuid::new_v4().simple());
+            let url = format!("{origin}/pagamento-finto/{reference}?back={}", encode(back));
+            ("fake", (reference, url))
+        }
+        _ => return Err(invalid("metodo di pagamento non attivo")),
     };
     create!(models::Payment {
         id,
         legal_entity_id: entity,
         payer_person_id: payer,
-        method: if paypal { "paypal" } else { "card" },
+        method: if provider == "paypal" {
+            "paypal"
+        } else {
+            "card"
+        },
         amount_cents: amount,
         status: "pending",
         provider,
@@ -365,12 +350,11 @@ pub type OutcomeFuture = std::pin::Pin<Box<dyn Future<Output = Result<Outcome, S
 
 /// Un provider di pagamento online. Il suo nome è quello salvato sull'incasso (`payment.provider`,
 /// con `provider_ref`): così si sa sempre con quale piattaforma si è incassato o si aspetta
-/// l'esito. Oltre al webhook, ogni provider sa dire lo stato di un suo pagamento: serve quando il
-/// webhook non arriva.
+/// l'esito. Ogni provider sa dire lo stato di un suo pagamento.
 pub trait PaymentProvider: Send + Sync {
     fn name(&self) -> &'static str;
-    /// Stato del pagamento `reference`; `account` è l'account dell'entità presso il provider.
-    fn status(&self, reference: String, account: Option<String>) -> OutcomeFuture;
+    /// Stato del pagamento `reference`.
+    fn status(&self, reference: String) -> OutcomeFuture;
 }
 
 /// L'indirizzo dell'ente per i link nelle ricevute degli esiti che non arrivano da una pagina.
@@ -386,10 +370,9 @@ pub async fn settle(
     tenant: &Tenant,
     provider: &dyn PaymentProvider,
     reference: &str,
-    account: Option<String>,
     origin: &str,
 ) -> Option<&'static str> {
-    let (kind, fee_cents) = match provider.status(reference.to_owned(), account).await {
+    let (kind, fee_cents) = match provider.status(reference.to_owned()).await {
         Ok(Outcome::Succeeded { fee_cents }) => ("payment.succeeded", fee_cents),
         Ok(Outcome::Failed) => ("payment.failed", 0),
         Ok(Outcome::Cancelled) => ("payment.cancelled", 0),
@@ -439,15 +422,15 @@ pub async fn poll_pending(
             continue;
         };
         crate::tenancy::run(id, async || {
-            // shortcut: l'account presso il provider si legge dagli account Stripe; un altro provider
-            // con account per entità avrà la sua tabella
-            // SQL: provider da un array (`any`), finestre di tempo come `interval` e l'account Stripe dell'entità
-            let pending: Vec<(String, String, Option<String>)> = crate::sql::query_built(&format!(
-                "select p.provider, p.provider_ref,
-                    (select a.account_id from platform.stripe_account a
-                     where a.tenant_id = p.tenant_id and a.legal_entity_id = p.legal_entity_id)
-             from payment p
-             where p.status = 'pending' and p.provider = any($1) and p.provider_ref is not null
+            // Una sessione di Stripe resta pagabile anche se qui l'incasso è stato annullato (si è
+            // ricominciato, o la prenotazione è scaduta): si controlla finché Stripe non la chiude.
+            // SQL: provider da un array (`any`), finestre di tempo come `interval` ed evento già visto
+            let pending: Vec<(String, String)> = crate::sql::query_built(&format!(
+                "select p.provider, p.provider_ref from payment p
+             where p.provider = any($1) and p.provider_ref is not null
+               and (p.status = 'pending' or (p.provider = 'stripe' and p.status = 'cancelled' and p.voided_at is null
+                    and not exists (select 1 from platform.webhook_event w where w.provider = p.provider
+                                      and w.event_id = 'poll:' || p.provider_ref || ':payment.cancelled')))
                and p.created_at < now() - interval '{POLL_AFTER}'
                and p.created_at > now() - interval '{SESSION_EXPIRES}'
              order by p.created_at limit 100"
@@ -455,12 +438,12 @@ pub async fn poll_pending(
             .bind(&names)
             .all()
             .await?;
-            for (name, reference, account) in pending {
+            for (name, reference) in pending {
                 let Some(provider) = providers.iter().find(|p| p.name() == name) else {
                     continue;
                 };
                 let origin = site_origin(&tenant, base_domain, secure);
-                if settle(&tenant, provider.as_ref(), &reference, account, &origin).await
+                if settle(&tenant, provider.as_ref(), &reference, &origin).await
                     == Some("applied")
                 {
                     applied += 1;

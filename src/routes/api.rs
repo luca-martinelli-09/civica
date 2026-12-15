@@ -111,7 +111,7 @@ use crate::http::handlers::{
     space_checkin_lists, space_closures, space_days, space_occupations, space_slots, spaces,
     sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
     standing_group_member_changes, standing_group_member_endings, standing_group_members,
-    standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, task_files, task_moves,
+    standing_groups, stripe_accounts, stripe_returns, structure, tags, task_files, task_moves,
     task_statuses, tax_codes, tax_rules, tax_summaries, tax_summary_exports, teaching,
     template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
     trashed_organizations, trashed_persons, two_factor, two_factor_activations,
@@ -614,7 +614,6 @@ fn routes_2() -> Api {
         .routes(routes!(fiscal_credit_notes::store))
         .routes(routes!(person_tax_summary::show))
         .routes(routes!(person_tax_summary_documents::store))
-        .routes(routes!(stripe_onboardings::store))
         .routes(routes!(tax_summaries::index))
         .routes(routes!(tax_summary_exports::show))
         .routes(routes!(online_payments::store))
@@ -622,6 +621,8 @@ fn routes_2() -> Api {
         .routes(routes!(payment_methods::update))
         .routes(routes!(paypal_accounts::update, paypal_accounts::destroy))
         .routes(routes!(paypal_returns::show))
+        .routes(routes!(stripe_accounts::update, stripe_accounts::destroy))
+        .routes(routes!(stripe_returns::show))
         .routes(routes!(fake_webhooks::store))
         .routes(routes!(fake_checkouts::show))
         .routes(routes!(payment_voids::store))
@@ -938,7 +939,6 @@ fn routes_5() -> Api {
 fn platform_routes() -> Api {
     Api::new()
         .routes(routes!(tls_ask::show))
-        .routes(routes!(stripe_webhooks::store))
         .routes(routes!(email_bounces::store))
         .routes(routes!(platform_sessions::store))
         .routes(routes!(platform_sessions::show))

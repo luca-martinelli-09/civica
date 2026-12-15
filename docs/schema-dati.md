@@ -123,7 +123,6 @@ erDiagram
 | Tabella | Contenuto |
 |---|---|
 | `tenant` | Ente cliente: `slug` = sottodominio, stato dell'abbonamento, lingue attive |
-| `stripe_account` | Collega l'account Stripe Connect all'ente: i webhook arrivano senza tenant |
 | `webhook_event` | Eventi PSP già ricevuti (idempotenza) |
 | `job` | Coda dei lavori in background; il worker imposta il tenant del job prima di eseguirlo |
 
@@ -461,7 +460,7 @@ un account che l'ente stesso crea per chi lo assiste (con il ruolo che serve, da
 
 **`platform.network`**, **`platform.network_member`** · `nuova` — Livello Rete (§13.4): rete (`name`, `kind`), enti aderenti (`tenant_id`, `share_aggregates boolean`, `since date`).
 
-**`platform.provider_account`** · `0001*` — Account presso i provider di pagamento (oggi `platform.stripe_account`).
+**`platform.provider_account`** · `0001*` — Account presso i provider di pagamento.
 
 | Campo | Tipo | Descrizione |
 |---|---|---|

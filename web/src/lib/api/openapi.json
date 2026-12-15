@@ -16668,13 +16668,71 @@
         ]
       }
     },
-    "/legal-entities/{legal_entity}/stripe-onboarding": {
-      "post": {
+    "/legal-entities/{legal_entity}/stripe": {
+      "put": {
         "tags": [
           "money"
         ],
-        "summary": "Collega l'entità a Stripe: crea l'account (Standard) la prima volta e restituisce il link\nall'onboarding di Stripe. Permesso `structure.manage`.",
-        "operationId": "stripe_onboardings.store",
+        "summary": "Collega Stripe o cambia la chiave, dopo averla provata su Stripe. Permesso `structure.manage`.",
+        "operationId": "stripe_accounts.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StripeAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`payment.invalid` (con `detail`): chiave non accettata da Stripe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Scollega Stripe: la chiave si cancella e la carta non compare più. Non si scollega con un\npagamento in corso. Permesso `structure.manage`.",
+        "operationId": "stripe_accounts.destroy",
         "parameters": [
           {
             "name": "legal_entity",
@@ -16687,18 +16745,11 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StripeLink"
-                }
-              }
-            }
+          "204": {
+            "description": ""
           },
           "400": {
-            "description": "`payment.invalid`: Stripe non configurato",
+            "description": "`payment.invalid`: pagamenti in corso",
             "content": {
               "application/json": {
                 "schema": {
@@ -39434,6 +39485,40 @@
         ]
       }
     },
+    "/stripe/return": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Registra l'esito del pagamento e torna alla pagina con `pagamento=ok`, `attesa` (Stripe non ha\nancora l'esito) o `annullato`. Senza accesso: la sessione dice di quale incasso si tratta.",
+        "operationId": "stripe_returns.show",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "query",
+            "description": "La sessione di pagamento, aggiunta da Stripe.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "back",
+            "in": "query",
+            "description": "La pagina dell'ente dove tornare.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Alla pagina dell'ente"
+          }
+        }
+      }
+    },
     "/structure": {
       "get": {
         "tags": [
@@ -41392,57 +41477,6 @@
           },
           "404": {
             "description": "provider finto spento",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/webhooks/stripe": {
-      "post": {
-        "tags": [
-          "public"
-        ],
-        "summary": "Webhook di Stripe per tutti gli account collegati (eventi Connect): firma obbligatoria.",
-        "operationId": "stripe_webhooks.store",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebhookOutcome"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`auth.token_invalid`: firma non valida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Stripe non configurato",
             "content": {
               "application/json": {
                 "schema": {
@@ -46504,7 +46538,7 @@
           },
           "provider": {
             "type": "string",
-            "description": "`stripe`, `fake` (sviluppo) o `auto`: Stripe se l'entità ha un account attivo, altrimenti\nil provider finto se è acceso."
+            "description": "`card`, `paypal`, `card_test` (carta simulata) o `auto`: il primo attivo dell'entità."
           },
           "send_email": {
             "type": "boolean",
@@ -49761,9 +49795,7 @@
         "required": [
           "legal_entity_id",
           "name",
-          "methods",
-          "stripe_available",
-          "test_payments"
+          "methods"
         ],
         "properties": {
           "iban": {
@@ -49802,20 +49834,15 @@
               }
             ]
           },
-          "stripe_available": {
-            "type": "boolean",
-            "description": "La piattaforma ha le chiavi di Stripe: senza, nessuna entità si collega."
-          },
-          "stripe_charges_enabled": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Assente = non collegata, falso = onboarding da completare, vero = incassa."
-          },
-          "test_payments": {
-            "type": "boolean",
-            "description": "Pagamenti finti accesi (sviluppo): la carta risulta pronta anche senza Stripe."
+          "stripe": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StripeAccount"
+              }
+            ]
           }
         }
       },
@@ -53875,13 +53902,6 @@
             ],
             "description": "Dicitura sulla ricevuta: l'esenzione con la norma o gli estremi del bollo virtuale."
           },
-          "stripe_charges_enabled": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Stripe: assente = non collegata, falso = onboarding da completare, vero = incassa."
-          },
           "tax_code": {
             "type": "string"
           },
@@ -55646,7 +55666,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "`card`, `paypal`, `bank_transfer` o `cash`."
+            "description": "`card`, `paypal`, `card_test` (carta simulata), `bank_transfer` o `cash`."
           },
           "enabled": {
             "type": "boolean"
@@ -60839,7 +60859,7 @@
             "items": {
               "type": "string"
             },
-            "description": "I metodi accesi: `card`, `paypal`, `bank_transfer`, `cash`; vuoto = nessuno."
+            "description": "I metodi accesi: `card`, `paypal`, `card_test`, `bank_transfer`, `cash`; vuoto = nessuno."
           },
           "iban": {
             "type": [
@@ -60893,7 +60913,7 @@
             "items": {
               "type": "string"
             },
-            "description": "`card`, `paypal`, `bank_transfer`, `cash`: solo quelli attivi per tutto il dovuto; vuoto =\nci si accorda con la segreteria."
+            "description": "`card`, `paypal`, `card_test`, `bank_transfer`, `cash`: solo quelli attivi per tutto il dovuto; vuoto =\nci si accorda con la segreteria."
           },
           "reference": {
             "type": "string"
@@ -67772,15 +67792,33 @@
           }
         }
       },
-      "StripeLink": {
+      "StripeAccount": {
         "type": "object",
+        "description": "Il conto Stripe collegato; la chiave non si rilegge.",
         "required": [
-          "url"
+          "environment",
+          "key"
         ],
         "properties": {
-          "url": {
+          "environment": {
             "type": "string",
-            "description": "Pagina di Stripe dove l'entità completa o aggiorna il suo account."
+            "description": "`sandbox` (prove) o `live`."
+          },
+          "key": {
+            "type": "string",
+            "description": "La chiave abbreviata, per riconoscerla."
+          }
+        }
+      },
+      "StripeAccountInput": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "La chiave con restrizioni (`rk_…`) o segreta (`sk_…`); `_test_` è l'ambiente di prova."
           }
         }
       },

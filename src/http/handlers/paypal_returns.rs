@@ -7,7 +7,7 @@ use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::paypal::PaypalProvider;
-use crate::actions::providers::{return_url, settle};
+use crate::actions::providers::{PaymentProvider, return_url, settle};
 use crate::models::Payment;
 use crate::tenancy::Tenant;
 
@@ -43,26 +43,37 @@ pub async fn show(
     Query(q): Query<PaypalReturn>,
 ) -> laravel::Result<Redirect> {
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
+    let provider = PaypalProvider((*state).clone());
+    finish(&tenant, &provider, &q.token, &origin, &q.back).await
+}
+
+/// Chiede l'esito al provider, se non è già registrato, e rimanda alla pagina di prima.
+pub(super) async fn finish(
+    tenant: &Tenant,
+    provider: &dyn PaymentProvider,
+    reference: &str,
+    origin: &str,
+    back: &str,
+) -> laravel::Result<Redirect> {
     let find = async || {
         Payment::query()
-            .filter(Payment::provider.eq("paypal") & Payment::provider_ref.eq(&q.token))
+            .filter(Payment::provider.eq(provider.name()) & Payment::provider_ref.eq(reference))
             .first()
             .await
     };
-    if find().await?.is_some_and(|p| p.status == "pending") {
-        let provider = PaypalProvider((*state).clone());
-        settle(&tenant, &provider, &q.token, None, &origin).await;
+    // anche un incasso annullato nel frattempo: se i soldi sono arrivati, vale
+    if find()
+        .await?
+        .is_some_and(|p| ["pending", "cancelled"].contains(&p.status.as_str()))
+    {
+        settle(tenant, provider, reference, origin).await;
     }
     let outcome = match find().await?.map(|p| p.status).as_deref() {
         Some("succeeded") => "ok",
         Some("pending") => "attesa",
         _ => "annullato",
     };
-    Ok(Redirect::to(&return_url(
-        &origin,
-        own_page(&q.back),
-        outcome,
-    )))
+    Ok(Redirect::to(&return_url(origin, own_page(back), outcome)))
 }
 
 #[cfg(test)]

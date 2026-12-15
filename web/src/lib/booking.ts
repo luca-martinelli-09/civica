@@ -1,3 +1,4 @@
+import { dev } from '$app/env';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -12,16 +13,25 @@ export const bookingStatus: Record<string, () => string> = {
 	no_show: m.booking_no_show
 };
 
-/** I metodi di pagamento, nell'ordine in cui si mostrano. */
-export const payMethodCodes = ['card', 'paypal', 'bank_transfer', 'cash'];
+/** I metodi di pagamento che un'attività o uno spazio può scegliere, nell'ordine in cui si mostrano;
+ * la carta di prova solo in sviluppo, dove ci sono i pagamenti finti. */
+export const payMethodCodes = [
+	'card',
+	'paypal',
+	...(dev ? ['card_test'] : []),
+	'bank_transfer',
+	'cash'
+];
 
 /** Si paga subito, sulla pagina di un provider: la prenotazione resta trattenuta finché non si paga. */
-export const isOnline = (method: string) => ['online', 'card', 'paypal'].includes(method);
+export const isOnline = (method: string) =>
+	['online', 'card', 'paypal', 'card_test'].includes(method);
 
 /** Come si paga; `online` e `on_site` sono quelli salvati sulla prenotazione. */
 export const payMethods: Record<string, () => string> = {
 	card: m.booking_pay_card,
 	paypal: m.booking_pay_paypal,
+	card_test: m.booking_pay_card_test,
 	bank_transfer: m.booking_pay_bank,
 	cash: m.booking_pay_cash,
 	online: m.booking_pay_online,

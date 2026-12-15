@@ -52,6 +52,12 @@ async fn connect(ctx: &Ctx, c: &str, entity: &str, secret: Option<&str>) -> u16 
     call(ctx, c, "PUT", &path, Some(body)).await.status.as_u16()
 }
 
+async fn stripe(ctx: &Ctx, c: &str, entity: &str, secret: &str) -> u16 {
+    let path = format!("/api/legal-entities/{entity}/stripe");
+    let body = json!({"secret": secret});
+    call(ctx, c, "PUT", &path, Some(body)).await.status.as_u16()
+}
+
 /// Uno spazio pubblico a 5 € a persona con i metodi dati; restituisce id, codice e inizio.
 async fn space(ctx: &Ctx, c: &str, unit: &str, code: &str, methods: Value) -> (String, Value) {
     let space = ok(call(
@@ -173,11 +179,11 @@ async fn metodi_per_entita_e_spazio(app: laravel::Application) {
     let (unit, _) = structure(&ctx, &c).await;
     let entity = entity_of(&ctx, &c, &unit).await;
     let free = space(&ctx, &c, &unit, "libero", json!([])).await;
-    // di serie: la carta (qui finta) e i contanti; PayPal è acceso ma non collegato
-    assert_eq!(shown(&ctx, &free.0).await, json!(["card", "cash"]));
+    // di serie: la carta di prova e i contanti; carta e PayPal sono accesi ma non collegati
+    assert_eq!(shown(&ctx, &free.0).await, json!(["card_test", "cash"]));
 
     // il bonifico vuole l'IBAN
-    let all = json!(["card", "paypal", "bank_transfer", "cash"]);
+    let all = json!(["card", "paypal", "card_test", "bank_transfer", "cash"]);
     assert_eq!(set(&ctx, &c, &entity, all.clone(), None).await, 400);
     assert_eq!(
         set(&ctx, &c, &entity, all.clone(), Some("IT00X")).await,
@@ -221,12 +227,27 @@ async fn metodi_per_entita_e_spazio(app: laravel::Application) {
     .unwrap();
     assert_eq!(leaked, 0, "il secret è cifrato, anche nel registro");
 
+    // Stripe: la chiave della singola entità, provata e mai riletta
+    assert_eq!(stripe(&ctx, &c, &entity, "pk_test_buona").await, 400);
+    assert_eq!(stripe(&ctx, &c, &entity, "rk_test_sbagliata").await, 400);
+    assert_eq!(stripe(&ctx, &c, &entity, "rk_test_buona").await, 204);
+    let list = ok(call(&ctx, &c, "GET", "/api/payment-methods", None).await);
+    assert!(!list.to_string().contains("rk_test_buona"), "{list}");
+    assert!(
+        list.to_string()
+            .contains(r#""stripe":{"environment":"sandbox","key":"rk_test_…uona"}"#),
+        "{list}"
+    );
+
     assert_eq!(shown(&ctx, &free.0).await, all, "tutti insieme");
     // lo spazio ne tiene alcuni; i nomi di prima valgono ancora
     let some = space(&ctx, &c, &unit, "alcuni", json!(["cash", "paypal"])).await;
     assert_eq!(shown(&ctx, &some.0).await, json!(["paypal", "cash"]));
     let old = space(&ctx, &c, &unit, "vecchio", json!(["online"])).await;
-    assert_eq!(shown(&ctx, &old.0).await, json!(["card", "paypal"]));
+    assert_eq!(
+        shown(&ctx, &old.0).await,
+        json!(["card", "paypal", "card_test"])
+    );
     assert_eq!(book(&ctx, &some, "a@example.org", "card").await.0, 400);
     assert_eq!(
         book(&ctx, &some, "a@example.org", "bank_transfer").await.0,
@@ -336,7 +357,7 @@ async fn paypal_incassa_al_ritorno_o_dal_controllo(app: laravel::Application) {
     for pay in [&kept_pay, &gone_pay] {
         let reference = pay["provider_ref"].as_str().unwrap();
         tenancy::run(tenant_id(&ctx).await, async || {
-            app::actions::providers::settle(&tenant, &provider, reference, None, "http://x").await;
+            app::actions::providers::settle(&tenant, &provider, reference, "http://x").await;
             Ok::<_, app::error::AppError>(())
         })
         .await
@@ -350,6 +371,72 @@ async fn paypal_incassa_al_ritorno_o_dal_controllo(app: laravel::Application) {
         payment(&ctx, &gone_pay["provider_ref"]).await.0,
         "cancelled"
     );
+}
+
+#[laravel::test]
+async fn stripe_incassa_al_ritorno_o_dal_controllo(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = admin(&ctx).await;
+    let (unit, _) = structure(&ctx, &c).await;
+    let entity = entity_of(&ctx, &c, &unit).await;
+    assert_eq!(stripe(&ctx, &c, &entity, "rk_test_buona").await, 204);
+    let s = space(&ctx, &c, &unit, "gita", json!(["card"])).await;
+    let state = laravel::resolve::<app::AppState>().await.unwrap();
+    let pay = async |p: &Value| {
+        let base = state.stripe_api_base.as_deref().unwrap();
+        let id = p["provider_ref"].as_str().unwrap();
+        laravel::http::client::post(format!("{base}/paga/{id}"))
+            .ensure_successful()
+            .await
+            .unwrap();
+    };
+    let back = async |p: &Value| {
+        let id = p["provider_ref"].as_str().unwrap();
+        let path = format!("/api/stripe/return?back=/portale&session={id}");
+        let r = send(&ctx.app, "GET", &ctx.a, &path, None, None).await;
+        assert_eq!(r.status, 303, "{}", r.body);
+    };
+
+    let (_, b) = book(&ctx, &s, "ugo@example.org", "card").await;
+    assert_eq!(start(&ctx, &b["code"], "card_test").await.0, 400);
+    let (status, checkout) = start(&ctx, &b["code"], "card").await;
+    assert_eq!(status, 201, "{checkout}");
+    let reference = &checkout["provider_ref"];
+    // tornare senza aver pagato non conferma niente
+    back(&checkout).await;
+    assert_eq!(payment(&ctx, reference).await.0, "pending");
+    let path = format!("/api/legal-entities/{entity}/stripe");
+    assert_eq!(call(&ctx, &c, "DELETE", &path, None).await.status, 400);
+    pay(&checkout).await;
+    for _ in 0..2 {
+        back(&checkout).await;
+        assert_eq!(
+            payment(&ctx, reference).await,
+            ("succeeded".into(), "card".into(), 87)
+        );
+    }
+    assert_eq!(managed(&ctx, &b).await["status"], "confirmed");
+
+    // chi ricomincia e poi paga nella prima scheda, chiudendola: i soldi sono arrivati, quindi il
+    // controllo periodico registra anche l'incasso che qui risultava annullato
+    let (_, b) = book(&ctx, &s, "eva@example.org", "card").await;
+    let (_, first) = start(&ctx, &b["code"], "card").await;
+    let (_, second) = start(&ctx, &b["code"], "card").await;
+    assert_eq!(payment(&ctx, &first["provider_ref"]).await.0, "cancelled");
+    pay(&first).await;
+    tenancy::run(tenant_id(&ctx).await, async || {
+        sql::query("update payment set created_at = created_at - interval '5 minutes'")
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
+    let providers = app::delivery::providers(&state);
+    app::actions::providers::poll_pending(&providers, "localhost", false)
+        .await
+        .unwrap();
+    assert_eq!(payment(&ctx, &first["provider_ref"]).await.0, "succeeded");
+    assert_eq!(payment(&ctx, &second["provider_ref"]).await.0, "pending");
 }
 
 #[laravel::test]
@@ -410,7 +497,11 @@ async fn l_offerta_restringe_i_metodi(app: laravel::Application) {
             .status,
         204
     );
-    assert_eq!(methods().await, ["card", "cash"], "vuota: come l'entità");
+    assert_eq!(
+        methods().await,
+        ["card_test", "cash"],
+        "vuota: come l'entità"
+    );
     body["payment_methods"] = json!(["assegno"]);
     assert_eq!(call(&ctx, &c, "PUT", &path, Some(body)).await.status, 400);
 }

@@ -1509,12 +1509,12 @@ di ogni data.
 
 ## Metodi di pagamento e PayPal (15/12/2026)
 
-- **Metodi**: `card` (Stripe, o finto in sviluppo), `paypal`, `bank_transfer`, `cash`, in
+- **Metodi**: `card` (Stripe), `paypal`, `card_test` (carta simulata), `bank_transfer`, `cash`, in
   `actions/payment_methods.rs`. L'entità li accende (`legal_entity.payment_methods`; il bonifico
   nasce spento, perché mostra l'IBAN); l'offerta (`offer.payment_methods`) e lo spazio
   (`booking_rules.payment_methods`) possono tenerne solo alcuni, lista vuota = come l'entità. Si
   vede solo un metodo acceso **e** pronto (provider collegato, IBAN presente). I nomi di prima
-  valgono ancora: `online` = carta e PayPal, `on_site` = contanti, insieme = tutti. Migrazione `0113`.
+  valgono ancora: `online` = carta, PayPal e carta di prova, `on_site` = contanti, insieme = tutti. Migrazione `0113`.
 - **Prenotazione**: `booking.payment_method` resta `online`, `on_site` o `bank_transfer`: il
   provider si sceglie quando si paga. Trattenuta, si paga solo online.
 - **Dove**: Impostazioni → Metodi di pagamento (`GET /payment-methods`,
@@ -1528,3 +1528,12 @@ di ogni data.
   `poll_pending`, e l'esito si chiede sempre a PayPal. Se la prenotazione è stata annullata prima
   del ritorno, l'ordine non si incassa. I rimborsi si fanno a mano su PayPal e qui si registrano.
   `PAYPAL_API_BASE` sostituisce l'indirizzo solo per le prove con un finto.
+- **Stripe** (stessa sera): via Stripe Connect con account, onboarding e webhook della piattaforma;
+  ogni entità scrive la sua chiave, meglio se con restrizioni (`rk_…`), nella stessa tabella di
+  PayPal (`provider_accounts.rs`, migrazione `0114`). L'ambiente lo dice il prefisso della chiave, e
+  per provarla si apre e si chiude una sessione da un euro. Checkout Session solo con carta, esito
+  al ritorno (`GET /stripe/return`) o dal controllo periodico. Una sessione resta pagabile su Stripe
+  anche se qui l'incasso è stato annullato: il controllo la guarda finché Stripe non la chiude.
+  `platform.stripe_account` è tolta dalle migrazioni; nel database di sviluppo resta, vuota.
+- **Carta (test)**: `card_test`, provider `fake`, è un metodo a parte e c'è solo con
+  `FAKE_PAYMENTS=true`; prima la carta era simulata al posto di Stripe.

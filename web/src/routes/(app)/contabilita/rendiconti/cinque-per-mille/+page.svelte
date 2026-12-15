@@ -98,7 +98,7 @@
 	let removing = $state(false);
 	async function remove() {
 		await api(data.path!, { method: 'DELETE' });
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve()
+		 
 		await goto(back);
 	}
 </script>

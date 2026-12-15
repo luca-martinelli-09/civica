@@ -1,5 +1,5 @@
 //! Metodi con cui paga chi è fuori dalla segreteria (portale, pagine pubbliche, widget): carta
-//! (Stripe), PayPal, bonifico, contanti in sede. Ogni entità accende i suoi; la singola offerta o
+//! (Stripe), PayPal, carta di prova (solo dove ci sono i pagamenti finti), bonifico, contanti. Ogni entità accende i suoi; la singola offerta o
 //! il singolo spazio può tenerne solo alcuni. Un metodo si vede solo se è anche pronto: un
 //! provider non collegato o un bonifico senza IBAN non compare.
 
@@ -12,11 +12,11 @@ use crate::error::AppError;
 use crate::sql::Fetch as _;
 
 /// Nell'ordine in cui si mostrano.
-pub const ALL: [&str; 4] = ["card", "paypal", "bank_transfer", "cash"];
+pub const ALL: [&str; 5] = ["card", "paypal", "card_test", "bank_transfer", "cash"];
 
 /// Si paga subito sulla pagina di un provider: la prenotazione resta trattenuta finché non è pagata.
 pub fn is_online(method: &str) -> bool {
-    ["online", "card", "paypal"].contains(&method)
+    ["online", "card", "paypal", "card_test"].contains(&method)
 }
 
 /// Come si salva sulla prenotazione il metodo scelto: il provider si sceglie (e si cambia) quando
@@ -43,7 +43,7 @@ pub fn clean(list: &[String]) -> Result<Vec<String>, String> {
     let mut picked: Vec<&str> = vec![];
     for m in list {
         match m.as_str() {
-            "online" => picked.extend(["card", "paypal"]),
+            "online" => picked.extend(["card", "paypal", "card_test"]),
             "on_site" => picked.push("cash"),
             m if ALL.contains(&m) => picked.push(m),
             other => return Err(format!("metodo di pagamento sconosciuto: {other}")),
@@ -71,21 +71,21 @@ fn list(value: Value) -> Vec<String> {
 /// Un metodo di un'entità: acceso, e pronto a incassare.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct MethodState {
-    /// `card`, `paypal`, `bank_transfer` o `cash`.
+    /// `card`, `paypal`, `card_test` (carta simulata), `bank_transfer` o `cash`.
     pub code: String,
     pub enabled: bool,
     /// Configurato: provider collegato, IBAN presente. Chi paga lo vede solo se è anche acceso.
     pub ready: bool,
 }
 
-/// Tutti i metodi dell'entità con il loro stato.
+/// Tutti i metodi dell'entità con il loro stato; la carta di prova solo dove si può usare.
 pub async fn states(entity: Uuid) -> Result<Vec<MethodState>, AppError> {
     let state = laravel::resolve::<AppState>().await?;
     // SQL: presenza di IBAN e conti dei provider come `exists`
     let (enabled, stripe, paypal, iban): (Value, bool, bool, bool) = crate::sql::query(
         "select l.payment_methods,
-                exists (select 1 from platform.stripe_account s where s.tenant_id = l.tenant_id
-                          and s.legal_entity_id = l.id and s.charges_enabled),
+                exists (select 1 from payment_provider_account a where a.tenant_id = l.tenant_id
+                          and a.legal_entity_id = l.id and a.provider = 'stripe'),
                 exists (select 1 from payment_provider_account a where a.tenant_id = l.tenant_id
                           and a.legal_entity_id = l.id and a.provider = 'paypal'),
                 l.sepa_iban is not null
@@ -98,12 +98,14 @@ pub async fn states(entity: Uuid) -> Result<Vec<MethodState>, AppError> {
     let enabled = list(enabled);
     Ok(ALL
         .iter()
+        .filter(|code| **code != "card_test" || state.fake_payments)
         .map(|code| MethodState {
             code: (*code).into(),
             enabled: enabled.iter().any(|e| e == code),
             ready: match *code {
-                "card" => (stripe && state.stripe.is_some()) || state.fake_payments,
+                "card" => stripe,
                 "paypal" => paypal,
+                "card_test" => state.fake_payments,
                 "bank_transfer" => iban,
                 _ => true,
             },
@@ -139,7 +141,7 @@ pub async fn of_space(space: Uuid, chosen: &[String]) -> Result<Vec<String>, App
 pub struct PaymentOptions {
     /// Quanto manca.
     pub amount_cents: i64,
-    /// `card`, `paypal`, `bank_transfer`, `cash`: solo quelli attivi per tutto il dovuto; vuoto =
+    /// `card`, `paypal`, `card_test`, `bank_transfer`, `cash`: solo quelli attivi per tutto il dovuto; vuoto =
     /// ci si accorda con la segreteria.
     pub methods: Vec<String>,
     /// Con il bonifico: l'IBAN, a chi è intestato e la causale da scrivere.
@@ -239,7 +241,10 @@ mod tests {
             clean(&v(&["on_site", "card", "card"])).unwrap(),
             v(&["card", "cash"])
         );
-        assert_eq!(clean(&v(&["online"])).unwrap(), v(&["card", "paypal"]));
+        assert_eq!(
+            clean(&v(&["online"])).unwrap(),
+            v(&["card", "paypal", "card_test"])
+        );
         assert_eq!(clean(&v(&["online", "on_site"])).unwrap(), v(&[]), "tutti");
         assert!(clean(&v(&["assegno"])).is_err());
         assert_eq!(of_booking("paypal"), Some("online"));

@@ -301,21 +301,6 @@ pub async fn by_id(id: Uuid) -> Result<Option<Tenant>, AppError> {
     .await?)
 }
 
-/// L'ente di un account Stripe collegato (webhook della piattaforma, fuori dal sottodominio).
-pub async fn by_stripe_account(account: &str) -> Result<Option<Tenant>, AppError> {
-    use crate::sql::Fetch as _;
-    // SQL: le stesse colonne calcolate della risoluzione del dominio, sulla tabella della piattaforma
-    // SQL: le colonne calcolate dell'ente, col join sull'account Stripe della piattaforma
-    Ok(crate::sql::query(
-        "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup, true as backoffice, t.status = 'inactive' as read_only
-         from platform.stripe_account s join platform.tenant t on t.id = s.tenant_id
-         where s.account_id = $1",
-    )
-    .bind(account)
-    .optional()
-    .await?)
-}
-
 /// Una transazione sqlx con un pool proprio in cui la RLS vede solo le righe dell'ente: per i test
 /// e gli script che preparano o controllano i dati. L'applicazione usa `run` e la transazione della
 /// richiesta.

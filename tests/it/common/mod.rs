@@ -86,11 +86,7 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
             exchange: Arc::new(app::actions::sso::HttpExchange),
         }),
         fake_payments: true,
-        stripe: Some(Arc::new(app::actions::stripe::StripeConfig {
-            secret_key: "sk_test_finta".into(),
-            webhook_secret: "whsec_test".into(),
-            api_base: fake_stripe().await,
-        })),
+        stripe_api_base: Some(fake_stripe().await.into()),
         paypal_api_base: Some(fake_paypal().await.into()),
         email_webhook_secret: Some("segreto-di-prova".into()),
         // i webhook dei test vanno a un server in locale
@@ -252,46 +248,75 @@ pub async fn login(app: &Router, slug: &str, email: &str, password: &str) -> Res
     .await
 }
 
-/// Un finto Stripe in locale, solo per le richieste di un account collegato: la Payment Intent
-/// risponde con la commissione della sua transazione di saldo (87 centesimi), la sessione con uno
-/// stato che dipende dal nome (`cs_paid…` pagata, `cs_expired…` scaduta, `cs_missing…`
-/// sconosciuta, le altre aperte).
+/// Un finto Stripe in locale: accetta la chiave `rk_test_buona`; una sessione nasce aperta, si paga
+/// con `POST /paga/{id}` e la commissione è di 87 centesimi.
 pub async fn fake_stripe() -> String {
-    use axum::extract::Path;
-    use axum::http::HeaderMap;
-    use axum::response::IntoResponse;
-    use axum::routing::get;
+    use axum::extract::{Path, State};
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::response::{IntoResponse, Response};
+    use axum::routing::{get, post};
+    use base64::Engine as _;
+    use serde_json::{Value, json};
+    type Sessions = Arc<std::sync::Mutex<std::collections::HashMap<String, Value>>>;
+    fn known(headers: &HeaderMap) -> bool {
+        let good = base64::engine::general_purpose::STANDARD.encode("rk_test_buona:");
+        headers.get("authorization").and_then(|h| h.to_str().ok()) == Some(&format!("Basic {good}"))
+    }
+    fn refused() -> Response {
+        let body = json!({"error": {"message": "Invalid API Key provided"}});
+        (StatusCode::UNAUTHORIZED, axum::Json(body)).into_response()
+    }
+    fn change(s: &Sessions, id: &str, to: Value) -> Response {
+        match s.lock().unwrap().get_mut(id) {
+            Some(session) => {
+                for (k, v) in to.as_object().unwrap() {
+                    session[k] = v.clone();
+                }
+                axum::Json(session.clone()).into_response()
+            }
+            None => StatusCode::NOT_FOUND.into_response(),
+        }
+    }
     let app = axum::Router::new()
         .route(
-            "/checkout/sessions/{id}",
-            get(|headers: HeaderMap, Path(id): Path<String>| async move {
-                if headers.get("stripe-account").is_none() || id.starts_with("cs_missing") {
-                    return axum::http::StatusCode::NOT_FOUND.into_response();
+            "/checkout/sessions",
+            post(|State(s): State<Sessions>, headers: HeaderMap, body: String| async move {
+                if !known(&headers) {
+                    return refused();
                 }
-                let (payment, status) = match id.as_str() {
-                    i if i.starts_with("cs_paid") => ("paid", "complete"),
-                    i if i.starts_with("cs_expired") => ("unpaid", "expired"),
-                    _ => ("unpaid", "open"),
-                };
-                axum::Json(
-                    serde_json::json!({"id": id, "payment_status": payment, "status": status,
-                                              "payment_intent": "pi_finta"}),
-                )
-                .into_response()
+                let id = format!("cs_{}", uuid::Uuid::new_v4().simple());
+                let session = json!({"id": id, "status": "open", "payment_status": "unpaid",
+                    "url": format!("https://stripe.test/{id}"), "richiesta": body});
+                s.lock().unwrap().insert(id, session.clone());
+                axum::Json(session).into_response()
+            }),
+        )
+        .route(
+            "/checkout/sessions/{id}",
+            get(|State(s): State<Sessions>, headers: HeaderMap, Path(id): Path<String>| async move {
+                if known(&headers) { change(&s, &id, json!({})) } else { refused() }
+            }),
+        )
+        .route(
+            "/checkout/sessions/{id}/expire",
+            post(|State(s): State<Sessions>, Path(id): Path<String>| async move {
+                change(&s, &id, json!({"status": "expired"}))
+            }),
+        )
+        .route(
+            "/paga/{id}",
+            post(|State(s): State<Sessions>, Path(id): Path<String>| async move {
+                let paid = json!({"status": "complete", "payment_status": "paid", "payment_intent": "pi_1"});
+                change(&s, &id, paid)
             }),
         )
         .route(
             "/payment_intents/{id}",
-            get(|headers: HeaderMap| async move {
-                match headers.get("stripe-account") {
-                    Some(_) => axum::Json(serde_json::json!({
-                        "latest_charge": {"balance_transaction": {"fee": 87}}
-                    }))
-                    .into_response(),
-                    None => axum::http::StatusCode::BAD_REQUEST.into_response(),
-                }
+            get(|| async {
+                axum::Json(json!({"latest_charge": {"balance_transaction": {"fee": 87}}}))
             }),
-        );
+        )
+        .with_state(Sessions::default());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

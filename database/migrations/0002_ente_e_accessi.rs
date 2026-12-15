@@ -93,15 +93,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             );
         })
         .await?;
-    tx.schema()
-        .alter("platform.stripe_account", |table| {
-            table
-                .foreign(["tenant_id", "legal_entity_id"])
-                .references("legal_entity", ["tenant_id", "id"])
-                .name("stripe_account_tenant_id_legal_entity_id_fkey");
-        })
-        .await?;
-
     // ── Iscrizioni a registri e riconoscimenti (prima numeri su legal_entity) ──
     tx.schema()
         .create("legal_entity_registration", |table| {

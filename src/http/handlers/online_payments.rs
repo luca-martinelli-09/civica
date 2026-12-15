@@ -20,8 +20,7 @@ use serde_json::json;
 pub struct CheckoutInput {
     pub payer_person_id: Uuid,
     pub installment_ids: Vec<Uuid>,
-    /// `stripe`, `fake` (sviluppo) o `auto`: Stripe se l'entità ha un account attivo, altrimenti
-    /// il provider finto se è acceso.
+    /// `card`, `paypal`, `card_test` (carta simulata) o `auto`: il primo attivo dell'entità.
     pub provider: String,
     /// Manda il link per email a chi paga (notifica `payment-link`, nel registro delle email).
     #[serde(default)]
@@ -44,7 +43,6 @@ pub async fn store(
     let back = crate::actions::providers::link_back(current.tenant.id, &c.installment_ids).await?;
     let out = start(
         &state,
-        current.tenant.id,
         Some(current.id),
         c.payer_person_id,
         &c.installment_ids,
