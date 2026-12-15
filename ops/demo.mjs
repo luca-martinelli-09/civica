@@ -222,7 +222,7 @@ async function basics(api, units) {
   const member = (person, admitted = "2026-01-20") =>
     api("POST", "/memberships", {
       legal_entity_id: entity,
-      person_id: person,
+      party_id: person,
       membership_type_id: socio,
       category: "ordinario",
       admitted_on: admitted,
@@ -430,7 +430,7 @@ async function sport() {
       name,
     });
     await api("PUT", `/spaces/${space.id}/booking-settings`, {
-      bookable: true,
+      status: "published",
       party_min: 1,
       party_max: code.startsWith("tennis") ? 4 : 12,
       opening_hours: everyDay("08:00", "23:00"),
@@ -451,7 +451,8 @@ async function sport() {
         },
       ],
     });
-    for (const at of ["2026-11-06T19:00:00+01:00", "2026-11-07T10:00:00+01:00"])
+    // domani sera e dopodomani mattina: un orario passato non si prenota
+    for (const at of [soon(1, 19), soon(2, 10)])
       await api("POST", "/bookings", {
         space_id: space.id,
         person_id: booker.id,
@@ -460,6 +461,14 @@ async function sport() {
       });
   }
   return "Polisportiva: 3 discipline, 6 corsi e squadre con 32 iscritti, 4 campi prenotabili, consiglio direttivo";
+}
+
+/** Le `hour` (ora locale del computer) fra `days` giorni, come istante. */
+function soon(days, hour) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  d.setHours(hour, 0, 0, 0);
+  return d.toISOString();
 }
 
 async function banda() {
@@ -621,7 +630,7 @@ async function banda() {
 async function aps() {
   const api = await session("esempio-aps");
   const p = people(api);
-  const { entity, units, member } = await basics(api, [
+  const { entity, member } = await basics(api, [
     ["eventi", "Eventi e manifestazioni", "area"],
     ["cultura", "Cultura e gite", "area"],
   ]);
@@ -638,108 +647,7 @@ async function aps() {
     [members[3].id, "treasurer"],
     [members[4].id, "councillor"],
   ]);
-  const day = (d, from, to) => [
-    {
-      starts_at: `2026-${d}T${from}:00+01:00`,
-      ends_at: `2026-${d}T${to}:00+01:00`,
-      address: "Piazza del Municipio, Colle Alto",
-    },
-  ];
-  const events = [
-    // senza prenotazione: si viene e basta
-    {
-      code: "sagra-castagna",
-      name: "Sagra della castagna",
-      section_id: units.eventi,
-      access: "public",
-      dates: day("11-15", "10:00", "22:00"),
-      ticket_types: [],
-      description:
-        "Caldarroste, vin brulé e mercatino in piazza. Ingresso libero, senza prenotazione.",
-    },
-    // prenotazione libera con posti contati
-    {
-      code: "concerto-avvento",
-      name: "Concerto d'Avvento",
-      section_id: units.cultura,
-      access: "public",
-      dates: day("12-13", "20:45", "22:30"),
-      ticket_types: [
-        {
-          code: "posto",
-          name: "Posto a sedere",
-          price_cents: 0,
-          capacity: 150,
-        },
-      ],
-      description:
-        "Coro e orchestra in chiesa parrocchiale. Ingresso gratuito su prenotazione.",
-    },
-    // a pagamento, con i dati di ogni partecipante
-    {
-      code: "cena-sociale",
-      name: "Cena sociale di fine anno",
-      section_id: units.eventi,
-      access: "public",
-      dates: day("12-19", "20:00", "23:30"),
-      ticket_types: [
-        { code: "adulti", name: "Adulti", price_cents: 2800, capacity: 90 },
-        {
-          code: "bambini",
-          name: "Bambini fino a 12 anni",
-          price_cents: 1200,
-          capacity: 30,
-        },
-      ],
-      form: {
-        attendees: true,
-        fields: [
-          {
-            key: "intolleranze",
-            label: "Allergie o intolleranze",
-            type: "text",
-            scope: "attendee",
-          },
-        ],
-      },
-    },
-    // solo per i soci
-    {
-      code: "gita-verona",
-      name: "Gita ai mercatini di Verona",
-      section_id: units.cultura,
-      access: "members",
-      dates: day("12-06", "08:00", "19:00"),
-      ticket_types: [
-        {
-          code: "soci",
-          name: "Quota soci (pullman e guida)",
-          price_cents: 3500,
-          capacity: 50,
-        },
-      ],
-    },
-  ];
-  for (const e of events)
-    await api("POST", "/events", { status: "published", ...e });
-  const list = await api("GET", "/events");
-  const typeOf = (code, i = 0) =>
-    list.find((e) => e.code === code).ticket_types[i].id;
-  for (const m of members.slice(0, 8))
-    await api("POST", `/ticket-types/${typeOf("cena-sociale")}/tickets`, {
-      holder_name: `${m.first} ${m.last}`,
-      email: `${m.first}.${m.last}@esempio.invalid`.toLowerCase(),
-      quantity: 1,
-      payment_method: "cash",
-      attendees: [{ first_name: m.first, last_name: m.last, answers: {} }],
-    });
-  for (const m of members.slice(8, 14))
-    await api("POST", `/ticket-types/${typeOf("concerto-avvento")}/tickets`, {
-      holder_name: `${m.first} ${m.last}`,
-      quantity: 2,
-      payment_method: "free",
-    });
-  return "APS: 24 soci, consiglio e assemblea, 4 eventi (sagra senza prenotazione, concerto gratuito su prenotazione, cena a pagamento con i dati dei partecipanti, gita solo soci) con biglietti già venduti";
+  return "APS: 24 soci, consiglio e assemblea";
 }
 
 async function oratorio() {
