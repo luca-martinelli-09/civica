@@ -11,7 +11,7 @@
 	/** La prenotazione di uno spazio dal portale, a passi (`?spazio=`). */
 	let { data }: PageProps = $props();
 	const chosen = $derived(data.spaces[0]);
-	const back = `${resolve('/portale/prenotazioni')}#prenota`;
+	const back = resolve('/portale/attivita');
 </script>
 
 <svelte:head><title>{chosen?.name ?? m.booking_title()} · {data.site.name}</title></svelte:head>
@@ -20,7 +20,7 @@
 	<PageHeader
 		title={chosen.name}
 		description={[spaceKinds[chosen.kind]?.(), chosen.location].filter(Boolean).join(' · ')}
-		crumbs={[{ label: m.portal_nav_bookings(), href: back }]}
+		crumbs={[{ label: m.portal_nav_catalog(), href: back }]}
 	/>
 	{#if chosen.description}
 		<p class="text-sm whitespace-pre-line">{chosen.description}</p>
@@ -29,11 +29,10 @@
 		<PortalBooking space={chosen} family={data.family} />
 	{/key}
 {:else}
-	<PageHeader title={m.booking_title()} crumbs={[{ label: m.portal_nav_bookings(), href: back }]} />
+	<PageHeader title={m.booking_title()} crumbs={[{ label: m.portal_nav_catalog(), href: back }]} />
 	<EmptyState title={m.booking_no_spaces()}>
 		{#snippet action()}
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- da resolve(), più l'ancora -->
-			<Button variant="outline" href={back}>{m.portal_nav_bookings()}</Button>
+			<Button variant="outline" href={back}>{m.portal_nav_catalog()}</Button>
 		{/snippet}
 	</EmptyState>
 {/if}

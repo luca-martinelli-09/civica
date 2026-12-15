@@ -34,5 +34,5 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		api<Schemas['PortalConduct'][]>('/portal/conduct', { fetch }).catch(unlessForbidden([])),
 		api<Schemas['Engagement'][]>('/portal/engagements', { fetch }).catch(unlessForbidden([]))
 	]);
-	return { people, docs, register, bookings, conduct, engagements };
+	return { people, docs, register, bookings, conduct, engagements, wide: true };
 };

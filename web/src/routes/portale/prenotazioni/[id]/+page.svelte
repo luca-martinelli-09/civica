@@ -91,7 +91,7 @@
 
 <PageHeader
 	title={b.space_name}
-	crumbs={[{ label: m.portal_bookings_title(), href: resolve('/portale/prenotazioni') }]}
+	crumbs={[{ label: m.portal_nav_mine(), href: `${resolve('/portale/agenda')}?vista=elenco` }]}
 >
 	<Chip tone={bookingTone(b.status)}>{bookingStatus[b.status]?.() ?? b.status}</Chip>
 </PageHeader>

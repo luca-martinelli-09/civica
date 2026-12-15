@@ -148,7 +148,7 @@
 <div bind:this={top} class="scroll-mt-20">
 	<PageHeader
 		title={offer.name}
-		crumbs={[{ label: m.portal_enroll_title(), href: resolve('/portale/iscrizione') }]}
+		crumbs={[{ label: m.portal_nav_catalog(), href: resolve('/portale/attivita') }]}
 	/>
 </div>
 
@@ -176,8 +176,8 @@
 		</ul>
 		<div class="flex flex-col gap-2 sm:flex-row">
 			<Button href={resolve('/portale/pagamenti')}>{m.portal_go_payments()}</Button>
-			<Button variant="outline" href={resolve('/portale/iscrizioni')}
-				>{m.portal_enrollments_title()}</Button
+			<Button variant="outline" href={`${resolve('/portale/agenda')}?vista=elenco`}
+				>{m.portal_nav_mine()}</Button
 			>
 		</div>
 	</PageSection>

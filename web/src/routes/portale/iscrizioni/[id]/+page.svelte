@@ -78,7 +78,7 @@
 
 <PageHeader
 	title={e.offer_name}
-	crumbs={[{ label: m.portal_enrollments_title(), href: resolve('/portale/iscrizioni') }]}
+	crumbs={[{ label: m.portal_nav_mine(), href: `${resolve('/portale/agenda')}?vista=elenco` }]}
 >
 	<Chip tone={tone(e.status)}>{enrollmentStatus[e.status]?.() ?? e.status}</Chip>
 </PageHeader>

@@ -1,13 +1,8 @@
-import { api, type Schemas } from '#lib/api.js';
-import { details } from '../rate.js';
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
 import type { PageLoad } from './$types';
 
-/** Le iscrizioni di ogni persona della famiglia, con rate e incassi, e le attività aperte. */
-export const load: PageLoad = async ({ fetch, parent }) => {
-	const { family } = await parent();
-	const [people, offers] = await Promise.all([
-		details(family, fetch),
-		api<Schemas['PortalOffer'][]>('/portal/offers', { fetch })
-	]);
-	return { people, offers, wide: true };
+/** Le iscrizioni stanno in «Le mie attività», nell'elenco: i vecchi link portano lì. */
+export const load: PageLoad = () => {
+	redirect(308, `${resolve('/portale/agenda')}?vista=elenco`);
 };

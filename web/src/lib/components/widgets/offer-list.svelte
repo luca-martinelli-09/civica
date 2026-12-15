@@ -21,15 +21,13 @@
 				{o.base_cents ? `· ${m.public_offers_from({ amount: money(o.base_cents) })}` : ''}
 			</p>
 		</div>
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- da resolve(), più l'ancora -->
 		<a
-			href={`${resolve('/portale/iscrizioni')}#iscriviti`}
+			href={resolve('/portale/iscrizione/[id]', { id: o.id })}
 			target="_blank"
 			rel="noopener"
 			class="shrink-0 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
 		>
 			{m.public_offers_enroll()}
 		</a>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	</article>
 {/each}

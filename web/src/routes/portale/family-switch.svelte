@@ -1,9 +1,9 @@
 <script lang="ts">
 	import UsersRoundIcon from '@lucide/svelte/icons/users-round';
 	import type { Schemas } from '#lib/api.js';
-	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
+	import FamilyAvatar from './family-avatar.svelte';
 	import { choose, chosen } from './famiglia.svelte.js';
 
 	/** Il selettore della famiglia: per chi vedere home e pagamenti, e chi proporre in Iscrivi e Prenota. */
@@ -33,7 +33,7 @@
 			aria-pressed={current === p.id}
 			onclick={() => choose(p.id)}
 		>
-			<PersonAvatar person={p} size={30} />
+			<FamilyAvatar person={p} {family} size={30} />
 			{p.first_name}
 		</button>
 	{/each}

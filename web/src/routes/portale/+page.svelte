@@ -1,14 +1,19 @@
 <script lang="ts">
-	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
+	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import UserRoundPenIcon from '@lucide/svelte/icons/user-round-pen';
+	import CompassIcon from '@lucide/svelte/icons/compass';
+	import FileWarningIcon from '@lucide/svelte/icons/file-warning';
+	import GraduationCapIcon from '@lucide/svelte/icons/graduation-cap';
+	import PenLineIcon from '@lucide/svelte/icons/pen-line';
+	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import WalletIcon from '@lucide/svelte/icons/wallet';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import { bookingOpen } from '#lib/booking.js';
 	import Chip from '#lib/components/app/chip.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -16,14 +21,17 @@
 	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
-	import BookingCard from './booking-card.svelte';
-	import EnrollmentCard from './enrollment-card.svelte';
+	import AppointmentRow from './appointment-row.svelte';
+	import { appointments } from './appointments.js';
+	import FamilyAvatar from './family-avatar.svelte';
 	import { shown } from './famiglia.svelte.js';
 	import { checkout, dues } from './rate.js';
 	import type { PageProps } from './$types';
 
-	/** La home del portale: quello che c'è da fare (o una riga se è tutto a posto), le prossime
-	 * prenotazioni, le iscrizioni e le scorciatoie. Le sezioni vuote restano una riga, o niente. */
+	/**
+	 * La panoramica del portale: tre numeri (prenotazioni, iscrizioni, da pagare), quello che c'è da
+	 * completare, i prossimi appuntamenti, la famiglia e l'invito a scoprire le attività.
+	 */
 	let { data }: PageProps = $props();
 
 	const ids = $derived(new Set(shown(data.family).map((p) => p.id)));
@@ -64,25 +72,44 @@
 		toPay.length + conduct.length + letters.length + docs.length + unsigned.length
 	);
 
-	const left = (e: (typeof enrollments)[number]) =>
-		open.filter((i) => i.person.id === e.person.id && i.offer_id === e.offer_id);
-	const charged = (e: (typeof enrollments)[number]) =>
-		mine.some(
-			(d) => d.person.id === e.person.id && d.charges.some((c) => c.offer_id === e.offer_id)
-		);
-	const next = (e: (typeof enrollments)[number]) =>
-		data.register.find(
-			(l) =>
-				l.person_id === e.person.id &&
-				l.offer_name === e.offer_name &&
-				!l.state_label &&
-				Date.parse(l.starts_at) > Date.now()
-		);
 	const bookings = $derived(
-		data.bookings
-			.filter((b) => ids.has(b.person_id) && bookingOpen(b.status))
-			.sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+		data.bookings.filter(
+			(b) => ids.has(b.person_id) && bookingOpen(b.status) && Date.parse(b.ends_at) > Date.now()
+		)
 	);
+	const coming = $derived(
+		appointments(
+			data.register.filter((l) => ids.has(l.person_id) && Date.parse(l.starts_at) > Date.now()),
+			bookings,
+			mine
+		).slice(0, 4)
+	);
+	const owed = $derived(open.reduce((s, i) => s + i.left, 0));
+	// per la card della famiglia: quante attività ha in corso ognuno (tutta la famiglia, sempre)
+	const busy = (id: string) =>
+		data.people.find((d) => d.person.id === id)?.enrollments.filter((e) => alive.includes(e.status))
+			.length ?? 0;
+
+	const stats = $derived([
+		{
+			href: resolve('/portale/agenda'),
+			icon: CalendarCheckIcon,
+			value: String(bookings.length),
+			label: m.portal_stat_bookings()
+		},
+		{
+			href: `${resolve('/portale/agenda')}?vista=elenco`,
+			icon: GraduationCapIcon,
+			value: String(enrollments.length),
+			label: m.portal_stat_enrollments()
+		},
+		{
+			href: resolve('/portale/pagamenti'),
+			icon: WalletIcon,
+			value: money(owed),
+			label: m.portal_stat_due()
+		}
+	]);
 
 	let error = $state<string | null>(null);
 	let paying = $state<string | null>(null);
@@ -110,200 +137,229 @@
 		await invalidateAll();
 	};
 	const person = (id: string) => resolve('/portale/persona/[id]', { id });
-
-	const shortcuts = [
-		{
-			href: `${resolve('/portale/prenotazioni')}#prenota`,
-			label: m.booking_nav,
-			hint: m.portal_shortcut_book,
-			icon: CalendarPlusIcon
-		},
-		{
-			href: resolve('/portale/pagamenti'),
-			label: m.portal_nav_payments,
-			hint: m.portal_shortcut_pay,
-			icon: WalletIcon
-		},
-		{
-			href: resolve('/portale/dati'),
-			label: m.portal_data_title,
-			hint: m.portal_shortcut_data,
-			icon: UserRoundPenIcon
-		}
-	];
 </script>
 
-<svelte:head><title>{m.portal_title()} · {data.site.name}</title></svelte:head>
+<svelte:head><title>{m.portal_nav_overview()} · {data.site.name}</title></svelte:head>
 
 <header class="flex flex-col gap-1">
 	<h1 class="type-page">{m.portal_hello({ name: data.me.first_name })}</h1>
-	<p class="text-sm text-muted-foreground">{m.portal_description()}</p>
+	<p class="text-sm text-muted-foreground">
+		{data.family.length > 1 ? m.portal_overview_family() : m.portal_overview_single()}
+	</p>
 </header>
 
-{#if todo > 0}
-	<PageSection title={m.portal_todo()} count={todo}>
-		<ul class="-my-3 flex flex-col divide-y">
-			{#each toPay as i (i.id)}
-				<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-					<span class="flex min-w-0 flex-1 basis-48 flex-col">
-						<span class="font-medium">{i.description}</span>
-						<span class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-							{#if many}<span>{i.person.first_name}</span>{/if}
-							{#if i.overdue}
-								<Chip tone="danger">{m.portal_overdue({ date: date(i.due_date) })}</Chip>
-							{:else}
-								<span>{m.portal_due({ date: date(i.due_date) })}</span>
-							{/if}
-						</span>
-					</span>
-					<span class="font-medium tabular-nums">{money(i.left)}</span>
-					{#if i.person.can_pay}
-						<Button class="w-full sm:w-auto" disabled={paying !== null} onclick={() => pay(i.id)}
-							>{m.portal_pay()}</Button
-						>
-					{/if}
-				</li>
-			{/each}
-			{#each conduct as c (`${c.code.id}-${c.person_id}`)}
-				<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-					<span class="flex min-w-0 flex-1 basis-48 flex-col">
-						<span class="font-medium">{c.code.title}</span>
-						<span class="text-sm text-muted-foreground"
-							>{m.safeguarding_accept_for({ name: c.person_name })}</span
-						>
-					</span>
-					<Button
-						variant="outline"
-						class="w-full sm:w-auto"
-						onclick={() => ((reading = c), (readOpen = true))}>{m.portal_read_accept()}</Button
-					>
-				</li>
-			{/each}
-			{#each letters as e (e.id)}
-				<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-					<span class="flex min-w-0 flex-1 basis-48 flex-col">
-						<span class="font-medium">{m.portal_letter_todo({ role: e.role_label })}</span>
-						<span class="text-sm text-muted-foreground">{e.section_name}</span>
-					</span>
-					<Button variant="outline" class="w-full sm:w-auto" href={resolve('/portale/profilo')}
-						>{m.portal_open()}</Button
-					>
-				</li>
-			{/each}
-			{#each docs as d (d.id)}
-				<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-					<span class="flex min-w-0 flex-1 basis-48 flex-col">
-						<span class="font-medium">{d.type_name}{many ? ` · ${d.person.first_name}` : ''}</span>
-						<span class="text-sm">
-							<Chip tone={d.light === 'expired' ? 'danger' : 'warning'}>
-								{d.light === 'expired'
-									? m.portal_doc_expired()
-									: m.portal_doc_until({ date: date(d.expires_on ?? '') })}
-							</Chip>
-						</span>
-					</span>
-					<Button variant="outline" class="w-full sm:w-auto" href="{person(d.person.id)}#documenti"
-						>{m.portal_doc_renew()}</Button
-					>
-				</li>
-			{/each}
-			{#each unsigned as e (e.id)}
-				<li class="flex flex-col py-3">
-					<span class="font-medium">{e.offer_name}{many ? ` · ${e.person.first_name}` : ''}</span>
-					<span class="text-sm text-muted-foreground">{m.portal_signature_missing()}</span>
-				</li>
-			{/each}
-		</ul>
-		{#if error}<ErrorAlert message={error} />{/if}
-	</PageSection>
-{:else}
-	<p
-		class="flex items-center gap-3 rounded-xl bg-card px-5 py-3 text-sm ring-1 ring-foreground/10 md:px-6"
-	>
-		<CircleCheckIcon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-		{m.portal_all_set()}
-	</p>
-{/if}
-
-{#if bookings.length}
-	<PageSection title={m.portal_next_bookings()} count={bookings.length}>
-		{#snippet action()}
-			<Button variant="outline" size="sm" href={`${resolve('/portale/prenotazioni')}#prenota`}
-				>{m.booking_nav()}</Button
+<!-- tre numeri che portano alla pagina che li spiega -->
+<ul class="grid grid-cols-3 gap-2 sm:gap-3">
+	{#each stats as s (s.label)}
+		<li>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- da resolve(), più la vista -->
+			<a
+				href={s.href}
+				class="flex h-full flex-col gap-2 rounded-xl bg-card p-3 ring-1 ring-foreground/10 outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring sm:flex-row sm:items-center sm:gap-4 sm:p-4 md:p-5"
 			>
-		{/snippet}
-		<ul class="grid gap-3 sm:grid-cols-2">
-			{#each bookings.slice(0, 4) as b (b.id)}<li><BookingCard {b} {many} /></li>{/each}
-		</ul>
-		<Button variant="ghost" class="self-start" href={resolve('/portale/prenotazioni')}>
-			{m.portal_all_bookings_link()}
-			<ChevronRightIcon data-icon="inline-end" />
-		</Button>
-	</PageSection>
-{/if}
-
-{#if enrollments.length}
-	<section class="flex flex-col gap-3">
-		<h2 class="type-section">{m.portal_enrollments()}</h2>
-		<ul class="grid gap-3 sm:grid-cols-2">
-			{#each enrollments as e (e.id)}
-				<li>
-					<EnrollmentCard
-						{e}
-						person={e.person}
-						due={left(e)}
-						charged={charged(e)}
-						lesson={next(e)}
-						{many}
-					/>
-				</li>
-			{/each}
-		</ul>
-		<div class="flex flex-col gap-2 sm:flex-row">
-			<Button variant="outline" href={resolve('/portale/iscrizioni')}
-				>{m.portal_enrollments_all()}</Button
-			>
-			<Button variant="ghost" href={`${resolve('/portale/iscrizioni')}#iscriviti`}
-				>{m.portal_enroll_cta()}</Button
-			>
-		</div>
-	</section>
-{:else}
-	<p
-		class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-5 py-3 text-sm ring-1 ring-foreground/10 md:px-6"
-	>
-		<span class="flex-1">{m.portal_no_enrollments_now()}</span>
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- da resolve(), più l'ancora -->
-		<a
-			href={`${resolve('/portale/iscrizioni')}#iscriviti`}
-			class="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
-			>{m.portal_enroll_cta()}<ChevronRightIcon class="size-4" aria-hidden="true" /></a
-		>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-	</p>
-{/if}
-
-<nav aria-label={m.portal_shortcuts()}>
-	<ul class="grid gap-3 sm:grid-cols-3">
-		{#each shortcuts as s (s.href)}
-			<li>
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- da resolve(), più l'ancora -->
-				<a
-					href={s.href}
-					class="flex min-h-16 items-center gap-3 rounded-xl bg-card px-5 py-3 ring-1 ring-foreground/10 outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
-				>
-					<s.icon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="font-medium">{s.label()}</span>
-						<span class="text-sm text-muted-foreground">{s.hint()}</span>
-					</span>
-					<ChevronRightIcon class="size-4 text-muted-foreground" aria-hidden="true" />
-				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			</li>
-		{/each}
-	</ul>
-</nav>
+				<span
+					class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary sm:size-11"
+				>
+					<s.icon class="size-5" aria-hidden="true" />
+				</span>
+				<span class="flex min-w-0 flex-col">
+					<span class="font-display text-xl leading-tight tabular-nums sm:text-2xl">{s.value}</span>
+					<span class="text-xs leading-snug text-muted-foreground sm:text-sm">{s.label}</span>
+				</span>
+			</a>
+		</li>
+	{/each}
+</ul>
+
+<div class="grid items-start gap-5 lg:grid-cols-2">
+	<PageSection title={m.portal_todo()} count={todo || undefined}>
+		{#if todo === 0}
+			<p class="flex items-center gap-3 text-sm text-muted-foreground">
+				<CircleCheckIcon class="size-5 shrink-0" aria-hidden="true" />
+				{m.portal_all_set()}
+			</p>
+		{:else}
+			<ul class="-my-2 flex flex-col divide-y">
+				{#each toPay as i (i.id)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
+						<span
+							class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+							><WalletIcon class="size-4" aria-hidden="true" /></span
+						>
+						<span class="flex min-w-0 flex-1 basis-48 flex-col">
+							<span class="font-medium">{i.description}</span>
+							<span class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+								{#if many}<span>{i.person.first_name} ·</span>{/if}
+								{#if i.overdue}
+									<Chip tone="danger">{m.portal_overdue({ date: date(i.due_date) })}</Chip>
+								{:else}
+									<span>{m.portal_due({ date: date(i.due_date) })}</span>
+								{/if}
+							</span>
+						</span>
+						<span class="font-medium tabular-nums">{money(i.left)}</span>
+						{#if i.person.can_pay}
+							<Button
+								size="sm"
+								class="w-full sm:w-auto"
+								disabled={paying !== null}
+								onclick={() => pay(i.id)}>{m.portal_pay()}</Button
+							>
+						{/if}
+					</li>
+				{/each}
+				{#each conduct as c (`${c.code.id}-${c.person_id}`)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
+						<span
+							class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+							><ShieldCheckIcon class="size-4" aria-hidden="true" /></span
+						>
+						<span class="flex min-w-0 flex-1 basis-48 flex-col">
+							<span class="font-medium">{c.code.title}</span>
+							<span class="text-sm text-muted-foreground"
+								>{m.safeguarding_accept_for({ name: c.person_name })}</span
+							>
+						</span>
+						<Button
+							variant="outline"
+							size="sm"
+							class="w-full sm:w-auto"
+							onclick={() => ((reading = c), (readOpen = true))}>{m.portal_read_accept()}</Button
+						>
+					</li>
+				{/each}
+				{#each letters as e (e.id)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
+						<span
+							class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+							><PenLineIcon class="size-4" aria-hidden="true" /></span
+						>
+						<span class="flex min-w-0 flex-1 basis-48 flex-col">
+							<span class="font-medium">{m.portal_letter_todo({ role: e.role_label })}</span>
+							<span class="text-sm text-muted-foreground">{e.section_name}</span>
+						</span>
+						<Button
+							variant="outline"
+							size="sm"
+							class="w-full sm:w-auto"
+							href={resolve('/portale/profilo')}>{m.portal_open()}</Button
+						>
+					</li>
+				{/each}
+				{#each docs as d (d.id)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
+						<span
+							class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+							><FileWarningIcon class="size-4" aria-hidden="true" /></span
+						>
+						<span class="flex min-w-0 flex-1 basis-48 flex-col">
+							<span class="font-medium">{d.type_name}{many ? ` · ${d.person.first_name}` : ''}</span
+							>
+							<span class="text-sm">
+								<Chip tone={d.light === 'expired' ? 'danger' : 'warning'}>
+									{d.light === 'expired'
+										? m.portal_doc_expired()
+										: m.portal_doc_until({ date: date(d.expires_on ?? '') })}
+								</Chip>
+							</span>
+						</span>
+						<Button
+							variant="outline"
+							size="sm"
+							class="w-full sm:w-auto"
+							href="{person(d.person.id)}#documenti">{m.portal_doc_renew()}</Button
+						>
+					</li>
+				{/each}
+				{#each unsigned as e (e.id)}
+					<li class="flex items-center gap-3 py-3">
+						<span
+							class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+							><PenLineIcon class="size-4" aria-hidden="true" /></span
+						>
+						<span class="flex min-w-0 flex-1 flex-col">
+							<span class="font-medium"
+								>{e.offer_name}{many ? ` · ${e.person.first_name}` : ''}</span
+							>
+							<span class="text-sm text-muted-foreground">{m.portal_signature_missing()}</span>
+						</span>
+					</li>
+				{/each}
+			</ul>
+			{#if error}<ErrorAlert message={error} />{/if}
+		{/if}
+	</PageSection>
+
+	<PageSection title={m.portal_next_appointments()}>
+		{#snippet action()}
+			<Button variant="ghost" size="sm" href={resolve('/portale/agenda')}>
+				{m.portal_see_calendar()}
+				<ChevronRightIcon data-icon="inline-end" />
+			</Button>
+		{/snippet}
+		{#if coming.length === 0}
+			<EmptyState title={m.portal_no_appointments()} />
+		{:else}
+			<ul class="-my-2 flex flex-col divide-y">
+				{#each coming as a (a.id)}<li><AppointmentRow {a} family={data.family} /></li>{/each}
+			</ul>
+		{/if}
+	</PageSection>
+
+	<PageSection title={m.portal_nav_family()}>
+		{#snippet action()}
+			<Button variant="ghost" size="sm" href={resolve('/portale/famiglia')}>
+				{m.portal_manage()}
+				<ChevronRightIcon data-icon="inline-end" />
+			</Button>
+		{/snippet}
+		<ul class="-my-2 flex flex-col divide-y">
+			{#each data.family as p (p.id)}
+				{@const n = busy(p.id)}
+				<li>
+					<a
+						href={person(p.id)}
+						class="flex min-h-14 items-center gap-3 rounded-lg py-2.5 outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring md:-mx-2 md:px-2"
+					>
+						<FamilyAvatar person={p} family={data.family} size={38} />
+						<span class="flex min-w-0 flex-1 flex-col">
+							<span class="truncate font-medium">{p.first_name} {p.last_name}</span>
+							<span class="text-sm text-muted-foreground">
+								{p.relation === 'self' ? m.portal_self() : m.portal_ward()}
+							</span>
+						</span>
+						<Chip tone={n ? 'success' : 'muted'}>
+							{n ? m.portal_activities_count({ count: n }) : m.portal_activities_none()}
+						</Chip>
+						<ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</PageSection>
+
+	<a
+		href={resolve('/portale/attivita')}
+		class="flex items-center gap-4 rounded-xl bg-card p-5 ring-1 ring-foreground/10 outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring md:p-6"
+	>
+		<span
+			class="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+		>
+			<CompassIcon class="size-7" aria-hidden="true" />
+		</span>
+		<span class="flex min-w-0 flex-1 flex-col gap-1">
+			<span class="font-display text-xl leading-tight text-primary">{m.portal_discover()}</span>
+			<span class="text-sm text-muted-foreground">{m.portal_discover_hint()}</span>
+			<span
+				class="mt-2 inline-flex items-center gap-1 self-start rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+			>
+				{m.portal_discover_cta()}
+				<ChevronRightIcon class="size-4" aria-hidden="true" />
+			</span>
+		</span>
+	</a>
+</div>
 
 <FormDialog
 	bind:open={readOpen}

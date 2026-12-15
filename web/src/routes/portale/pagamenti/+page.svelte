@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import CreditCardIcon from '@lucide/svelte/icons/credit-card';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import ReceiptTextIcon from '@lucide/svelte/icons/receipt-text';
 	import { resolve } from '$app/paths';
@@ -14,11 +15,16 @@
 	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
+	import { cn } from '#lib/utils.js';
+	import FamilyAvatar from '../family-avatar.svelte';
 	import { shown } from '../famiglia.svelte.js';
 	import { checkout, dues } from '../rate.js';
 	import type { PageProps } from './$types';
 
-	/** Da pagare (con il pagamento online), ricevute per anno e il collegamento alle detrazioni. */
+	/**
+	 * I pagamenti: le quote in una tabella (da pagare, pagate, tutte), con la scelta di quelle da
+	 * pagare online e il totale in fondo; sotto le ricevute per anno e il collegamento al 730.
+	 */
 	let { data }: PageProps = $props();
 
 	const ids = $derived(new Set(shown(data.family).map((p) => p.id)));
@@ -79,55 +85,185 @@
 		return out;
 	});
 	const many = $derived(ids.size > 1);
+
+	// la tabella: ogni rata non annullata, con quanto resta e lo stato
+	const rows = $derived(
+		mine
+			.flatMap((d) =>
+				d.charges
+					.filter((c) => !c.cancelled)
+					.flatMap((c) =>
+						c.installments
+							.filter((i) => !i.cancelled && i.amount_cents > 0)
+							.map((i) => ({
+								id: i.id,
+								description:
+									c.installments.filter((x) => !x.cancelled).length > 1
+										? m.portal_installment_of({
+												what: c.description,
+												n: i.seq,
+												total: c.installments.filter((x) => !x.cancelled).length
+											})
+										: c.description,
+								person: d.person,
+								due_date: i.due_date,
+								amount: i.amount_cents,
+								left: i.amount_cents - i.paid_cents,
+								overdue: i.paid_cents < i.amount_cents && i.due_date < today()
+							}))
+					)
+			)
+			.sort(
+				(a, b) =>
+					(b.left > 0 ? 1 : 0) - (a.left > 0 ? 1 : 0) || a.due_date.localeCompare(b.due_date)
+			)
+	);
+	type Tab = 'open' | 'paid' | 'all';
+	let tab = $state<Tab>('open');
+	const counts = $derived({
+		open: rows.filter((r) => r.left > 0).length,
+		paid: rows.filter((r) => r.left <= 0).length,
+		all: rows.length
+	});
+	const listed = $derived(
+		rows.filter((r) => tab === 'all' || (tab === 'open' ? r.left > 0 : r.left <= 0))
+	);
+	const tabs: { key: Tab; label: () => string }[] = [
+		{ key: 'open', label: m.portal_tab_open },
+		{ key: 'paid', label: m.portal_tab_paid },
+		{ key: 'all', label: m.portal_tab_all }
+	];
+	const COLS = 'md:grid-cols-[2rem_minmax(0,2fr)_minmax(0,1fr)_7.5rem_7rem_7.5rem]';
 </script>
 
 <svelte:head><title>{m.portal_nav_payments()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.portal_nav_payments()} description={m.portal_payments_description()} />
 
-<PageSection title={m.portal_to_pay()} count={open.length}>
-	{#snippet description()}{open.length && payable.length ? m.portal_pick_hint() : ''}{/snippet}
-	{#if open.length === 0}
-		<EmptyState title={m.portal_nothing_due()} />
-	{:else}
-		<ul class="-my-2 flex flex-col divide-y">
-			{#each open as i (i.id)}
-				<li>
-					<label class="flex min-h-14 items-center gap-3 py-2">
-						{#if i.person.can_pay}
-							<Checkbox
-								checked={picked.includes(i.id)}
-								onCheckedChange={(on) => toggle(i.id, i.due_date, on)}
-							/>
-						{/if}
-						<span class="flex min-w-0 flex-1 flex-col">
-							<span class="font-medium">{i.description}</span>
-							<span class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-								{#if many}<span>{i.person.first_name}</span>{/if}
-								{#if i.overdue}
-									<Chip tone="danger">{m.portal_overdue({ date: date(i.due_date) })}</Chip>
-								{:else}
-									<span>{m.portal_due({ date: date(i.due_date) })}</span>
+<div class="flex flex-col gap-3">
+	<div
+		role="tablist"
+		aria-label={m.portal_nav_payments()}
+		class="flex self-start rounded-lg bg-card p-1 ring-1 ring-foreground/10 max-sm:self-stretch"
+	>
+		{#each tabs as t (t.key)}
+			<button
+				type="button"
+				role="tab"
+				aria-selected={tab === t.key}
+				class={cn(
+					'flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:flex-none',
+					tab === t.key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
+				)}
+				onclick={() => (tab = t.key)}
+			>
+				{t.label()}
+				<span class="tabular-nums opacity-80">({counts[t.key]})</span>
+			</button>
+		{/each}
+	</div>
+
+	<section
+		class="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+		aria-label={m.portal_to_pay()}
+	>
+		{#if listed.length === 0}
+			<div class="p-5">
+				<EmptyState title={tab === 'paid' ? m.portal_no_payments() : m.portal_nothing_due()} />
+			</div>
+		{:else}
+			<div
+				class={cn(
+					'hidden items-center gap-4 border-b bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid',
+					COLS
+				)}
+				aria-hidden="true"
+			>
+				<span></span>
+				<span>{m.portal_col_what()}</span>
+				<span>{m.portal_col_who()}</span>
+				<span>{m.portal_col_due()}</span>
+				<span class="text-right">{m.portal_col_amount()}</span>
+				<span>{m.portal_col_status()}</span>
+			</div>
+			<ul class="flex flex-col divide-y">
+				{#each listed as r (r.id)}
+					{@const can = r.left > 0 && r.person.can_pay}
+					<li>
+						<label
+							class={cn(
+								'grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-5 py-3 md:gap-4',
+								COLS,
+								can && 'cursor-pointer hover:bg-muted/30',
+								picked.includes(r.id) && 'bg-primary/5'
+							)}
+						>
+							<span class="row-span-2 md:row-span-1">
+								{#if can}
+									<Checkbox
+										checked={picked.includes(r.id)}
+										onCheckedChange={(on) => toggle(r.id, r.due_date, on)}
+									/>
 								{/if}
 							</span>
-						</span>
-						<span class="font-medium tabular-nums">{money(i.left)}</span>
-					</label>
-				</li>
-			{/each}
-		</ul>
-		{#if error}<ErrorAlert message={error} />{/if}
-		{#if payable.length}
-			<div
-				class="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] -mx-2 rounded-lg bg-card p-2 md:static md:mx-0 md:flex md:justify-end md:p-0"
-			>
-				<Button class="w-full md:w-auto" disabled={busy || picked.length === 0} onclick={pay}>
-					{picked.length ? m.portal_pay_now({ amount: money(total) }) : m.portal_pay_pick()}
-				</Button>
-			</div>
+							<span class="flex min-w-0 items-center gap-3">
+								<span
+									class="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:flex"
+									aria-hidden="true"><ReceiptTextIcon class="size-4" /></span
+								>
+								<span class="line-clamp-2 font-medium md:truncate">{r.description}</span>
+							</span>
+							<span class="text-right font-medium tabular-nums md:order-last md:hidden">
+								{money(r.left > 0 ? r.left : r.amount)}
+							</span>
+							<span class="flex min-w-0 items-center gap-2 text-sm max-md:col-start-2">
+								<FamilyAvatar person={r.person} family={data.family} size={24} />
+								<span class="truncate">{r.person.first_name}</span>
+								<span class="text-muted-foreground md:hidden">· {date(r.due_date)}</span>
+							</span>
+							<span class="hidden text-sm tabular-nums md:block">{date(r.due_date)}</span>
+							<span class="hidden text-right font-medium tabular-nums md:block">
+								{money(r.left > 0 ? r.left : r.amount)}
+							</span>
+							<span class="max-md:col-start-3 max-md:row-start-2 max-md:justify-self-end">
+								{#if r.left <= 0}
+									<Chip tone="success">{m.portal_paid()}</Chip>
+								{:else if r.overdue}
+									<Chip tone="danger">{m.portal_status_overdue()}</Chip>
+								{:else}
+									<Chip tone="warning">{m.portal_stat_due()}</Chip>
+								{/if}
+							</span>
+						</label>
+					</li>
+				{/each}
+			</ul>
 		{/if}
+	</section>
+	{#if error}<ErrorAlert message={error} />{/if}
+
+	{#if payable.length && tab !== 'paid'}
+		<div
+			class="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 shadow-sm ring-1 ring-foreground/15 md:bottom-4 md:px-5"
+		>
+			<span class="flex min-w-0 flex-1 flex-col text-sm sm:flex-row sm:items-center sm:gap-4">
+				<span class="text-muted-foreground">
+					{picked.length ? m.portal_selected_count({ count: picked.length }) : m.portal_pick_hint()}
+				</span>
+				{#if picked.length}
+					<span class="font-semibold">
+						{m.portal_total_to_pay()}
+						<span class="font-display text-lg tabular-nums">{money(total)}</span>
+					</span>
+				{/if}
+			</span>
+			<Button class="max-sm:w-full" disabled={busy || picked.length === 0} onclick={pay}>
+				<CreditCardIcon data-icon="inline-start" />
+				{m.portal_pay_now_short()}
+			</Button>
+		</div>
 	{/if}
-</PageSection>
+</div>
 
 <PageSection title={m.portal_receipts()}>
 	{#if years.length === 0}
