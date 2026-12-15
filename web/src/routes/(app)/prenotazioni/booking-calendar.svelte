@@ -194,7 +194,6 @@
 	// nel mese: trascinata su un altro giorno, stesso spazio e stesso orario
 	let monthDrag = $state<{ id: string; day: string; target: Landing | null } | null>(null);
 	const problems: Record<DropProblem, () => string> = {
-		past: m.booking_move_past,
 		closed: m.booking_move_closed,
 		busy: m.booking_move_busy
 	};

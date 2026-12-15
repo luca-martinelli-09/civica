@@ -336,7 +336,7 @@ async fn la_segreteria_sposta_orario_e_spazio(app: laravel::Application) {
         r.body
     );
 
-    // già iniziata non si sposta (ma i dati si correggono ancora)
+    // già passata: la segreteria la sposta lo stesso, anche verso il passato, per correggere i dati
     let tenant = ctx.tenant(&ctx.a).await;
     let uid: uuid::Uuid = id.parse().unwrap();
     tenancy::run(tenant, async || {
@@ -349,12 +349,39 @@ async fn la_segreteria_sposta_orario_e_spazio(app: laravel::Application) {
     })
     .await
     .unwrap();
-    let r = put(moved(at(0), &b, json!({}))).await;
+    let quiet = json!({"notify": false, "confirm_price": true});
+    let r = put(moved(at(0), &b, quiet.clone())).await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    let week_before = (chrono::DateTime::parse_from_rfc3339(&at(0)).unwrap()
+        - chrono::Duration::days(7))
+    .to_rfc3339();
+    let r = put(moved(week_before.clone(), &b, quiet)).await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    let row = ok(call(&ctx, &c, "GET", &format!("/api/bookings/{id}"), None).await);
     assert_eq!(
-        r.body["error"]["detail"], "la prenotazione è già iniziata: non si sposta",
-        "{}",
-        r.body
+        chrono::DateTime::parse_from_rfc3339(row["starts_at"].as_str().unwrap()).unwrap(),
+        chrono::DateTime::parse_from_rfc3339(&week_before).unwrap()
     );
+    // gli orari passati sono liberi per la segreteria solo se li chiede (`past=true`)
+    let two_weeks = (chrono::DateTime::parse_from_rfc3339(&at(0)).unwrap()
+        - chrono::Duration::days(14))
+    .date_naive();
+    let free = |past: &'static str| {
+        let (ctx, c, path) = (
+            &ctx,
+            c.clone(),
+            format!("/api/spaces/{b}/slots?day={two_weeks}{past}"),
+        );
+        async move {
+            ok(call(ctx, &c, "GET", &path, None).await)
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["free"] == true)
+        }
+    };
+    assert!(!free("").await);
+    assert!(free("&past=true").await);
     let r = put(json!({"party_size": 1, "tags": ["vip"]})).await;
     assert_eq!(r.status, 204, "{}", r.body);
 }

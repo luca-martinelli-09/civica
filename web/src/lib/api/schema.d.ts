@@ -39835,6 +39835,11 @@ export interface operations {
                 day: string;
                 /** @description Persone, per il prezzo (predefinito 1). */
                 party?: number | null;
+                /**
+                 * @description Anche gli orari già passati come liberi: solo per la segreteria, che sposta una
+                 *     prenotazione per correggere i dati.
+                 */
+                past?: boolean | null;
             };
             header?: never;
             path: {
@@ -41432,6 +41437,11 @@ export interface operations {
                 day: string;
                 /** @description Persone, per il prezzo (predefinito 1). */
                 party?: number | null;
+                /**
+                 * @description Anche gli orari già passati come liberi: solo per la segreteria, che sposta una
+                 *     prenotazione per correggere i dati.
+                 */
+                past?: boolean | null;
             };
             header?: never;
             path: {

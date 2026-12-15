@@ -191,11 +191,15 @@ const PALETTE = [
 export const colorOf = (index: number) => PALETTE[(index < 0 ? 0 : index) % PALETTE.length];
 
 /** Le prenotazioni che si spostano: aperte e non ancora iniziate (il server ricontrolla). */
-export const movable = (b: { status: string; starts_at: string }, now = new Date()) =>
-	['held', 'pending', 'confirmed', 'waitlist'].includes(b.status) && new Date(b.starts_at) > now;
+/**
+ * Una prenotazione aperta si sposta, anche già iniziata o passata: la segreteria corregge i dati
+ * (il server lo permette solo a lei).
+ */
+export const movable = (b: { status: string }) =>
+	['held', 'pending', 'confirmed', 'waitlist'].includes(b.status);
 
 /** Perché una voce del calendario non si trascina. */
-export type Undraggable = 'started' | 'closed' | 'all_day' | 'shared';
+export type Undraggable = 'closed' | 'all_day' | 'shared';
 
 /**
  * Cosa si trascina di una voce: la sua prenotazione, anche quella sola di un turno coi posti, o
@@ -203,8 +207,7 @@ export type Undraggable = 'started' | 'closed' | 'all_day' | 'shared';
  */
 export function dragOf<T extends { status: string; starts_at: string; ends_at: string }>(
 	i: Item<T>,
-	allDay: (from: string, to: string) => boolean,
-	now = new Date()
+	allDay: (from: string, to: string) => boolean
 ): { booking: T; reason?: never } | { booking?: never; reason: Undraggable } {
 	const open = i.booking
 		? [i.booking]
@@ -213,8 +216,7 @@ export function dragOf<T extends { status: string; starts_at: string; ends_at: s
 	const b = open[0] ?? i.booking;
 	if (!b) return { reason: 'closed' };
 	if (allDay(b.starts_at, b.ends_at)) return { reason: 'all_day' };
-	if (movable(b, now)) return { booking: b };
-	return { reason: [...HOLDING, 'waitlist'].includes(b.status) ? 'started' : 'closed' };
+	return movable(b) ? { booking: b } : { reason: 'closed' };
 }
 
 /** Un intervallo in minuti da mezzanotte. */
@@ -264,20 +266,19 @@ export function resizeTo(slots: Span[], start: number, min: number, end: number)
 	return { start, end: to, slots: ends.indexOf(to) + 1 };
 }
 
-/** Perché lì non va: passato, fuori dalle fasce (`closed`), occupato o senza più posti (`busy`). */
-export type DropProblem = 'past' | 'closed' | 'busy';
+/** Perché lì non va: fuori dalle fasce (`closed`), occupato o senza più posti (`busy`). */
+export type DropProblem = 'closed' | 'busy';
 
 /**
- * Cosa non va nel posto d'arrivo: già passato, turni che non coincidono con le fasce, o altre
+ * Cosa non va nel posto d'arrivo (anche nel passato, per correggere): turni che non coincidono con le fasce, o altre
  * prenotazioni che si sovrappongono (con i posti: oltre la capienza). Il server ricontrolla.
  */
 export function dropProblem(
-	target: Span & { slots: number | null; past: boolean },
+	target: Span & { slots: number | null },
 	others: (Span & { party: number })[],
 	party: number,
 	capacity: number | null
 ): DropProblem | null {
-	if (target.past) return 'past';
 	if (target.slots == null) return 'closed';
 	const over = others.filter((o) => o.start < target.end && target.start < o.end);
 	const full =
@@ -308,8 +309,7 @@ export function landingAt<T extends BookingLike & { id: string }>(
 	day: string,
 	hours: Hours[],
 	items: Item<T>[],
-	capacity: number | null,
-	now = new Date()
+	capacity: number | null
 ): Landing {
 	const own = dayOf(b.starts_at);
 	const [start, end] = [minuteIn(b.starts_at, own), minuteIn(b.ends_at, own)];
@@ -334,7 +334,7 @@ export function landingAt<T extends BookingLike & { id: string }>(
 		ends_at: instantAt(day, end).toISOString(),
 		slots: slots ?? 0,
 		problem: dropProblem(
-			{ start, end, slots, past: at <= now },
+			{ start, end, slots },
 			others,
 			b.party_size,
 			capacity == null ? null : (bands[0]?.capacity ?? capacity)

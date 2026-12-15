@@ -33710,6 +33710,18 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "past",
+            "in": "query",
+            "description": "Anche gli orari già passati come liberi: solo per la segreteria, che sposta una\nprenotazione per correggere i dati.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -36302,6 +36314,18 @@
                 "null"
               ],
               "format": "int32"
+            }
+          },
+          {
+            "name": "past",
+            "in": "query",
+            "description": "Anche gli orari già passati come liberi: solo per la segreteria, che sposta una\nprenotazione per correggere i dati.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           }
         ],

@@ -137,11 +137,10 @@ test('allungata dal fondo: la fine sui turni di fila, almeno uno', () => {
 	assert.deepEqual(resizeTo(slots, 545, 700, 600), { start: 545, end: 600, slots: null });
 });
 
-test("posto d'arrivo: passato, chiuso, occupato o oltre i posti", () => {
-	const target = { start: 600, end: 660, slots: 1, past: false };
+test("posto d'arrivo: chiuso, occupato o oltre i posti", () => {
+	const target = { start: 600, end: 660, slots: 1 };
 	const other = { start: 630, end: 690, party: 3 };
 	assert.equal(dropProblem(target, [], 1, null), null);
-	assert.equal(dropProblem({ ...target, past: true }, [], 1, null), 'past');
 	assert.equal(dropProblem({ ...target, slots: null }, [], 1, null), 'closed');
 	assert.equal(dropProblem(target, [other], 1, null), 'busy');
 	assert.equal(dropProblem(target, [{ ...other, start: 660 }], 1, null), null, 'si toccano');
@@ -149,20 +148,13 @@ test("posto d'arrivo: passato, chiuso, occupato o oltre i posti", () => {
 	assert.equal(dropProblem(target, [other], 3, 5), 'busy');
 });
 
-test('si spostano solo le aperte non ancora iniziate', () => {
-	const now = new Date(2026, 11, 13, 12);
-	const at = instantAt('2026-12-13', 13 * 60).toISOString();
-	assert.equal(movable({ status: 'confirmed', starts_at: at }, now), true);
-	assert.equal(movable({ status: 'waitlist', starts_at: at }, now), true);
-	assert.equal(movable({ status: 'cancelled', starts_at: at }, now), false);
-	assert.equal(
-		movable({ status: 'confirmed', starts_at: instantAt('2026-12-13', 600).toISOString() }, now),
-		false
-	);
+test('si spostano le aperte, anche già iniziate o passate', () => {
+	assert.equal(movable({ status: 'confirmed' }), true);
+	assert.equal(movable({ status: 'waitlist' }), true);
+	assert.equal(movable({ status: 'cancelled' }), false);
 });
 
 test('si trascina la prenotazione, anche la sola di un turno coi posti, o si dice perché no', () => {
-	const now = new Date(2026, 11, 13, 12);
 	const at = (min: number) => instantAt('2026-12-13', min).toISOString();
 	const b = (id: string, status = 'confirmed', start = 13 * 60) => ({
 		id,
@@ -182,16 +174,15 @@ test('si trascina la prenotazione, anche la sola di un turno coi posti, o si dic
 			bookings
 		}
 	});
-	assert.equal(dragOf({ booking: b('a') }, whole, now).booking?.id, 'a');
-	assert.equal(dragOf(slot([b('a'), b('x', 'cancelled')]), whole, now).booking?.id, 'a');
-	assert.equal(dragOf(slot([b('a'), b('c')]), whole, now).reason, 'shared');
-	assert.equal(dragOf({ booking: b('a', 'confirmed', 600) }, whole, now).reason, 'started');
-	assert.equal(dragOf({ booking: b('a', 'cancelled') }, whole, now).reason, 'closed');
-	assert.equal(dragOf({ booking: b('a') }, () => true, now).reason, 'all_day');
+	assert.equal(dragOf({ booking: b('a') }, whole).booking?.id, 'a');
+	assert.equal(dragOf(slot([b('a'), b('x', 'cancelled')]), whole).booking?.id, 'a');
+	assert.equal(dragOf(slot([b('a'), b('c')]), whole).reason, 'shared');
+	assert.equal(dragOf({ booking: b('a', 'confirmed', 600) }, whole).booking?.id, 'a', 'passata');
+	assert.equal(dragOf({ booking: b('a', 'cancelled') }, whole).reason, 'closed');
+	assert.equal(dragOf({ booking: b('a') }, () => true).reason, 'all_day');
 });
 
-test('un altro giorno allo stesso orario: chiuso, occupato, passato o libero', () => {
-	const now = new Date(2026, 11, 13, 12);
+test('un altro giorno allo stesso orario: chiuso, occupato o libero, anche nel passato', () => {
 	const at = (day: string, min: number) => instantAt(day, min).toISOString();
 	const b = {
 		id: 'b',
@@ -212,7 +203,7 @@ test('un altro giorno allo stesso orario: chiuso, occupato, passato o libero', (
 	const hours = [open('2026-12-14'), open('2026-12-16'), open('2026-12-12')];
 	const other = { ...b, id: 'o', starts_at: at('2026-12-16', 630), ends_at: at('2026-12-16', 690) };
 	const items = [{ booking: b }, { booking: other }];
-	const land = (day: string, list = items) => landingAt(b, 's', day, hours, list, null, now);
+	const land = (day: string, list = items) => landingAt(b, 's', day, hours, list, null);
 	assert.deepEqual(land('2026-12-14'), {
 		space_id: 's',
 		starts_at: b.starts_at,
@@ -223,10 +214,11 @@ test('un altro giorno allo stesso orario: chiuso, occupato, passato o libero', (
 	assert.equal(land('2026-12-15').problem, 'closed');
 	assert.equal(land('2026-12-16').problem, 'busy');
 	assert.equal(land('2026-12-16', [{ booking: b }]).problem, null);
-	assert.equal(land('2026-12-12').problem, 'past');
+	// nel passato si può: la segreteria corregge i dati
+	assert.equal(land('2026-12-12').problem, null);
 	// in lista d'attesa non prende il posto: le altre non contano
 	const waiting = { ...b, status: 'waitlist' };
-	assert.equal(landingAt(waiting, 's', '2026-12-16', hours, items, null, now).problem, null);
+	assert.equal(landingAt(waiting, 's', '2026-12-16', hours, items, null).problem, null);
 	// coi posti: c'è posto finché la somma non supera
-	assert.equal(landingAt(b, 's', '2026-12-16', hours, items, 2, now).problem, null);
+	assert.equal(landingAt(b, 's', '2026-12-16', hours, items, 2).problem, null);
 });

@@ -139,7 +139,6 @@
 	type Landing = Span & { col: number; slots: number | null; problem: DropProblem | null };
 	let drag = $state<{ id: string; target: Landing | null } | null>(null);
 	const problems: Record<DropProblem, () => string> = {
-		past: m.booking_move_past,
 		closed: m.booking_move_closed,
 		busy: m.booking_move_busy
 	};
@@ -176,11 +175,10 @@
 			c.space?.id === space && c.space.shared_capacity != null
 				? (band?.capacity ?? c.space.shared_capacity)
 				: null;
-		const past = instantAt(c.day, t.start) <= new Date();
 		return {
 			...t,
 			col,
-			problem: dropProblem({ ...t, past }, others, b.party_size, capacity)
+			problem: dropProblem(t, others, b.party_size, capacity)
 		};
 	}
 

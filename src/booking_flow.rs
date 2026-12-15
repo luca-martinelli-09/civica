@@ -760,7 +760,10 @@ pub(crate) struct Change<'a> {
 /// La segreteria corregge una prenotazione aperta: nuovo orario nelle fasce di apertura, anche in
 /// un altro spazio, persone, dati. Lo spazio si libera e si rioccupa coi controlli di una nuova
 /// (orario preso, posti, tariffe a posti contati); chi era in lista d'attesa sul vecchio orario
-/// riceve l'email del posto liberato. Spostare si può solo prima dell'inizio. Il prezzo resta
+/// riceve l'email del posto liberato, se l'orario liberato non è passato. Dal link di chi ha
+/// prenotato si sposta solo prima dell'inizio e nella finestra di prenotazione; la segreteria
+/// (`account`) sposta anche una prenotazione già iniziata o passata, e anche verso il passato, per
+/// correggere i dati (verso il futuro resta il limite dei giorni d'anticipo). Il prezzo resta
 /// quello pattuito se cambia solo l'orario; con un altro spazio o altri turni si ricalcola con
 /// le tariffe (vedi `reprice`).
 pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError> {
@@ -808,12 +811,15 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     };
     let (from, to) = run.map_or((starts_at, ends_at), |r| (r[0].1, r[r.len() - 1].2));
     let moved = (from, to, space) != (starts_at, ends_at, was_space);
+    let now = crate::support::time::now_utc();
+    let office = c.account.is_some();
     if moved {
-        if starts_at <= crate::support::time::now_utc() {
+        if starts_at <= now && !office {
             return Err(invalid("la prenotazione è già iniziata: non si sposta"));
         }
         let first_end = run.map_or(to, |r| r[0].2);
-        if !rules.bookable_at(from, first_end, true) {
+        let past = office && from <= now;
+        if !past && !rules.bookable_at(from, first_end, true) {
             return Err(invalid(window(&rules, true)));
         }
     }
@@ -852,7 +858,8 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     if let Some(run) = run.filter(|r| space != was_space || r.len() as i64 != slots_taken(&b)) {
         reprice(&b, space, run, &rules, party, pass.as_ref(), c).await?;
     }
-    if moved && status != "waitlist" {
+    // un orario passato liberato non interessa a chi è in lista d'attesa
+    if moved && status != "waitlist" && ends_at > now {
         place_freed(was_space, b.starts_at, b.ends_at).await?;
     }
     if let (true, Some((space, when))) = (moved && c.notify, before) {

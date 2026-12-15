@@ -35,6 +35,7 @@ pub async fn index(
     let day = DayQuery {
         day: q.day,
         party: Some(party),
+        past: None,
     };
     let list = slots_of(space, &day, false, false, false).await?;
     Ok(Json(list))

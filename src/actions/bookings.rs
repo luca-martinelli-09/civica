@@ -287,6 +287,10 @@ pub struct DayQuery {
     /// Persone, per il prezzo (predefinito 1).
     #[param(nullable)]
     pub party: Option<i32>,
+    /// Anche gli orari già passati come liberi: solo per la segreteria, che sposta una
+    /// prenotazione per correggere i dati.
+    #[param(nullable)]
+    pub past: Option<bool>,
 }
 
 /// Gli orari di un giorno col prezzo per il numero di persone.
@@ -300,6 +304,10 @@ pub(crate) async fn slots_of(
     let rules = rules_of(space).await?;
     let rates = rates_of(space).await?;
     let party = q.party.unwrap_or(1).max(1);
+    let (past, now) = (
+        office && q.past == Some(true),
+        crate::support::time::now_utc(),
+    );
     let day = to_naive(q.day);
     let rows = day_slots(space, day, rules.slot_minutes).await?;
     let plan = crate::space_periods::day_plan(space, day, rules.slot_minutes).await?;
@@ -353,7 +361,8 @@ pub(crate) async fn slots_of(
                 starts_at,
                 ends_at,
                 free: free
-                    && rules.bookable_at(starts_at, ends_at, office)
+                    && ((past && starts_at <= now)
+                        || rules.bookable_at(starts_at, ends_at, office))
                     && places_left.is_none_or(|l| l >= party),
                 amount_cents: match items {
                     Some(items) => items.iter().map(|i| i.amount_cents).min().unwrap_or(0),

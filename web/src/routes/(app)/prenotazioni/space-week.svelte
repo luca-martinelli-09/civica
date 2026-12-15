@@ -59,7 +59,6 @@
 	type Landing = BaseLanding & { cell: string };
 	let drag = $state<{ id: string; target: Landing | null } | null>(null);
 	const problems: Record<DropProblem, () => string> = {
-		past: m.booking_move_past,
 		closed: m.booking_move_closed,
 		busy: m.booking_move_busy
 	};

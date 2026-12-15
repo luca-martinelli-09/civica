@@ -74,7 +74,6 @@
 	const status = $derived(b ? (bookingStatus[b.status]?.() ?? b.status) : '');
 	const label = $derived([when, what, spaceName, status].filter(Boolean).join(' · '));
 	const why: Record<Undraggable, () => string> = {
-		started: m.booking_drag_started,
 		closed: m.booking_drag_closed,
 		all_day: m.booking_drag_all_day,
 		shared: m.booking_drag_shared

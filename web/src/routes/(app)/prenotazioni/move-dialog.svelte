@@ -21,7 +21,8 @@
 	 * conferma; dal menu «Sposta» (tastiera, telefono) si scelgono spazio, giorno e turni. Mostra
 	 * prima → dopo e chiede se avvisare chi ha prenotato. Se cambiano il prezzo, le quote divise o
 	 * gli ingressi del carnet il server lo dice (`booking.price_change`) e si conferma; tutti i
-	 * controlli li rifà il server.
+	 * controlli li rifà il server. Si sposta anche una prenotazione passata, o verso il passato, per
+	 * correggere i dati: allora lo dice e non avvisa chi ha prenotato, se non lo si chiede.
 	 */
 	let {
 		booking,
@@ -58,7 +59,6 @@
 		day = new Date(booking.starts_at).toLocaleDateString('sv');
 		picked = null;
 		count = 1;
-		notify = true;
 	});
 
 	const after = $derived<MoveTarget | null>(
@@ -67,6 +67,16 @@
 				? { space_id: space, starts_at: picked, ends_at: endsAt, slots: count }
 				: null)
 	);
+	const now = new Date();
+	const past = $derived(
+		!!booking &&
+			(new Date(booking.starts_at) <= now || (!!after && new Date(after.starts_at) <= now))
+	);
+	// una correzione del passato non si annuncia per email, se non lo si chiede
+	$effect(() => {
+		void booking;
+		notify = !past;
+	});
 	// un altro posto d'arrivo ha il suo prezzo: si richiede al server
 	$effect(() => {
 		void [after?.space_id, after?.starts_at, after?.slots];
@@ -146,6 +156,7 @@
 					<SlotPicker
 						{space}
 						{day}
+						endpoint={`/spaces/${space}/slots?past=true`}
 						party={booking.party_size}
 						max={spaces.find((s) => s.id === space)?.max_slots ?? 1}
 						bind:picked
@@ -163,6 +174,15 @@
 				{after ? describe(after) : '—'}
 			</dd>
 		</dl>
+		{#if past}
+			<div
+				class="flex flex-col gap-1 rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm dark:bg-amber-950/30"
+				role="status"
+			>
+				<p class="font-medium">{m.booking_move_past_warning()}</p>
+				{#if booking.checked_in_at}<p>{m.booking_move_checked_in()}</p>{/if}
+			</div>
+		{/if}
 		{#if price}
 			<div
 				class="flex flex-col gap-1 rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm dark:bg-amber-950/30"
