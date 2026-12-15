@@ -184,7 +184,7 @@
 		{#if data.people}
 			<ExportLink list="people" params={{ q: page.url.searchParams.get('q') }} />
 		{:else if !data.organizations}
-			<ExportLink list="parties" label={m.exp_list_parties()} />
+			<ExportLink list="parties" />
 		{/if}
 	{/snippet}
 </FilterBar>

@@ -69,11 +69,7 @@
 	<title>{m.dup_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<PageHeader
-	crumbs={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=persone` }]}
-	title={m.dup_title()}
-	description={m.dup_description()}
-/>
+<PageHeader title={m.dup_title()} description={m.dup_description()} />
 
 {#if error}<ErrorAlert message={error} />{/if}
 

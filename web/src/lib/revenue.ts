@@ -9,8 +9,9 @@ export const treatmentLabel: Record<string, () => string> = {
 	excluded: m.treatment_excluded
 };
 
+/** Importo in euro; `|| 0` perché `-0` (un opposto di zero) si scriverebbe «-0,00 €». */
 export const money = (cents: number) =>
-	(cents / 100).toLocaleString(getLocale(), { style: 'currency', currency: 'EUR' });
+	((cents || 0) / 100).toLocaleString(getLocale(), { style: 'currency', currency: 'EUR' });
 
 /**
  * Euro scritti in un campo (numero, testo con la virgola, vuoto) in centesimi interi: l'unica

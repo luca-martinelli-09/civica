@@ -174,15 +174,14 @@
 	description={m.cards_description()}
 >
 	<Button
-		size="sm"
-		variant="outline"
+		variant={data.bodies.length > 0 ? 'outline' : 'default'}
 		onclick={() => ((body = { name: '', code: '', kind: 'national_network' }), (bodyOpen = true))}
 	>
 		<PlusIcon data-icon="inline-start" />
 		{m.cards_body_new()}
 	</Button>
 	{#if data.bodies.length > 0}
-		<Button size="sm" onclick={() => ((outcome = null), (cardOpen = true))}>
+		<Button onclick={() => ((outcome = null), (cardOpen = true))}>
 			<PlusIcon data-icon="inline-start" />
 			{m.cards_new()}
 		</Button>

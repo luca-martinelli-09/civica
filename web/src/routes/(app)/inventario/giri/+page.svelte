@@ -7,6 +7,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -58,6 +59,7 @@
 	crumbs={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
 >
 	<Button onclick={() => ((location = data.locations[0] ?? ''), (open = true))}>
+		<PlusIcon data-icon="inline-start" />
 		{m.stocktake_start()}
 	</Button>
 </PageHeader>

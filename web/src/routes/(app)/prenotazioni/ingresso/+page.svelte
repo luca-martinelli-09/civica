@@ -55,23 +55,19 @@
 
 <svelte:head><title>{m.booking_entry()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader
-	crumbs={[{ label: m.bookings_title(), href: resolve('/(app)/prenotazioni') }]}
-	title={m.booking_entry()}
-	description={m.booking_entry_description()}
-/>
+<PageHeader title={m.booking_entry()} description={m.booking_entry_description()} />
 
-<Card.Root>
-	<Card.Content class="flex flex-col gap-4">
-		{#if data.lists.length === 0}
-			<EmptyState title={m.checkin_none_anywhere()}>
-				{#snippet action()}
-					<Button variant="outline" href={resolve('/(app)/prenotazioni/spazi')}>
-						{m.nav_bookable()}
-					</Button>
-				{/snippet}
-			</EmptyState>
-		{:else}
+{#if data.lists.length === 0}
+	<EmptyState title={m.checkin_none_anywhere()}>
+		{#snippet action()}
+			<Button variant="outline" href={resolve('/(app)/prenotazioni/spazi')}>
+				{m.nav_bookable()}
+			</Button>
+		{/snippet}
+	</EmptyState>
+{:else}
+	<Card.Root>
+		<Card.Content class="flex flex-col gap-4">
 			<div class="flex flex-wrap items-end gap-3">
 				<Field.Field class="w-80">
 					<Field.FieldLabel for="entry-list">{m.checkin_list()}</Field.FieldLabel>
@@ -116,6 +112,6 @@
 			</form>
 			{#if result}<ScanResult {result} />{/if}
 			{#if error}<ErrorAlert message={error} />{/if}
-		{/if}
-	</Card.Content>
-</Card.Root>
+		</Card.Content>
+	</Card.Root>
+{/if}

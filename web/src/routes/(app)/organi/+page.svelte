@@ -9,6 +9,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
@@ -149,7 +150,10 @@
 	{#if data.roles.length}
 		<Button variant="ghost" onclick={() => (grantsOpen = true)}>{m.gov_grants()}</Button>
 	{/if}
-	<Button variant="outline" onclick={newBody}>{m.gov_new_body()}</Button>
+	<Button onclick={newBody}>
+		<PlusIcon data-icon="inline-start" />
+		{m.gov_new_body()}
+	</Button>
 </PageHeader>
 
 <WarningsCard warnings={data.warnings} />

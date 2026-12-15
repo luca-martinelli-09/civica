@@ -201,11 +201,14 @@
 </script>
 
 <PageHeader title={m.docs_title()} description={m.docs_description()}>
+	<Button variant="outline" onclick={() => create('estimate')}>
+		<PlusIcon data-icon="inline-start" />
+		{m.estimate_new()}
+	</Button>
 	<Button onclick={() => create('invoice')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.invoice_new()}
 	</Button>
-	<Button variant="outline" onclick={() => create('estimate')}>{m.estimate_new()}</Button>
 </PageHeader>
 
 {#if error}<ErrorAlert message={error} />{/if}
@@ -255,6 +258,7 @@
 {/snippet}
 {#snippet newInvoice()}
 	<Button size="sm" variant="outline" onclick={() => create('invoice')}>
+		<PlusIcon data-icon="inline-start" />
 		{m.invoice_new()}
 	</Button>
 {/snippet}

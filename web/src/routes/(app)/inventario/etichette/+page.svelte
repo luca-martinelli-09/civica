@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -21,11 +22,14 @@
 			: m.inventory_labels_all({ count: data.labels.length })}
 		crumbs={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
 	>
-		<Button onclick={() => print()}>
-			<PrinterIcon data-icon="inline-start" />
-			{m.inventory_print()}
-		</Button>
+		{#if data.labels.length}
+			<Button onclick={() => print()}>
+				<PrinterIcon data-icon="inline-start" />
+				{m.inventory_print()}
+			</Button>
+		{/if}
 	</PageHeader>
+	{#if !data.labels.length}<EmptyState title={m.inventory_empty_title()} />{/if}
 </div>
 
 <ul class="grid grid-cols-3 gap-2 bg-white text-black print:gap-0">
