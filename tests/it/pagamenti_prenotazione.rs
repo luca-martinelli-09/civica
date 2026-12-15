@@ -420,6 +420,14 @@ async fn riaperta_riprende_l_addebito_se_non_e_rimborsato(app: laravel::Applicat
     let payment = pay(&ctx, &c, &ada, &b["installment_id"], 400, false).await;
     status("cancelled").await;
     assert_eq!(booking().await["amount_cents"], 400, "tiene il suo prezzo");
+    // l'incasso resta fra quelli della prenotazione, da rimborsare
+    let payments = || get(&ctx, &c, format!("/api/bookings/{id}/payments"));
+    let freed = payments().await;
+    assert_eq!(
+        (&freed[0]["id"], freed[0]["available_cents"].as_i64()),
+        (&payment, Some(400)),
+        "{freed}"
+    );
 
     // riaperta: lo stesso addebito, scontato, di nuovo da pagare
     status("confirmed").await;
@@ -441,6 +449,9 @@ async fn riaperta_riprende_l_addebito_se_non_e_rimborsato(app: laravel::Applicat
     )
     .await;
     assert_eq!(r.status, 201, "{}", r.body);
+    let refunded = payments().await;
+    assert_eq!(refunded.as_array().unwrap().len(), 1, "una volta sola");
+    assert_eq!(refunded[0]["available_cents"], 0);
     status("confirmed").await;
     let fresh = booking().await;
     assert_ne!(fresh["charge_id"], b["charge_id"]);

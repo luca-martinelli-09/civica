@@ -119,7 +119,7 @@
 		const refund = closes && refundAfter ? refundable[0]?.id : undefined;
 		await reload();
 		// l'incasso com'è dopo l'annullo, con il disponibile da rimborsare
-		const all = refund ? (await paymentsOf(b)).allPayments : [];
+		const all = refund ? (await paymentsOf(b)).payments : [];
 		fetched = null;
 		const fresh = all.find((p) => p.id === refund);
 		if (fresh && fresh.available_cents > 0) actions?.start('refund', fresh);

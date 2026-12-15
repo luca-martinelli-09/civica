@@ -16,7 +16,7 @@ use crate::http::handlers::{
     bank_accounts, bank_imports, bank_transaction_assignments, bank_transaction_matches,
     bank_transactions, billing_document_lines, billing_documents, bodies, body_publications,
     bookable_space_hours, bookable_spaces, booking_activity, booking_cancellations,
-    booking_confirmations, booking_notes, booking_pages, booking_rejections, booking_signatures,
+    booking_confirmations, booking_notes, booking_pages, booking_payments, booking_rejections, booking_signatures,
     booking_statuses, booking_tags, bookings, branding, branding_logos, branding_signatures,
     card_exports, card_numbers, card_types, cards, cash_account_openings, cash_accounts,
     cash_closings, cash_entries, cash_transfers, charge_amounts, charge_cancellations,
@@ -700,6 +700,7 @@ fn routes_3() -> Api {
         .routes(routes!(bookings::show, bookings::update))
         .routes(routes!(booking_statuses::store))
         .routes(routes!(booking_activity::index))
+        .routes(routes!(booking_payments::index))
         .routes(routes!(booking_notes::index, booking_notes::store))
         .routes(routes!(
             booking_signatures::index,

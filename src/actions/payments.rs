@@ -115,6 +115,28 @@ pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
     .await?)
 }
 
+/// Incassi dell'addebito di una prenotazione: quelli ripartiti sulle sue rate e quelli che
+/// l'annullo ha liberato, che restano da rimborsare o sono già rimborsati.
+pub(crate) async fn of_charge(charge: Uuid) -> Result<Vec<PersonPayment>, AppError> {
+    // SQL: l'elenco comune; le ripartizioni tolte con la rata annullata si leggono dall'audit
+    // (`payment_allocation` non ricorda le righe cancellate)
+    Ok(crate::sql::query_built(&format!(
+        "{PAYMENTS}
+         where p.id in (select pa.payment_id from payment_allocation pa
+                        join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
+                        where i.charge_id = $1
+                        union
+                        select (l.before ->> 'payment_id')::uuid from audit_log l
+                        join installment i on i.id = (l.before ->> 'installment_id')::uuid
+                        where l.entity = 'payment_allocation' and l.action = 'delete'
+                          and i.charge_id = $1 and i.cancelled_at is not null)
+         order by p.received_on desc nulls last, p.created_at desc"
+    ))
+    .bind(charge)
+    .all()
+    .await?)
+}
+
 /// Incassi ricevuti in un periodo, per le azioni della prima nota.
 pub(crate) async fn in_period(
     from: NaiveDate,

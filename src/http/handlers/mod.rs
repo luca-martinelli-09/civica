@@ -40,6 +40,7 @@ pub mod booking_cancellations;
 pub mod booking_confirmations;
 pub mod booking_notes;
 pub mod booking_pages;
+pub mod booking_payments;
 pub mod booking_rejections;
 pub mod booking_signatures;
 pub mod booking_statuses;

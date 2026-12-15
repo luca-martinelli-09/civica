@@ -4227,6 +4227,56 @@
         ]
       }
     },
+    "/bookings/{booking}/payments": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Incassi dell'addebito di chi prenota, anche quelli liberati dall'annullo. Permesso `person.read`.",
+        "operationId": "booking_payments.index",
+        "parameters": [
+          {
+            "name": "booking",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonPayment"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bookings/{booking}/rejection": {
       "post": {
         "tags": [

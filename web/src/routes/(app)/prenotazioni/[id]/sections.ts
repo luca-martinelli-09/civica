@@ -5,17 +5,16 @@ export const SECTIONS = ['riepilogo', 'pagamenti', 'firme', 'note', 'registro'] 
 export type Section = (typeof SECTIONS)[number];
 
 /**
- * I pagamenti come nella scheda della persona, solo per l'addebito della prenotazione; anche
- * tutti gli incassi della persona, perché annullando l'incasso perde le ripartizioni sulla
- * prenotazione ma resta da rimborsare. Li vuole la sezione Pagamenti e il cambio di stato che
- * chiude (il rimborso dopo l'annullo).
+ * I pagamenti come nella scheda della persona, solo per l'addebito della prenotazione: anche gli
+ * incassi che l'annullo ha liberato, da rimborsare. Li vuole la sezione Pagamenti e il cambio di
+ * stato che chiude (il rimborso dopo l'annullo).
  */
 export async function paymentsOf(booking: Schemas['Booking'], fetchFn: typeof fetch = fetch) {
 	const person = <T>(path: string) =>
 		api<T>(`/persons/${booking.person_id}${path}`, { fetch: fetchFn });
 	const [charges, payments, credit, family] = await Promise.all([
 		person<Schemas['Charge'][]>('/charges'),
-		person<Schemas['PersonPayment'][]>('/payments'),
+		api<Schemas['PersonPayment'][]>(`/bookings/${booking.id}/payments`, { fetch: fetchFn }),
 		person<Schemas['Credit'][]>('/credit'),
 		person<Schemas['Family']>('/family')
 	]).catch(
@@ -27,12 +26,9 @@ export async function paymentsOf(booking: Schemas['Booking'], fetchFn: typeof fe
 				Schemas['Family'] | null
 			]
 	);
-	const mine = charges.filter((c) => c.id === booking.charge_id);
-	const installments = new Set(mine.flatMap((c) => c.installments.map((i) => i.id)));
 	return {
-		charges: mine,
-		payments: payments.filter((p) => p.allocations.some((a) => installments.has(a.installment_id))),
-		allPayments: payments,
+		charges: charges.filter((c) => c.id === booking.charge_id),
+		payments,
 		credit,
 		family
 	};

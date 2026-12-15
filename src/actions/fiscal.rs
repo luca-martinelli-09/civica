@@ -18,7 +18,6 @@ use crate::models;
 use crate::support::time::from_naive;
 use crate::tabular::{Cell, Table};
 
-/// Modello interno della nota di credito: non è un modello dell'ente, il documento è sempre questo.
 /// Il numero di un documento come si mostra, «BSO-2026/0011» o «2026/0011» senza serie: lo
 /// stesso di `document_label` in SQL. La serie `fe` delle note di credito elettroniche non si
 /// scrive (le distingue il «NC» davanti).
@@ -39,6 +38,7 @@ pub(crate) async fn receipt_series(entity: Uuid) -> Result<String, AppError> {
     )
 }
 
+/// Modello interno della nota di credito: non è un modello dell'ente, il documento è sempre questo.
 pub const CREDIT_NOTE_HTML: &str = r#"<style>
   body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; }
   .number { text-align: right; } h1 { font-size: 15pt; margin: 18pt 0 4pt; } .muted { color: #6b655c; }
