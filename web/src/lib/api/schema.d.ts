@@ -8245,13 +8245,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * I dati di una persona della famiglia: anagrafica (solo da leggere), contatti, indirizzo e
+         * I dati di una persona della famiglia: anagrafica, contatti, indirizzo e
          *     consensi con lo storico. Basta l'accesso.
          */
         get: operations["portal_profiles.show"];
         /**
-         * Email e telefono principali e indirizzo; nome, nascita e codice fiscale li cambia la
-         *     segreteria. Per sé e per i figli che si possono iscrivere.
+         * Anagrafica, email e telefono principali e indirizzo, per sé e per i figli che si possono
+         *     iscrivere. L'anagrafica si controlla come nel gestionale e i suoi campi assenti restano com'erano;
+         *     contatti e indirizzo si sostituiscono tutti.
          */
         put: operations["portal_profiles.update"];
         post?: never;
@@ -17174,7 +17175,10 @@ export interface components {
             /** @description Gli altri recapiti, oltre a email e telefono principali. */
             contact_points: components["schemas"]["ContactPoint"][];
             country: string;
-            /** @description Chi accede può cambiarne contatti e indirizzo: sé stesso sempre, un figlio se può iscriverlo. */
+            /**
+             * @description Chi accede può cambiarne anagrafica, contatti e indirizzo: sé stesso sempre, un figlio se
+             *     può iscriverlo.
+             */
             editable: boolean;
             email?: string | null;
             person: components["schemas"]["PortalPerson"];
@@ -17185,15 +17189,29 @@ export interface components {
             tax_code?: string | null;
         };
         PortalProfileInput: {
+            /** @description Codici ISO 3166 a due lettere; `null` svuota. */
+            birth_country?: string | null;
+            /**
+             * Format: date
+             * @description `null` svuota. Con il codice fiscale, se manca si legge da lì e se c'è deve coincidere.
+             */
+            birth_date?: string | null;
+            birth_place?: string | null;
+            citizenship?: string | null;
             city?: string | null;
             /** @description Codice ISO 3166 a due lettere; vuoto = Italia. */
             country?: string | null;
             email?: string | null;
+            /** @description Anagrafica: un campo assente resta com'è. Nome e cognome, se inviati, non possono essere vuoti. */
+            first_name?: string;
+            last_name?: string;
             /** @description Con o senza prefisso internazionale: senza, si intende italiano. */
             phone?: string | null;
             postal_code?: string | null;
             province?: string | null;
             street?: string | null;
+            /** @description `null` svuota; controllato come nel gestionale (formato e coerenza con nascita e sesso). */
+            tax_code?: string | null;
         };
         PortalRequests: {
             enrollments: components["schemas"]["RequestableEnrollment"][];
@@ -38229,7 +38247,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `person.email_invalid`, `person.phone_invalid`, `person.country_invalid` */
+            /** @description `person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`, `person.email_invalid`, `person.phone_invalid`, `person.country_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -38248,6 +38266,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `person.tax_code_taken` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,5 +1,5 @@
 //! «I miei dati» nel portale: la mamma vede e cambia contatti e indirizzo suoi e del figlio che può
-//! iscrivere, non quelli del figlio che può solo vedere; dà e revoca i consensi facoltativi per sé e
+//! iscrivere, anagrafica compresa, non quelli del figlio che può solo vedere; dà e revoca i consensi facoltativi per sé e
 //! come tutore, non quelli obbligatori; chi sta fuori dalla famiglia non esiste.
 
 use crate::common::{login, setup};
@@ -188,6 +188,87 @@ async fn i_miei_dati_nel_portale(app: laravel::Application) {
         204
     );
 
+    // l'anagrafica del figlio, controllata come nel gestionale; fuori famiglia o senza poterlo
+    // iscrivere non si cambia
+    let kid_path = format!("/api/portal/people/{kid}/profile");
+    let rename = json!({"first_name": "Mia"});
+    let path = format!("/api/portal/people/{stranger}/profile");
+    assert_eq!(go("PUT", path, Some(rename.clone())).await.status, 404);
+    let path = format!("/api/portal/people/{nephew}/profile");
+    assert_eq!(go("PUT", path, Some(rename)).await.status, 403);
+    let bad = go(
+        "PUT",
+        kid_path.clone(),
+        Some(json!({"tax_code": "RSSMIA15A41H501X"})),
+    )
+    .await;
+    assert_eq!(
+        (
+            bad.status.as_u16(),
+            bad.body["error"]["fields"]["tax_code"].as_str()
+        ),
+        (400, Some("person.tax_code_invalid"))
+    );
+    let mismatch = json!({"tax_code": "RSSMIA15A41H501V", "birth_date": "2016-01-01"});
+    let bad = go("PUT", kid_path.clone(), Some(mismatch)).await;
+    assert_eq!(
+        bad.body["error"]["fields"]["tax_code"],
+        "person.tax_code_mismatch"
+    );
+    let bad = go("PUT", kid_path.clone(), Some(json!({"last_name": ""}))).await;
+    assert_eq!(
+        (
+            bad.status.as_u16(),
+            bad.body["error"]["fields"]["last_name"].as_str()
+        ),
+        (400, Some("person.name_required"))
+    );
+    let anagrafica = json!({"first_name": " Mia ", "last_name": "Rossi", "tax_code": "rssmia15a41h501v",
+        "birth_place": "Roma", "citizenship": "it", "street": "Via Roma 1"});
+    assert_eq!(
+        go("PUT", kid_path.clone(), Some(anagrafica)).await.status,
+        204
+    );
+    let mia = ok(profile(&kid).await);
+    assert_eq!(
+        (
+            mia["person"]["first_name"].as_str(),
+            mia["person"]["last_name"].as_str(),
+            mia["tax_code"].as_str(),
+            mia["birth_date"].as_str(),
+            mia["citizenship"].as_str()
+        ),
+        (
+            Some("Mia"),
+            Some("Rossi"),
+            Some("RSSMIA15A41H501V"),
+            Some("2015-01-01"),
+            Some("IT")
+        )
+    );
+    // i campi assenti restano, null svuota
+    let only = json!({"birth_place": null, "street": "Via Roma 2"});
+    assert_eq!(go("PUT", kid_path.clone(), Some(only)).await.status, 204);
+    let mia = ok(profile(&kid).await);
+    assert_eq!(
+        (
+            mia["person"]["first_name"].as_str(),
+            mia["tax_code"].as_str(),
+            mia["birth_date"].as_str(),
+            mia["citizenship"].as_str(),
+            mia["birth_place"].as_str(),
+            mia["street"].as_str()
+        ),
+        (
+            Some("Mia"),
+            Some("RSSMIA15A41H501V"),
+            Some("2015-01-01"),
+            Some("IT"),
+            None,
+            Some("Via Roma 2")
+        )
+    );
+
     // un altro recapito, reso principale: quello di prima resta fra gli altri
     let wrong = go(
         "POST",
@@ -274,5 +355,21 @@ async fn i_miei_dati_nel_portale(app: laravel::Application) {
     assert!(
         !authors.is_empty() && authors.iter().all(|(a,)| a.is_some()),
         "{authors:?}"
+    );
+    let kid_id: uuid::Uuid = kid.parse().unwrap();
+    let renamed: Vec<(Option<uuid::Uuid>,)> = tenancy::run(tenant, async || {
+        sql::query(
+            "select account_id from audit_log where entity = 'person' and entity_id = $1 and action = 'update'
+             and after ->> 'first_name' = 'Mia'",
+        )
+        .bind(kid_id)
+        .all()
+        .await
+    })
+    .await
+    .unwrap();
+    assert!(
+        !renamed.is_empty() && renamed.iter().all(|(a,)| a.is_some()),
+        "{renamed:?}"
     );
 }

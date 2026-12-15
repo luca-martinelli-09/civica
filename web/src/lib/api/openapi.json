@@ -31073,7 +31073,7 @@
         "tags": [
           "portal"
         ],
-        "summary": "I dati di una persona della famiglia: anagrafica (solo da leggere), contatti, indirizzo e\nconsensi con lo storico. Basta l'accesso.",
+        "summary": "I dati di una persona della famiglia: anagrafica, contatti, indirizzo e\nconsensi con lo storico. Basta l'accesso.",
         "operationId": "portal_profiles.show",
         "parameters": [
           {
@@ -31118,7 +31118,7 @@
         "tags": [
           "portal"
         ],
-        "summary": "Email e telefono principali e indirizzo; nome, nascita e codice fiscale li cambia la\nsegreteria. Per sé e per i figli che si possono iscrivere.",
+        "summary": "Anagrafica, email e telefono principali e indirizzo, per sé e per i figli che si possono\niscrivere. L'anagrafica si controlla come nel gestionale e i suoi campi assenti restano com'erano;\ncontatti e indirizzo si sostituiscono tutti.",
         "operationId": "portal_profiles.update",
         "parameters": [
           {
@@ -31146,7 +31146,7 @@
             "description": "Salvato"
           },
           "400": {
-            "description": "`person.email_invalid`, `person.phone_invalid`, `person.country_invalid`",
+            "description": "`person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`, `person.email_invalid`, `person.phone_invalid`, `person.country_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -31167,6 +31167,16 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`person.tax_code_taken`",
             "content": {
               "application/json": {
                 "schema": {
@@ -58546,7 +58556,7 @@
           },
           "editable": {
             "type": "boolean",
-            "description": "Chi accede può cambiarne contatti e indirizzo: sé stesso sempre, un figlio se può iscriverlo."
+            "description": "Chi accede può cambiarne anagrafica, contatti e indirizzo: sé stesso sempre, un figlio se\npuò iscriverlo."
           },
           "email": {
             "type": [
@@ -58592,6 +58602,33 @@
       "PortalProfileInput": {
         "type": "object",
         "properties": {
+          "birth_country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Codici ISO 3166 a due lettere; `null` svuota."
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`null` svuota. Con il codice fiscale, se manca si legge da lì e se c'è deve coincidere."
+          },
+          "birth_place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "citizenship": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "city": {
             "type": [
               "string",
@@ -58610,6 +58647,13 @@
               "string",
               "null"
             ]
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Anagrafica: un campo assente resta com'è. Nome e cognome, se inviati, non possono essere vuoti."
+          },
+          "last_name": {
+            "type": "string"
           },
           "phone": {
             "type": [
@@ -58635,6 +58679,13 @@
               "string",
               "null"
             ]
+          },
+          "tax_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` svuota; controllato come nel gestionale (formato e coerenza con nascita e sesso)."
           }
         }
       },
