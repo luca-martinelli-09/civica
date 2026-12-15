@@ -73,6 +73,7 @@
 	Niente transizioni: la testata cambia altezza, e animarla sposterebbe la pagina a ogni passo -->
 <div
 	bind:this={el}
+	data-bleed={sticky || undefined}
 	class={sticky
 		? [
 				'sticky z-10 -mx-4 border-b bg-background/95 px-4 backdrop-blur first:-mt-4 sm:-mx-6 sm:px-6 sm:first:-mt-6',
@@ -83,7 +84,13 @@
 >
 	<div
 		class={sticky
-			? ['flex flex-col', stuck ? 'gap-2' : 'gap-4', narrow && 'mx-auto w-full max-w-230']
+			? [
+					'flex flex-col',
+					stuck ? 'gap-2' : 'gap-4',
+					narrow
+						? 'mx-auto w-full max-w-230'
+						: portal && 'mx-auto w-full max-w-7xl' /* come il contenuto del portale */
+				]
 			: 'contents'}
 	>
 		{#if sticky}

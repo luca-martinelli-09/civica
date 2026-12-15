@@ -24,6 +24,8 @@
 
 	const edit = $derived(p ? `${resolve('/portale/dati/modifica')}?persona=${p.person.id}` : '');
 
+	const country = (code?: string | null) => (code ? `${flag(code)} ${countryName(code)}` : null);
+
 	const pill =
 		'flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 pl-1.5 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring';
 </script>
@@ -34,7 +36,15 @@
 	title={m.portal_data_title()}
 	description={m.portal_data_description()}
 	crumbs={[{ label: m.portal_nav_profile(), href: resolve('/portale/profilo') }]}
-/>
+>
+	{#if p?.editable}
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+		<Button href={edit}>
+			<PencilIcon data-icon="inline-start" />
+			{m.portal_data_edit()}
+		</Button>
+	{/if}
+</PageHeader>
 
 {#if data.family.length > 1}
 	<nav aria-label={m.portal_data_who()} class="tabs-scroll flex gap-2">
@@ -58,7 +68,9 @@
 
 {#if p}
 	<PageSection title={self ? m.portal_data_identity() : name}>
-		{#snippet description()}{m.portal_data_identity_hint()}{/snippet}
+		{#snippet description()}{p.editable
+				? m.portal_data_identity_edit_hint()
+				: m.portal_data_identity_hint()}{/snippet}
 		<DescList
 			items={[
 				{ label: m.person_first_name(), value: p.person.first_name },
@@ -66,7 +78,8 @@
 				{ label: m.person_birth_date(), value: p.birth_date ? date(p.birth_date) : null },
 				{ label: m.person_birth_place(), value: p.birth_place },
 				{ label: m.people_tax_code(), value: p.tax_code },
-				{ label: m.person_citizenship(), value: p.citizenship }
+				{ label: m.person_birth_country(), value: country(p.birth_country) },
+				{ label: m.person_citizenship(), value: country(p.citizenship) }
 			]}
 		/>
 	</PageSection>
@@ -75,18 +88,9 @@
 		<p class="rounded-lg bg-muted px-4 py-3 text-sm">{m.portal_data_readonly({ name })}</p>
 	{/if}
 
-	<ContactsCard profile={p} editHref={edit} />
+	<ContactsCard profile={p} />
 
 	<PageSection title={m.portal_data_address()}>
-		{#snippet action()}
-			{#if p.editable}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
-				<Button variant="outline" size="sm" href={edit}>
-					<PencilIcon data-icon="inline-start" />
-					{m.edit()}
-				</Button>
-			{/if}
-		{/snippet}
 		<DescList
 			items={[
 				{ label: m.person_street(), value: p.street },
@@ -95,7 +99,7 @@
 				{ label: m.person_province(), value: p.province },
 				{
 					label: m.person_country(),
-					value: p.country ? `${flag(p.country)} ${countryName(p.country)}` : null
+					value: country(p.country)
 				}
 			]}
 		/>

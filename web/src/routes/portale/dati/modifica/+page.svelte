@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
@@ -11,8 +12,9 @@
 	import type { PageProps } from './$types';
 
 	/**
-	 * Modifica di email e telefono principali e dell'indirizzo, come la scheda della persona nel
-	 * back-office: pagina sua, sezioni in card, paese con la bandierina, Annulla e Salva in fondo.
+	 * Modifica dei dati di una persona della famiglia (anagrafica, email e telefono principali,
+	 * residenza) in un'unica pagina, come la scheda della persona nel back-office: sezioni in card,
+	 * paesi con la bandierina, Annulla e Salva in fondo.
 	 */
 	let { data }: PageProps = $props();
 	const p = $derived(data.profile);
@@ -24,6 +26,13 @@
 	const orNull = (v: string) => (v.trim() === '' ? null : v.trim());
 	// svelte-ignore state_referenced_locally
 	let form = $state({
+		first_name: p.person.first_name,
+		last_name: p.person.last_name,
+		tax_code: text(p.tax_code),
+		birth_date: text(p.birth_date),
+		birth_place: text(p.birth_place),
+		birth_country: text(p.birth_country),
+		citizenship: text(p.citizenship),
 		email: text(p.email),
 		phone: text(p.phone),
 		street: text(p.street),
@@ -41,6 +50,13 @@
 
 	const save = () =>
 		saveProfile(p, {
+			first_name: form.first_name.trim(),
+			last_name: form.last_name.trim(),
+			tax_code: orNull(form.tax_code.toUpperCase()),
+			birth_date: form.birth_date || null,
+			birth_place: orNull(form.birth_place),
+			birth_country: form.birth_country || null,
+			citizenship: form.citizenship || null,
 			email: orNull(form.email),
 			phone: orNull(form.phone),
 			street: orNull(form.street),
@@ -51,11 +67,11 @@
 		});
 </script>
 
-<svelte:head><title>{m.portal_data_edit_title()} · {data.site.name}</title></svelte:head>
+<svelte:head><title>{m.portal_data_edit()} · {data.site.name}</title></svelte:head>
 
 <FormPage
-	title={m.portal_data_edit_title()}
-	description={self ? undefined : name}
+	title={self ? m.portal_data_edit() : name}
+	current={m.portal_data_edit()}
 	crumbs={[
 		{ label: m.portal_nav_profile(), href: resolve('/portale/profilo') },
 		{ label: m.portal_data_title(), href: back }
@@ -63,6 +79,56 @@
 	value={form}
 	onsubmit={save}
 >
+	<FormSection title={m.portal_data_identity()}>
+		<Field.Field>
+			<Field.FieldLabel for="first_name">{m.person_first_name()}</Field.FieldLabel>
+			<Input
+				id="first_name"
+				name="first_name"
+				required
+				autocomplete={self ? 'given-name' : 'off'}
+				bind:value={form.first_name}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="last_name">{m.person_last_name()}</Field.FieldLabel>
+			<Input
+				id="last_name"
+				name="last_name"
+				required
+				autocomplete={self ? 'family-name' : 'off'}
+				bind:value={form.last_name}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="tax_code">{m.people_tax_code()}</Field.FieldLabel>
+			<Input
+				id="tax_code"
+				name="tax_code"
+				class="font-mono uppercase"
+				maxlength={16}
+				autocomplete="off"
+				bind:value={form.tax_code}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="birth_date">{m.person_birth_date()}</Field.FieldLabel>
+			<DatePicker birth id="birth_date" bind:value={form.birth_date} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="birth_place">{m.person_birth_place()}</Field.FieldLabel>
+			<Input id="birth_place" name="birth_place" autocomplete="off" bind:value={form.birth_place} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="birth_country">{m.person_birth_country()}</Field.FieldLabel>
+			<SearchChoice id="birth_country" items={countryList} bind:value={form.birth_country} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="citizenship">{m.person_citizenship()}</Field.FieldLabel>
+			<SearchChoice id="citizenship" items={countryList} bind:value={form.citizenship} />
+		</Field.Field>
+	</FormSection>
+
 	<FormSection
 		title={m.person_section_contacts()}
 		description={self ? m.portal_data_main_hint() : undefined}

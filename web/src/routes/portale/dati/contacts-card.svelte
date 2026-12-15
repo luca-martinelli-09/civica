@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { invalidateAll } from '$app/navigation';
 	import { api, type Schemas } from '#lib/api.js';
@@ -14,8 +13,7 @@
 	import { toast } from '#lib/toast.svelte.js';
 
 	/** Email e telefono principali e gli altri recapiti: si aggiungono, cambiano, tolgono e promuovono. */
-	/** `editHref`: la pagina dove si cambiano email e telefono principali (e l'indirizzo). */
-	let { profile: p, editHref }: { profile: Schemas['PortalProfile']; editHref: string } = $props();
+	let { profile: p }: { profile: Schemas['PortalProfile'] } = $props();
 	const base = $derived(`/portal/people/${p.person.id}/contact-points`);
 
 	const kinds: Record<string, () => string> = {
@@ -98,13 +96,6 @@
 			</li>
 		{/each}
 	</ul>
-	{#if p.editable}
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
-		<Button variant="outline" class="self-start" href={editHref}>
-			<PencilIcon data-icon="inline-start" />
-			{m.portal_data_main_edit()}
-		</Button>
-	{/if}
 </PageSection>
 
 <FormDialog

@@ -25,7 +25,7 @@
 </script>
 
 <div
-	class="min-h-dvh bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:grid md:grid-cols-[16rem_minmax(0,1fr)] md:pb-0"
+	class="min-h-dvh bg-background pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:grid md:grid-cols-[16rem_minmax(0,1fr)] md:pb-0"
 >
 	<a
 		href="#contenuto"
@@ -108,16 +108,22 @@
 		<main
 			id="contenuto"
 			tabindex="-1"
-			class="@container/contenuto flex w-full flex-1 flex-col gap-6 p-4 outline-none sm:p-6"
+			class={cn(
+				'@container/contenuto flex w-full flex-1 flex-col gap-6 p-4 outline-none sm:p-6',
+				// sugli schermi grandi il contenuto resta largo al massimo 80rem, centrato; la testata
+				// (`data-bleed`) va comunque da bordo a bordo, come la sua linea
+				'[&>*:not([data-bleed])]:mx-auto [&>*:not([data-bleed])]:w-full [&>*:not([data-bleed])]:max-w-7xl'
+			)}
 		>
 			<PaymentReturn />
 			{@render children()}
 		</main>
 	</div>
 
+	<!-- telefono: la barra di navigazione flottante, staccata dai bordi -->
 	<nav
 		aria-label={m.portal_nav()}
-		class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+		class="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid grid-cols-5 gap-1 rounded-2xl border bg-card/95 p-1.5 shadow-lg backdrop-blur md:hidden"
 	>
 		{#each bar as i (i.href)}
 			{@const on = isActive(i, path)}
@@ -126,12 +132,12 @@
 				href={i.href}
 				aria-current={on ? 'page' : undefined}
 				class={cn(
-					'flex min-h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-muted-foreground',
-					on && 'text-primary',
+					'flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[0.6875rem] font-medium text-muted-foreground',
+					on && 'bg-primary/10 text-primary',
 					link
 				)}
 			>
-				<i.icon class="size-6" aria-hidden="true" />
+				<i.icon class="size-5" aria-hidden="true" />
 				{(i.short ?? i.label)()}
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->

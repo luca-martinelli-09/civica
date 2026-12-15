@@ -40,7 +40,10 @@
 <div
 	class={[
 		'sticky z-10 mx-[calc(50%-50cqw-1rem)] border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-[calc(50%-50cqw-1.5rem)] sm:px-6',
-		portal ? 'bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0' : 'bottom-0'
+		portal
+			? // sul telefono flottante, come la barra di navigazione sotto di lei
+				'bottom-[calc(5.5rem+env(safe-area-inset-bottom))] max-md:mx-0! max-md:rounded-2xl max-md:border max-md:px-3! max-md:py-2 max-md:shadow-lg md:bottom-0'
+			: 'bottom-0'
 	]}
 >
 	<div class={['mx-auto flex w-full flex-wrap items-center gap-2', !full && 'max-w-230']}>

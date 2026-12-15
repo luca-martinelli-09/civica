@@ -29,6 +29,7 @@
 <PageHeader {title} {description} {crumbs} {current}>
 	{#if header}{@render header()}{/if}
 </PageHeader>
-<div class="mx-auto flex w-full max-w-230 flex-col gap-6">
+<!-- `data-bleed`: ha già la sua larghezza, il portale non la limita -->
+<div data-bleed class="mx-auto flex w-full max-w-230 flex-col gap-6">
 	{@render children()}
 </div>

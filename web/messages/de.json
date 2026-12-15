@@ -4862,7 +4862,6 @@
 	"portal_documents_none": "Keine Dokumente",
 	"portal_messages_description": "Mitteilungen, Quittungen und Bestätigungen, die dir der Verein geschickt hat.",
 	"portal_installment_of": "{what} · Rate {n} von {total}",
-	"portal_data_edit_title": "Kontakte und Adresse",
 	"portal_issued_meta": "Ausgestellt am {date} · Prüfcode {code}",
 	"portal_issued_sign": "Unterschreiben",
 	"portal_issued_sign_title": "Dokument unterschreiben",
@@ -4873,5 +4872,7 @@
 	"portal_registered_title": "Bescheinigungen und befristete Dokumente",
 	"portal_documents_page_hint": "Bescheinigungen und andere Dokumente des Sekretariats zum Herunterladen und Unterschreiben sowie die befristeten Dokumente, die du einträgst.",
 	"portal_person_data": "Daten und Kontakte",
-	"portal_person_photo": "Foto"
+	"portal_person_photo": "Foto",
+	"portal_data_edit": "Daten bearbeiten",
+	"portal_data_identity_edit_hint": "Name, Steuernummer und Geburtsdaten, wie in den Dokumenten angegeben."
 }

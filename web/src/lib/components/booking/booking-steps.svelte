@@ -36,6 +36,7 @@
 		total,
 		level = 2,
 		barClass,
+		stickyClass,
 		content,
 		summary,
 		note
@@ -53,8 +54,10 @@
 		total: string;
 		/** Il livello dei titoli dei passi. */
 		level?: 2 | 3;
-		/** Dove sta la barra in fondo (es. sopra il menu del portale). */
+		/** Dove sta la barra flottante del telefono (es. sopra il menu del portale). */
 		barClass?: string;
+		/** La barra in fondo sul computer: es. i margini negativi per andare da bordo a bordo. */
+		stickyClass?: string;
 		content: Snippet<[Step]>;
 		/** Le righe del riepilogo (spazio, quando, persone…). */
 		summary: Snippet;
@@ -180,7 +183,7 @@
 	<form
 		bind:this={form}
 		novalidate
-		class="grid items-start gap-6 pb-28 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:pb-0"
+		class="grid items-start gap-6 pb-24 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:pb-0"
 		onsubmit={submit}
 	>
 		<div class="flex min-w-0 flex-col gap-5">
@@ -226,12 +229,11 @@
 				</section>
 			{/each}
 			{#if notes && notes.step === current}<ErrorAlert message={notes.text} />{/if}
-			<div class={cn('flex flex-wrap items-center gap-3', index === 0 && 'hidden @4xl:flex')}>
-				{#if index > 0}
-					<Button variant="outline" onclick={previous}>{m.portal_previous()}</Button>
-				{/if}
-				{@render primary('ml-auto hidden @4xl:inline-flex')}
-			</div>
+			{#if index > 0}
+				<Button variant="outline" class="self-start @4xl:hidden" onclick={previous}>
+					{m.portal_previous()}
+				</Button>
+			{/if}
 			{#if last}{@render note?.()}{/if}
 		</div>
 
@@ -248,9 +250,24 @@
 			</div>
 		</aside>
 
+		<!-- computer: Indietro e Avanti in una barra che resta in fondo mentre si scorre, come i
+			pulsanti dei moduli del back-office -->
 		<div
 			class={cn(
-				'fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur-sm @4xl:hidden',
+				'sticky bottom-0 z-10 hidden items-center gap-3 border-t bg-background/95 py-3 backdrop-blur @4xl:col-span-2 @4xl:flex',
+				stickyClass
+			)}
+		>
+			{#if index > 0}
+				<Button variant="outline" onclick={previous}>{m.portal_previous()}</Button>
+			{/if}
+			{@render primary('ml-auto')}
+		</div>
+
+		<!-- telefono: riepilogo e Avanti in una barra flottante, staccata dai bordi -->
+		<div
+			class={cn(
+				'fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 overflow-hidden rounded-2xl border bg-background/95 shadow-lg backdrop-blur-sm @4xl:hidden',
 				barClass
 			)}
 		>
@@ -262,9 +279,7 @@
 				{@render summary()}
 			</div>
 			<!-- sul computer resta in colonna col contenuto, non agli estremi dello schermo -->
-			<div
-				class="mx-auto flex max-w-3xl items-center gap-3 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-			>
+			<div class="mx-auto flex max-w-3xl items-center gap-3 px-3 py-2">
 				<button
 					type="button"
 					class="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"
