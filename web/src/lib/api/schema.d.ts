@@ -4194,7 +4194,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{legal_entity}/stripe-onboarding": {
+    "/legal-entities/{legal_entity}/stripe": {
         parameters: {
             query?: never;
             header?: never;
@@ -4202,13 +4202,14 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Collega Stripe o cambia la chiave, dopo averla provata su Stripe. Permesso `structure.manage`. */
+        put: operations["stripe_accounts.update"];
+        post?: never;
         /**
-         * Collega l'entità a Stripe: crea l'account (Standard) la prima volta e restituisce il link
-         *     all'onboarding di Stripe. Permesso `structure.manage`.
+         * Scollega Stripe: la chiave si cancella e la carta non compare più. Non si scollega con un
+         *     pagamento in corso. Permesso `structure.manage`.
          */
-        post: operations["stripe_onboardings.store"];
-        delete?: never;
+        delete: operations["stripe_accounts.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10232,6 +10233,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stripe/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Registra l'esito del pagamento e torna alla pagina con `pagamento=ok`, `attesa` (Stripe non ha
+         *     ancora l'esito) o `annullato`. Senza accesso: la sessione dice di quale incasso si tratta.
+         */
+        get: operations["stripe_returns.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/structure": {
         parameters: {
             query?: never;
@@ -10774,23 +10795,6 @@ export interface paths {
         put?: never;
         /** Webhook del provider finto: nessun accesso, ma solo con `FAKE_PAYMENTS=true`. */
         post: operations["fake_webhooks.store"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/webhooks/stripe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Webhook di Stripe per tutti gli account collegati (eventi Connect): firma obbligatoria. */
-        post: operations["stripe_webhooks.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12421,10 +12425,7 @@ export interface components {
             installment_ids: string[];
             /** Format: uuid */
             payer_person_id: string;
-            /**
-             * @description `stripe`, `fake` (sviluppo) o `auto`: Stripe se l'entità ha un account attivo, altrimenti
-             *     il provider finto se è acceso.
-             */
+            /** @description `card`, `paypal`, `card_test` (carta simulata) o `auto`: il primo attivo dell'entità. */
             provider: string;
             /** @description Manda il link per email a chi paga (notifica `payment-link`, nel registro delle email). */
             send_email?: boolean;
@@ -13506,12 +13507,7 @@ export interface components {
             methods: components["schemas"]["MethodState"][];
             name: string;
             paypal?: null | components["schemas"]["PaypalAccount"];
-            /** @description La piattaforma ha le chiavi di Stripe: senza, nessuna entità si collega. */
-            stripe_available: boolean;
-            /** @description Assente = non collegata, falso = onboarding da completare, vero = incassa. */
-            stripe_charges_enabled?: boolean | null;
-            /** @description Pagamenti finti accesi (sviluppo): la carta risulta pronta anche senza Stripe. */
-            test_payments: boolean;
+            stripe?: null | components["schemas"]["StripeAccount"];
         };
         EntitySafeguarding: {
             code?: null | components["schemas"]["ConductCode"];
@@ -14601,8 +14597,6 @@ export interface components {
             stamp_duty: string;
             /** @description Dicitura sulla ricevuta: l'esenzione con la norma o gli estremi del bollo virtuale. */
             stamp_duty_text?: string | null;
-            /** @description Stripe: assente = non collegata, falso = onboarding da completare, vero = incassa. */
-            stripe_charges_enabled?: boolean | null;
             tax_code: string;
             vat_number?: string | null;
         };
@@ -15137,7 +15131,7 @@ export interface components {
         };
         /** @description Un metodo di un'entità: acceso, e pronto a incassare. */
         MethodState: {
-            /** @description `card`, `paypal`, `bank_transfer` o `cash`. */
+            /** @description `card`, `paypal`, `card_test` (carta simulata), `bank_transfer` o `cash`. */
             code: string;
             enabled: boolean;
             /** @description Configurato: provider collegato, IBAN presente. Chi paga lo vede solo se è anche acceso. */
@@ -16898,7 +16892,7 @@ export interface components {
             received_on: string;
         };
         PaymentMethodsInput: {
-            /** @description I metodi accesi: `card`, `paypal`, `bank_transfer`, `cash`; vuoto = nessuno. */
+            /** @description I metodi accesi: `card`, `paypal`, `card_test`, `bank_transfer`, `cash`; vuoto = nessuno. */
             enabled: string[];
             /**
              * @description L'IBAN dell'entità: chi paga con bonifico lo vede, e da qui partono i bonifici ai
@@ -16920,7 +16914,7 @@ export interface components {
             /** @description Le istruzioni scritte dall'ente. */
             instructions?: string | null;
             /**
-             * @description `card`, `paypal`, `bank_transfer`, `cash`: solo quelli attivi per tutto il dovuto; vuoto =
+             * @description `card`, `paypal`, `card_test`, `bank_transfer`, `cash`: solo quelli attivi per tutto il dovuto; vuoto =
              *     ci si accorda con la segreteria.
              */
             methods: string[];
@@ -19035,9 +19029,16 @@ export interface components {
             /** @description Condizione vista; assente = quella registrata. */
             condition?: string | null;
         };
-        StripeLink: {
-            /** @description Pagina di Stripe dove l'entità completa o aggiorna il suo account. */
-            url: string;
+        /** @description Il conto Stripe collegato; la chiave non si rilegge. */
+        StripeAccount: {
+            /** @description `sandbox` (prove) o `live`. */
+            environment: string;
+            /** @description La chiave abbreviata, per riconoscerla. */
+            key: string;
+        };
+        StripeAccountInput: {
+            /** @description La chiave con restrizioni (`rk_…`) o segreta (`sk_…`); `_test_` è l'ambiente di prova. */
+            secret: string;
         };
         Structure: {
             legal_entities: components["schemas"]["LegalEntity"][];
@@ -29328,7 +29329,47 @@ export interface operations {
             };
         };
     };
-    "stripe_onboardings.store": {
+    "stripe_accounts.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeAccountInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid` (con `detail`): chiave non accettata da Stripe */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "stripe_accounts.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -29339,15 +29380,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["StripeLink"];
-                };
+                content?: never;
             };
-            /** @description `payment.invalid`: Stripe non configurato */
+            /** @description `payment.invalid`: pagamenti in corso */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -42886,6 +42925,29 @@ export interface operations {
             };
         };
     };
+    "stripe_returns.show": {
+        parameters: {
+            query?: {
+                /** @description La sessione di pagamento, aggiunta da Stripe. */
+                session?: string;
+                /** @description La pagina dell'ente dove tornare. */
+                back?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alla pagina dell'ente */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     "structure.show": {
         parameters: {
             query?: never;
@@ -44190,47 +44252,6 @@ export interface operations {
                 };
             };
             /** @description provider finto spento */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "stripe_webhooks.store": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": string;
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WebhookOutcome"];
-                };
-            };
-            /** @description `auth.token_invalid`: firma non valida */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Stripe non configurato */
             404: {
                 headers: {
                     [name: string]: unknown;

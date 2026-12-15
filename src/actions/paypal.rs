@@ -10,19 +10,10 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::provider_accounts::{Keys, keys_of};
 use crate::actions::providers::{Outcome, OutcomeFuture, PaymentProvider, encode, return_url};
 use crate::error::AppError;
-use crate::models::PaymentProviderAccount;
 use crate::sql::Fetch as _;
-
-const CONTEXT: &str = "payment_provider.secret";
-
-/// Le chiavi di un'entità, in chiaro solo in memoria.
-pub struct Keys {
-    pub environment: String,
-    pub client_id: String,
-    pub secret: String,
-}
 
 fn failed(e: impl std::fmt::Display) -> AppError {
     AppError::Internal(format!("PayPal: {e}"))
@@ -37,54 +28,9 @@ fn base(state: &AppState, environment: &str) -> String {
     }
 }
 
-/// Le chiavi PayPal dell'entità, se l'ha collegato.
-pub async fn keys_of(state: &AppState, entity: Uuid) -> Result<Option<Keys>, AppError> {
-    let Some(a) = PaymentProviderAccount::query()
-        .filter(PaymentProviderAccount::legal_entity_id.eq(entity))
-        .filter(PaymentProviderAccount::provider.eq("paypal"))
-        .first()
-        .await?
-    else {
-        return Ok(None);
-    };
-    let secret =
-        crate::crypto::decrypt(&state.master_key, a.tenant_id, CONTEXT, &a.secret_enc).await?;
-    Ok(Some(Keys {
-        environment: a.environment,
-        client_id: a.client_id,
-        secret: String::from_utf8(secret).map_err(failed)?,
-    }))
-}
-
-/// Salva le chiavi dell'entità, dopo averle provate su PayPal.
-pub async fn save(
-    state: &AppState,
-    tenant: Uuid,
-    entity: Uuid,
-    keys: &Keys,
-) -> Result<(), AppError> {
-    token(state, keys).await?;
-    let secret =
-        crate::crypto::encrypt(&state.master_key, tenant, CONTEXT, keys.secret.as_bytes()).await?;
-    // SQL: upsert sul vincolo di un conto per entità e provider
-    crate::sql::query(
-        "insert into payment_provider_account (legal_entity_id, provider, environment, client_id, secret_enc)
-         values ($1, 'paypal', $2, $3, $4)
-         on conflict (tenant_id, legal_entity_id, provider) do update
-            set environment = excluded.environment, client_id = excluded.client_id, secret_enc = excluded.secret_enc",
-    )
-    .bind(entity)
-    .bind(&keys.environment)
-    .bind(&keys.client_id)
-    .bind(secret)
-    .exec()
-    .await?;
-    Ok(())
-}
-
 /// Il token d'accesso; chiavi sbagliate sono un errore di chi le ha scritte.
 // shortcut: un token a richiesta, senza tenerlo in memoria: da rivedere con molti pagamenti al minuto
-async fn token(state: &AppState, keys: &Keys) -> Result<String, AppError> {
+pub async fn token(state: &AppState, keys: &Keys) -> Result<String, AppError> {
     let response = client::post(format!(
         "{}/v1/oauth2/token",
         base(state, &keys.environment)
@@ -211,7 +157,7 @@ impl PaypalProvider {
         .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-        let keys = keys_of(&self.0, entity)
+        let keys = keys_of(&self.0, entity, "paypal")
             .await?
             .ok_or_else(|| failed("entità non collegata"))?;
         let bearer = token(&self.0, &keys).await?;
@@ -260,7 +206,7 @@ impl PaymentProvider for PaypalProvider {
         "paypal"
     }
 
-    fn status(&self, reference: String, _account: Option<String>) -> OutcomeFuture {
+    fn status(&self, reference: String) -> OutcomeFuture {
         let provider = Self(self.0.clone());
         Box::pin(async move { provider.settle(&reference).await.map_err(|e| e.to_string()) })
     }

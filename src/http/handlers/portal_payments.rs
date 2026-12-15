@@ -75,7 +75,6 @@ pub async fn store(
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let checkout = crate::actions::providers::start(
         &state,
-        current.tenant.id,
         Some(current.id),
         current.person_id,
         &p.installment_ids,

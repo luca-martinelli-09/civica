@@ -1,8 +1,7 @@
 //! Le query di `http::handlers::structure`.
 
-use laravel::db::{self, col};
+use laravel::db;
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::models;
 
@@ -22,19 +21,6 @@ pub async fn legal_forms(locale: &str) -> laravel::Result<Vec<LegalForm>> {
         .add_select(["has_members", "can_be_ets"])
         .order_by(db::raw!("code = 'other'"))
         .order_by("name")
-        .get()
-        .await
-}
-
-/// Per ogni entità dell'ente collegata a Stripe, se può incassare.
-pub async fn stripe_accounts() -> laravel::Result<Vec<(Uuid, bool)>> {
-    // platform.stripe_account non ha la RLS: il join con legal_entity tiene solo l'ente
-    db::table("platform.stripe_account as s")
-        .join(
-            "legal_entity as e",
-            col("e.tenant_id").eq(col("s.tenant_id")) & col("e.id").eq(col("s.legal_entity_id")),
-        )
-        .select(["s.legal_entity_id", "s.charges_enabled"])
         .get()
         .await
 }

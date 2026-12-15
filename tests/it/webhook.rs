@@ -143,12 +143,9 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     assert_eq!(sent[0]["type"], "booking.time");
     assert_eq!(sent[0]["data"]["id"], soon.to_string());
     let (sig, body) = received.lock().unwrap()[0].clone();
-    assert!(app::actions::stripe::verify(
-        &sig,
-        &body,
-        &secret,
-        chrono::Utc::now().timestamp()
-    ));
+    let at: i64 = sig[2..sig.find(',').unwrap()].parse().unwrap();
+    assert!((chrono::Utc::now().timestamp() - at).abs() < 300);
+    assert_eq!(sig, app::actions::webhooks::sign(&secret, at, &body));
 
     // la prenotazione di più tardi si sposta fra 4 minuti: consegna riprogrammata, parte subito
     tenancy::run(tenant, async || {

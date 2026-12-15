@@ -41,7 +41,6 @@ pub async fn store(
     let back = crate::actions::providers::link_back(tenant.id, &[installment]).await?;
     let checkout = crate::actions::providers::start(
         &state,
-        tenant.id,
         None,
         payer,
         &[installment],

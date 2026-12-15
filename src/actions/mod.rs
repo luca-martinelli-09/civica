@@ -72,6 +72,7 @@ pub mod price_rules;
 pub mod prices;
 pub mod profiles;
 pub mod project_avatar;
+pub mod provider_accounts;
 pub mod providers;
 pub mod receipts;
 pub mod recoveries;

@@ -4,11 +4,10 @@
 use crate::http::Valid;
 use laravel::http::{Json, NoContent};
 use laravel::model::update as save;
-use laravel::prelude::{Authorizable as _, Inject};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::actions::payment_methods::{MethodState, states};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -22,6 +21,15 @@ pub struct PaypalAccount {
     pub client_id: String,
 }
 
+/// Il conto Stripe collegato; la chiave non si rilegge.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct StripeAccount {
+    /// `sandbox` (prove) o `live`.
+    pub environment: String,
+    /// La chiave abbreviata, per riconoscerla.
+    pub key: String,
+}
+
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct EntityPaymentMethods {
     pub legal_entity_id: Uuid,
@@ -30,46 +38,37 @@ pub struct EntityPaymentMethods {
     pub iban: Option<String>,
     /// Le istruzioni scritte dall'ente, mostrate insieme ai metodi.
     pub instructions: Option<String>,
-    /// La piattaforma ha le chiavi di Stripe: senza, nessuna entità si collega.
-    pub stripe_available: bool,
-    /// Assente = non collegata, falso = onboarding da completare, vero = incassa.
-    pub stripe_charges_enabled: Option<bool>,
+    pub stripe: Option<StripeAccount>,
     pub paypal: Option<PaypalAccount>,
-    /// Pagamenti finti accesi (sviluppo): la carta risulta pronta anche senza Stripe.
-    pub test_payments: bool,
 }
 
 /// I metodi di pagamento di ogni entità. Permesso `structure.manage`.
 #[utoipa::path(get, path = "/payment-methods", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<EntityPaymentMethods>), (status = 403, body = ErrorBody)))]
-pub async fn index(
-    state: Inject<AppState>,
-    current: CurrentAccount,
-) -> laravel::Result<Json<Vec<EntityPaymentMethods>>> {
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<EntityPaymentMethods>>> {
     current.authorize(LegalEntityPolicy::manage, ()).await?;
     let entities = LegalEntity::query()
         .order_by(LegalEntity::name)
         .get()
         .await?;
-    let stripe = crate::actions::data::structure::stripe_accounts().await?;
-    let paypal = PaymentProviderAccount::query()
-        .filter(PaymentProviderAccount::provider.eq("paypal"))
-        .get()
-        .await?;
+    let accounts = PaymentProviderAccount::query().get().await?;
     let mut out = Vec::with_capacity(entities.len());
     for e in entities {
+        let account = |provider: &str| {
+            accounts
+                .iter()
+                .find(|a| a.legal_entity_id == e.id && a.provider == provider)
+        };
         out.push(EntityPaymentMethods {
             methods: states(e.id).await?,
-            stripe_available: state.stripe.is_some(),
-            stripe_charges_enabled: stripe.iter().find(|(id, _)| *id == e.id).map(|s| s.1),
-            paypal: paypal
-                .iter()
-                .find(|a| a.legal_entity_id == e.id)
-                .map(|a| PaypalAccount {
-                    environment: a.environment.clone(),
-                    client_id: a.client_id.clone(),
-                }),
-            test_payments: state.fake_payments,
+            stripe: account("stripe").map(|a| StripeAccount {
+                environment: a.environment.clone(),
+                key: a.client_id.clone(),
+            }),
+            paypal: account("paypal").map(|a| PaypalAccount {
+                environment: a.environment.clone(),
+                client_id: a.client_id.clone(),
+            }),
             legal_entity_id: e.id,
             name: e.name,
             iban: e.sepa_iban,
@@ -83,7 +82,7 @@ pub async fn index(
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct PaymentMethodsInput {
-    /// I metodi accesi: `card`, `paypal`, `bank_transfer`, `cash`; vuoto = nessuno.
+    /// I metodi accesi: `card`, `paypal`, `card_test`, `bank_transfer`, `cash`; vuoto = nessuno.
     pub enabled: Vec<String>,
     /// L'IBAN dell'entità: chi paga con bonifico lo vede, e da qui partono i bonifici ai
     /// collaboratori. Serve se il bonifico è acceso.

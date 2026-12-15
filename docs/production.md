@@ -103,7 +103,7 @@ Limiti e accortezze:
 - **Cloudflare Access** è facoltativo: per proteggere la console, un'applicazione *self-hosted*
   su `BASE_DOMAIN/console` (e `BASE_DOMAIN/api/platform`). Mai davanti al resto: portale delle
   famiglie, prenotazioni pubbliche e widget sono pubblici, e devono restare raggiungibili senza
-  Access i webhook (`/api/webhooks/*`, anche Stripe) e il ritorno dell'SSO (`/api/sso/callback`).
+  Access i webhook (`/api/webhooks/*`), il ritorno dai pagamenti (`/api/stripe/return`, `/api/paypal/return`) e il ritorno dell'SSO (`/api/sso/callback`).
 
 ### Verifica in due passaggi della console
 

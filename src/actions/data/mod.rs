@@ -209,8 +209,6 @@ pub mod staff_roles;
 pub mod staff_thresholds;
 pub mod standing_group_members;
 pub mod standing_groups;
-pub mod stripe_onboardings;
-pub mod stripe_webhooks;
 pub mod structure;
 pub mod tags;
 pub mod tax_rules;

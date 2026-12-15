@@ -65,8 +65,8 @@ pub struct AppState {
     pub secure_cookies: bool,
     /// Provider di pagamento finto (sviluppo e test): mai in produzione.
     pub fake_payments: bool,
-    /// Stripe Connect; senza chiavi è spento.
-    pub stripe: Option<Arc<actions::stripe::StripeConfig>>,
+    /// Indirizzo dell'API di Stripe (`STRIPE_API_BASE`) al posto di quello vero: un finto, nei test.
+    pub stripe_api_base: Option<Arc<str>>,
     /// Indirizzo dell'API di PayPal (`PAYPAL_API_BASE`) al posto di quelli veri: un finto, nei test.
     pub paypal_api_base: Option<Arc<str>>,
     pub master_key: crypto::MasterKey,
@@ -134,7 +134,7 @@ impl AppState {
             pdf_service: env("PDF_SERVICE_URL").ok().map(Into::into),
             sso: Arc::new(actions::sso::Sso::from_env()),
             fake_payments: env("FAKE_PAYMENTS").is_ok_and(|v| v == "true"),
-            stripe: actions::stripe::StripeConfig::from_env().map(Arc::new),
+            stripe_api_base: env("STRIPE_API_BASE").ok().map(Into::into),
             paypal_api_base: env("PAYPAL_API_BASE").ok().map(Into::into),
             email_webhook_secret: env("EMAIL_WEBHOOK_SECRET").ok().map(Into::into),
             webhook_allow_private: env("WEBHOOK_ALLOW_PRIVATE").is_ok_and(|v| v == "1"),

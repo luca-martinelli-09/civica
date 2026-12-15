@@ -25,6 +25,10 @@
 	} = $props();
 
 	const online = $derived(onpay ? o.methods.filter(isOnline) : []);
+	const payWith: Record<string, () => string> = {
+		paypal: m.pay_with_paypal,
+		card_test: m.pay_with_card_test
+	};
 	const iban = $derived((o.iban ?? '').replace(/(.{4})(?=.)/g, '$1 '));
 
 	async function copy(text: string) {
@@ -65,7 +69,7 @@
 				>
 					{#if x === 'paypal'}<WalletIcon data-icon="inline-start" />
 					{:else}<CreditCardIcon data-icon="inline-start" />{/if}
-					{x === 'paypal' ? m.pay_with_paypal() : m.pay_with_card()}
+					{(payWith[x] ?? m.pay_with_card)()}
 				</Button>
 			{/each}
 		</div>

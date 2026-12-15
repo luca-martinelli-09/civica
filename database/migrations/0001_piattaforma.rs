@@ -86,22 +86,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         })
         .await?;
 
-    // I webhook di Stripe Connect arrivano prima di sapere l'ente: si risale da qui.
-    // La chiave esterna verso legal_entity arriva con la tabella (0002).
-    tx.schema()
-        .create("platform.stripe_account", |table| {
-            table.text("account_id");
-            table.uuid("tenant_id");
-            table.uuid("legal_entity_id");
-            table.boolean("charges_enabled").default(false);
-            table.timestamp("updated_at").default(adesso());
-            table.primary(["account_id"]);
-            table
-                .unique(["tenant_id", "legal_entity_id"])
-                .name("stripe_account_tenant_id_legal_entity_id_key");
-        })
-        .await?;
-
     tx.schema()
         .create("platform.webhook_event", |table| {
             table.text("provider");

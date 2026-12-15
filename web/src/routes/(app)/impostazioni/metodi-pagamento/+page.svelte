@@ -14,10 +14,11 @@
 	import BankDialog from './bank-dialog.svelte';
 	import { input } from './input.js';
 	import PaypalDialog from './paypal-dialog.svelte';
+	import StripeDialog from './stripe-dialog.svelte';
 	import type { PageProps } from './$types';
 
 	/**
-	 * Con che cosa si paga, per entità: carta (Stripe), PayPal, bonifico e contanti, ognuno con il
+	 * Con che cosa si paga, per entità: carta (Stripe), PayPal, carta di prova, bonifico e contanti, ognuno con il
 	 * suo interruttore e il suo collegamento. Un provider nuovo è un'altra riga di questo elenco.
 	 */
 	let { data }: PageProps = $props();
@@ -27,6 +28,7 @@
 
 	let bankDialog: BankDialog;
 	let paypalDialog: PaypalDialog;
+	let stripeDialog: StripeDialog;
 	let confirmation = $state<Confirmation | null>(null);
 	let failed = $state<{ entity: string; message: string } | null>(null);
 	let busy = $state(false);
@@ -61,23 +63,15 @@
 			})
 		);
 	}
-	const connectStripe = (e: Entity) =>
-		run(e, async () => {
-			const link = await api<Schemas['StripeLink']>(
-				`/legal-entities/${e.legal_entity_id}/stripe-onboarding`,
-				{ method: 'POST' }
-			);
-			location.assign(link.url);
-		});
-
 	/** Cosa manca o com'è collegato, in una frase. */
 	function detail(e: Entity, x: Method) {
-		if (x.code === 'card') {
-			if (e.stripe_charges_enabled) return m.pm_card_ready();
-			if (e.test_payments) return m.pm_card_test();
-			if (!e.stripe_available) return m.pm_card_platform();
-			return e.stripe_charges_enabled === false ? m.pm_card_incomplete() : m.pm_card_connect();
-		}
+		if (x.code === 'card')
+			return !e.stripe
+				? m.pm_card_connect()
+				: e.stripe.environment === 'sandbox'
+					? m.pm_card_sandbox({ key: e.stripe.key })
+					: m.pm_card_ready({ key: e.stripe.key });
+		if (x.code === 'card_test') return m.pm_card_test();
 		if (x.code === 'paypal')
 			return !e.paypal
 				? m.pm_paypal_connect()
@@ -88,6 +82,19 @@
 		return m.pm_cash_hint();
 	}
 </script>
+
+{#snippet disconnect(e: Entity, provider: 'stripe' | 'paypal', title: string)}
+	<Button
+		variant="ghost"
+		size="sm"
+		onclick={() =>
+			(confirmation = {
+				title,
+				detail: e.name,
+				run: () => api(`/legal-entities/${e.legal_entity_id}/${provider}`, { method: 'DELETE' })
+			})}>{m.pm_paypal_disconnect()}</Button
+	>
+{/snippet}
 
 <svelte:head><title>{m.pm_title()} · {m.app_name()}</title></svelte:head>
 
@@ -120,29 +127,16 @@
 						>
 					</div>
 					<div class="flex flex-wrap gap-2">
-						{#if x.code === 'card' && e.stripe_available && !e.stripe_charges_enabled}
-							<Button variant="outline" size="sm" disabled={busy} onclick={() => connectStripe(e)}>
-								{e.stripe_charges_enabled === false
-									? m.org_stripe_resume()
-									: m.org_stripe_connect()}
+						{#if x.code === 'card'}
+							<Button variant="outline" size="sm" onclick={() => stripeDialog.edit(e)}>
+								{e.stripe ? m.pm_paypal_keys() : m.pm_stripe_connect_button()}
 							</Button>
+							{#if e.stripe}{@render disconnect(e, 'stripe', m.pm_stripe_disconnect_confirm())}{/if}
 						{:else if x.code === 'paypal'}
 							<Button variant="outline" size="sm" onclick={() => paypalDialog.edit(e)}>
 								{e.paypal ? m.pm_paypal_keys() : m.pm_paypal_connect_button()}
 							</Button>
-							{#if e.paypal}
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() =>
-										(confirmation = {
-											title: m.pm_paypal_disconnect_confirm(),
-											detail: e.name,
-											run: () =>
-												api(`/legal-entities/${e.legal_entity_id}/paypal`, { method: 'DELETE' })
-										})}>{m.pm_paypal_disconnect()}</Button
-								>
-							{/if}
+							{#if e.paypal}{@render disconnect(e, 'paypal', m.pm_paypal_disconnect_confirm())}{/if}
 						{:else if x.code === 'bank_transfer'}
 							<Button variant="outline" size="sm" onclick={() => bankDialog.edit(e)}>
 								{m.edit()}
@@ -164,4 +158,5 @@
 
 <BankDialog bind:this={bankDialog} />
 <PaypalDialog bind:this={paypalDialog} />
+<StripeDialog bind:this={stripeDialog} />
 <ConfirmDialog bind:confirmation />

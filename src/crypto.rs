@@ -9,8 +9,9 @@ use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use hmac::{Hmac, Mac};
 use laravel::db::{self, col, values};
-use sha2::Digest;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -21,11 +22,18 @@ const NONCE_LEN: usize = 12;
 /// della chiave della piattaforma.
 static LINK_KEY: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
 
+/// HMAC-SHA256 (RFC 2104), per i link firmati e i webhook in uscita.
+pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    let mut mac =
+        <Hmac<Sha256> as Mac>::new_from_slice(key).expect("HMAC accetta chiavi di ogni lunghezza");
+    mac.update(message);
+    mac.finalize().into_bytes().into()
+}
+
 /// Firma di un link: lega ente, uso e identificativo, così non vale per altro né per un altro ente.
 pub fn sign_link(tenant: Uuid, purpose: &str, id: &str) -> String {
     let key = LINK_KEY.get().expect("chiave della piattaforma caricata");
-    let mac =
-        crate::actions::stripe::hmac_sha256(key, format!("{tenant}|{purpose}|{id}").as_bytes());
+    let mac = hmac_sha256(key, format!("{tenant}|{purpose}|{id}").as_bytes());
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac)
 }
 
@@ -198,6 +206,16 @@ pub fn decrypt_platform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hmac_rfc_4231() {
+        let mac = hmac_sha256(b"Jefe", b"what do ya want for nothing?");
+        let hex: String = mac.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            hex,
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+    }
 
     #[test]
     fn dati_associati_legano_il_testo_cifrato() {

@@ -5,10 +5,11 @@ use laravel::http::NoContent;
 use laravel::prelude::{Authorizable as _, Inject};
 
 use crate::AppState;
-use crate::actions::paypal::{Keys, keys_of, save};
+use crate::actions::paypal::token;
+use crate::actions::provider_accounts::{Keys, disconnect, keys_of, save};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::models::{LegalEntity, LegalEntityPolicy, PaymentProviderAccount};
+use crate::models::{LegalEntity, LegalEntityPolicy};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -45,7 +46,9 @@ pub async fn update(
         .filter(|s| !s.is_empty())
     {
         Some(secret) => Some(secret),
-        None => keys_of(&state, entity.id).await?.map(|k| k.secret),
+        None => keys_of(&state, entity.id, "paypal")
+            .await?
+            .map(|k| k.secret),
     };
     let (false, Some(secret)) = (client_id.is_empty(), secret) else {
         return Err(invalid("servono client ID e secret di PayPal").into());
@@ -55,7 +58,8 @@ pub async fn update(
         client_id,
         secret,
     };
-    save(&state, current.tenant.id, entity.id, &keys).await?;
+    token(&state, &keys).await?;
+    save(&state, current.tenant.id, entity.id, "paypal", &keys).await?;
     Ok(NoContent)
 }
 
@@ -66,23 +70,7 @@ pub async fn update(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`payment.invalid`: pagamenti in corso"),
               (status = 404, body = ErrorBody)))]
 pub async fn destroy(current: CurrentAccount, entity: LegalEntity) -> laravel::Result<NoContent> {
-    use crate::models::Payment;
     current.authorize(LegalEntityPolicy::manage, ()).await?;
-    let waiting = Payment::query()
-        .filter(Payment::legal_entity_id.eq(entity.id) & Payment::provider.eq("paypal"))
-        .filter(Payment::status.eq("pending"))
-        .exists()
-        .await?;
-    if waiting {
-        return Err(AppError::PaymentInvalid(
-            "c'è un pagamento PayPal in corso: riprova quando è concluso (al più un giorno)".into(),
-        )
-        .into());
-    }
-    PaymentProviderAccount::query()
-        .filter(PaymentProviderAccount::legal_entity_id.eq(entity.id))
-        .filter(PaymentProviderAccount::provider.eq("paypal"))
-        .delete()
-        .await?;
+    disconnect(entity.id, "paypal").await?;
     Ok(NoContent)
 }
