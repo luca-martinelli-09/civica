@@ -890,8 +890,7 @@ portale e archiviarli.
 
 ## Documenti delle persone come link (9/12/2026)
 
-Spec `docs/superpowers/specs/2026-12-09-documenti-link-design.md`, piano
-`docs/superpowers/plans/2026-12-09-documenti-link.md`. Un documento della persona può avere un link
+Spec `docs/superpowers/specs/2026-12-09-documenti-link-design.md`. Un documento della persona può avere un link
 `https://` (es. il modulo firmato su Google Drive) al posto del file, e lo staff può nasconderlo
 dal portale.
 

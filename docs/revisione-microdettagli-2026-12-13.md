@@ -127,7 +127,7 @@ commit piccoli su `integrazione`, senza push.
 
 ## Schermate
 
-In `docs/screenshot/2026-12-13/`:
+In `docs/screenshot/2026-12-13/` (tolte il 16/12/2026, si ritrovano in git con `git show 6505c9e:docs/screenshot/…`):
 
 - `01-prenota-pubblica-quando-1440.png`
 - `02-prenota-pubblica-chi-campo-numerico-1440.png`

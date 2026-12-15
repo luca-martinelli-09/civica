@@ -50,7 +50,7 @@ comunque nell'area riservata.
 - Rust: 134 test unitari e 355 d'integrazione passati, 1 saltato (richiede l'estrazione da CiviCRM);
   7 sono nuovi. Formato e clippy puliti, contratto OpenAPI uguale.
 - Web: tipi, traduzioni (it, en, de), lint, 54 test, build.
-- A schermo, anche a 390 px in tema scuro: 18 schermate in `docs/screenshot/2026-12-15-associazioni/`.
+- A schermo, anche a 390 px in tema scuro: 18 schermate in `docs/screenshot/2026-12-15-associazioni/` (tolte il 16/12/2026, si ritrovano in git con `git show 6505c9e:docs/screenshot/…`).
 - Non provati: l'arrivo vero delle email (messe in coda, il worker era spento) e la lettura del QR
   con la fotocamera di un telefono (aperto l'indirizzo del codice).
 

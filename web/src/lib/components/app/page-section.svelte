@@ -41,7 +41,8 @@
 	)}
 >
 	<header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-		<div class="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+		<!-- con la spiegazione, sul telefono l'azione va sotto invece di stringerla in una colonna -->
+		<div class={cn('flex min-w-0 flex-1 flex-col gap-1', description ? 'basis-64' : 'basis-40')}>
 			<div class="flex items-center gap-2">
 				<h2 class="type-section">{title}</h2>
 				{#if count !== undefined}<Chip tone="muted" class="tabular-nums">{count}</Chip>{/if}
