@@ -8,7 +8,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { payMethods } from '#lib/booking.js';
+	import { officeMethods } from '#lib/booking.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reload } from '#lib/reload.js';
 	import BankDialog from './bank-dialog.svelte';
@@ -117,7 +117,7 @@
 					/>
 					<div class="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
 						<span class="flex flex-wrap items-center gap-2">
-							<label for={id} class="font-medium">{payMethods[x.code]?.() ?? x.code}</label>
+							<label for={id} class="font-medium">{officeMethods[x.code]?.() ?? x.code}</label>
 							{#if x.enabled && x.ready}<Chip tone="success">{m.pm_active()}</Chip>
 							{:else if x.enabled}<Chip tone="warning">{m.pm_to_connect()}</Chip>
 							{:else}<Chip tone="muted">{m.pm_off()}</Chip>{/if}

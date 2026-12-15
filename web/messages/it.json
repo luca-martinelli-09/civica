@@ -5259,7 +5259,7 @@
 	"home_no_enrolled": "Nessun iscritto",
 	"an_send_to": "Invia a {emails} indirizzi",
 	"an_irreversible": "Le email partono subito e non si possono richiamare.",
-	"pm_card_sandbox": "Collegata in prova (chiave {key}): i pagamenti non sono veri.",
+	"pm_card_sandbox": "Collegato in prova (chiave {key}): i pagamenti non sono veri.",
 	"pm_stripe_connect_button": "Collega Stripe",
 	"pm_stripe_disconnect_confirm": "Scollegare Stripe?",
 	"pm_stripe_where": "Crea una chiave con restrizioni nel tuo conto Stripe, con scrittura su Checkout Sessions e lettura su PaymentIntents, Charges e Balance transactions:",
