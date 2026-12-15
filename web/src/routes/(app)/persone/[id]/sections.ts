@@ -81,6 +81,12 @@ const loaders = {
 	}),
 	// i prestiti li carica la loro card
 	inventario: async () => ({}),
+	// dati sanitari: senza il permesso la sezione resta senza righe
+	infortuni: async ({ id, fetch }: Ctx) => ({
+		injuries: await api<Schemas['InjuryRow'][]>(`/injuries?person_id=${id}`, { fetch }).catch(
+			unlessForbidden<Schemas['InjuryRow'][] | null>(null)
+		)
+	}),
 	// incarichi, compensi e rimborsi: senza il modulo o il permesso la sezione non c'è
 	collaborazioni: async ({ id, me, fetch }: Ctx) => ({
 		staff: me.hidden_modules.includes('staff')

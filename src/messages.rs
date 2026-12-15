@@ -124,6 +124,7 @@ pub async fn enqueue_logged(email: NewEmail<'_>) -> laravel::Result<(Uuid, bool)
 pub fn category(template: &str) -> Option<&'static str> {
     match template {
         "enrollments-digest" => Some("digest"),
+        "announcement" => Some("news"),
         _ => None,
     }
 }

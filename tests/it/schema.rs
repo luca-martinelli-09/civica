@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 /// Tabelle con `tenant_id` senza trigger `audit` generico: deve coincidere con l'elenco di 0011.
 const SENZA_AUDIT: &[&str] = &[
+    "announcement_recipient",
     "audit_log",
     "auth_token",
     "brand_asset",
@@ -56,6 +57,7 @@ const AUDIT_RIDOTTO: &[&str] = &[
 const REACH: &[(&str, &str)] = &[
     ("absence_notice", "person_id"),
     ("account", "person_id"),
+    ("announcement_recipient", "person_id"),
     ("asset_loan", "person_id"),
     ("attendance", "person_id"),
     ("card", "person_id"),
@@ -70,6 +72,7 @@ const REACH: &[(&str, &str)] = &[
     ("enrollment", "person_id"),
     ("expense_claim", "person_id"),
     ("guardian_signature", "person_id"),
+    ("injury", "person_id"),
     ("issued_document", "person_id"),
     ("loan_request", "person_id"),
     ("membership", "person_id"),

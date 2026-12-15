@@ -86,6 +86,10 @@ pub const PERSON_ERASE: &str = "person.erase";
 pub const RULE_SCRIPT: &str = "rule.script";
 /// Il registro delle email inviate: leggerle, ritentarle, annullarle e rinviarle.
 pub const EMAIL_LOG_MANAGE: &str = "email_log.manage";
+/// Inviare avvisi per email a tutti, a una sezione, a un'attività o a un gruppo.
+pub const COMMUNICATION_SEND: &str = "communication.send";
+/// Registro infortuni (dati sanitari) e denunce all'assicurazione.
+pub const INJURY_MANAGE: &str = "injury.manage";
 /// Rete di enti: aprirla e invitare (capofila), aderire e concedere gli aggregati (aderente).
 pub const NETWORK_MANAGE: &str = "network.manage";
 
@@ -124,6 +128,8 @@ pub const CATALOG: &[&str] = &[
     STAFF_MANAGE,
     PAYOUT_MANAGE,
     SAFEGUARDING_MANAGE,
+    INJURY_MANAGE,
+    COMMUNICATION_SEND,
     LEDGER_MANAGE,
     PRACTICE_MANAGE,
     PROJECT_READ,
@@ -152,12 +158,13 @@ pub const LIMITED: &[&str] = &[
     ASSIGNMENT_WRITE,
     RECOVERY_GRANT,
     LOAN_MANAGE,
+    INJURY_MANAGE,
 ];
 
 pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
     // dati sanitari e tutela non vanno a un assistente esterno, qualunque ruolo abbia l'account
     if crate::mcp::current().is_some()
-        && [HEALTH_DATA_READ, SAFEGUARDING_MANAGE].contains(&permission)
+        && [HEALTH_DATA_READ, SAFEGUARDING_MANAGE, INJURY_MANAGE].contains(&permission)
     {
         return Ok(false);
     }

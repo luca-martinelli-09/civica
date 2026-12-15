@@ -3,6 +3,7 @@
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
 	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
+	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 	import { tick } from 'svelte';
 	import { changed, snapshot } from '#lib/dirty.js';
 	import { redrawForm } from '#lib/form-view.svelte.js';
@@ -73,6 +74,13 @@
 			hour: '2-digit',
 			minute: '2-digit'
 		}).formatRange(new Date(o.starts_at), new Date(o.ends_at))
+	);
+
+	// il QR vale da mezz'ora prima dell'inizio alla fine, come nel server
+	const qrOpen = $derived(
+		d.can_record &&
+			Date.now() > Date.parse(o.starts_at) - 30 * 60_000 &&
+			Date.now() < Date.parse(o.ends_at)
 	);
 
 	async function grant(person: string) {
@@ -161,6 +169,11 @@
 				>
 			{/if}
 		{/if}
+		{#if qrOpen}
+			<Button variant="outline" size="sm" href={resolve('/(app)/registro/[id]/qr', { id: o.id })}>
+				<QrCodeIcon data-icon="inline-start" />{m.qr_show()}
+			</Button>
+		{/if}
 		{#if d.recovers}
 			<Button
 				variant="outline"
@@ -197,7 +210,9 @@
 			{#if held}
 				<FormSection
 					title={m.register_attendance()}
-					description={m.register_attendance_hint()}
+					description={d.roster.some((p) => p.checked_in)
+						? m.qr_confirm_hint()
+						: m.register_attendance_hint()}
 					columns={1}
 				>
 					{#if d.roster.length === 0}
@@ -210,6 +225,7 @@
 										<span class="break-words">{p.first_name} {p.last_name}</span>
 										<span class="flex flex-wrap gap-1">
 											<DocumentLight light={p.document_light} />
+											{#if p.checked_in}<Badge variant="outline">{m.qr_badge()}</Badge>{/if}
 											{#if p.notified}<Badge variant="outline">{m.register_notified()}</Badge>{/if}
 											{#if p.recovery === 'open'}<Badge variant="secondary"
 													>{m.register_recovery_open()}</Badge

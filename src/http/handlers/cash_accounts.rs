@@ -8,11 +8,11 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::ledger::{MovementQuery, invalid, movements_of};
+use crate::actions::ledger::{balances, invalid};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::LedgerPolicy;
-use crate::support::time::{from_naive, to_naive};
+use crate::support::time::to_naive;
 
 /// Metodi che un conto può raccogliere: quelli degli incassi e dei rimborsi.
 const METHODS: &[&str] = &[
@@ -70,27 +70,11 @@ pub async fn index(
         q.on.map(to_naive)
             .unwrap_or_else(crate::tenancy::today_offline);
     current.authorize(LedgerPolicy::manage, ()).await?;
-    let rows = crate::actions::data::cash_accounts::list(on).await?;
-    let moves = movements_of(
-        &current.tenant.default_locale,
-        &MovementQuery {
-            to: Some(from_naive(on)),
-            ..Default::default()
-        },
-    )
-    .await?;
-    let unassigned = moves.iter().filter(|m| m.cash_account_id.is_none()).count() as i64;
+    let (rows, unassigned) = balances(&current.tenant.default_locale, on).await?;
     let accounts = rows
         .into_iter()
         .map(
-            |(id, legal_entity_id, kind, name, methods, active, opening_on, opening)| {
-                let moved: i64 = moves
-                    .iter()
-                    .filter(|m| {
-                        m.cash_account_id == Some(id) && opening_on.is_none_or(|o| m.day >= o)
-                    })
-                    .map(|m| m.amount_cents)
-                    .sum();
+            |((id, legal_entity_id, kind, name, methods, active, opening_on, opening), balance)| {
                 CashAccount {
                     id,
                     legal_entity_id,
@@ -100,7 +84,7 @@ pub async fn index(
                     active,
                     opening_on,
                     opening_cents: opening.unwrap_or(0),
-                    balance_cents: opening.unwrap_or(0) + moved,
+                    balance_cents: balance,
                 }
             },
         )

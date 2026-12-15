@@ -1,0 +1,45 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.45; color: #1f1d1a; }
+  h1 { font-size: 12pt; margin: 0 0 8pt; line-height: 1.3; }
+  h2 { font-size: 10.5pt; margin: 14pt 0 4pt; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; }
+  th, td { text-align: left; padding: 3.5pt 4pt; border-bottom: 0.5pt solid #d8d2c8; vertical-align: top; }
+  th { font-size: 8pt; color: #6b655c; font-weight: normal; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .head td:first-child { width: 38%; color: #6b655c; }
+  .total td { font-weight: bold; }
+  .text { margin: 0 0 8pt; }
+  .small { font-size: 8pt; color: #6b655c; }
+  .page { page-break-before: always; }
+  .sign { margin: 32pt 0 0 55%; border-top: 0.5pt solid #1f1d1a; padding-top: 4pt; }
+</style>
+{% macro text(t) %}<p class="text">{% for p in t | lines %}{{ p }}<br>{% endfor %}</p>{% endmacro %}
+{% macro rows(prefix) %}{% for l in statement.lines %}{% if l.code[0] == prefix %}<tr><td>{{ l.label }}</td><td class="n">{{ l.cents | money }}</td></tr>{% endif %}{% endfor %}{% endmacro %}
+<h1>Rendiconto della singola raccolta pubblica di fondi occasionale redatto ai sensi dell'articolo 87, comma 6 e dell'articolo 79, comma 4, lettera a), del D.Lgs. 3 agosto 2017 n. 117</h1>
+<table class="head"><tbody>
+<tr><td>Denominazione</td><td>{{ org.name }}</td></tr>
+<tr><td>Codice fiscale</td><td>{{ org.tax_code }}</td></tr>
+<tr><td>Sede</td><td>{{ org.address }}</td></tr>
+<tr><td>Celebrazione, ricorrenza o campagna di sensibilizzazione</td><td>{{ statement.occasion }}</td></tr>
+<tr><td>Denominazione dell'evento</td><td>{{ statement.event_name or statement.name }}</td></tr>
+<tr><td>Durata della raccolta fondi</td><td>{% if statement.from %}dal {{ statement.from | date }}{% endif %}{% if statement.to %} al {{ statement.to | date }}{% endif %}</td></tr>
+</tbody></table>
+<h2>a) Proventi/entrate della raccolta fondi occasionale</h2>
+<table><tbody>{{ rows("a") }}<tr class="total"><td>Totale a)</td><td class="n">{{ statement.in_cents | money }}</td></tr></tbody></table>
+<h2>b) Oneri/uscite per la raccolta fondi occasionale</h2>
+<table><tbody>{{ rows("b") }}<tr class="total"><td>Totale b)</td><td class="n">{{ statement.out_cents | money }}</td></tr></tbody></table>
+<table><tbody><tr class="total"><td>Risultato della singola raccolta (a-b)</td><td class="n">{{ statement.result_cents | money }}</td></tr></tbody></table>
+<p>{{ today | date }}</p>
+<div class="sign">Il rappresentante legale</div>
+<div class="page"></div>
+<h1>Relazione illustrativa</h1>
+{{ text(statement.report) }}
+<h2>Fondi raccolti</h2>
+<table><tbody>
+<tr><td>In contanti</td><td class="n">{{ statement.cash_in_cents | money }}</td></tr>
+<tr><td>Sul conto bancario</td><td class="n">{{ statement.bank_in_cents | money }}</td></tr>
+{% if statement.other_in_cents %}<tr><td>Con altri mezzi</td><td class="n">{{ statement.other_in_cents | money }}</td></tr>{% endif %}
+<tr><td>Valore dei beni materiali ricevuti</td><td class="n">{{ statement.in_kind_cents | money }}</td></tr>
+</tbody></table>
+{% if statement.purpose %}<h2>Destinazione dei fondi</h2>
+<p>L'importo netto di {{ statement.result_cents | money }} è destinato a:</p>{{ text(statement.purpose) }}{% endif %}

@@ -202,6 +202,15 @@ enrollment-summary-body =
     You can also find instalments and payments in your account.
 
     { $tenant }
+announcement-subject = { $title } · { $tenant }
+announcement-body =
+    Hello { $name },
+
+    { $body }
+
+    You can turn notices off in your personal area.
+
+    { $tenant }
 enrollments-digest-subject = Today's new enrollments: { $count } · { $tenant }
 enrollments-digest-body =
     Hi { $name },
@@ -341,6 +350,8 @@ notice-document-request-ready-name = Certificate ready
 notice-document-request-ready-description = To whoever asked for it: the certificate is ready in the members' area.
 notice-document-request-rejected-name = Certificate refused
 notice-document-request-rejected-description = To whoever asked for it: the certificate cannot be issued, with the reason.
+notice-announcement-name = Notice
+notice-announcement-description = To the chosen audience (everyone, a section, an activity, a group) and the guardians of minors: a notice written by the office.
 notice-enrollments-digest-name = Enrollments digest
 notice-enrollments-digest-description = Once a day, to the office: the enrollments received since the day before.
 notice-access-recovery-notice-name = Access recovery
@@ -392,6 +403,7 @@ document-email-subject = { $subject }
 document-email-body = { $body }
 notice-document-email-name = Document sending
 notice-document-email-description = To the recipient of an invoice, credit note or estimate, with the PDF attached: subject and text are written by the sender.
+email-arg-title = the subject written by the sender
 email-arg-body = the text written by the sender
 
 operator-invite-subject = You're invited to the platform console

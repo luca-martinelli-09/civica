@@ -163,6 +163,125 @@
         ]
       }
     },
+    "/announcement-previews": {
+      "post": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Le persone e gli indirizzi che un avviso raggiunge. Permesso `communication.send`.",
+        "operationId": "announcement_previews.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudienceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudiencePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`announcement.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/announcements": {
+      "get": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Lo storico degli avvisi. Permesso `communication.send`.",
+        "operationId": "announcements.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Announcement"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Invia un avviso: un'email per indirizzo, dalla coda. Permesso `communication.send`.",
+        "operationId": "announcements.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`announcement.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api-keys": {
       "get": {
         "tags": [
@@ -5368,6 +5487,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/cash-statements": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Gli esercizi con dei movimenti, per entità, dal più recente. Permesso `ledger.manage`.",
+        "operationId": "cash_statements.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CashStatementYear"
+                  }
                 }
               }
             }
@@ -12172,6 +12320,61 @@
         ]
       }
     },
+    "/five-per-thousand-statements": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "I rendiconti del 5 per mille e gli incassi da cui cominciarne uno. Permesso `ledger.manage`.",
+        "operationId": "five_per_thousand_statements.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FivePerThousandList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/fundraising-statements": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Le raccolte fondi con entrate e uscite in prima nota. Permesso `ledger.manage`.",
+        "operationId": "fundraising_statements.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FundraisingSummary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/governance/catalog": {
       "get": {
         "tags": [
@@ -13237,6 +13440,497 @@
         "parameters": [
           {
             "name": "inbound_hook",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/injuries": {
+      "get": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "Il registro infortuni, dal più recente. Permesso `injury.manage`.",
+        "operationId": "injuries.index",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "claim_status",
+            "in": "query",
+            "description": "`to_report`, `reported`, `settled`, `rejected`, `not_needed`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca in persona, descrizione, luogo e numero della pratica.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InjuryRow"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "Registra un infortunio. Permesso `injury.manage`.",
+        "operationId": "injuries.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InjuryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`injury.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/injuries/{injury}": {
+      "get": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "Un infortunio. Permesso `injury.manage`.",
+        "operationId": "injuries.show",
+        "parameters": [
+          {
+            "name": "injury",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InjuryRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "Corregge un infortunio o aggiorna la denuncia. Permesso `injury.manage`.",
+        "operationId": "injuries.update",
+        "parameters": [
+          {
+            "name": "injury",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InjuryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`injury.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "Toglie un infortunio registrato per errore, con i suoi allegati. Permesso `injury.manage`.",
+        "operationId": "injuries.destroy",
+        "parameters": [
+          {
+            "name": "injury",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/injuries/{injury}/files": {
+      "get": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "I file dell'infortunio, dai più recenti. Permesso `injury.manage`.",
+        "operationId": "injury_files.index",
+        "parameters": [
+          {
+            "name": "injury",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssetFile"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "Aggiunge un allegato all'infortunio (il file nel corpo). Permesso `injury.manage`.",
+        "operationId": "injury_files.store",
+        "parameters": [
+          {
+            "name": "injury",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Nome del file, come l'ha scelto chi carica.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`document.file_invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/injury-files/{injury_file}": {
+      "get": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "Il file, da vedere nel browser. Permesso `injury.manage`.",
+        "operationId": "injury_files.show",
+        "parameters": [
+          {
+            "name": "injury_file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "injuries"
+        ],
+        "summary": "Toglie un file dell'infortunio. Permesso `injury.manage`.",
+        "operationId": "injury_files.destroy",
+        "parameters": [
+          {
+            "name": "injury_file",
             "in": "path",
             "required": true,
             "schema": {
@@ -14861,6 +15555,222 @@
         ]
       }
     },
+    "/legal-entities/{legal_entity}/cash-statements/{year}": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Il rendiconto per cassa di un esercizio, col precedente a confronto. Permesso `ledger.manage`.",
+        "operationId": "cash_statements.show",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`csv`, `xlsx` o `pdf`; senza, JSON.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Il rendiconto in JSON; con `format` il file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashStatement"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Costi e proventi figurativi e annotazioni del rendiconto. Permesso `ledger.manage`.",
+        "operationId": "cash_statements.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashStatementNotes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/legal-entities/{legal_entity}/cash-statements/{year}/movements": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "I movimenti dell'esercizio in una voce del rendiconto; senza voce, quelli da classificare.\nPermesso `ledger.manage`.",
+        "operationId": "cash_statement_movements.index",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "line",
+            "in": "query",
+            "description": "Il codice della voce (`in.A4`); senza, i movimenti da classificare.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatementMovement"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/legal-entities/{legal_entity}/conduct-codes": {
       "post": {
         "tags": [
@@ -14987,6 +15897,363 @@
           },
           "400": {
             "description": "`price.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/legal-entities/{legal_entity}/five-per-thousand-statements/{year}": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Il rendiconto del 5 per mille di un anno finanziario. Permesso `ledger.manage`.",
+        "operationId": "five_per_thousand_statements.show",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`csv`, `xlsx` o `pdf`; senza, JSON.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Il rendiconto in JSON; `pdf` il rendiconto, `xlsx` e `csv` i giustificativi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FivePerThousandStatement"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Crea o modifica il rendiconto del 5 per mille di un anno. Permesso `ledger.manage`.",
+        "operationId": "five_per_thousand_statements.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FivePerThousandInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Elimina il rendiconto del 5 per mille di un anno; i movimenti restano. Permesso `ledger.manage`.",
+        "operationId": "five_per_thousand_statements.destroy",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/legal-entities/{legal_entity}/fundraising-statements/{cost_center}": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Il rendiconto di una raccolta fondi. Permesso `ledger.manage`.",
+        "operationId": "fundraising_statements.show",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cost_center",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`csv`, `xlsx` o `pdf`; senza, JSON.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Il rendiconto in JSON; con `format` il file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundraisingStatement"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Testi, durata e voci dei movimenti di una raccolta. Permesso `ledger.manage`.",
+        "operationId": "fundraising_statements.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cost_center",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundraisingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -15705,6 +16972,15 @@
             }
           },
           {
+            "name": "notified",
+            "in": "query",
+            "description": "RASD: solo le righe già comunicate (sì) o ancora da comunicare (no).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "description": "Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).",
@@ -15981,6 +17257,15 @@
             "name": "volunteer_engagements",
             "in": "query",
             "description": "Rapporti: aggiunge gli incarichi dello staff classificati da volontario.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "notified",
+            "in": "query",
+            "description": "RASD: solo le righe già comunicate (sì) o ancora da comunicare (no).",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -19923,6 +21208,63 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/occurrences/{occurrence}/checkin-code": {
+      "get": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Il QR della lezione, valido pochi minuti: solo da mezz'ora prima dell'inizio alla fine.\nL'insegnante della lezione o `occurrence.record`.",
+        "operationId": "lesson_checkin_codes.show",
+        "parameters": [
+          {
+            "name": "occurrence",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonCheckinCode"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`occurrence.invalid`: la lezione non è in corso",
             "content": {
               "application/json": {
                 "schema": {
@@ -29524,6 +30866,35 @@
         }
       }
     },
+    "/portal/announcements": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Gli ultimi avvisi della famiglia. Basta l'accesso.",
+        "operationId": "portal_announcements.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalAnnouncement"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/asset-categories": {
       "get": {
         "tags": [
@@ -30084,6 +31455,110 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/lesson-checkin": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "La lezione del QR e chi della famiglia può segnarsi. Basta l'accesso.",
+        "operationId": "portal_lesson_checkins.show",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "description": "Il codice del QR.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonCheckin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`occurrence.invalid`: codice scaduto o lezione non in corso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Segna presenti sé o i propri figli alla lezione del QR. Basta l'accesso.",
+        "operationId": "portal_lesson_checkins.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckinInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`occurrence.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -34850,6 +36325,195 @@
         ]
       }
     },
+    "/rasd": {
+      "get": {
+        "tags": [
+          "rasd"
+        ],
+        "summary": "Tesserati, attività e collaboratori con i dati del portale. Permesso `person.read`.",
+        "operationId": "rasd_records.index",
+        "parameters": [
+          {
+            "name": "season_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "notified",
+            "in": "query",
+            "description": "Solo le righe già comunicate (`true`) o ancora da comunicare (`false`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RasdRecords"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/rasd/activities/{offer}": {
+      "put": {
+        "tags": [
+          "rasd"
+        ],
+        "summary": "I dati sportivi di un'attività. Permesso `offer.manage`.",
+        "operationId": "rasd_records.update",
+        "parameters": [
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RasdActivityData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`request.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "rasd"
+        ],
+        "summary": "Toglie i dati sportivi: l'attività non si comunica. Permesso `offer.manage`.",
+        "operationId": "rasd_records.destroy",
+        "parameters": [
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/rasd/notices": {
+      "post": {
+        "tags": [
+          "rasd"
+        ],
+        "summary": "Segna come comunicate (o no) delle righe. Permesso `person.write` per i tesserati,\n`offer.manage` per le attività, `staff.manage` per i collaboratori.",
+        "operationId": "rasd_records.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RasdNoticeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/relation-types": {
       "get": {
         "tags": [
@@ -35103,6 +36767,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/report-lines": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Le voci del modello D, nell'ordine del modello. Permesso `ledger.manage`.",
+        "operationId": "report_lines.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportLine"
+                  }
                 }
               }
             }
@@ -37833,6 +39526,66 @@
             }
           },
           "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/tags/{tag}": {
+      "put": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Modifica un tag: nome, colore e voce del rendiconto. Permesso `ledger.manage`.",
+        "operationId": "tags.update",
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -40586,6 +42339,132 @@
           }
         }
       },
+      "Amounts": {
+        "type": "object",
+        "description": "Un importo dell'esercizio e del precedente.",
+        "required": [
+          "cents",
+          "previous_cents"
+        ],
+        "properties": {
+          "cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "previous_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Announcement": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "audience_kind",
+          "people",
+          "emails",
+          "created_at"
+        ],
+        "properties": {
+          "audience_kind": {
+            "type": "string",
+            "description": "`all`, `section`, `offer`, `group`."
+          },
+          "audience_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La sezione, l'attività o il gruppo, finché c'è."
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "emails": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Le email partite."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sent_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AnnouncementAddress": {
+        "type": "object",
+        "description": "Un indirizzo che riceve l'avviso: suo, o di un tutore.",
+        "required": [
+          "person_id",
+          "name",
+          "email",
+          "skipped"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "skipped": {
+            "type": "boolean",
+            "description": "Non riceve: ha spento gli avvisi, o l'indirizzo respinge le email."
+          }
+        }
+      },
+      "AnnouncementInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "body",
+          "audience_kind"
+        ],
+        "properties": {
+          "audience_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "La sezione, l'attività o il gruppo; assente per `all`."
+          },
+          "audience_kind": {
+            "type": "string",
+            "description": "`all`, `section`, `offer`, `group`."
+          },
+          "body": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AnonymizeInput": {
         "type": "object",
         "required": [
@@ -41736,6 +43615,52 @@
           },
           "last_name": {
             "type": "string"
+          }
+        }
+      },
+      "AudienceInput": {
+        "type": "object",
+        "required": [
+          "audience_kind"
+        ],
+        "properties": {
+          "audience_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "La sezione, l'attività o il gruppo; assente per `all`."
+          },
+          "audience_kind": {
+            "type": "string",
+            "description": "`all`, `section`, `offer`, `group`."
+          }
+        }
+      },
+      "AudiencePreview": {
+        "type": "object",
+        "required": [
+          "people",
+          "emails",
+          "addresses"
+        ],
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementAddress"
+            }
+          },
+          "emails": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Le email che partirebbero."
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Le persone del pubblico, anche senza email."
           }
         }
       },
@@ -43729,6 +45654,189 @@
           }
         }
       },
+      "CashStatement": {
+        "type": "object",
+        "description": "Il rendiconto per cassa di un esercizio (modello D).",
+        "required": [
+          "legal_entity_id",
+          "year",
+          "year_label",
+          "previous_label",
+          "from",
+          "to",
+          "sections",
+          "outgoing_total",
+          "incoming_total",
+          "result_before_taxes",
+          "taxes",
+          "result_before_investments",
+          "investments",
+          "investment_taxes",
+          "investment_result",
+          "result",
+          "cash",
+          "bank",
+          "unclassified_count",
+          "unclassified_in_cents",
+          "unclassified_out_cents",
+          "difference_cents",
+          "notes"
+        ],
+        "properties": {
+          "bank": {
+            "$ref": "#/components/schemas/Amounts",
+            "description": "I saldi a fine esercizio dei conti in banca."
+          },
+          "cash": {
+            "$ref": "#/components/schemas/Amounts",
+            "description": "I saldi a fine esercizio dei conti di cassa."
+          },
+          "difference_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Quanto il rendiconto (coi movimenti senza voce) si scosta dalla variazione dei saldi di cassa\ne banca: zero se tutto torna."
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "incoming_total": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "investment_result": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "investment_taxes": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "investments": {
+            "$ref": "#/components/schemas/StatementSection"
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/CashStatementNotes"
+          },
+          "outgoing_total": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "previous_label": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/Amounts",
+            "description": "Avanzo o disavanzo complessivo."
+          },
+          "result_before_investments": {
+            "$ref": "#/components/schemas/Amounts",
+            "description": "Avanzo prima di investimenti e disinvestimenti patrimoniali e finanziamenti."
+          },
+          "result_before_taxes": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementSection"
+            },
+            "description": "Le sezioni da A a E."
+          },
+          "taxes": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "unclassified_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Movimenti dell'esercizio senza una voce, fuori da tutti i totali."
+          },
+          "unclassified_in_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unclassified_out_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "year_label": {
+            "type": "string",
+            "description": "`2026` o `2026/2027`."
+          }
+        }
+      },
+      "CashStatementNotes": {
+        "type": "object",
+        "description": "Ciò che il modello chiede e la prima nota non sa.",
+        "properties": {
+          "figurative_costs_general_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Costi figurativi da attività di interesse generale, in centesimi."
+          },
+          "figurative_costs_other_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Costi figurativi da attività diverse."
+          },
+          "figurative_income_general_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Proventi figurativi da attività di interesse generale."
+          },
+          "figurative_income_other_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Proventi figurativi da attività diverse."
+          },
+          "secondary_note": {
+            "type": "string",
+            "description": "Annotazione sul carattere secondario e strumentale delle attività diverse (art. 13 c. 6 CTS)."
+          }
+        }
+      },
+      "CashStatementYear": {
+        "type": "object",
+        "description": "Un esercizio con dei movimenti.",
+        "required": [
+          "legal_entity_id",
+          "legal_entity_name",
+          "year",
+          "in_cents",
+          "out_cents"
+        ],
+        "properties": {
+          "in_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entrate e uscite di tutti i movimenti, anche quelli senza voce."
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "legal_entity_name": {
+            "type": "string"
+          },
+          "out_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "description": "L'anno in cui comincia l'esercizio."
+          }
+        }
+      },
       "CashTransferInput": {
         "type": "object",
         "required": [
@@ -44239,6 +46347,26 @@
           }
         }
       },
+      "CheckinInput": {
+        "type": "object",
+        "required": [
+          "code",
+          "person_ids"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Il codice del QR."
+          },
+          "person_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "CheckinList": {
         "type": "object",
         "required": [
@@ -44305,6 +46433,27 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "CheckinPerson": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "name",
+          "recorded"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recorded": {
+            "type": "boolean",
+            "description": "Ha già una presenza (o un'assenza) registrata."
           }
         }
       },
@@ -45737,6 +47886,32 @@
           "values": {
             "type": "object",
             "description": "Valori dei campi leggibili, per chiave."
+          }
+        }
+      },
+      "DeadlinesWidget": {
+        "type": "object",
+        "required": [
+          "documents",
+          "overdue_count",
+          "overdue_cents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiringDocuments"
+            },
+            "description": "I tipi con documenti scaduti o in scadenza, di chi frequenta, è socio o collabora."
+          },
+          "overdue_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Le rate scadute con ancora qualcosa da pagare."
           }
         }
       },
@@ -48035,6 +50210,34 @@
           }
         }
       },
+      "ExpiringDocuments": {
+        "type": "object",
+        "required": [
+          "document_type_id",
+          "name",
+          "expired",
+          "expiring"
+        ],
+        "properties": {
+          "document_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expired": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expiring": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In scadenza, coi giorni di preavviso del tipo."
+          },
+          "name": {
+            "type": "string",
+            "description": "Il tipo di documento (certificato medico, documento d'identità…)."
+          }
+        }
+      },
       "ExportTemplate": {
         "type": "object",
         "required": [
@@ -48996,6 +51199,273 @@
           }
         }
       },
+      "FivePerThousandInput": {
+        "type": "object",
+        "description": "Ciò che si scrive nel rendiconto del 5 per mille.",
+        "required": [
+          "received_on",
+          "received_cents"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FivePerThousandItem"
+            }
+          },
+          "presentation": {
+            "type": "string",
+            "description": "Relazione illustrativa, prima parte: chi è l'ente."
+          },
+          "received_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "report": {
+            "type": "string",
+            "description": "Relazione illustrativa, seconda parte: cosa si è fatto con la somma."
+          },
+          "representative": {
+            "type": "string"
+          },
+          "representative_tax_code": {
+            "type": "string"
+          },
+          "set_aside_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Somma accantonata, da spendere entro 36 mesi."
+          }
+        }
+      },
+      "FivePerThousandItem": {
+        "type": "object",
+        "description": "Una spesa imputata al 5 per mille, per intero o in parte.",
+        "required": [
+          "source",
+          "source_id",
+          "line",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "line": {
+            "type": "string",
+            "description": "`1`, `2`, `3`, `4.1`–`4.5`."
+          },
+          "set_aside": {
+            "type": "boolean",
+            "description": "Pagata con l'accantonamento (modello B)."
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FivePerThousandList": {
+        "type": "object",
+        "required": [
+          "statements",
+          "receipts"
+        ],
+        "properties": {
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FivePerThousandReceipt"
+            },
+            "description": "Gli incassi del 5 per mille, dal più recente, per cominciare un rendiconto."
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FivePerThousandYear"
+            }
+          }
+        }
+      },
+      "FivePerThousandReceipt": {
+        "type": "object",
+        "description": "Un incasso del 5 per mille in prima nota.",
+        "required": [
+          "legal_entity_id",
+          "received_on",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "FivePerThousandStatement": {
+        "type": "object",
+        "description": "Il rendiconto del 5 per mille di un anno finanziario.",
+        "required": [
+          "legal_entity_id",
+          "year",
+          "received_on",
+          "received_cents",
+          "representative",
+          "representative_tax_code",
+          "set_aside_cents",
+          "presentation",
+          "report",
+          "lines",
+          "total_cents",
+          "remaining_cents",
+          "set_aside_lines",
+          "set_aside_total_cents",
+          "due_on",
+          "set_aside_due_on",
+          "must_transmit",
+          "items",
+          "candidates"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundExpense"
+            },
+            "description": "Le altre uscite dell'ente, da un anno prima dell'incasso a 36 mesi dopo."
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date",
+            "description": "Entro quando si spende e si rendiconta: un anno dall'incasso."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundExpense"
+            },
+            "description": "Le spese imputate."
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundLine"
+            },
+            "description": "Modello A: le voci con l'accantonamento."
+          },
+          "must_transmit": {
+            "type": "boolean",
+            "description": "Da 20.000 € si trasmette al Ministero e si pubblica."
+          },
+          "presentation": {
+            "type": "string"
+          },
+          "received_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "remaining_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Quanto resta da rendicontare."
+          },
+          "report": {
+            "type": "string"
+          },
+          "representative": {
+            "type": "string"
+          },
+          "representative_tax_code": {
+            "type": "string"
+          },
+          "set_aside_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "set_aside_due_on": {
+            "type": "string",
+            "format": "date",
+            "description": "Entro quando si spende l'accantonamento: 36 mesi dall'incasso."
+          },
+          "set_aside_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundLine"
+            },
+            "description": "Modello B: le spese pagate con l'accantonamento."
+          },
+          "set_aside_total_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Anno finanziario."
+          }
+        }
+      },
+      "FivePerThousandYear": {
+        "type": "object",
+        "required": [
+          "legal_entity_id",
+          "year",
+          "received_on",
+          "received_cents",
+          "total_cents"
+        ],
+        "properties": {
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spese imputate più l'accantonamento."
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "FlaggedPerson": {
         "type": "object",
         "required": [
@@ -49048,6 +51518,348 @@
           "type": {
             "type": "string",
             "description": "`text`, `long_text`, `number`, `date`, `boolean`, `choice`, `email`, `phone`."
+          }
+        }
+      },
+      "FundExpense": {
+        "type": "object",
+        "description": "Una spesa che si può imputare, o già imputata.",
+        "required": [
+          "source",
+          "source_id",
+          "day",
+          "description",
+          "movement_cents",
+          "amount_cents",
+          "set_aside"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "counterpart": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "line": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voce e importo imputato, se è nel rendiconto."
+          },
+          "movement_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "L'uscita intera, positiva."
+          },
+          "set_aside": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FundLine": {
+        "type": "object",
+        "description": "Una voce col suo importo.",
+        "required": [
+          "code",
+          "label",
+          "cents"
+        ],
+        "properties": {
+          "cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "FundraisingInput": {
+        "type": "object",
+        "description": "Ciò che si scrive nel rendiconto di una raccolta.",
+        "properties": {
+          "event_name": {
+            "type": "string"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "in_kind_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Valore di mercato dei beni ricevuti in dono."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundraisingItem"
+            }
+          },
+          "occasion": {
+            "type": "string",
+            "description": "La celebrazione, ricorrenza o campagna di sensibilizzazione."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "A quale attività di interesse generale vanno i fondi."
+          },
+          "report": {
+            "type": "string",
+            "description": "Relazione illustrativa."
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "FundraisingItem": {
+        "type": "object",
+        "description": "La voce scelta per un movimento della raccolta.",
+        "required": [
+          "source",
+          "source_id",
+          "line"
+        ],
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "`a1`, `a3` per le entrate, `b1`–`b7` per le uscite."
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FundraisingMovement": {
+        "type": "object",
+        "required": [
+          "source",
+          "source_id",
+          "day",
+          "description",
+          "amount_cents",
+          "line",
+          "proposed"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Positivo entrata, negativo uscita."
+          },
+          "counterpart": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "proposed": {
+            "type": "boolean",
+            "description": "La voce è quella proposta, nessuno l'ha scelta."
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FundraisingStatement": {
+        "type": "object",
+        "description": "Il rendiconto di una raccolta pubblica occasionale.",
+        "required": [
+          "legal_entity_id",
+          "cost_center_id",
+          "name",
+          "occasion",
+          "event_name",
+          "in_kind_cents",
+          "report",
+          "purpose",
+          "lines",
+          "in_cents",
+          "out_cents",
+          "result_cents",
+          "cash_in_cents",
+          "bank_in_cents",
+          "other_in_cents",
+          "movements"
+        ],
+        "properties": {
+          "bank_in_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cash_in_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entrate in contanti, sul conto in banca e altrove."
+          },
+          "cost_center_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_name": {
+            "type": "string"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "in_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Totale a): entrate, coi beni ricevuti."
+          },
+          "in_kind_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundLine"
+            }
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundraisingMovement"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "occasion": {
+            "type": "string"
+          },
+          "other_in_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "out_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Totale b): uscite."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "report": {
+            "type": "string"
+          },
+          "result_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "FundraisingSummary": {
+        "type": "object",
+        "description": "Una raccolta fondi (un centro di costo) con le sue cifre in prima nota.",
+        "required": [
+          "cost_center_id",
+          "name",
+          "in_cents",
+          "out_cents"
+        ],
+        "properties": {
+          "cost_center_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "first_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "in_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "legal_entity_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Assente se non ci sono ancora movimenti."
+          },
+          "name": {
+            "type": "string"
+          },
+          "out_cents": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -49605,6 +52417,25 @@
             },
             "description": "Tutti quelli che l'utente può scegliere."
           },
+          "deadlines": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeadlinesWidget"
+              }
+            ]
+          },
+          "enrolled_by_section": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SectionCount"
+            }
+          },
           "family": {
             "type": "integer",
             "format": "int64",
@@ -49616,6 +52447,17 @@
               "$ref": "#/components/schemas/OccurrenceRow"
             }
           },
+          "members": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MembersWidget",
+                "description": "I riquadri del cruscotto scelti, gli altri mancano."
+              }
+            ]
+          },
           "payments_today": {
             "oneOf": [
               {
@@ -49626,10 +52468,29 @@
               }
             ]
           },
+          "revenue": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevenueWidget"
+              }
+            ]
+          },
           "todos": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Todo"
+            }
+          },
+          "top_offers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TopOffer"
             }
           },
           "widgets": {
@@ -50091,6 +52952,201 @@
           },
           "occurrence": {
             "$ref": "#/components/schemas/OccurrenceSetting"
+          }
+        }
+      },
+      "InjuryInput": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "occurred_on",
+          "description",
+          "claim_status"
+        ],
+        "properties": {
+          "claim_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claim_status": {
+            "type": "string",
+            "description": "`to_report`, `reported`, `settled`, `rejected`, `not_needed`."
+          },
+          "claimed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "insurance_policy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "occurred_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ora locale, `18:30`."
+          },
+          "occurrence_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "La lezione in cui è successo: porta con sé l'attività."
+          },
+          "offer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "InjuryRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "person_id",
+          "person_name",
+          "occurred_on",
+          "description",
+          "claim_status",
+          "files"
+        ],
+        "properties": {
+          "claim_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claim_status": {
+            "type": "string",
+            "description": "`to_report`, `reported`, `settled`, `rejected`, `not_needed`."
+          },
+          "claimed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Quanti allegati ha."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "insurance_policy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "occurred_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ora locale, se si sa (`18:30`)."
+          },
+          "occurrence_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "occurrence_starts_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "L'inizio della lezione in cui è successo."
+          },
+          "offer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "offer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_name": {
+            "type": "string"
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Compagnia e numero della polizza."
           }
         }
       },
@@ -50955,6 +54011,64 @@
           }
         }
       },
+      "LessonCheckin": {
+        "type": "object",
+        "required": [
+          "offer_name",
+          "starts_at",
+          "ends_at",
+          "people"
+        ],
+        "properties": {
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "offer_name": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckinPerson"
+            },
+            "description": "Chi della famiglia è nell'elenco della lezione."
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LessonCheckinCode": {
+        "type": "object",
+        "required": [
+          "url",
+          "qr_svg",
+          "refresh_at",
+          "checked_in"
+        ],
+        "properties": {
+          "checked_in": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Le presenze segnate finora dal portale."
+          },
+          "qr_svg": {
+            "type": "string",
+            "description": "Il QR dell'indirizzo, in SVG."
+          },
+          "refresh_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Quando prendere il prossimo."
+          },
+          "url": {
+            "type": "string",
+            "description": "L'indirizzo del portale da inquadrare."
+          }
+        }
+      },
       "Level": {
         "type": "string",
         "enum": [
@@ -50967,6 +54081,16 @@
           "offer",
           "parent_space",
           "space"
+        ]
+      },
+      "LineOrigin": {
+        "type": "string",
+        "description": "Da dove viene la voce di un movimento.",
+        "enum": [
+          "tag",
+          "proposed",
+          "missing",
+          "conflict"
         ]
       },
       "ListInfo": {
@@ -52248,6 +55372,26 @@
           }
         }
       },
+      "MembersWidget": {
+        "type": "object",
+        "required": [
+          "active",
+          "months"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthValue"
+            },
+            "description": "I soci alla fine di ognuno degli ultimi dodici mesi (oggi, per quello in corso)."
+          }
+        }
+      },
       "MembershipType": {
         "type": "object",
         "required": [
@@ -52610,6 +55754,24 @@
               "type": "string"
             },
             "description": "Moduli nascosti dal menu; vuoto = tutti visibili."
+          }
+        }
+      },
+      "MonthValue": {
+        "type": "object",
+        "required": [
+          "month",
+          "value"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "Il primo giorno del mese."
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -59113,6 +62275,39 @@
           "edit"
         ]
       },
+      "PortalAnnouncement": {
+        "type": "object",
+        "description": "Un avviso come lo vede la famiglia.",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "created_at"
+        ],
+        "properties": {
+          "audience_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La sezione, l'attività o il gruppo a cui era rivolto; assente per tutti."
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PortalBooking": {
         "type": "object",
         "required": [
@@ -60226,7 +63421,7 @@
         "properties": {
           "category": {
             "type": "string",
-            "description": "`digest` (riepilogo serale per chi gestisce le iscrizioni)."
+            "description": "`news` (avvisi dell'associazione), `digest` (riepilogo serale per chi gestisce le iscrizioni)."
           },
           "enabled": {
             "type": "boolean"
@@ -61155,6 +64350,301 @@
           }
         }
       },
+      "RasdActivity": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "section_name",
+          "legal_entity_name",
+          "participants"
+        ],
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RasdActivityData",
+                "description": "Assente finché non si completa: un'attività non sportiva non va comunicata."
+              }
+            ]
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "legal_entity_name": {
+            "type": "string",
+            "description": "La società organizzatrice."
+          },
+          "name": {
+            "type": "string"
+          },
+          "notified_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "participants": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "section_name": {
+            "type": "string"
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "RasdActivityData": {
+        "type": "object",
+        "description": "Ciò che il portale chiede di un'attività e l'offerta non ha.",
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "L'organismo affiliante."
+          },
+          "disciplines": {
+            "type": "string",
+            "description": "Le discipline, come nell'elenco del portale."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`sport`, `teaching`, `training`."
+          },
+          "level": {
+            "type": "string",
+            "description": "`non_competitive`, `provincial`, `regional`, `national`, `international`."
+          },
+          "place": {
+            "type": "string",
+            "description": "Comune e provincia."
+          }
+        }
+      },
+      "RasdCard": {
+        "type": "object",
+        "required": [
+          "id",
+          "person_id",
+          "first_name",
+          "last_name",
+          "body",
+          "valid_from",
+          "valid_to"
+        ],
+        "properties": {
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "body": {
+            "type": "string",
+            "description": "L'organismo affiliante."
+          },
+          "card_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "card_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "notified_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tax_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "RasdKind": {
+        "type": "string",
+        "description": "Le cose che si comunicano, con la loro tabella.",
+        "enum": [
+          "cards",
+          "activities",
+          "workers"
+        ]
+      },
+      "RasdNoticeInput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RasdKind"
+          },
+          "notified_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Quando si è comunicato; assente toglie la comunicazione."
+          }
+        }
+      },
+      "RasdRecords": {
+        "type": "object",
+        "description": "I dati per il RASD.",
+        "required": [
+          "cards",
+          "activities",
+          "workers"
+        ],
+        "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RasdActivity"
+            }
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RasdCard"
+            }
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RasdWorker"
+            }
+          }
+        }
+      },
+      "RasdWorker": {
+        "type": "object",
+        "required": [
+          "id",
+          "person_id",
+          "first_name",
+          "last_name",
+          "classification",
+          "role",
+          "section_name",
+          "valid_from"
+        ],
+        "properties": {
+          "classification": {
+            "type": "string",
+            "description": "`volunteer`, `sport_work`, `occasional`, `employee`, `vat`."
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "notified_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rate": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Il compenso: `{\"kind\": \"hourly|per_lesson|flat\", \"amount_cents\": 2500}`."
+          },
+          "role": {
+            "type": "string"
+          },
+          "section_name": {
+            "type": "string"
+          },
+          "tax_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "Rate": {
         "type": "object",
         "required": [
@@ -61912,6 +65402,34 @@
           }
         }
       },
+      "ReportLine": {
+        "type": "object",
+        "description": "Una voce del modello.",
+        "required": [
+          "code",
+          "section",
+          "side",
+          "label"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`in` o `out`, la sezione e il numero: `in.A4`."
+          },
+          "label": {
+            "type": "string",
+            "description": "Il nome della voce nel modello, col suo numero."
+          },
+          "section": {
+            "type": "string",
+            "description": "`A`–`E`, `I` investimenti e finanziamenti, `T` imposte."
+          },
+          "side": {
+            "type": "string",
+            "description": "`in` entrate, `out` uscite."
+          }
+        }
+      },
       "ReportStatus": {
         "type": "object",
         "required": [
@@ -62236,6 +65754,32 @@
           }
         }
       },
+      "RevenueWidget": {
+        "type": "object",
+        "required": [
+          "month_cents",
+          "year_cents",
+          "months"
+        ],
+        "properties": {
+          "month_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthValue"
+            },
+            "description": "Gli incassi di ognuno degli ultimi dodici mesi, in centesimi."
+          },
+          "year_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Dal primo gennaio."
+          }
+        }
+      },
       "Role": {
         "type": "object",
         "required": [
@@ -62379,9 +65923,14 @@
           "person_id",
           "first_name",
           "last_name",
-          "notified"
+          "notified",
+          "checked_in"
         ],
         "properties": {
+          "checked_in": {
+            "type": "boolean",
+            "description": "Presenza segnata dal portale col QR, che l'insegnante non ha ancora confermato."
+          },
           "document_light": {
             "type": [
               "string",
@@ -62817,6 +66366,27 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SectionCount": {
+        "type": "object",
+        "required": [
+          "section_id",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "section_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -63780,6 +67350,118 @@
           }
         }
       },
+      "StatementLine": {
+        "type": "object",
+        "required": [
+          "code",
+          "label",
+          "amounts"
+        ],
+        "properties": {
+          "amounts": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "StatementMovement": {
+        "type": "object",
+        "description": "Un movimento (o la sua parte) in una voce del rendiconto, o senza voce.",
+        "required": [
+          "source",
+          "source_id",
+          "day",
+          "amount_cents",
+          "description",
+          "origin"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "La parte del movimento in questa voce: positiva entrata, negativa uscita."
+          },
+          "counterpart": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "nature": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Natura dell'entrata, dagli addebiti pagati."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/LineOrigin"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "StatementSection": {
+        "type": "object",
+        "description": "Una sezione del modello, con le uscite a sinistra e le entrate a destra.",
+        "required": [
+          "code",
+          "title",
+          "outgoing",
+          "incoming",
+          "outgoing_total",
+          "incoming_total",
+          "result"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`A`–`E`, o `I` per investimenti e finanziamenti."
+          },
+          "incoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementLine"
+            }
+          },
+          "incoming_total": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "outgoing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementLine"
+            }
+          },
+          "outgoing_total": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "result": {
+            "$ref": "#/components/schemas/Amounts",
+            "description": "Avanzo o disavanzo; la sezione E non ne ha uno nel modello."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Status": {
         "type": "object",
         "required": [
@@ -64306,7 +67988,7 @@
               "string",
               "null"
             ],
-            "description": "Voce del rendiconto per cassa (modello D) da proporre nell'esportazione."
+            "description": "Voce del rendiconto per cassa (modello D): il codice (`in.A4`, da `GET /report-lines`), o il\ntesto dei tag di prima (`C1 …`), che vale per entrate e uscite."
           }
         }
       },
@@ -65516,6 +69198,34 @@
         "properties": {
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "TopOffer": {
+        "type": "object",
+        "required": [
+          "offer_id",
+          "name",
+          "presences",
+          "lessons"
+        ],
+        "properties": {
+          "lessons": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Le lezioni con almeno una presenza o un'assenza registrata."
+          },
+          "name": {
+            "type": "string"
+          },
+          "offer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "presences": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Le presenze degli ultimi 30 giorni."
           }
         }
       },

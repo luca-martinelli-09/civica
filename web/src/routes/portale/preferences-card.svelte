@@ -17,6 +17,7 @@
 			});
 	});
 	const labels: Record<string, [() => string, () => string]> = {
+		news: [m.pref_news, m.pref_news_hint],
 		digest: [m.pref_digest, m.pref_digest_hint]
 	};
 	async function toggle(category: string, enabled: boolean) {

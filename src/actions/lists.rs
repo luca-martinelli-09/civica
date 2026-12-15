@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
-use crate::permissions::{LEDGER_MANAGE, PAYMENT_RECORD, PERSON_READ};
+use crate::permissions::{INJURY_MANAGE, LEDGER_MANAGE, PAYMENT_RECORD, PERSON_READ};
 use crate::support::time::to_naive;
 use crate::tabular::{Cell, Table};
 
@@ -58,6 +58,8 @@ pub struct ListParams {
     pub relationship_type_id: Option<Uuid>,
     /// Rapporti: aggiunge gli incarichi dello staff classificati da volontario.
     pub volunteer_engagements: Option<bool>,
+    /// RASD: solo le righe già comunicate (sì) o ancora da comunicare (no).
+    pub notified: Option<bool>,
     /// Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).
     pub q: Option<String>,
     /// Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte.
@@ -75,7 +77,8 @@ pub(crate) struct List {
     /// `legal_entity`, `section`, `season`, `event`, `space`, `affiliation_body`, `cash_account`,
     /// `tag`, `cost_center`, `source`, `period` (dal–al), `year`, `relationship_type`,
     /// `volunteer_engagements` (sì/no); per la prima nota anche `direction`, `method`, `party`,
-    /// `category`, `amount` (min–max), `matched` e `has_document` (sì/no).
+    /// `category`, `amount` (min–max), `matched` e `has_document` (sì/no);
+    /// per il RASD `notified` (sì/no).
     pub(crate) filters: &'static [&'static str],
     pub(crate) required: &'static [&'static str],
 }
@@ -190,6 +193,34 @@ pub(crate) const LISTS: &[List] = &[
         permission: PAYMENT_RECORD,
         filters: &["space", "period"],
         required: &["space", "period"],
+    },
+    List {
+        code: "rasd_cards",
+        label: "RASD: tesserati",
+        permission: PERSON_READ,
+        filters: &["season", "notified"],
+        required: &[],
+    },
+    List {
+        code: "rasd_activities",
+        label: "RASD: attività",
+        permission: PERSON_READ,
+        filters: &["season", "notified"],
+        required: &[],
+    },
+    List {
+        code: "rasd_workers",
+        label: "RASD: collaboratori",
+        permission: PERSON_READ,
+        filters: &["season", "notified"],
+        required: &[],
+    },
+    List {
+        code: "injuries",
+        label: "Registro infortuni",
+        permission: INJURY_MANAGE,
+        filters: &["period"],
+        required: &[],
     },
 ];
 
@@ -336,6 +367,20 @@ pub(crate) async fn build(
             )
             .await
         }
+        "rasd_cards" | "rasd_activities" | "rasd_workers" => {
+            use crate::actions::rasd::{RasdFilter, RasdKind};
+            let kind = match code {
+                "rasd_cards" => RasdKind::Cards,
+                "rasd_activities" => RasdKind::Activities,
+                _ => RasdKind::Workers,
+            };
+            let filter = RasdFilter {
+                season_id: p.season_id,
+                notified: p.notified,
+            };
+            crate::actions::rasd::table(locale, kind, filter).await
+        }
+        "injuries" => crate::actions::injuries::injuries_table(locale, from, to).await,
         _ => Err(invalid("elenco")),
     }
 }

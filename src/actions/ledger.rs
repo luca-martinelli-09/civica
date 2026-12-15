@@ -3,8 +3,8 @@
 //! La prima nota si legge dalle origini (incassi con le commissioni, rimborsi, distinte dei
 //! compensi e dei rimborsi spese, spese, movimenti a mano, giroconti) e un movimento va sul conto
 //! su cui è arrivato (i bonifici dell'estratto conto) o su quello che dichiara il suo metodo.
-//! Strumenti, non rendiconti: classificazione e voci del modello D le decide l'ente, il rendiconto
-//! lo fa il commercialista [S].
+//! Classificazione e voci del modello D le decide l'ente; il rendiconto che ne esce
+//! (`actions::cash_statement`) lo verifica il commercialista [S].
 
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
@@ -283,7 +283,11 @@ const MOVEMENT_FILTERS: &str =
 
 /// La query `outer` sui movimenti filtrati, che le arrivano come CTE `f` (colonne di `Movement`),
 /// coi valori dei filtri già legati; `outer` continua da `$19`.
-fn filtered(locale: &str, q: &MovementQuery, outer: &str) -> laravel::Result<crate::sql::Query> {
+pub(crate) fn filtered(
+    locale: &str,
+    q: &MovementQuery,
+    outer: &str,
+) -> laravel::Result<crate::sql::Query> {
     one_of(q.direction.as_deref(), &["in", "out", "transfer"])?;
     one_of(q.source.as_deref(), SOURCES)?;
     // SQL: CTE di tutte le origini dei movimenti, coi filtri sugli array dei tag; `outer` è un
@@ -336,6 +340,37 @@ pub(crate) async fn movements_of(
     filtered(locale, q, &format!("select f.* from f order by {order}"))?
         .all()
         .await
+}
+
+/// I conti con l'apertura in vigore e il saldo alla fine del giorno (apertura più i movimenti da
+/// allora), e quanti movimenti fino a quel giorno non finiscono su nessun conto.
+pub(crate) async fn balances(
+    locale: &str,
+    on: NaiveDate,
+) -> laravel::Result<(Vec<(super::data::cash_accounts::AccountRow, i64)>, i64)> {
+    let rows = super::data::cash_accounts::list(on).await?;
+    let moves = movements_of(
+        locale,
+        &MovementQuery {
+            to: Some(crate::support::time::from_naive(on)),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let unassigned = moves.iter().filter(|m| m.cash_account_id.is_none()).count() as i64;
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            let (id, opening_on, opening) = (row.0, row.6, row.7.unwrap_or(0));
+            let moved: i64 = moves
+                .iter()
+                .filter(|m| m.cash_account_id == Some(id) && opening_on.is_none_or(|o| m.day >= o))
+                .map(|m| m.amount_cents)
+                .sum();
+            (row, opening + moved)
+        })
+        .collect();
+    Ok((rows, unassigned))
 }
 
 /// Un soggetto dei movimenti filtrati, per il filtro «Soggetto».

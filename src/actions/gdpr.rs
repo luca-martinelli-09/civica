@@ -70,6 +70,8 @@ pub struct AnonymizeReport {
 const ERASE: &[(&str, &str)] = &[
     ("person_document", "person_id"),
     ("person_note", "person_id"),
+    ("injury", "person_id"),
+    ("announcement_recipient", "person_id"),
     ("message", "person_id"),
     ("unsubscribe_token", "person_id"),
     ("notification_preference", "person_id"),
@@ -97,6 +99,14 @@ pub(crate) async fn anonymize(
         media::clear(Collection::DocumentFile, document).await?;
     }
     media::clear(Collection::PartyPhoto, id).await?;
+    // dati sanitari: gli infortuni escono con i loro allegati
+    let injuries: Vec<uuid::Uuid> = db::table("injury")
+        .filter(col("person_id").eq(id))
+        .pluck("id")
+        .await?;
+    for injury in &injuries {
+        media::clear(Collection::InjuryFiles, *injury).await?;
+    }
     let short = &id.simple().to_string()[..8];
     // le citazioni `@Nome Cognome` nelle cose da fare seguono il nome anonimo (prima che la
     // scheda cambi, e prima di togliere i collegamenti che dicono quali cose la citano)
@@ -155,6 +165,7 @@ pub(crate) async fn anonymize(
         *deleted.entry("contact_log".to_owned()).or_insert(0) += orphans.len() as u64;
     }
     rewritten.extend(orphans);
+    rewritten.extend(injuries);
     update!(Person::query().filter(Person::id.eq(id)) {
         first_name: "Persona",
         last_name: format!("anonima {short}"),

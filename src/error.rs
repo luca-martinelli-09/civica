@@ -313,6 +313,10 @@ pub enum AppError {
     SentEmailNotResendable,
     #[error("dati degli organi non validi: {0}")]
     GovernanceInvalid(String),
+    #[error("avviso non valido: {0}")]
+    AnnouncementInvalid(String),
+    #[error("infortunio non valido: {0}")]
+    InjuryInvalid(String),
     #[error("dati dello staff non validi: {0}")]
     StaffInvalid(String),
     #[error("dati della tutela non validi: {0}")]
@@ -474,6 +478,8 @@ impl AppError {
             | Self::AssetInvalid(d)
             | Self::GovernanceInvalid(d)
             | Self::StaffInvalid(d)
+            | Self::AnnouncementInvalid(d)
+            | Self::InjuryInvalid(d)
             | Self::SafeguardingInvalid(d)
             | Self::LedgerInvalid(d)
             | Self::PracticeInvalid(d)
@@ -662,6 +668,8 @@ impl AppError {
             Self::SentEmailNotResendable => "sent_email.not_resendable",
             Self::GovernanceInvalid(_) => "governance.invalid",
             Self::StaffInvalid(_) => "staff.invalid",
+            Self::AnnouncementInvalid(_) => "announcement.invalid",
+            Self::InjuryInvalid(_) => "injury.invalid",
             Self::SafeguardingInvalid(_) => "safeguarding.invalid",
             Self::LedgerInvalid(_) => "ledger.invalid",
             Self::PracticeInvalid(_) => "practice.invalid",
@@ -892,6 +900,8 @@ impl AppError {
             | Self::AssetInvalid(_)
             | Self::GovernanceInvalid(_)
             | Self::StaffInvalid(_)
+            | Self::AnnouncementInvalid(_)
+            | Self::InjuryInvalid(_)
             | Self::SafeguardingInvalid(_)
             | Self::LedgerInvalid(_)
             | Self::PracticeInvalid(_)

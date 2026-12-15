@@ -1,4 +1,4 @@
-//! Le preferenze delle notifiche di chi accede: le categorie facoltative (il riepilogo serale).
+//! Le preferenze delle notifiche di chi accede: le categorie facoltative (gli avvisi e il riepilogo serale).
 
 use crate::http::Valid;
 use laravel::http::{Json, NoContent};
@@ -11,7 +11,7 @@ use crate::permissions::{ENROLLMENT_WRITE, has};
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Preference {
-    /// `digest` (riepilogo serale per chi gestisce le iscrizioni).
+    /// `news` (avvisi dell'associazione), `digest` (riepilogo serale per chi gestisce le iscrizioni).
     pub category: String,
     pub enabled: bool,
 }
@@ -20,7 +20,7 @@ pub struct Preference {
 #[utoipa::path(get, path = "/portal/notification-preferences", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<Preference>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Preference>>> {
-    let mut categories = vec![];
+    let mut categories = vec!["news"];
     if has(current.id, ENROLLMENT_WRITE).await? {
         categories.push("digest");
     }

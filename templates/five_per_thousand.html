@@ -1,0 +1,52 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.45; color: #1f1d1a; }
+  h1 { font-size: 12pt; margin: 0 0 8pt; line-height: 1.3; }
+  h2 { font-size: 10.5pt; margin: 14pt 0 4pt; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; }
+  th, td { text-align: left; padding: 3.5pt 4pt; border-bottom: 0.5pt solid #d8d2c8; vertical-align: top; }
+  th { font-size: 8pt; color: #6b655c; font-weight: normal; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .head td:first-child { width: 38%; color: #6b655c; }
+  .total td { font-weight: bold; }
+  .text { margin: 0 0 8pt; }
+  .small { font-size: 8pt; color: #6b655c; }
+  .page { page-break-before: always; }
+  .sign { margin: 32pt 0 0 55%; border-top: 0.5pt solid #1f1d1a; padding-top: 4pt; }
+</style>
+{% macro text(t) %}<p class="text">{% for p in t | lines %}{{ p }}<br>{% endfor %}</p>{% endmacro %}
+{% macro table(lines, label, total) %}<table><tbody>
+{% for l in lines %}{% if l.code == "4.1" %}<tr><td colspan="2">4. Spese per attività di interesse generale dell'ente</td></tr>{% endif %}<tr><td>{{ l.code }} {{ l.label }}</td><td class="n">{{ l.cents | money }}</td></tr>{% endfor %}
+<tr class="total"><td>{{ label }}</td><td class="n">{{ total | money }}</td></tr>
+</tbody></table>{% endmacro %}
+<h1>Rendiconto delle somme del 5 per mille, anno finanziario {{ statement.year }}</h1>
+<table class="head"><tbody>
+<tr><td>Denominazione</td><td>{{ org.name }}</td></tr>
+<tr><td>Codice fiscale</td><td>{{ org.tax_code }}</td></tr>
+<tr><td>Sede</td><td>{{ org.address }}</td></tr>
+<tr><td>Rappresentante legale</td><td>{{ statement.representative }}{% if statement.representative_tax_code %} (C.F. {{ statement.representative_tax_code }}){% endif %}</td></tr>
+<tr><td>Data di percezione</td><td>{{ statement.received_on | date }}</td></tr>
+<tr><td>Importo percepito</td><td>{{ statement.received_cents | money }}</td></tr>
+</tbody></table>
+<h2>Spese sostenute (modello A)</h2>
+{{ table(statement.lines, "Totale", statement.total_cents) }}
+{% if statement.remaining_cents %}<p>Restano da rendicontare {{ statement.remaining_cents | money }}.</p>{% endif %}
+{% if statement.set_aside_cents %}
+<h2>Spese pagate con l'accantonamento (modello B)</h2>
+<p>Somma accantonata {{ statement.set_aside_cents | money }}, da spendere entro il {{ statement.set_aside_due_on | date }}.</p>
+{{ table(statement.set_aside_lines, "Totale", statement.set_aside_total_cents) }}
+{% endif %}
+<p>I soggetti beneficiari dichiarano, ai sensi del D.P.R. 445/2000, che le spese qui riportate non sono già coperte da altri contributi pubblici o privati e che i dati sono veritieri.</p>
+<p>{{ today | date }}</p>
+<div class="sign">Il rappresentante legale</div>
+<div class="page"></div>
+<h1>Elenco dei giustificativi di spesa</h1>
+<table>
+<thead><tr><th>Voce</th><th>Pagamento</th><th>Fornitore</th><th>Descrizione</th><th class="n">Imputato al 5 per mille</th></tr></thead>
+<tbody>{% for i in statement.items %}<tr><td>{{ i.line }}{% if i.set_aside %} (B){% endif %}</td><td>{{ i.day | date }}</td><td>{{ i.counterpart }}</td><td>{{ i.description }}</td><td class="n">{{ i.amount_cents | money }}</td></tr>{% endfor %}</tbody>
+</table>
+{% if statement.presentation or statement.report %}
+<div class="page"></div>
+<h1>Relazione illustrativa</h1>
+{% if statement.presentation %}<h2>L'ente</h2>{{ text(statement.presentation) }}{% endif %}
+{% if statement.report %}<h2>Le attività svolte</h2>{{ text(statement.report) }}{% endif %}
+{% endif %}

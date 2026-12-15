@@ -3,6 +3,7 @@ import CompassIcon from '@lucide/svelte/icons/compass';
 import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 import HouseIcon from '@lucide/svelte/icons/house';
+import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
 import MessageSquareTextIcon from '@lucide/svelte/icons/message-square-text';
 import UsersRoundIcon from '@lucide/svelte/icons/users-round';
 import WalletIcon from '@lucide/svelte/icons/wallet';
@@ -69,6 +70,13 @@ export const items: NavItem[] = [
 		href: resolve('/portale/documenti'),
 		label: m.portal_nav_documents,
 		icon: FolderOpenIcon,
+		also: [],
+		bar: false
+	},
+	{
+		href: resolve('/portale/avvisi'),
+		label: m.nav_announcements,
+		icon: MegaphoneIcon,
 		also: [],
 		bar: false
 	},

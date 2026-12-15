@@ -87,12 +87,15 @@ async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application
         }
     };
 
-    // una famiglia non ha comunicazioni facoltative: il riepilogo è solo per la segreteria
+    // gli avvisi sono di tutti, il riepilogo è solo per la segreteria
     let m = crate::portale::account_for(&ctx, &c, &mom, "mara.rete@example.org").await;
-    assert_eq!(prefs(m).await, json!([]));
+    assert_eq!(
+        prefs(m).await,
+        json!([{"category": "news", "enabled": true}])
+    );
     assert_eq!(
         prefs(c.clone()).await,
-        json!([{"category": "digest", "enabled": true}])
+        json!([{"category": "news", "enabled": true}, {"category": "digest", "enabled": true}])
     );
 
     // il rimbalzo permanente dell'allenatore: segnato nella scheda ed escluso
@@ -178,7 +181,7 @@ async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application
     .await);
     assert_eq!(
         prefs(c.clone()).await,
-        json!([{"category": "digest", "enabled": false}])
+        json!([{"category": "news", "enabled": true}, {"category": "digest", "enabled": false}])
     );
 
     // ma le comunicazioni di servizio arrivano comunque

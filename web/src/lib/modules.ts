@@ -92,7 +92,8 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 		tabs: [
 			{ route: '/(app)/soci', label: m.nav_members },
 			{ route: '/(app)/tessere', label: m.nav_cards },
-			{ route: '/(app)/organi', label: m.nav_governance }
+			{ route: '/(app)/organi', label: m.nav_governance },
+			{ route: '/(app)/rasd', label: m.nav_rasd }
 		]
 	},
 	{
@@ -101,7 +102,8 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 			{ route: '/(app)/offerte', label: m.nav_offers },
 			{ route: '/(app)/iscritti', label: m.nav_enrolled },
 			{ route: '/(app)/gruppi', label: m.nav_groups },
-			{ route: '/(app)/registro', label: m.nav_register }
+			{ route: '/(app)/registro', label: m.nav_register },
+			{ route: '/(app)/infortuni', label: m.nav_injuries }
 		]
 	},
 	{
@@ -113,6 +115,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 			{ route: '/(app)/prenotazioni/ingresso', label: m.booking_entry }
 		]
 	},
+	{ label: m.nav_announcements, tabs: [{ route: '/(app)/avvisi', label: m.nav_announcements }] },
 	{ label: m.nav_inventory, tabs: [{ route: '/(app)/inventario', label: m.nav_inventory }] },
 	{
 		label: m.nav_staff,
@@ -127,6 +130,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 			{ route: '/(app)/contabilita', label: m.nav_ledger },
 			{ route: '/(app)/contabilita/documenti', label: m.nav_documents },
 			{ route: '/(app)/contabilita/commercialista', label: m.nav_accountant },
+			{ route: '/(app)/contabilita/rendiconti', label: m.nav_statements },
 			{ route: '/(app)/scadenze', label: m.nav_due },
 			{ route: '/(app)/banca', label: m.nav_bank },
 			{ route: '/(app)/cassa', label: m.nav_cash },
@@ -180,7 +184,7 @@ export const menuGroups: { label?: () => string; keys: string[] }[] = [
 	{ label: m.nav_group_registry, keys: ['/(app)/anagrafica', '/(app)/soci'] },
 	{
 		label: m.nav_group_activities,
-		keys: ['/(app)/offerte', '/(app)/prenotazioni', '/(app)/progetti']
+		keys: ['/(app)/offerte', '/(app)/prenotazioni', '/(app)/avvisi', '/(app)/progetti']
 	},
 	{ label: m.nav_group_resources, keys: ['/(app)/inventario', '/(app)/staff'] },
 	{ label: m.nav_group_admin, keys: ['/(app)/contabilita', '/(app)/esportazioni'] }

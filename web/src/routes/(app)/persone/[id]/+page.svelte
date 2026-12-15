@@ -36,6 +36,7 @@
 	import CardsCard from './cards-card.svelte';
 	import ChargesCard from '#lib/components/party/charges-card.svelte';
 	import TaxSummaryCard from './tax-summary-card.svelte';
+	import InjuryTable from '#lib/components/injuries/injury-table.svelte';
 	import LoansCard from './loans-card.svelte';
 	import EnrollmentsCard from './enrollments-card.svelte';
 	import LessonsCard from './lessons-card.svelte';
@@ -145,6 +146,7 @@
 		...(hidden('staff')
 			? []
 			: [{ id: 'collaborazioni', label: m.person_tab_staff(), count: s.staff }]),
+		{ id: 'infortuni', label: m.nav_injuries() },
 		{ id: 'pagamenti', label: m.person_tab_payments(), count: s.charges },
 		{ id: 'documenti', label: m.person_tab_documents(), count: s.documents },
 		{ id: 'famiglia', label: m.person_tab_family(), count: s.family },
@@ -516,6 +518,28 @@
 			{/if}
 		{:else if tab === 'inventario'}
 			<LoansCard person={p.id} />
+		{:else if tab === 'infortuni'}
+			{@const sec = sections.infortuni}
+			{#if !sec}
+				{@render pending()}
+			{:else if !sec.injuries}
+				<PageSection title={m.nav_injuries()}
+					><EmptyState title={m.error_auth_forbidden()} /></PageSection
+				>
+			{:else}
+				<PageSection bare title={m.nav_injuries()}>
+					{#snippet action()}
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- parte da resolve(), con la persona -->
+						<Button
+							size="sm"
+							variant="outline"
+							href={`${resolve('/(app)/infortuni/nuovo')}?persona=${p.id}`}>{m.inj_new()}</Button
+						>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{/snippet}
+					<InjuryTable rows={sec.injuries} person={false} />
+				</PageSection>
+			{/if}
 		{:else if tab === 'collaborazioni'}
 			{@const staff = sections.collaborazioni?.staff}
 			{#if !sections.collaborazioni}

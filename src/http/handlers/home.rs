@@ -1,11 +1,13 @@
 //! Home a widget (analisi M16): ogni utente vede i widget che il suo ruolo gli permette, nell'ordine
 //! che sceglie. Predefinito: le lezioni di oggi per chi insegna, poi i da fare della segreteria
-//! (uno per permesso, solo quelli con qualcosa da fare), gli incassi di oggi e il portale.
+//! (uno per permesso, solo quelli con qualcosa da fare), gli incassi di oggi, i riquadri del
+//! cruscotto (`actions::dashboard`) e il portale.
 
 use laravel::db;
 use laravel::http::Json;
 use serde::Serialize;
 
+use crate::actions::dashboard;
 use crate::actions::data::home as data;
 use crate::actions::register::OccurrenceRow;
 use crate::auth::CurrentAccount;
@@ -17,7 +19,17 @@ use crate::permissions::{
 };
 
 /// I widget, nell'ordine predefinito.
-pub(crate) const CATALOG: &[&str] = &["lessons", "todos", "payments_today", "portal"];
+pub(crate) const CATALOG: &[&str] = &[
+    "lessons",
+    "todos",
+    "payments_today",
+    "members",
+    "revenue",
+    "deadlines",
+    "top_offers",
+    "enrolled_by_section",
+    "portal",
+];
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Todo {
@@ -42,6 +54,12 @@ pub struct Home {
     pub lessons: Vec<OccurrenceRow>,
     pub todos: Vec<Todo>,
     pub payments_today: Option<PaymentsToday>,
+    /// I riquadri del cruscotto scelti, gli altri mancano.
+    pub members: Option<dashboard::MembersWidget>,
+    pub revenue: Option<dashboard::RevenueWidget>,
+    pub deadlines: Option<dashboard::DeadlinesWidget>,
+    pub top_offers: Option<Vec<dashboard::TopOffer>>,
+    pub enrolled_by_section: Option<Vec<dashboard::SectionCount>>,
     /// Persone del portale (sé e i minori di cui è tutore).
     pub family: i64,
 }
@@ -127,14 +145,16 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
             .exists()
             .await?;
     let records_payments = has(current.id, PAYMENT_RECORD).await?;
+    let reads_people = has(current.id, PERSON_READ).await?;
     let todos = todos(&current).await?;
-    let backoffice = has(current.id, PERSON_READ).await? || !todos.is_empty();
+    let backoffice = reads_people || !todos.is_empty();
     let available: Vec<String> = CATALOG
         .iter()
         .filter(|w| match **w {
             "lessons" => teaches,
             "todos" => backoffice || teaches,
-            "payments_today" => records_payments,
+            "payments_today" | "revenue" => records_payments,
+            "members" | "deadlines" | "top_offers" | "enrolled_by_section" => reads_people,
             _ => true,
         })
         .map(|w| (*w).to_owned())
@@ -161,6 +181,29 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
     } else {
         None
     };
+    // `widgets` contiene solo quelli permessi: si calcola ciò che si mostra
+    let shows = |w: &str| widgets.iter().any(|x| x == w);
+    let locale = &current.tenant.default_locale;
+    let members = match shows("members") {
+        true => Some(dashboard::members().await?),
+        false => None,
+    };
+    let revenue = match shows("revenue") {
+        true => Some(dashboard::revenue().await?),
+        false => None,
+    };
+    let deadlines = match shows("deadlines") {
+        true => Some(dashboard::deadlines(locale).await?),
+        false => None,
+    };
+    let top_offers = match shows("top_offers") {
+        true => Some(dashboard::top_offers(locale).await?),
+        false => None,
+    };
+    let enrolled_by_section = match shows("enrolled_by_section") {
+        true => Some(dashboard::by_section(locale).await?),
+        false => None,
+    };
     let family = crate::actions::portal::family(me).await?.len() as i64;
     Ok(Json(Home {
         widgets,
@@ -168,6 +211,11 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
         lessons,
         todos,
         payments_today,
+        members,
+        revenue,
+        deadlines,
+        top_offers,
+        enrolled_by_section,
         family,
     }))
 }

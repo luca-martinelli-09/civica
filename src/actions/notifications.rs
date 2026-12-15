@@ -18,7 +18,7 @@ use crate::messages::NewEmail;
 use crate::permissions::ENROLLMENT_WRITE;
 use crate::support::time::{from_naive, from_utc, to_naive, to_utc};
 
-const CATEGORIES: &[&str] = &["digest"];
+const CATEGORIES: &[&str] = &["digest", "news"];
 /// Accende o spegne una categoria facoltativa per la persona; una categoria che non c'è è un 404.
 pub(crate) async fn set(person: Uuid, category: &str, enabled: bool) -> Result<(), AppError> {
     if !CATEGORIES.contains(&category) {

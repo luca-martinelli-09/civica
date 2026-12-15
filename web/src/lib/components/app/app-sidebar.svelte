@@ -10,6 +10,7 @@
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
+	import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import BriefcaseIcon from '@lucide/svelte/icons/briefcase';
 	import SheetIcon from '@lucide/svelte/icons/sheet';
@@ -45,6 +46,7 @@
 		'/(app)/soci': IdCardIcon,
 		'/(app)/offerte': CalendarDaysIcon,
 		'/(app)/prenotazioni': CalendarCheckIcon,
+		'/(app)/avvisi': MegaphoneIcon,
 		'/(app)/inventario': PackageIcon,
 		'/(app)/staff': BriefcaseIcon,
 		'/(app)/contabilita': BookTextIcon,

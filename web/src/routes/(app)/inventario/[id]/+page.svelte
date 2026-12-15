@@ -21,7 +21,7 @@
 	import { date, today as todayIso } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money, toCents } from '#lib/revenue.js';
-	import FilesCard from './files-card.svelte';
+	import FilesCard from '#lib/components/app/files-card.svelte';
 	import type { PageProps } from './$types';
 
 	/** La scheda di un bene: dati, QR, manutenzioni e chi l'ha avuto. */
@@ -369,7 +369,14 @@
 				<span class="font-mono">{a.code}</span>
 			</div>
 		</PageSection>
-		<FilesCard asset={data.detail.asset.id} files={data.files} />
+		<FilesCard
+			title={m.inventory_files()}
+			hint={m.inventory_files_hint()}
+			empty={m.inventory_files_empty()}
+			upload={`/assets/${data.detail.asset.id}/files`}
+			path="/asset-files"
+			files={data.files}
+		/>
 	</div>
 </div>
 

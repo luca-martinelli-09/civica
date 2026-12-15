@@ -202,6 +202,15 @@ enrollment-summary-body =
     Raten und Zahlungen finden Sie auch im persönlichen Bereich.
 
     { $tenant }
+announcement-subject = { $title } · { $tenant }
+announcement-body =
+    Hallo { $name },
+
+    { $body }
+
+    Mitteilungen lassen sich im persönlichen Bereich abschalten.
+
+    { $tenant }
 enrollments-digest-subject = Neue Anmeldungen von heute: { $count } · { $tenant }
 enrollments-digest-body =
     Hallo { $name },
@@ -341,6 +350,8 @@ notice-document-request-ready-name = Bescheinigung bereit
 notice-document-request-ready-description = An wer sie angefordert hat: die Bescheinigung liegt im geschützten Bereich bereit.
 notice-document-request-rejected-name = Bescheinigung abgelehnt
 notice-document-request-rejected-description = An wer sie angefordert hat: die Bescheinigung kann nicht ausgestellt werden, mit Grund.
+notice-announcement-name = Mitteilung
+notice-announcement-description = An die gewählte Zielgruppe (alle, eine Abteilung, eine Aktivität, eine Gruppe) und die Erziehungsberechtigten: eine Mitteilung des Sekretariats.
 notice-enrollments-digest-name = Anmeldungsübersicht
 notice-enrollments-digest-description = Einmal täglich an das Sekretariat: die seit dem Vortag eingegangenen Anmeldungen.
 notice-access-recovery-notice-name = Zugangswiederherstellung
@@ -392,6 +403,7 @@ document-email-subject = { $subject }
 document-email-body = { $body }
 notice-document-email-name = Versand eines Dokuments
 notice-document-email-description = An den Empfänger einer Rechnung, Gutschrift oder eines Angebots, mit dem PDF im Anhang: Betreff und Text schreibt der Absender.
+email-arg-title = der vom Absender geschriebene Betreff
 email-arg-body = der vom Absender geschriebene Text
 
 operator-invite-subject = Einladung zur Konsole der Plattform

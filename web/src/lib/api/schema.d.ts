@@ -42,6 +42,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/announcement-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Le persone e gli indirizzi che un avviso raggiunge. Permesso `communication.send`. */
+        post: operations["announcement_previews.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lo storico degli avvisi. Permesso `communication.send`. */
+        get: operations["announcements.index"];
+        put?: never;
+        /** Invia un avviso: un'email per indirizzo, dalla coda. Permesso `communication.send`. */
+        post: operations["announcements.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api-keys": {
         parameters: {
             query?: never;
@@ -1494,6 +1529,23 @@ export interface paths {
         post?: never;
         /** Toglie un movimento a mano, scollegando la riga della banca. Permesso `ledger.manage`. */
         delete: operations["cash_entries.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cash-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gli esercizi con dei movimenti, per entità, dal più recente. Permesso `ledger.manage`. */
+        get: operations["cash_statements.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3306,6 +3358,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/five-per-thousand-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I rendiconti del 5 per mille e gli incassi da cui cominciarne uno. Permesso `ledger.manage`. */
+        get: operations["five_per_thousand_statements.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fundraising-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le raccolte fondi con entrate e uscite in prima nota. Permesso `ledger.manage`. */
+        get: operations["fundraising_statements.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/governance/catalog": {
         parameters: {
             query?: never;
@@ -3641,6 +3727,79 @@ export interface paths {
         post?: never;
         /** Toglie un webhook in entrata. Permesso `webhook.manage`. */
         delete: operations["inbound_hooks.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/injuries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il registro infortuni, dal più recente. Permesso `injury.manage`. */
+        get: operations["injuries.index"];
+        put?: never;
+        /** Registra un infortunio. Permesso `injury.manage`. */
+        post: operations["injuries.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/injuries/{injury}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un infortunio. Permesso `injury.manage`. */
+        get: operations["injuries.show"];
+        /** Corregge un infortunio o aggiorna la denuncia. Permesso `injury.manage`. */
+        put: operations["injuries.update"];
+        post?: never;
+        /** Toglie un infortunio registrato per errore, con i suoi allegati. Permesso `injury.manage`. */
+        delete: operations["injuries.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/injuries/{injury}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I file dell'infortunio, dai più recenti. Permesso `injury.manage`. */
+        get: operations["injury_files.index"];
+        put?: never;
+        /** Aggiunge un allegato all'infortunio (il file nel corpo). Permesso `injury.manage`. */
+        post: operations["injury_files.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/injury-files/{injury_file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il file, da vedere nel browser. Permesso `injury.manage`. */
+        get: operations["injury_files.show"];
+        put?: never;
+        post?: never;
+        /** Toglie un file dell'infortunio. Permesso `injury.manage`. */
+        delete: operations["injury_files.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4037,6 +4196,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legal-entities/{legal_entity}/cash-statements/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il rendiconto per cassa di un esercizio, col precedente a confronto. Permesso `ledger.manage`. */
+        get: operations["cash_statements.show"];
+        /** Costi e proventi figurativi e annotazioni del rendiconto. Permesso `ledger.manage`. */
+        put: operations["cash_statements.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/legal-entities/{legal_entity}/cash-statements/{year}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I movimenti dell'esercizio in una voce del rendiconto; senza voce, quelli da classificare.
+         *     Permesso `ledger.manage`.
+         */
+        get: operations["cash_statement_movements.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/legal-entities/{legal_entity}/conduct-codes": {
         parameters: {
             query?: never;
@@ -4068,6 +4265,43 @@ export interface paths {
         get: operations["dunning_policies.show"];
         /** Imposta la politica dei solleciti dell'entità giuridica. Permesso `structure.manage`. */
         put: operations["dunning_policies.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/legal-entities/{legal_entity}/five-per-thousand-statements/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il rendiconto del 5 per mille di un anno finanziario. Permesso `ledger.manage`. */
+        get: operations["five_per_thousand_statements.show"];
+        /** Crea o modifica il rendiconto del 5 per mille di un anno. Permesso `ledger.manage`. */
+        put: operations["five_per_thousand_statements.update"];
+        post?: never;
+        /** Elimina il rendiconto del 5 per mille di un anno; i movimenti restano. Permesso `ledger.manage`. */
+        delete: operations["five_per_thousand_statements.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/legal-entities/{legal_entity}/fundraising-statements/{cost_center}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il rendiconto di una raccolta fondi. Permesso `ledger.manage`. */
+        get: operations["fundraising_statements.show"];
+        /** Testi, durata e voci dei movimenti di una raccolta. Permesso `ledger.manage`. */
+        put: operations["fundraising_statements.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5253,6 +5487,26 @@ export interface paths {
          *     del calendario non si tolgono: si registrano come non svolte. Stessi permessi della creazione.
          */
         delete: operations["occurrences.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/occurrences/{occurrence}/checkin-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Il QR della lezione, valido pochi minuti: solo da mezz'ora prima dell'inizio alla fine.
+         *     L'insegnante della lezione o `occurrence.record`.
+         */
+        get: operations["lesson_checkin_codes.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7782,6 +8036,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gli ultimi avvisi della famiglia. Basta l'accesso. */
+        get: operations["portal_announcements.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/asset-categories": {
         parameters: {
             query?: never;
@@ -8016,6 +8287,24 @@ export interface paths {
         put?: never;
         /** Chi accede firma come tutore un documento emesso a un minore della famiglia. Basta l'accesso. */
         post: operations["portal_issued_document_signatures.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/lesson-checkin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** La lezione del QR e chi della famiglia può segnarsi. Basta l'accesso. */
+        get: operations["portal_lesson_checkins.show"];
+        put?: never;
+        /** Segna presenti sé o i propri figli alla lezione del QR. Basta l'accesso. */
+        post: operations["portal_lesson_checkins.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9387,6 +9676,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rasd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tesserati, attività e collaboratori con i dati del portale. Permesso `person.read`. */
+        get: operations["rasd_records.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rasd/activities/{offer}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** I dati sportivi di un'attività. Permesso `offer.manage`. */
+        put: operations["rasd_records.update"];
+        post?: never;
+        /** Toglie i dati sportivi: l'attività non si comunica. Permesso `offer.manage`. */
+        delete: operations["rasd_records.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rasd/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Segna come comunicate (o no) delle righe. Permesso `person.write` per i tesserati,
+         *     `offer.manage` per le attività, `staff.manage` per i collaboratori.
+         */
+        post: operations["rasd_records.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/relation-types": {
         parameters: {
             query?: never;
@@ -9454,6 +9798,23 @@ export interface paths {
          *     nulla. Permesso `person.read`.
          */
         post: operations["reminder_previews.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/report-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le voci del modello D, nell'ordine del modello. Permesso `ledger.manage`. */
+        get: operations["report_lines.index"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10261,6 +10622,23 @@ export interface paths {
         put?: never;
         /** Un nuovo tag. Permesso `ledger.manage`. */
         post: operations["tags.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tags/{tag}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifica un tag: nome, colore e voce del rendiconto. Permesso `ledger.manage`. */
+        put: operations["tags.update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11077,6 +11455,53 @@ export interface components {
             /** Format: uuid */
             installment_id: string;
         };
+        /** @description Un importo dell'esercizio e del precedente. */
+        Amounts: {
+            /** Format: int64 */
+            cents: number;
+            /** Format: int64 */
+            previous_cents: number;
+        };
+        Announcement: {
+            /** @description `all`, `section`, `offer`, `group`. */
+            audience_kind: string;
+            /** @description La sezione, l'attività o il gruppo, finché c'è. */
+            audience_name?: string | null;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int32
+             * @description Le email partite.
+             */
+            emails: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            people: number;
+            sent_by?: string | null;
+            title: string;
+        };
+        /** @description Un indirizzo che riceve l'avviso: suo, o di un tutore. */
+        AnnouncementAddress: {
+            email: string;
+            name: string;
+            /** Format: uuid */
+            person_id: string;
+            /** @description Non riceve: ha spento gli avvisi, o l'indirizzo respinge le email. */
+            skipped: boolean;
+        };
+        AnnouncementInput: {
+            /**
+             * Format: uuid
+             * @description La sezione, l'attività o il gruppo; assente per `all`.
+             */
+            audience_id?: string | null;
+            /** @description `all`, `section`, `offer`, `group`. */
+            audience_kind: string;
+            body: string;
+            title: string;
+        };
         AnonymizeInput: {
             /** @description Nome e cognome della persona, riscritti per conferma. */
             confirm_name: string;
@@ -11449,6 +11874,28 @@ export interface components {
             answers?: Record<string, never>;
             first_name: string;
             last_name: string;
+        };
+        AudienceInput: {
+            /**
+             * Format: uuid
+             * @description La sezione, l'attività o il gruppo; assente per `all`.
+             */
+            audience_id?: string | null;
+            /** @description `all`, `section`, `offer`, `group`. */
+            audience_kind: string;
+        };
+        AudiencePreview: {
+            addresses: components["schemas"]["AnnouncementAddress"][];
+            /**
+             * Format: int64
+             * @description Le email che partirebbero.
+             */
+            emails: number;
+            /**
+             * Format: int64
+             * @description Le persone del pubblico, anche senza email.
+             */
+            people: number;
         };
         AuthorizeDecision: components["schemas"]["AuthorizeParams"] & {
             approve: boolean;
@@ -12200,6 +12647,96 @@ export interface components {
             /** Format: date */
             received_on?: string | null;
         };
+        /** @description Il rendiconto per cassa di un esercizio (modello D). */
+        CashStatement: {
+            /** @description I saldi a fine esercizio dei conti in banca. */
+            bank: components["schemas"]["Amounts"];
+            /** @description I saldi a fine esercizio dei conti di cassa. */
+            cash: components["schemas"]["Amounts"];
+            /**
+             * Format: int64
+             * @description Quanto il rendiconto (coi movimenti senza voce) si scosta dalla variazione dei saldi di cassa
+             *     e banca: zero se tutto torna.
+             */
+            difference_cents: number;
+            /** Format: date */
+            from: string;
+            incoming_total: components["schemas"]["Amounts"];
+            investment_result: components["schemas"]["Amounts"];
+            investment_taxes: components["schemas"]["Amounts"];
+            investments: components["schemas"]["StatementSection"];
+            /** Format: uuid */
+            legal_entity_id: string;
+            notes: components["schemas"]["CashStatementNotes"];
+            outgoing_total: components["schemas"]["Amounts"];
+            previous_label: string;
+            /** @description Avanzo o disavanzo complessivo. */
+            result: components["schemas"]["Amounts"];
+            /** @description Avanzo prima di investimenti e disinvestimenti patrimoniali e finanziamenti. */
+            result_before_investments: components["schemas"]["Amounts"];
+            result_before_taxes: components["schemas"]["Amounts"];
+            /** @description Le sezioni da A a E. */
+            sections: components["schemas"]["StatementSection"][];
+            taxes: components["schemas"]["Amounts"];
+            /** Format: date */
+            to: string;
+            /**
+             * Format: int64
+             * @description Movimenti dell'esercizio senza una voce, fuori da tutti i totali.
+             */
+            unclassified_count: number;
+            /** Format: int64 */
+            unclassified_in_cents: number;
+            /** Format: int64 */
+            unclassified_out_cents: number;
+            /** Format: int32 */
+            year: number;
+            /** @description `2026` o `2026/2027`. */
+            year_label: string;
+        };
+        /** @description Ciò che il modello chiede e la prima nota non sa. */
+        CashStatementNotes: {
+            /**
+             * Format: int64
+             * @description Costi figurativi da attività di interesse generale, in centesimi.
+             */
+            figurative_costs_general_cents?: number;
+            /**
+             * Format: int64
+             * @description Costi figurativi da attività diverse.
+             */
+            figurative_costs_other_cents?: number;
+            /**
+             * Format: int64
+             * @description Proventi figurativi da attività di interesse generale.
+             */
+            figurative_income_general_cents?: number;
+            /**
+             * Format: int64
+             * @description Proventi figurativi da attività diverse.
+             */
+            figurative_income_other_cents?: number;
+            /** @description Annotazione sul carattere secondario e strumentale delle attività diverse (art. 13 c. 6 CTS). */
+            secondary_note?: string;
+        };
+        /** @description Un esercizio con dei movimenti. */
+        CashStatementYear: {
+            /**
+             * Format: int64
+             * @description Entrate e uscite di tutti i movimenti, anche quelli senza voce.
+             */
+            in_cents: number;
+            /** Format: uuid */
+            legal_entity_id: string;
+            legal_entity_name: string;
+            /** Format: int64 */
+            out_cents: number;
+            /**
+             * Format: int32
+             * @description L'anno in cui comincia l'esercizio.
+             */
+            year: number;
+        };
         CashTransferInput: {
             /** Format: int64 */
             amount_cents: number;
@@ -12378,6 +12915,11 @@ export interface components {
             /** Format: date-time */
             valid_until: string;
         };
+        CheckinInput: {
+            /** @description Il codice del QR. */
+            code: string;
+            person_ids: string[];
+        };
         CheckinList: {
             allow_offline: boolean;
             code: string;
@@ -12407,6 +12949,13 @@ export interface components {
             allow_offline?: boolean;
             code: string;
             name: string;
+        };
+        CheckinPerson: {
+            name: string;
+            /** Format: uuid */
+            person_id: string;
+            /** @description Ha già una presenza (o un'assenza) registrata. */
+            recorded: boolean;
         };
         Checkout: {
             /** Format: int64 */
@@ -12899,6 +13448,17 @@ export interface components {
             hidden: string[];
             /** @description Valori dei campi leggibili, per chiave. */
             values: Record<string, never>;
+        };
+        DeadlinesWidget: {
+            /** @description I tipi con documenti scaduti o in scadenza, di chi frequenta, è socio o collabora. */
+            documents: components["schemas"]["ExpiringDocuments"][];
+            /** Format: int64 */
+            overdue_cents: number;
+            /**
+             * Format: int64
+             * @description Le rate scadute con ancora qualcosa da pagare.
+             */
+            overdue_count: number;
         };
         Deceased: {
             /** Format: date */
@@ -13650,6 +14210,19 @@ export interface components {
             supplier?: string | null;
             tag_ids?: string[];
         };
+        ExpiringDocuments: {
+            /** Format: uuid */
+            document_type_id: string;
+            /** Format: int64 */
+            expired: number;
+            /**
+             * Format: int64
+             * @description In scadenza, coi giorni di preavviso del tipo.
+             */
+            expiring: number;
+            /** @description Il tipo di documento (certificato medico, documento d'identità…). */
+            name: string;
+        };
         ExportTemplate: {
             /** @description Intestazioni delle colonne, in ordine. */
             columns: string[];
@@ -13984,6 +14557,115 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        /** @description Ciò che si scrive nel rendiconto del 5 per mille. */
+        FivePerThousandInput: {
+            items?: components["schemas"]["FivePerThousandItem"][];
+            /** @description Relazione illustrativa, prima parte: chi è l'ente. */
+            presentation?: string;
+            /** Format: int64 */
+            received_cents: number;
+            /** Format: date */
+            received_on: string;
+            /** @description Relazione illustrativa, seconda parte: cosa si è fatto con la somma. */
+            report?: string;
+            representative?: string;
+            representative_tax_code?: string;
+            /**
+             * Format: int64
+             * @description Somma accantonata, da spendere entro 36 mesi.
+             */
+            set_aside_cents?: number;
+        };
+        /** @description Una spesa imputata al 5 per mille, per intero o in parte. */
+        FivePerThousandItem: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** @description `1`, `2`, `3`, `4.1`–`4.5`. */
+            line: string;
+            /** @description Pagata con l'accantonamento (modello B). */
+            set_aside?: boolean;
+            source: string;
+            /** Format: uuid */
+            source_id: string;
+        };
+        FivePerThousandList: {
+            /** @description Gli incassi del 5 per mille, dal più recente, per cominciare un rendiconto. */
+            receipts: components["schemas"]["FivePerThousandReceipt"][];
+            statements: components["schemas"]["FivePerThousandYear"][];
+        };
+        /** @description Un incasso del 5 per mille in prima nota. */
+        FivePerThousandReceipt: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** Format: date */
+            received_on: string;
+        };
+        /** @description Il rendiconto del 5 per mille di un anno finanziario. */
+        FivePerThousandStatement: {
+            /** @description Le altre uscite dell'ente, da un anno prima dell'incasso a 36 mesi dopo. */
+            candidates: components["schemas"]["FundExpense"][];
+            /**
+             * Format: date
+             * @description Entro quando si spende e si rendiconta: un anno dall'incasso.
+             */
+            due_on: string;
+            /** @description Le spese imputate. */
+            items: components["schemas"]["FundExpense"][];
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** @description Modello A: le voci con l'accantonamento. */
+            lines: components["schemas"]["FundLine"][];
+            /** @description Da 20.000 € si trasmette al Ministero e si pubblica. */
+            must_transmit: boolean;
+            presentation: string;
+            /** Format: int64 */
+            received_cents: number;
+            /** Format: date */
+            received_on: string;
+            /**
+             * Format: int64
+             * @description Quanto resta da rendicontare.
+             */
+            remaining_cents: number;
+            report: string;
+            representative: string;
+            representative_tax_code: string;
+            /** Format: int64 */
+            set_aside_cents: number;
+            /**
+             * Format: date
+             * @description Entro quando si spende l'accantonamento: 36 mesi dall'incasso.
+             */
+            set_aside_due_on: string;
+            /** @description Modello B: le spese pagate con l'accantonamento. */
+            set_aside_lines: components["schemas"]["FundLine"][];
+            /** Format: int64 */
+            set_aside_total_cents: number;
+            /** Format: int64 */
+            total_cents: number;
+            /**
+             * Format: int32
+             * @description Anno finanziario.
+             */
+            year: number;
+        };
+        FivePerThousandYear: {
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** Format: int64 */
+            received_cents: number;
+            /** Format: date */
+            received_on: string;
+            /**
+             * Format: int64
+             * @description Spese imputate più l'accantonamento.
+             */
+            total_cents: number;
+            /** Format: int32 */
+            year: number;
+        };
         FlaggedPerson: {
             first_name: string;
             /** Format: uuid */
@@ -14001,6 +14683,138 @@ export interface components {
             scope?: string;
             /** @description `text`, `long_text`, `number`, `date`, `boolean`, `choice`, `email`, `phone`. */
             type: string;
+        };
+        /** @description Una spesa che si può imputare, o già imputata. */
+        FundExpense: {
+            /** Format: int64 */
+            amount_cents: number;
+            counterpart?: string | null;
+            /** Format: date */
+            day: string;
+            description: string;
+            /** @description Voce e importo imputato, se è nel rendiconto. */
+            line?: string | null;
+            /**
+             * Format: int64
+             * @description L'uscita intera, positiva.
+             */
+            movement_cents: number;
+            set_aside: boolean;
+            source: string;
+            /** Format: uuid */
+            source_id: string;
+        };
+        /** @description Una voce col suo importo. */
+        FundLine: {
+            /** Format: int64 */
+            cents: number;
+            code: string;
+            label: string;
+        };
+        /** @description Ciò che si scrive nel rendiconto di una raccolta. */
+        FundraisingInput: {
+            event_name?: string;
+            /** Format: date */
+            from?: string | null;
+            /**
+             * Format: int64
+             * @description Valore di mercato dei beni ricevuti in dono.
+             */
+            in_kind_cents?: number;
+            items?: components["schemas"]["FundraisingItem"][];
+            /** @description La celebrazione, ricorrenza o campagna di sensibilizzazione. */
+            occasion?: string;
+            /** @description A quale attività di interesse generale vanno i fondi. */
+            purpose?: string;
+            /** @description Relazione illustrativa. */
+            report?: string;
+            /** Format: date */
+            to?: string | null;
+        };
+        /** @description La voce scelta per un movimento della raccolta. */
+        FundraisingItem: {
+            /** @description `a1`, `a3` per le entrate, `b1`–`b7` per le uscite. */
+            line: string;
+            source: string;
+            /** Format: uuid */
+            source_id: string;
+        };
+        FundraisingMovement: {
+            /**
+             * Format: int64
+             * @description Positivo entrata, negativo uscita.
+             */
+            amount_cents: number;
+            counterpart?: string | null;
+            /** Format: date */
+            day: string;
+            description: string;
+            line: string;
+            /** @description La voce è quella proposta, nessuno l'ha scelta. */
+            proposed: boolean;
+            source: string;
+            /** Format: uuid */
+            source_id: string;
+        };
+        /** @description Il rendiconto di una raccolta pubblica occasionale. */
+        FundraisingStatement: {
+            /** Format: int64 */
+            bank_in_cents: number;
+            /**
+             * Format: int64
+             * @description Entrate in contanti, sul conto in banca e altrove.
+             */
+            cash_in_cents: number;
+            /** Format: uuid */
+            cost_center_id: string;
+            event_name: string;
+            /** Format: date */
+            from?: string | null;
+            /**
+             * Format: int64
+             * @description Totale a): entrate, coi beni ricevuti.
+             */
+            in_cents: number;
+            /** Format: int64 */
+            in_kind_cents: number;
+            /** Format: uuid */
+            legal_entity_id: string;
+            lines: components["schemas"]["FundLine"][];
+            movements: components["schemas"]["FundraisingMovement"][];
+            name: string;
+            occasion: string;
+            /** Format: int64 */
+            other_in_cents: number;
+            /**
+             * Format: int64
+             * @description Totale b): uscite.
+             */
+            out_cents: number;
+            purpose: string;
+            report: string;
+            /** Format: int64 */
+            result_cents: number;
+            /** Format: date */
+            to?: string | null;
+        };
+        /** @description Una raccolta fondi (un centro di costo) con le sue cifre in prima nota. */
+        FundraisingSummary: {
+            /** Format: uuid */
+            cost_center_id: string;
+            /** Format: date */
+            first_day?: string | null;
+            /** Format: int64 */
+            in_cents: number;
+            /** Format: date */
+            last_day?: string | null;
+            /**
+             * Format: uuid
+             * @description Assente se non ci sono ancora movimenti.
+             */
+            legal_entity_id?: string | null;
+            name: string;
+            /** Format: int64 */
+            out_cents: number;
         };
         GenerateInput: {
             /**
@@ -14194,14 +15008,19 @@ export interface components {
         Home: {
             /** @description Tutti quelli che l'utente può scegliere. */
             available: string[];
+            deadlines?: null | components["schemas"]["DeadlinesWidget"];
+            enrolled_by_section?: components["schemas"]["SectionCount"][] | null;
             /**
              * Format: int64
              * @description Persone del portale (sé e i minori di cui è tutore).
              */
             family: number;
             lessons: components["schemas"]["OccurrenceRow"][];
+            members?: null | components["schemas"]["MembersWidget"];
             payments_today?: null | components["schemas"]["PaymentsToday"];
+            revenue?: null | components["schemas"]["RevenueWidget"];
             todos: components["schemas"]["Todo"][];
+            top_offers?: components["schemas"]["TopOffer"][] | null;
             /** @description I widget da mostrare, nell'ordine. */
             widgets: string[];
         };
@@ -14334,6 +15153,69 @@ export interface components {
         InheritedStates: {
             attendance: components["schemas"]["AttendanceSetting"];
             occurrence: components["schemas"]["OccurrenceSetting"];
+        };
+        InjuryInput: {
+            claim_number?: string | null;
+            /** @description `to_report`, `reported`, `settled`, `rejected`, `not_needed`. */
+            claim_status: string;
+            /** Format: date */
+            claimed_on?: string | null;
+            description: string;
+            /** Format: uuid */
+            insurance_policy_id?: string | null;
+            note?: string | null;
+            /** Format: date */
+            occurred_on: string;
+            /** @description Ora locale, `18:30`. */
+            occurred_time?: string | null;
+            /**
+             * Format: uuid
+             * @description La lezione in cui è successo: porta con sé l'attività.
+             */
+            occurrence_id?: string | null;
+            /** Format: uuid */
+            offer_id?: string | null;
+            /** Format: uuid */
+            person_id: string;
+            place?: string | null;
+        };
+        InjuryRow: {
+            claim_number?: string | null;
+            /** @description `to_report`, `reported`, `settled`, `rejected`, `not_needed`. */
+            claim_status: string;
+            /** Format: date */
+            claimed_on?: string | null;
+            description: string;
+            /**
+             * Format: int64
+             * @description Quanti allegati ha.
+             */
+            files: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            insurance_policy_id?: string | null;
+            note?: string | null;
+            /** Format: date */
+            occurred_on: string;
+            /** @description Ora locale, se si sa (`18:30`). */
+            occurred_time?: string | null;
+            /** Format: uuid */
+            occurrence_id?: string | null;
+            /**
+             * Format: date-time
+             * @description L'inizio della lezione in cui è successo.
+             */
+            occurrence_starts_at?: string | null;
+            /** Format: uuid */
+            offer_id?: string | null;
+            offer_name?: string | null;
+            /** Format: uuid */
+            person_id: string;
+            person_name: string;
+            place?: string | null;
+            /** @description Compagnia e numero della polizza. */
+            policy_name?: string | null;
         };
         Installment: {
             /** Format: int64 */
@@ -14653,8 +15535,38 @@ export interface components {
             has_members: boolean;
             name: string;
         };
+        LessonCheckin: {
+            /** Format: date-time */
+            ends_at: string;
+            offer_name: string;
+            /** @description Chi della famiglia è nell'elenco della lezione. */
+            people: components["schemas"]["CheckinPerson"][];
+            /** Format: date-time */
+            starts_at: string;
+        };
+        LessonCheckinCode: {
+            /**
+             * Format: int64
+             * @description Le presenze segnate finora dal portale.
+             */
+            checked_in: number;
+            /** @description Il QR dell'indirizzo, in SVG. */
+            qr_svg: string;
+            /**
+             * Format: date-time
+             * @description Quando prendere il prossimo.
+             */
+            refresh_at: string;
+            /** @description L'indirizzo del portale da inquadrare. */
+            url: string;
+        };
         /** @enum {string} */
         Level: "platform" | "profile" | "tenant" | "legal_entity" | "unit" | "offer_type" | "offer" | "parent_space" | "space";
+        /**
+         * @description Da dove viene la voce di un movimento.
+         * @enum {string}
+         */
+        LineOrigin: "tag" | "proposed" | "missing" | "conflict";
         ListInfo: {
             code: string;
             filters: string[];
@@ -15047,6 +15959,12 @@ export interface components {
             member: components["schemas"]["Member"];
             periods: components["schemas"]["PaidPeriod"][];
         };
+        MembersWidget: {
+            /** Format: int64 */
+            active: number;
+            /** @description I soci alla fine di ognuno degli ultimi dodici mesi (oggi, per quello in corso). */
+            months: components["schemas"]["MonthValue"][];
+        };
         MembershipType: {
             active: boolean;
             /** @description `board_resolution`, `on_payment_with_ratification`, `delegated`. */
@@ -15182,6 +16100,15 @@ export interface components {
         ModulesSetting: {
             /** @description Moduli nascosti dal menu; vuoto = tutti visibili. */
             hidden: string[];
+        };
+        MonthValue: {
+            /**
+             * Format: date
+             * @description Il primo giorno del mese.
+             */
+            month: string;
+            /** Format: int64 */
+            value: number;
         };
         MoveInput: {
             /**
@@ -17397,6 +18324,17 @@ export interface components {
          * @enum {string}
          */
         PortalAccess: "hidden" | "read" | "edit";
+        /** @description Un avviso come lo vede la famiglia. */
+        PortalAnnouncement: {
+            /** @description La sezione, l'attività o il gruppo a cui era rivolto; assente per tutti. */
+            audience_name?: string | null;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
         PortalBooking: {
             booking: components["schemas"]["Booking"];
             /** @description Il modulo dello spazio, per le etichette delle risposte. */
@@ -17726,7 +18664,7 @@ export interface components {
             states: string[];
         };
         Preference: {
-            /** @description `digest` (riepilogo serale per chi gestisce le iscrizioni). */
+            /** @description `news` (avvisi dell'associazione), `digest` (riepilogo serale per chi gestisce le iscrizioni). */
             category: string;
             enabled: boolean;
         };
@@ -18021,6 +18959,98 @@ export interface components {
              */
             paid_on: string;
         };
+        RasdActivity: {
+            data?: null | components["schemas"]["RasdActivityData"];
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description La società organizzatrice. */
+            legal_entity_name: string;
+            name: string;
+            /** Format: date */
+            notified_on?: string | null;
+            /** Format: int64 */
+            participants: number;
+            section_name: string;
+            /** Format: date */
+            starts_on?: string | null;
+        };
+        /** @description Ciò che il portale chiede di un'attività e l'offerta non ha. */
+        RasdActivityData: {
+            /** @description L'organismo affiliante. */
+            body?: string;
+            /** @description Le discipline, come nell'elenco del portale. */
+            disciplines?: string;
+            /** @description `sport`, `teaching`, `training`. */
+            kind?: string;
+            /** @description `non_competitive`, `provincial`, `regional`, `national`, `international`. */
+            level?: string;
+            /** @description Comune e provincia. */
+            place?: string;
+        };
+        RasdCard: {
+            /** Format: date */
+            birth_date?: string | null;
+            /** @description L'organismo affiliante. */
+            body: string;
+            card_number?: string | null;
+            card_type?: string | null;
+            first_name: string;
+            /** Format: uuid */
+            id: string;
+            last_name: string;
+            /** Format: date */
+            notified_on?: string | null;
+            /** Format: uuid */
+            person_id: string;
+            tax_code?: string | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string;
+        };
+        /**
+         * @description Le cose che si comunicano, con la loro tabella.
+         * @enum {string}
+         */
+        RasdKind: "cards" | "activities" | "workers";
+        RasdNoticeInput: {
+            ids: string[];
+            kind: components["schemas"]["RasdKind"];
+            /**
+             * Format: date
+             * @description Quando si è comunicato; assente toglie la comunicazione.
+             */
+            notified_on?: string | null;
+        };
+        /** @description I dati per il RASD. */
+        RasdRecords: {
+            activities: components["schemas"]["RasdActivity"][];
+            cards: components["schemas"]["RasdCard"][];
+            workers: components["schemas"]["RasdWorker"][];
+        };
+        RasdWorker: {
+            /** @description `volunteer`, `sport_work`, `occasional`, `employee`, `vat`. */
+            classification: string;
+            first_name: string;
+            /** Format: uuid */
+            id: string;
+            last_name: string;
+            /** Format: date */
+            notified_on?: string | null;
+            /** Format: uuid */
+            person_id: string;
+            /** @description Il compenso: `{"kind": "hourly|per_lesson|flat", "amount_cents": 2500}`. */
+            rate?: Record<string, never> | null;
+            role: string;
+            section_name: string;
+            tax_code?: string | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+        };
         Rate: {
             /**
              * Format: int64
@@ -18270,6 +19300,17 @@ export interface components {
             /** Format: uuid */
             legal_entity_id: string;
         };
+        /** @description Una voce del modello. */
+        ReportLine: {
+            /** @description `in` o `out`, la sezione e il numero: `in.A4`. */
+            code: string;
+            /** @description Il nome della voce nel modello, col suo numero. */
+            label: string;
+            /** @description `A`–`E`, `I` investimenti e finanziamenti, `T` imposte. */
+            section: string;
+            /** @description `in` entrate, `out` uscite. */
+            side: string;
+        };
         ReportStatus: {
             /** @description `in_progress` o `closed`. */
             status: string;
@@ -18388,6 +19429,17 @@ export interface components {
              */
             unreceipted_cents: number;
         };
+        RevenueWidget: {
+            /** Format: int64 */
+            month_cents: number;
+            /** @description Gli incassi di ognuno degli ultimi dodici mesi, in centesimi. */
+            months: components["schemas"]["MonthValue"][];
+            /**
+             * Format: int64
+             * @description Dal primo gennaio.
+             */
+            year_cents: number;
+        };
         Role: {
             /**
              * Format: int64
@@ -18429,6 +19481,8 @@ export interface components {
             scopes: components["schemas"]["Scope"][];
         };
         RosterEntry: {
+            /** @description Presenza segnata dal portale col QR, che l'insegnante non ha ancora confermato. */
+            checked_in: boolean;
             /** @description Semaforo dei documenti a scadenza: `expired`, `expiring`, `ok`. */
             document_light?: string | null;
             first_name: string;
@@ -18591,6 +19645,13 @@ export interface components {
             expected_cents: number;
             name: string;
             section?: string | null;
+        };
+        SectionCount: {
+            /** Format: int64 */
+            count: number;
+            name: string;
+            /** Format: uuid */
+            section_id: string;
         };
         SectionDiff: {
             added: string[];
@@ -18932,6 +19993,41 @@ export interface components {
             /** Format: uuid */
             section_id: string;
         };
+        StatementLine: {
+            amounts: components["schemas"]["Amounts"];
+            code: string;
+            label: string;
+        };
+        /** @description Un movimento (o la sua parte) in una voce del rendiconto, o senza voce. */
+        StatementMovement: {
+            /**
+             * Format: int64
+             * @description La parte del movimento in questa voce: positiva entrata, negativa uscita.
+             */
+            amount_cents: number;
+            counterpart?: string | null;
+            /** Format: date */
+            day: string;
+            description: string;
+            /** @description Natura dell'entrata, dagli addebiti pagati. */
+            nature?: string | null;
+            origin: components["schemas"]["LineOrigin"];
+            source: string;
+            /** Format: uuid */
+            source_id: string;
+        };
+        /** @description Una sezione del modello, con le uscite a sinistra e le entrate a destra. */
+        StatementSection: {
+            /** @description `A`–`E`, o `I` per investimenti e finanziamenti. */
+            code: string;
+            incoming: components["schemas"]["StatementLine"][];
+            incoming_total: components["schemas"]["Amounts"];
+            outgoing: components["schemas"]["StatementLine"][];
+            outgoing_total: components["schemas"]["Amounts"];
+            /** @description Avanzo o disavanzo; la sezione E non ne ha uno nel modello. */
+            result: components["schemas"]["Amounts"];
+            title: string;
+        };
         Status: {
             /** @description `open`, `waiting` o `closed`. */
             category: string;
@@ -19108,7 +20204,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            /** @description Voce del rendiconto per cassa (modello D) da proporre nell'esportazione. */
+            /**
+             * @description Voce del rendiconto per cassa (modello D): il codice (`in.A4`, da `GET /report-lines`), o il
+             *     testo dei tag di prima (`C1 …`), che vale per entrate e uscite.
+             */
             report_line?: string | null;
         };
         TagInput: {
@@ -19492,6 +20591,21 @@ export interface components {
         };
         TokenRequest: {
             token: string;
+        };
+        TopOffer: {
+            /**
+             * Format: int64
+             * @description Le lezioni con almeno una presenza o un'assenza registrata.
+             */
+            lessons: number;
+            name: string;
+            /** Format: uuid */
+            offer_id: string;
+            /**
+             * Format: int64
+             * @description Le presenze degli ultimi 30 giorni.
+             */
+            presences: number;
         };
         TransferInput: {
             /**
@@ -19965,6 +21079,89 @@ export interface operations {
                 };
             };
             /** @description `structure.code_invalid`, `structure.name_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "announcement_previews.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudienceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiencePreview"];
+                };
+            };
+            /** @description `announcement.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "announcements.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"][];
+                };
+            };
+        };
+    };
+    "announcements.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `announcement.invalid` (con `detail`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -23119,6 +24316,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "cash_statements.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashStatementYear"][];
                 };
             };
         };
@@ -27242,6 +28458,44 @@ export interface operations {
             };
         };
     };
+    "five_per_thousand_statements.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FivePerThousandList"];
+                };
+            };
+        };
+    };
+    "fundraising_statements.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundraisingSummary"][];
+                };
+            };
+        };
+    };
     "governance_catalog.show": {
         parameters: {
             query?: never;
@@ -27948,6 +29202,291 @@ export interface operations {
             header?: never;
             path: {
                 inbound_hook: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "injuries.index": {
+        parameters: {
+            query?: {
+                person_id?: string | null;
+                /** @description `to_report`, `reported`, `settled`, `rejected`, `not_needed`. */
+                claim_status?: string | null;
+                from?: string;
+                to?: string;
+                /** @description Cerca in persona, descrizione, luogo e numero della pratica. */
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InjuryRow"][];
+                };
+            };
+        };
+    };
+    "injuries.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InjuryInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `injury.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "injuries.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                injury: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InjuryRow"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "injuries.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                injury: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InjuryInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `injury.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "injuries.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                injury: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "injury_files.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                injury: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetFile"][];
+                };
+            };
+        };
+    };
+    "injury_files.store": {
+        parameters: {
+            query: {
+                /** @description Nome del file, come l'ha scelto chi carica. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                injury: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `document.file_invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "injury_files.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                injury_file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "injury_files.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                injury_file: string;
             };
             cookie?: never;
         };
@@ -28977,6 +30516,115 @@ export interface operations {
             };
         };
     };
+    "cash_statements.show": {
+        parameters: {
+            query?: {
+                /** @description `csv`, `xlsx` o `pdf`; senza, JSON. */
+                format?: string | null;
+            };
+            header?: never;
+            path: {
+                legal_entity: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Il rendiconto in JSON; con `format` il file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashStatement"];
+                    "application/octet-stream": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "cash_statements.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashStatementNotes"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "cash_statement_movements.index": {
+        parameters: {
+            query?: {
+                /** @description Il codice della voce (`in.A4`); senza, i movimenti da classificare. */
+                line?: string | null;
+            };
+            header?: never;
+            path: {
+                legal_entity: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementMovement"][];
+                };
+            };
+        };
+    };
     "conduct_codes.store": {
         parameters: {
             query?: never;
@@ -29054,6 +30702,204 @@ export interface operations {
             };
             /** @description `price.invalid` */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "five_per_thousand_statements.show": {
+        parameters: {
+            query?: {
+                /** @description `csv`, `xlsx` o `pdf`; senza, JSON. */
+                format?: string | null;
+            };
+            header?: never;
+            path: {
+                legal_entity: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Il rendiconto in JSON; `pdf` il rendiconto, `xlsx` e `csv` i giustificativi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FivePerThousandStatement"];
+                    "application/octet-stream": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "five_per_thousand_statements.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FivePerThousandInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "five_per_thousand_statements.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "fundraising_statements.show": {
+        parameters: {
+            query?: {
+                /** @description `csv`, `xlsx` o `pdf`; senza, JSON. */
+                format?: string | null;
+            };
+            header?: never;
+            path: {
+                legal_entity: string;
+                cost_center: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Il rendiconto in JSON; con `format` il file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundraisingStatement"];
+                    "application/octet-stream": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "fundraising_statements.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+                cost_center: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FundraisingInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29420,6 +31266,8 @@ export interface operations {
                 relationship_type_id?: string;
                 /** @description Rapporti: aggiunge gli incarichi dello staff classificati da volontario. */
                 volunteer_engagements?: boolean;
+                /** @description RASD: solo le righe già comunicate (sì) o ancora da comunicare (no). */
+                notified?: boolean;
                 /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
@@ -29495,6 +31343,8 @@ export interface operations {
                 relationship_type_id?: string;
                 /** @description Rapporti: aggiunge gli incarichi dello staff classificati da volontario. */
                 volunteer_engagements?: boolean;
+                /** @description RASD: solo le righe già comunicate (sì) o ancora da comunicare (no). */
+                notified?: boolean;
                 /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
@@ -31705,6 +33555,44 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "lesson_checkin_codes.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                occurrence: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonCheckinCode"];
+                };
+            };
+            /** @description `occurrence.invalid`: la lezione non è in corso */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37658,6 +39546,25 @@ export interface operations {
             };
         };
     };
+    "portal_announcements.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAnnouncement"][];
+                };
+            };
+        };
+    };
     "portal_asset_categories.index": {
         parameters: {
             query?: never;
@@ -38047,6 +39954,83 @@ export interface operations {
                 };
             };
             /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_lesson_checkins.show": {
+        parameters: {
+            query: {
+                /** @description Il codice del QR. */
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonCheckin"];
+                };
+            };
+            /** @description `occurrence.invalid`: codice scaduto o lezione non in corso */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_lesson_checkins.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckinInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `occurrence.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -41124,6 +43108,125 @@ export interface operations {
             };
         };
     };
+    "rasd_records.index": {
+        parameters: {
+            query?: {
+                season_id?: string | null;
+                /** @description Solo le righe già comunicate (`true`) o ancora da comunicare (`false`). */
+                notified?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RasdRecords"];
+                };
+            };
+        };
+    };
+    "rasd_records.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RasdActivityData"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `request.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "rasd_records.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "rasd_records.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RasdNoticeInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "relation_types.index": {
         parameters: {
             query?: never;
@@ -41305,6 +43408,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "report_lines.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportLine"][];
                 };
             };
         };
@@ -42955,6 +45077,45 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "tags.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

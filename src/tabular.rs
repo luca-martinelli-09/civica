@@ -205,16 +205,20 @@ impl Table {
                 "xlsx",
             ),
         };
-        let disposition = format!("attachment; filename=\"{}.{ext}\"", self.name);
-        let mut res = bytes.into_response();
-        let headers = res.headers_mut();
-        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
-        headers.insert(
-            header::CONTENT_DISPOSITION,
-            HeaderValue::from_str(&disposition).map_err(internal)?,
-        );
-        Ok(res)
+        file(bytes, mime, &format!("{}.{ext}", self.name))
     }
+}
+
+/// Un file da scaricare, col suo tipo e il suo nome (senza virgolette né a capo).
+pub(crate) fn file(bytes: Vec<u8>, mime: &'static str, name: &str) -> Result<Response, AppError> {
+    let mut res = bytes.into_response();
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")).map_err(internal)?,
+    );
+    Ok(res)
 }
 
 /// Un testo che Excel leggerebbe come formula (`=`, `+`, `-`, `@`, tabulazione, a capo) parte con

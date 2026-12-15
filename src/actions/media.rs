@@ -39,16 +39,19 @@ pub enum Collection {
     ProjectAvatar,
     /// La foto di una persona o di un'organizzazione.
     PartyPhoto,
+    /// Referti e moduli di denuncia di un infortunio.
+    InjuryFiles,
 }
 
 impl Collection {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::DocumentFile,
         Self::AssetFiles,
         Self::ExpenseAttachment,
         Self::TaskFiles,
         Self::ProjectAvatar,
         Self::PartyPhoto,
+        Self::InjuryFiles,
     ];
 
     /// Il `model_type` del proprietario.
@@ -60,13 +63,14 @@ impl Collection {
             Self::TaskFiles => "task",
             Self::ProjectAvatar => "project",
             Self::PartyPhoto => "party",
+            Self::InjuryFiles => "injury",
         }
     }
 
     pub fn name(self) -> &'static str {
         match self {
             Self::DocumentFile => "file",
-            Self::AssetFiles | Self::TaskFiles => "files",
+            Self::AssetFiles | Self::TaskFiles | Self::InjuryFiles => "files",
             Self::ExpenseAttachment => "attachment",
             Self::ProjectAvatar => "avatar",
             Self::PartyPhoto => "photo",
@@ -75,7 +79,7 @@ impl Collection {
 
     /// Un file solo per proprietario.
     pub fn single(self) -> bool {
-        !matches!(self, Self::AssetFiles | Self::TaskFiles)
+        !matches!(self, Self::AssetFiles | Self::TaskFiles | Self::InjuryFiles)
     }
 
     /// La cartella dell'ente sul disco.
@@ -85,6 +89,7 @@ impl Collection {
             Self::AssetFiles => "beni",
             Self::ExpenseAttachment => "spese",
             Self::TaskFiles => "cose-da-fare",
+            Self::InjuryFiles => "infortuni",
             Self::ProjectAvatar | Self::PartyPhoto => "foto",
         }
     }
@@ -125,6 +130,7 @@ impl Collection {
     fn too_many(self) -> AppError {
         invalid(match self {
             Self::TaskFiles => "al massimo 30 file per cosa da fare",
+            Self::InjuryFiles => "al massimo 30 file per infortunio",
             _ => "al massimo 30 file per bene",
         })
     }

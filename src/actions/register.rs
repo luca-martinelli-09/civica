@@ -201,6 +201,8 @@ pub struct RosterEntry {
     pub note: Option<String>,
     /// La famiglia ha avvisato dell'assenza dal portale.
     pub notified: bool,
+    /// Presenza segnata dal portale col QR, che l'insegnante non ha ancora confermato.
+    pub checked_in: bool,
     /// Il diritto al recupero che questa lezione ha dato alla persona: `open`, `used`, `expired`.
     pub recovery: Option<String>,
     /// Semaforo dei documenti a scadenza: `expired`, `expiring`, `ok`.
@@ -279,6 +281,7 @@ pub(crate) async fn roster(occurrence: Uuid) -> Result<Vec<RosterEntry>, AppErro
          who as (select person_id from enrolled union select person_id from attendance where occurrence_id = $1)
          select p.id as person_id, p.first_name, p.last_name, a.status, a.note,
                 exists (select 1 from absence_notice n where n.occurrence_id = $1 and n.person_id = p.id) as notified,
+                a.checked_in_at is not null as checked_in,
                 (select r.status from recovery_credit r join enrollment e on e.tenant_id = r.tenant_id and e.id = r.enrollment_id
                  where r.source_occurrence_id = $1 and e.person_id = p.id and r.status <> 'void' limit 1) as recovery,
                 {} as document_light
@@ -548,7 +551,7 @@ pub(crate) async fn mark(
     crate::sql::query(
         "insert into attendance (occurrence_id, person_id, status, note) values ($1, $2, $3, $4)
          on conflict (tenant_id, occurrence_id, person_id)
-             do update set status = excluded.status, note = excluded.note",
+             do update set status = excluded.status, note = excluded.note, checked_in_at = null",
     )
     .bind(occurrence)
     .bind(person)

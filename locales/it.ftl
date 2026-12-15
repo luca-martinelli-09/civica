@@ -202,6 +202,15 @@ enrollment-summary-body =
     Rate e pagamenti li trovi anche nell'area riservata.
 
     { $tenant }
+announcement-subject = { $title } · { $tenant }
+announcement-body =
+    Ciao { $name },
+
+    { $body }
+
+    Gli avvisi si spengono dall'area riservata.
+
+    { $tenant }
 enrollments-digest-subject = Nuove iscrizioni di oggi: { $count } · { $tenant }
 enrollments-digest-body =
     Ciao { $name },
@@ -341,6 +350,8 @@ notice-document-request-ready-name = Attestato pronto
 notice-document-request-ready-description = A chi l'ha chiesto: l'attestato è pronto nell'area riservata.
 notice-document-request-rejected-name = Attestato non rilasciato
 notice-document-request-rejected-description = A chi l'ha chiesto: l'attestato non si può rilasciare, con il motivo.
+notice-announcement-name = Avviso
+notice-announcement-description = A chi fa parte del pubblico scelto (tutti, una sezione, un'attività, un gruppo) e ai tutori dei minori: un avviso scritto dalla segreteria.
 notice-enrollments-digest-name = Riepilogo delle iscrizioni
 notice-enrollments-digest-description = Una volta al giorno, alla segreteria: le iscrizioni arrivate dal giorno prima.
 notice-access-recovery-notice-name = Recupero dell'accesso
@@ -392,6 +403,7 @@ document-email-subject = { $subject }
 document-email-body = { $body }
 notice-document-email-name = Invio di un documento
 notice-document-email-description = Al destinatario di una fattura, una nota di credito o un preventivo, col PDF allegato: oggetto e testo li scrive chi invia.
+email-arg-title = l'oggetto scritto da chi invia
 email-arg-body = il testo scritto da chi invia
 
 operator-invite-subject = Sei invitato nella console della piattaforma

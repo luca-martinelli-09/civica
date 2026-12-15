@@ -13,8 +13,24 @@
 	import { ACCEPT, uploadFile } from '#lib/document-files.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	/** Foto e allegati del bene: le foto in anteprima, i PDF come collegamenti. */
-	let { asset, files }: { asset: string; files: Schemas['AssetFile'][] } = $props();
+	/** Gli allegati di un bene o di un infortunio: le foto in anteprima, i PDF come collegamenti. */
+	let {
+		title,
+		hint,
+		empty,
+		upload,
+		path,
+		files
+	}: {
+		title: string;
+		hint: string;
+		empty: string;
+		/** Dove si aggiunge un file (`/assets/…/files`). */
+		upload: string;
+		/** Da dove si legge e si toglie (`/asset-files`). */
+		path: string;
+		files: Schemas['AssetFile'][];
+	} = $props();
 
 	let input = $state<HTMLInputElement | null>(null);
 	let busy = $state(false);
@@ -32,7 +48,7 @@
 		busy = true;
 		error = null;
 		try {
-			for (const file of chosen) await uploadFile(`/assets/${asset}/files`, file, 'POST');
+			for (const file of chosen) await uploadFile(upload, file, 'POST');
 		} catch (e) {
 			error = failed(e);
 		} finally {
@@ -45,7 +61,7 @@
 	async function remove(f: Schemas['AssetFile']) {
 		error = null;
 		try {
-			await api(`/asset-files/${f.id}`, { method: 'DELETE' });
+			await api(`${path}/${f.id}`, { method: 'DELETE' });
 			await reload();
 		} catch (e) {
 			error = failed(e);
@@ -54,8 +70,8 @@
 	let ask = $state<Confirmation | null>(null);
 </script>
 
-<PageSection title={m.inventory_files()}>
-	{#snippet description()}{m.inventory_files_hint()}{/snippet}
+<PageSection {title}>
+	{#snippet description()}{hint}{/snippet}
 	{#snippet action()}
 		<input
 			bind:this={input}
@@ -78,10 +94,10 @@
 			{#each files as f (f.id)}
 				<li class="group relative overflow-hidden rounded-md border">
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- file dell'API -->
-					<a href="/api/asset-files/{f.id}" target="_blank" rel="noopener" class="block">
+					<a href="/api{path}/{f.id}" target="_blank" rel="noopener" class="block">
 						{#if f.content_type.startsWith('image/') && f.content_type !== 'image/heic'}
 							<img
-								src="/api/asset-files/{f.id}"
+								src="/api{path}/{f.id}"
 								alt={f.file_name}
 								loading="lazy"
 								class="aspect-square w-full object-cover"
@@ -112,7 +128,7 @@
 			{/each}
 		</ul>
 	{:else}
-		<EmptyState compact title={m.inventory_files_empty()} />
+		<EmptyState compact title={empty} />
 	{/if}
 </PageSection>
 

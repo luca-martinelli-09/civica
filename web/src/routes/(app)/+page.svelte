@@ -17,7 +17,9 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { time } from '#lib/format.js';
+	import MonthBars from '#lib/components/home/month-bars.svelte';
+	import RankBars from '#lib/components/home/rank-bars.svelte';
+	import { number, time } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
@@ -50,6 +52,11 @@
 		lessons: m.home_widget_lessons,
 		todos: m.home_widget_todos,
 		payments_today: m.home_widget_payments,
+		members: m.home_widget_members,
+		revenue: m.home_widget_revenue,
+		deadlines: m.home_widget_deadlines,
+		top_offers: m.home_widget_top_offers,
+		enrolled_by_section: m.home_widget_enrolled_by_section,
 		portal: m.home_widget_portal
 	};
 
@@ -188,6 +195,101 @@
 					{/if}
 				{/snippet}
 				<span class="text-3xl font-[650] tabular-nums">{money(pay.total_cents)}</span>
+			</PageSection>
+		{:else if w === 'members' && home.members}
+			<PageSection title={m.home_widget_members()}>
+				{#snippet description()}{m.home_members_hint()}{/snippet}
+				{#snippet action()}
+					{#if shown('/(app)/soci', data.me.hidden_modules)}
+						<Button size="sm" variant="ghost" href={resolve('/(app)/soci')}
+							>{m.nav_members()}</Button
+						>
+					{/if}
+				{/snippet}
+				<span class="text-3xl font-[650] tabular-nums">{number(home.members.active)}</span>
+				<MonthBars months={home.members.months} label={m.home_widget_members()} show={number} />
+			</PageSection>
+		{:else if w === 'revenue' && home.revenue}
+			<PageSection title={m.home_widget_revenue()}>
+				{#snippet description()}{m.home_revenue_hint()}{/snippet}
+				{#snippet action()}
+					<Button size="sm" variant="ghost" href={resolve('/(app)/contabilita')}
+						>{m.nav_ledger()}</Button
+					>
+				{/snippet}
+				<dl class="flex flex-wrap gap-x-8 gap-y-2">
+					{#each [[m.home_revenue_month(), home.revenue.month_cents], [m.home_revenue_year(), home.revenue.year_cents]] as const as [label, cents] (label)}
+						<div>
+							<dt class="text-sm text-muted-foreground">{label}</dt>
+							<dd class="text-2xl font-[650] tabular-nums">{money(cents)}</dd>
+						</div>
+					{/each}
+				</dl>
+				<MonthBars months={home.revenue.months} label={m.home_widget_revenue()} show={money} />
+			</PageSection>
+		{:else if w === 'deadlines' && home.deadlines}
+			{@const d = home.deadlines}
+			<PageSection title={m.home_widget_deadlines()}>
+				{#if d.overdue_count === 0 && d.documents.length === 0}
+					<EmptyState title={m.home_no_deadlines()} />
+				{:else}
+					<ul class="-my-2 flex flex-col divide-y">
+						{#if d.overdue_count > 0}
+							<li>
+								<a
+									href={resolve('/(app)/scadenze')}
+									class="flex min-h-10 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
+								>
+									<span class="flex-1">{m.home_overdue()}</span>
+									<span class="tabular-nums">{money(d.overdue_cents)}</span>
+									<Badge>{d.overdue_count}</Badge>
+									<ChevronRightIcon class="text-muted-foreground" />
+								</a>
+							</li>
+						{/if}
+						{#each d.documents as doc (doc.document_type_id)}
+							<li class="flex min-h-10 flex-wrap items-center gap-2 py-2 text-sm">
+								<span class="flex-1">{doc.name}</span>
+								{#if doc.expired}<Badge variant="destructive"
+										>{m.home_expired({ count: doc.expired })}</Badge
+									>{/if}
+								{#if doc.expiring}<Badge variant="outline"
+										>{m.home_expiring({ count: doc.expiring })}</Badge
+									>{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</PageSection>
+		{:else if w === 'top_offers' && home.top_offers}
+			<PageSection title={m.home_widget_top_offers()}>
+				{#snippet description()}{m.home_top_hint()}{/snippet}
+				{#if home.top_offers.length}
+					<RankBars
+						rows={home.top_offers.map((o) => ({
+							id: o.offer_id,
+							name: o.name,
+							value: o.presences,
+							href: resolve('/(app)/offerte/[id]', { id: o.offer_id })
+						}))}
+					/>
+				{:else}
+					<EmptyState title={m.home_top_none()} />
+				{/if}
+			</PageSection>
+		{:else if w === 'enrolled_by_section' && home.enrolled_by_section}
+			<PageSection title={m.home_widget_enrolled_by_section()}>
+				{#if home.enrolled_by_section.length}
+					<RankBars
+						rows={home.enrolled_by_section.map((s) => ({
+							id: s.section_id,
+							name: s.name,
+							value: s.count
+						}))}
+					/>
+				{:else}
+					<EmptyState title={m.home_no_enrolled()} />
+				{/if}
 			</PageSection>
 		{:else if w === 'portal'}
 			<PageSection title={m.home_widget_portal()}>

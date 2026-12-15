@@ -42,7 +42,7 @@ pub enum Resend {
 pub fn resend_mode(template: &str) -> Resend {
     match template {
         "document-email" => Resend::Document,
-        "enrollments-digest" => Resend::No,
+        "enrollments-digest" | "announcement" => Resend::No,
         t if one_time(t) => Resend::No,
         _ => Resend::Copy,
     }

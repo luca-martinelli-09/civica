@@ -64,6 +64,10 @@
 		movements: m.exp_list_movements,
 		deductions: m.exp_list_deductions,
 		section_revenue: m.exp_list_section_revenue,
+		rasd_cards: m.exp_list_rasd_cards,
+		rasd_activities: m.exp_list_rasd_activities,
+		rasd_workers: m.exp_list_rasd_workers,
+		injuries: m.exp_list_injuries,
 		fiscal_documents: m.exp_list_fiscal_documents,
 		fiscal_series: m.exp_list_fiscal_series,
 		relationships: m.exp_list_relationships,
@@ -224,6 +228,7 @@
 				icon: ReceiptIcon,
 				kind: 'bool'
 			},
+			notified: { key: 'notified', label: m.rasd_notified(), icon: LinkIcon, kind: 'bool' },
 			period: {
 				key: 'period',
 				label: m.staff_period(),
