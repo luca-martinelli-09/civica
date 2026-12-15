@@ -349,6 +349,7 @@ pub mod portal_conduct;
 pub mod portal_conduct_acceptances;
 pub mod portal_consents;
 pub mod portal_contact_points;
+pub mod portal_custom_values;
 pub mod portal_document_files;
 pub mod portal_document_requests;
 pub mod portal_engagement_acknowledgements;

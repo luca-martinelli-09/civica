@@ -3,7 +3,7 @@
 use laravel::db::{self, col};
 use uuid::Uuid;
 
-use crate::actions::custom_fields::{FieldType, PrivacyClass, scope};
+use crate::actions::custom_fields::{FieldType, PortalAccess, PrivacyClass, scope};
 use crate::models;
 use crate::sql::Fetch as _;
 
@@ -27,6 +27,9 @@ pub struct FieldInput {
     pub read_roles: Vec<String>,
     #[serde(default = "crate::support::yes")]
     pub active: bool,
+    /// Nell'area riservata: `hidden` (predefinito), `read` o `edit`.
+    #[serde(default)]
+    pub portal: PortalAccess,
 }
 
 /// I gruppi attivi di un'entità: id, codice, entità, nome nella lingua e categoria dei beni.
@@ -59,11 +62,11 @@ pub async fn insert(
     // SQL: l'ordine è il successivo del gruppo
     crate::sql::query(
         "insert into custom_field_def (group_id, key, label_i18n, help_i18n, type, option_list_id, required,
-                                       privacy_class, read_roles, active,
+                                       privacy_class, read_roles, active, portal,
                                        sort)
          values ($1, $2, jsonb_build_object($3::text, $4::text),
                  case when $5::text is null then null else jsonb_build_object($3::text, $5::text) end,
-                 $6, $7, $8, $9, $10, $11,
+                 $6, $7, $8, $9, $10, $11, $12,
                  (select coalesce(max(sort), 0) + 1 from custom_field_def where group_id = $1))
          returning id",
     )
@@ -78,6 +81,7 @@ pub async fn insert(
     .bind(f.privacy_class)
     .bind(serde_json::json!(f.read_roles))
     .bind(f.active)
+    .bind(f.portal)
     .scalar_one()
     .await
 }
@@ -103,7 +107,7 @@ pub async fn update(
         "update custom_field_def set label_i18n = label_i18n || jsonb_build_object($2::text, $3::text),
                 help_i18n = case when $4::text is null then help_i18n - $2
                                  else coalesce(help_i18n, '{}') || jsonb_build_object($2::text, $4::text) end,
-                required = $5, privacy_class = $6, read_roles = $7, active = $8, option_list_id = coalesce($9, option_list_id)
+                required = $5, privacy_class = $6, read_roles = $7, active = $8, option_list_id = coalesce($9, option_list_id), portal = $10
          where id = $1",
     )
     .bind(id)
@@ -115,6 +119,7 @@ pub async fn update(
     .bind(serde_json::json!(f.read_roles))
     .bind(f.active)
     .bind(f.option_list_id)
+    .bind(f.portal)
     .exec()
     .await
 }

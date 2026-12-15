@@ -17,7 +17,7 @@ use crate::http::handlers::custom_fields::FieldSaved;
 use crate::models::{self, OptionListPolicy};
 
 #[laravel::input]
-#[derive(Serialize, utoipa::ToSchema)]
+#[derive(Clone, Serialize, utoipa::ToSchema)]
 pub struct OptionItem {
     pub code: String,
     pub label: String,

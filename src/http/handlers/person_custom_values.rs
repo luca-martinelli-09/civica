@@ -32,16 +32,15 @@ pub struct CustomValues {
 }
 
 /// I dati particolari della persona, decifrati.
-async fn special_values(
+pub(crate) async fn special_values(
     state: &AppState,
-    current: &CurrentAccount,
+    tenant: Uuid,
     person: &Person,
 ) -> Result<Map<String, Value>, AppError> {
     match &person.custom_special_enc {
         None => Ok(Map::new()),
         Some(enc) => {
-            let plain =
-                crypto::decrypt(&state.master_key, current.tenant.id, SPECIAL_CONTEXT, enc).await?;
+            let plain = crypto::decrypt(&state.master_key, tenant, SPECIAL_CONTEXT, enc).await?;
             serde_json::from_slice(&plain).map_err(|e| AppError::Internal(e.to_string()))
         }
     }
@@ -72,7 +71,7 @@ pub async fn show(
     let special = if special_keys.is_empty() {
         Map::new()
     } else {
-        special_values(&state, &current, &person).await?
+        special_values(&state, current.tenant.id, &person).await?
     };
     let mut values = Map::new();
     for f in &visible {
@@ -150,6 +149,19 @@ pub async fn update(
         };
         target.insert(key, value);
     }
+    write(&state, current.tenant.id, person, common, special).await?;
+    Ok(NoContent)
+}
+
+/// Scrive valori già controllati: i comuni nel jsonb della persona (`null` toglie la chiave), i
+/// particolari cifrati con la chiave dell'ente.
+pub(crate) async fn write(
+    state: &AppState,
+    tenant: Uuid,
+    person: Uuid,
+    common: Map<String, Value>,
+    special: Map<String, Value>,
+) -> Result<(), AppError> {
     if !common.is_empty() {
         // le chiavi con null si tolgono, le altre si sostituiscono
         let common = Value::Object(common);
@@ -158,12 +170,12 @@ pub async fn update(
             .update_values(values! { custom: db::raw!("jsonb_strip_nulls(custom || {common})") })
             .await?;
         if updated == 0 {
-            return Err(AppError::NotFound.into());
+            return Err(AppError::NotFound);
         }
     }
     if !special.is_empty() {
         let mut current_values =
-            special_values(&state, &current, &Person::find_or_fail(person).await?).await?;
+            special_values(state, tenant, &Person::find_or_fail(person).await?).await?;
         for (k, v) in special {
             if v.is_null() {
                 current_values.remove(&k);
@@ -173,17 +185,11 @@ pub async fn update(
         }
         let plain =
             serde_json::to_vec(&current_values).map_err(|e| AppError::Internal(e.to_string()))?;
-        let enc = crypto::encrypt(
-            &state.master_key,
-            current.tenant.id,
-            SPECIAL_CONTEXT,
-            &plain,
-        )
-        .await?;
+        let enc = crypto::encrypt(&state.master_key, tenant, SPECIAL_CONTEXT, &plain).await?;
         update!(Person::query().filter(Person::id.eq(person)) {
             custom_special_enc: enc,
         })
         .await?;
     }
-    Ok(NoContent)
+    Ok(())
 }

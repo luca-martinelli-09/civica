@@ -8135,6 +8135,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/people/{person}/custom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I campi personalizzati che la famiglia vede di una sua persona, raggruppati, con i valori.
+         *     Basta l'accesso; la lettura di dati particolari resta nell'audit.
+         */
+        get: operations["portal_custom_values.show"];
+        /**
+         * Cambia i campi personalizzati in `edit` di sé o di un figlio che si può iscrivere; solo i
+         *     campi da cambiare, `null` toglie il valore.
+         */
+        put: operations["portal_custom_values.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/people/{person}/documents": {
         parameters: {
             query?: never;
@@ -13653,6 +13677,8 @@ export interface components {
             label: string;
             /** Format: uuid */
             option_list_id?: string | null;
+            /** @description Nell'area riservata: `hidden` (predefinito), `read` o `edit`. */
+            portal: components["schemas"]["PortalAccess"];
             privacy_class: components["schemas"]["PrivacyClass"];
             /** @description Codici dei ruoli che vedono e modificano il campo (`restricted`, `special`). */
             read_roles: string[];
@@ -13691,6 +13717,8 @@ export interface components {
             label: string;
             /** Format: uuid */
             option_list_id?: string | null;
+            /** @description Nell'area riservata: `hidden` (predefinito), `read` o `edit`. */
+            portal?: components["schemas"]["PortalAccess"];
             privacy_class: components["schemas"]["PrivacyClass"];
             read_roles?: string[];
             required?: boolean;
@@ -15345,6 +15373,8 @@ export interface components {
             id: string;
         };
         Notification: {
+            /** @description Il testo intero, per leggerlo tutto nell'app; vuoto se non si compone più. */
+            body: string;
             /** @description Il testo, accorciato. */
             excerpt: string;
             /** Format: uuid */
@@ -17043,6 +17073,11 @@ export interface components {
             /** Format: uuid */
             person_id: string;
         };
+        /**
+         * @description Che cosa ne fa la famiglia nell'area riservata.
+         * @enum {string}
+         */
+        PortalAccess: "hidden" | "read" | "edit";
         PortalBooking: {
             booking: components["schemas"]["Booking"];
             /** @description Il modulo dello spazio, per le etichette delle risposte. */
@@ -17099,6 +17134,12 @@ export interface components {
             label?: string | null;
             value: string;
         };
+        PortalCustom: {
+            /** @description I gruppi con almeno un campo visibile alla famiglia. */
+            groups: components["schemas"]["PortalFieldGroup"][];
+            /** @description I valori di quei campi, per chiave. */
+            values: Record<string, never>;
+        };
         PortalDetail: {
             charges: components["schemas"]["Charge"][];
             enrollments: components["schemas"]["PortalEnrollment"][];
@@ -17137,6 +17178,27 @@ export interface components {
             offer_id: string;
             offer_name: string;
             status: string;
+        };
+        PortalField: {
+            /** @description Chi accede lo può cambiare: campo `edit` e persona di cui cambia i dati. */
+            editable: boolean;
+            help?: string | null;
+            /** Format: uuid */
+            id: string;
+            key: string;
+            label: string;
+            /** Format: uuid */
+            option_list_id?: string | null;
+            /** @description Le voci attive dei campi a scelta, in ordine. */
+            options: components["schemas"]["OptionItem"][];
+            required: boolean;
+            type: components["schemas"]["FieldType"];
+        };
+        PortalFieldGroup: {
+            fields: components["schemas"]["PortalField"][];
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         PortalOffer: {
             /**
@@ -17214,6 +17276,7 @@ export interface components {
             phone?: string | null;
             postal_code?: string | null;
             province?: string | null;
+            sex?: null | components["schemas"]["Sex"];
             street?: string | null;
             tax_code?: string | null;
         };
@@ -17238,6 +17301,7 @@ export interface components {
             phone?: string | null;
             postal_code?: string | null;
             province?: string | null;
+            sex?: null | components["schemas"]["Sex"];
             street?: string | null;
             /** @description `null` svuota; controllato come nel gestionale (formato e coerenza con nascita e sesso). */
             tax_code?: string | null;
@@ -37893,6 +37957,85 @@ export interface operations {
                 };
             };
             /** @description `portal.not_editable` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_custom_values.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalCustom"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_custom_values.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomUpdate"];
+            };
+        };
+        responses: {
+            /** @description Salvati */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `custom.value_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `portal.not_editable`; `auth.forbidden`: campo che la famiglia non cambia */
             403: {
                 headers: {
                     [name: string]: unknown;

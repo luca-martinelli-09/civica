@@ -3,6 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
+	import { changedValues } from '#lib/components/party/custom-field-sections.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
@@ -11,13 +13,14 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { countries, flag } from '#lib/countries.js';
+	import { portalLists } from '#lib/custom-fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { saveProfile } from '../profile.js';
 	import type { PageProps } from './$types';
 
 	/**
 	 * Modifica dei dati di una persona della famiglia (anagrafica, email e telefono principali,
-	 * residenza) in un'unica pagina, come la scheda della persona nel back-office: sezioni in card,
+	 * residenza, campi personalizzati che la famiglia cambia) in un'unica pagina, come la scheda della persona nel back-office: sezioni in card,
 	 * paesi con la bandierina, Annulla e Salva in fondo.
 	 */
 	let { data }: PageProps = $props();
@@ -46,6 +49,12 @@
 		province: text(p.province),
 		country: p.country || 'IT'
 	});
+
+	// i gruppi con almeno un campo da cambiare; gli altri campi del gruppo restano disabilitati
+	const groups = $derived(data.custom.groups.filter((g) => g.fields.some((f) => f.editable)));
+	const lists = $derived(portalLists(data.custom.groups));
+	// svelte-ignore state_referenced_locally
+	let custom = $state<Record<string, unknown>>({ ...data.custom.values });
 
 	const countryList = countries().map((c) => ({
 		value: c.code,
@@ -85,8 +94,8 @@
 		}
 	}
 
-	const save = () =>
-		saveProfile(p, {
+	async function save() {
+		await saveProfile(p, {
 			first_name: form.first_name.trim(),
 			last_name: form.last_name.trim(),
 			tax_code: orNull(form.tax_code.toUpperCase()),
@@ -103,6 +112,13 @@
 			province: orNull(form.province.toUpperCase()),
 			country: form.country
 		});
+		const values = changedValues(custom, data.custom.values);
+		if (Object.keys(values).length)
+			await api(`/portal/people/${p.person.id}/custom`, {
+				method: 'PUT',
+				body: { values } satisfies Schemas['CustomUpdate']
+			});
+	}
 </script>
 
 <svelte:head><title>{m.portal_data_edit()} · {data.site.name}</title></svelte:head>
@@ -114,7 +130,7 @@
 		{ label: m.portal_nav_profile(), href: resolve('/portale/profilo') },
 		{ label: m.portal_data_title(), href: back }
 	]}
-	value={form}
+	value={{ form, custom }}
 	onsubmit={save}
 >
 	<FormSection title={m.portal_data_identity()} columns={1}>
@@ -261,4 +277,10 @@
 			</Field.Field>
 		</Field.FieldGroup>
 	</FormSection>
+
+	{#each groups as g (g.id)}
+		<FormSection title={g.name} columns={1}>
+			<CustomFieldInputs fields={g.fields} {lists} bind:form={custom} prefix="cf-{g.id}" />
+		</FormSection>
+	{/each}
 </FormPage>

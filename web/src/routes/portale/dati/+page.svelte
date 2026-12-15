@@ -7,6 +7,7 @@
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { countryName, flag } from '#lib/countries.js';
+	import { customValue, portalLists } from '#lib/custom-fields.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
@@ -23,6 +24,9 @@
 	const name = $derived(p ? `${p.person.first_name} ${p.person.last_name}` : '');
 
 	const edit = $derived(p ? `${resolve('/portale/dati/modifica')}?persona=${p.person.id}` : '');
+
+	const custom = $derived(data.custom);
+	const lists = $derived(custom ? portalLists(custom.groups) : []);
 
 	const country = (code?: string | null) => (code ? `${flag(code)} ${countryName(code)}` : null);
 
@@ -108,6 +112,17 @@
 			]}
 		/>
 	</PageSection>
+
+	{#each custom?.groups ?? [] as g (g.id)}
+		<PageSection title={g.name}>
+			<DescList
+				items={g.fields.map((f) => ({
+					label: f.label,
+					value: customValue(f, custom?.values[f.key], lists)
+				}))}
+			/>
+		</PageSection>
+	{/each}
 
 	<ConsentsCard profile={p} />
 

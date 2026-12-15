@@ -30528,6 +30528,121 @@
         ]
       }
     },
+    "/portal/people/{person}/custom": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "I campi personalizzati che la famiglia vede di una sua persona, raggruppati, con i valori.\nBasta l'accesso; la lettura di dati particolari resta nell'audit.",
+        "operationId": "portal_custom_values.show",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalCustom"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Cambia i campi personalizzati in `edit` di sé o di un figlio che si può iscrivere; solo i\ncampi da cambiare, `null` toglie il valore.",
+        "operationId": "portal_custom_values.update",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvati"
+          },
+          "400": {
+            "description": "`custom.value_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.not_editable`; `auth.forbidden`: campo che la famiglia non cambia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/people/{person}/documents": {
       "get": {
         "tags": [
@@ -47962,7 +48077,8 @@
           "required",
           "privacy_class",
           "read_roles",
-          "active"
+          "active",
+          "portal"
         ],
         "properties": {
           "active": {
@@ -47994,6 +48110,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "portal": {
+            "$ref": "#/components/schemas/PortalAccess",
+            "description": "Nell'area riservata: `hidden` (predefinito), `read` o `edit`."
           },
           "privacy_class": {
             "$ref": "#/components/schemas/PrivacyClass"
@@ -48114,6 +48234,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "portal": {
+            "$ref": "#/components/schemas/PortalAccess",
+            "description": "Nell'area riservata: `hidden` (predefinito), `read` o `edit`."
           },
           "privacy_class": {
             "$ref": "#/components/schemas/PrivacyClass"
@@ -53038,10 +53162,15 @@
           "template",
           "subject",
           "excerpt",
+          "body",
           "queued_at",
           "unread"
         ],
         "properties": {
+          "body": {
+            "type": "string",
+            "description": "Il testo intero, per leggerlo tutto nell'app; vuoto se non si compone più."
+          },
           "excerpt": {
             "type": "string",
             "description": "Il testo, accorciato."
@@ -58095,6 +58224,15 @@
           }
         }
       },
+      "PortalAccess": {
+        "type": "string",
+        "description": "Che cosa ne fa la famiglia nell'area riservata.",
+        "enum": [
+          "hidden",
+          "read",
+          "edit"
+        ]
+      },
       "PortalBooking": {
         "type": "object",
         "required": [
@@ -58278,6 +58416,26 @@
           }
         }
       },
+      "PortalCustom": {
+        "type": "object",
+        "required": [
+          "groups",
+          "values"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalFieldGroup"
+            },
+            "description": "I gruppi con almeno un campo visibile alla famiglia."
+          },
+          "values": {
+            "type": "object",
+            "description": "I valori di quei campi, per chiave."
+          }
+        }
+      },
       "PortalDetail": {
         "type": "object",
         "required": [
@@ -58420,6 +58578,83 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PortalField": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "label",
+          "type",
+          "required",
+          "options",
+          "editable"
+        ],
+        "properties": {
+          "editable": {
+            "type": "boolean",
+            "description": "Chi accede lo può cambiare: campo `edit` e persona di cui cambia i dati."
+          },
+          "help": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "option_list_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionItem"
+            },
+            "description": "Le voci attive dei campi a scelta, in ordine."
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          }
+        }
+      },
+      "PortalFieldGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalField"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -58659,6 +58894,16 @@
               "null"
             ]
           },
+          "sex": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Sex"
+              }
+            ]
+          },
           "street": {
             "type": [
               "string",
@@ -58746,6 +58991,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "sex": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Sex",
+                "description": "`null` svuota; con il codice fiscale, se manca si legge da lì e se c'è deve coincidere."
+              }
             ]
           },
           "street": {

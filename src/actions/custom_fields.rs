@@ -93,6 +93,28 @@ pub enum PrivacyClass {
     Special,
 }
 
+/// Che cosa ne fa la famiglia nell'area riservata.
+#[derive(
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    laravel::prelude::Enum,
+    sqlx::Type,
+    utoipa::ToSchema,
+)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum PortalAccess {
+    #[default]
+    Hidden,
+    Read,
+    Edit,
+}
+
 #[derive(Clone, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct FieldDef {
     pub id: Uuid,
@@ -110,6 +132,8 @@ pub struct FieldDef {
     #[sqlx(json)]
     pub read_roles: Vec<String>,
     pub active: bool,
+    /// Nell'area riservata: `hidden` (predefinito), `read` o `edit`.
+    pub portal: PortalAccess,
 }
 
 /// I campi delle persone.
@@ -134,7 +158,7 @@ pub(crate) async fn defs_of(locale: &str, entity: &str) -> Result<Vec<FieldDef>,
     Ok(crate::sql::query_built(&format!(
         "select d.id, d.group_id, d.key, {LABEL} as label,
                 coalesce(d.help_i18n ->> $1, d.help_i18n ->> 'it') as help, d.type, d.option_list_id, d.required,
-                d.privacy_class, d.read_roles, d.active
+                d.privacy_class, d.read_roles, d.active, d.portal
          from custom_field_def d join custom_field_group g on g.tenant_id = d.tenant_id and g.id = d.group_id
          where g.entity = any($2)
          order by d.sort, d.key"

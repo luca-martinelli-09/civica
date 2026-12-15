@@ -1,25 +1,28 @@
 <script lang="ts">
-	import type { Schemas } from '#lib/api.js';
+	import type { CustomField, CustomList } from '#lib/custom-fields.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 
-	/** Gli input dei campi personalizzati (persone o rapporti), con i valori in `form`. */
+	/**
+	 * Gli input dei campi personalizzati (persone o rapporti), con i valori in `form`; un campo con
+	 * `editable: false` resta disabilitato.
+	 */
 	let {
 		fields,
 		lists,
 		form = $bindable(),
 		prefix = 'cf'
 	}: {
-		fields: Schemas['FieldDef'][];
-		lists: Schemas['OptionList'][];
+		fields: CustomField[];
+		lists: CustomList[];
 		form: Record<string, unknown>;
 		prefix?: string;
 	} = $props();
 
-	const items = (f: Schemas['FieldDef']) =>
+	const items = (f: CustomField) =>
 		lists.find((l) => l.id === f.option_list_id)?.items.filter((i) => i.active !== false) ?? [];
 
 	function toggle(key: string, code: string, on: boolean) {
@@ -35,6 +38,7 @@
 			<Field.Field orientation="horizontal">
 				<Checkbox
 					{id}
+					disabled={f.editable === false}
 					checked={form[f.key] === true}
 					onCheckedChange={(on) => (form[f.key] = on)}
 				/>
@@ -48,6 +52,7 @@
 						<Field.Field orientation="horizontal">
 							<Checkbox
 								id="{id}-{item.code}"
+								disabled={f.editable === false}
 								checked={((form[f.key] as string[]) ?? []).includes(item.code)}
 								onCheckedChange={(on) => toggle(f.key, item.code, on)}
 							/>
@@ -64,6 +69,7 @@
 				{#if f.type === 'long_text'}
 					<Textarea
 						{id}
+						disabled={f.editable === false}
 						rows={3}
 						value={(form[f.key] as string) ?? ''}
 						oninput={(e) => (form[f.key] = e.currentTarget.value)}
@@ -71,6 +77,7 @@
 				{:else if f.type === 'choice'}
 					<Choice
 						{id}
+						disabled={f.editable === false}
 						items={[
 							{ value: '', label: '—' },
 							...items(f).map((item) => ({ value: item.code, label: item.label }))
@@ -81,6 +88,7 @@
 				{:else}
 					<Input
 						{id}
+						disabled={f.editable === false}
 						type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
 						required={f.required}
 						value={form[f.key] == null ? '' : String(form[f.key])}

@@ -63,6 +63,14 @@
 		['restricted', m.privacy_restricted],
 		['special', m.privacy_special]
 	];
+	const portalModes: [Schemas['PortalAccess'], () => string][] = [
+		['hidden', m.field_portal_hidden],
+		['read', m.field_portal_read],
+		['edit', m.field_portal_edit]
+	];
+	// l'area riservata mostra i campi delle persone: non quelli delle sole organizzazioni
+	const forPeople = (groupId: string) =>
+		entity === 'party' && groups.find((g) => g.id === groupId)?.entity !== 'organization';
 	// i dati particolari stanno solo sulle persone: nei gruppi delle sole persone
 	const peopleOnly = (groupId: string) =>
 		entity === 'party' && groups.find((g) => g.id === groupId)?.entity === 'person';
@@ -82,7 +90,7 @@
 	let editing = $state<string | null>(null);
 	let keyTouched = $state(false);
 	let classTouched = $state(false);
-	type Form = Schemas['FieldInput'] & { read_roles: string[] };
+	type Form = Schemas['FieldInput'] & { read_roles: string[]; portal: Schemas['PortalAccess'] };
 	let form = $state<Form>(blank(''));
 	const classes = $derived(
 		peopleOnly(form.group_id) ? allClasses : allClasses.filter(([k]) => k !== 'special')
@@ -99,7 +107,8 @@
 			required: false,
 			privacy_class: 'common',
 			read_roles: [],
-			active: true
+			active: true,
+			portal: 'hidden'
 		};
 	}
 
@@ -359,6 +368,17 @@
 			/>
 			<Field.FieldDescription>{m.field_privacy_hint()}</Field.FieldDescription>
 		</Field.Field>
+		{#if forPeople(form.group_id)}
+			<Field.Field>
+				<Field.FieldLabel for="{entity}-field-portal">{m.field_portal()}</Field.FieldLabel>
+				<Choice
+					id="{entity}-field-portal"
+					items={portalModes.map(([value, label]) => ({ value, label: label() }))}
+					bind:value={form.portal}
+				/>
+				<Field.FieldDescription>{m.field_portal_hint()}</Field.FieldDescription>
+			</Field.Field>
+		{/if}
 		{#if form.privacy_class !== 'common'}
 			<Field.FieldSet>
 				<Field.FieldLegend variant="label">{m.field_read_roles()}</Field.FieldLegend>
