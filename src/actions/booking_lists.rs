@@ -56,12 +56,16 @@ pub struct ListQuery {
     pub tag: Option<String>,
 }
 
-/// Le prenotazioni del periodo coi filtri.
-pub async fn between(locale: &str, q: &ListQuery) -> Result<Vec<Booking>, AppError> {
+/// Le prenotazioni del periodo coi filtri; `people` al posto di `person_id` per più persone.
+pub async fn between(
+    locale: &str,
+    q: &ListQuery,
+    people: Option<Vec<Uuid>>,
+) -> Result<Vec<Booking>, AppError> {
     // SQL: la query delle prenotazioni, coi tag (jsonb) di prenotazione e spazio
     Ok(crate::sql::query_built(&format!(
         "{} where b.starts_at < $3 and b.ends_at > $2 and ($4::uuid is null or b.space_id = $4)
-                      and ($5::uuid is null or b.person_id = $5) and ($6 or b.status not in ('cancelled', 'rejected'))
+                      and ($5::uuid[] is null or b.person_id = any($5)) and ($6 or b.status not in ('cancelled', 'rejected'))
                       and ($7::text is null or s.kind = $7)
                       and ($8::text is null or b.tags @> jsonb_build_array($8::text) or s.tags @> jsonb_build_array($8::text))
          order by b.starts_at",
@@ -71,7 +75,7 @@ pub async fn between(locale: &str, q: &ListQuery) -> Result<Vec<Booking>, AppErr
     .bind(to_utc(q.from))
     .bind(to_utc(q.to))
     .bind(q.space_id)
-    .bind(q.person_id)
+    .bind(people.or(q.person_id.map(|p| vec![p])))
     .bind(q.closed)
     .bind(&q.kind)
     .bind(q.tag.as_deref().map(|t| t.trim().to_lowercase())).all()

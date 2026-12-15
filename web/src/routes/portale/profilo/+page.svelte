@@ -51,7 +51,7 @@
 
 <RequestsCard />
 
-<LoansCard />
+<LoansCard family={data.family} />
 
 <SafeguardingCard />
 

@@ -122,7 +122,7 @@
 	{#snippet description()}{m.rem_upcoming_hint({ days: data.ahead })}{/snippet}
 	<DataTable
 		rows={data.upcoming}
-		key={(r) => `${r.on} ${r.template} ${r.person_id} ${r.subject} ${r.due_date}`}
+		key={(r) => String(data.upcoming.indexOf(r))}
 		name={(r) => r.person_name}
 		label={m.rem_upcoming()}
 		columns={[

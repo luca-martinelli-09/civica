@@ -13,21 +13,21 @@
 
 	/** I beni in consegna alla famiglia (cosa, da quando, fino a quando, la cauzione) e le richieste
 	 * di un bene alla segreteria, con l'esito. */
+	let { family }: { family: Schemas['PortalPerson'][] } = $props();
+
 	let loans = $state<Schemas['Loan'][]>([]);
 	let requests = $state<Schemas['LoanRequest'][]>([]);
 	let categories = $state<Schemas['RequestableCategory'][]>([]);
-	let family = $state<Schemas['PortalPerson'][]>([]);
 	let asking = $state(false);
 	let form = $state({ person: '', category: '', note: '' });
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 
 	async function load() {
-		[loans, requests, categories, family] = await Promise.all([
+		[loans, requests, categories] = await Promise.all([
 			api<Schemas['Loan'][]>('/portal/asset-loans'),
 			api<Schemas['LoanRequest'][]>('/portal/loan-requests'),
-			api<Schemas['RequestableCategory'][]>('/portal/asset-categories'),
-			api<Schemas['PortalPerson'][]>('/portal/family')
+			api<Schemas['RequestableCategory'][]>('/portal/asset-categories')
 		]);
 	}
 	let loadError = $state<string | null>(null);

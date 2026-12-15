@@ -215,6 +215,6 @@ pub async fn index(
         let person = q.person_id.ok_or(AppError::Forbidden(PAYMENT_RECORD))?;
         may_book(&current, person).await?;
     }
-    let rows = booking_lists::between(&current.tenant.default_locale, &q).await?;
+    let rows = booking_lists::between(&current.tenant.default_locale, &q, None).await?;
     Ok(Json(rows))
 }

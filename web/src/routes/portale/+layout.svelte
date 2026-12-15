@@ -7,6 +7,7 @@
 	import { applyAccountLanguage } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
+	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { formView } from '#lib/form-view.svelte.js';
 	import FamilyAvatar from './family-avatar.svelte';
 	import { isActive, items, more } from './nav.js';
@@ -20,6 +21,8 @@
 	const me = $derived(
 		self ?? { id: data.me.account_id, first_name: data.me.first_name, last_name: data.me.last_name }
 	);
+	// un campanello solo: quello della testata del telefono o quello del menu del computer
+	const mobile = new IsMobile();
 	const bar = [...items.filter((i) => i.bar), more];
 	const link =
 		'outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset';
@@ -50,7 +53,7 @@
 				>
 				<span class="line-clamp-2 text-sm leading-tight font-semibold">{data.site.name}</span>
 			</a>
-			<NotificationBell />
+			{#if !mobile.current}<NotificationBell />{/if}
 		</div>
 		<nav aria-label={m.portal_nav()} class="flex flex-col gap-0.5">
 			{#each items as i (i.href)}
@@ -97,7 +100,7 @@
 				href={resolve('/portale')}
 				class={cn('min-w-0 flex-1 truncate rounded-sm font-[650]', link)}>{data.site.name}</a
 			>
-			<NotificationBell />
+			{#if mobile.current}<NotificationBell />{/if}
 			<a
 				href={resolve('/portale/profilo')}
 				aria-label={m.portal_nav_profile()}

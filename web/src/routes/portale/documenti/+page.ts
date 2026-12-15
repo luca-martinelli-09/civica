@@ -6,15 +6,16 @@ import type { PageLoad } from './$types';
  * simili) e quelli a scadenza registrati dalla famiglia (certificati).
  */
 export const load: PageLoad = async ({ fetch, parent }) => {
-	const { family } = await parent();
-	const docs = await Promise.all(
-		family.map(async (p) => {
-			const [documents, issued] = await Promise.all([
-				api<Schemas['PortalDocuments']>(`/portal/people/${p.id}/documents`, { fetch }),
-				api<Schemas['IssuedDocument'][]>(`/portal/people/${p.id}/issued-documents`, { fetch })
-			]);
-			return { person: p, documents, issued };
+	const [{ family }, { people, types }] = await Promise.all([
+		parent(),
+		api<Schemas['FamilyDocuments']>('/portal/documents', { fetch })
+	]);
+	return {
+		docs: people.flatMap((d) => {
+			const person = family.find((p) => p.id === d.person_id);
+			return person
+				? [{ person, documents: { documents: d.documents, types }, issued: d.issued }]
+				: [];
 		})
-	);
-	return { docs };
+	};
 };

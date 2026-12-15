@@ -31004,6 +31004,64 @@
         ]
       }
     },
+    "/portal/bookings": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Le prenotazioni di un periodo di tutta la famiglia, in una risposta. Basta l'accesso.",
+        "operationId": "portal_bookings.index",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "closed",
+            "in": "query",
+            "description": "Anche le annullate e le rifiutate.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Booking"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/bookings/{booking}": {
       "get": {
         "tags": [
@@ -31243,6 +31301,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/documents": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "I documenti di tutta la famiglia, in una risposta. Basta l'accesso.",
+        "operationId": "portal_documents.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyDocuments"
                 }
               }
             }
@@ -31626,6 +31710,55 @@
         ]
       }
     },
+    "/portal/lessons": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Le lezioni di un periodo di tutta la famiglia, in una risposta. Basta l'accesso.",
+        "operationId": "portal_lessons.index",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FamilyPersonLessons"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/loan-requests": {
       "get": {
         "tags": [
@@ -31945,6 +32078,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/people": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Iscrizioni, rate e incassi di tutta la famiglia, in una risposta. Basta l'accesso.",
+        "operationId": "portal_people.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalDetail"
+                  }
                 }
               }
             }
@@ -50654,6 +50816,28 @@
           }
         }
       },
+      "FamilyDocuments": {
+        "type": "object",
+        "required": [
+          "people",
+          "types"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FamilyPersonDocuments"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalDocumentType"
+            },
+            "description": "Tipi che la famiglia può registrare."
+          }
+        }
+      },
       "FamilyLesson": {
         "type": "object",
         "required": [
@@ -50788,6 +50972,53 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "FamilyPersonDocuments": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "documents",
+          "issued"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonDocument"
+            },
+            "description": "Documenti a scadenza (certificato medico…), col semaforo."
+          },
+          "issued": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssuedDocument"
+            },
+            "description": "Documenti emessi dalla segreteria, con le firme dei tutori."
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FamilyPersonLessons": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "lessons"
+        ],
+        "properties": {
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FamilyLesson"
+            }
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

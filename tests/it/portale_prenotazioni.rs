@@ -135,6 +135,38 @@ async fn dettaglio_proprio_altrui_404_e_annullo_con_la_regola(app: laravel::Appl
     .await;
     assert_eq!(r.status, 404, "{}", r.body);
 
+    // le letture di tutta la famiglia: solo i suoi dati, come quelle di una persona
+    let today = tenancy::today_offline();
+    let range = format!(
+        "from={today}T00:00:00Z&to={}T00:00:00Z",
+        today + chrono::Duration::days(30)
+    );
+    let all = ok(call(
+        &ctx,
+        &m,
+        "GET",
+        &format!("/api/portal/bookings?{range}"),
+        None,
+    )
+    .await);
+    assert_eq!(all.as_array().unwrap().len(), 1, "{all}");
+    assert_eq!(all[0]["id"], id);
+    let people = ok(call(&ctx, &m, "GET", "/api/portal/people", None).await);
+    let one = ok(call(&ctx, &m, "GET", &format!("/api/portal/people/{mom}"), None).await);
+    assert_eq!(people, json!([one]));
+    let docs = ok(call(&ctx, &m, "GET", "/api/portal/documents", None).await);
+    assert_eq!(docs["people"].as_array().unwrap().len(), 1, "{docs}");
+    assert_eq!(docs["people"][0]["person_id"], mom.as_str());
+    let lessons = ok(call(
+        &ctx,
+        &m,
+        "GET",
+        &format!("/api/portal/lessons?{range}"),
+        None,
+    )
+    .await);
+    assert_eq!(lessons, json!([{"person_id": mom, "lessons": []}]));
+
     // la segreteria incassa: il pagamento si vede nel dettaglio, anche dopo l'annullo
     let money = ok(call(&ctx, &m, "GET", &format!("/api/portal/people/{mom}"), None).await);
     let r = call(

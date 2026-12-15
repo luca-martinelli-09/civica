@@ -73,6 +73,12 @@ async fn i_miei_dati_nel_portale(app: laravel::Application) {
     let (images, privacy) = (&notices[0], &notices[1]);
 
     let marta = account_for(&ctx, &c, &mom, "marta.bassi@example.org").await;
+    // le letture di tutta la famiglia: lei e i due minori, mai l'estraneo
+    for path in ["/api/portal/people", "/api/portal/documents"] {
+        let body = ok(call(&ctx, &marta, "GET", path, None).await).to_string();
+        assert!([&mom, &kid, &nephew].iter().all(|p| body.contains(*p)));
+        assert!(!body.contains(&stranger), "{path}");
+    }
     let go = |method: &'static str, path: String, body: Option<Value>| {
         let (ctx, marta) = (&ctx, marta.clone());
         async move { call(ctx, &marta, method, &path, body).await }

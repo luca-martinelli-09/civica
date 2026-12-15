@@ -19,11 +19,16 @@ pub async fn index(
     Params(person): Params<Uuid>,
 ) -> laravel::Result<Json<Vec<IssuedDocument>>> {
     visible(current.person_id, person).await?;
+    Ok(Json(signed(person).await?))
+}
+
+/// I documenti emessi alla persona, con le firme.
+pub(crate) async fn signed(person: Uuid) -> laravel::Result<Vec<IssuedDocument>> {
     let mut rows = list(person).await?;
     for d in &mut rows {
         d.signatures =
             signatures::of_subject("issued_document", d.id, person, d.signature_rule.take())
                 .await?;
     }
-    Ok(Json(rows))
+    Ok(rows)
 }

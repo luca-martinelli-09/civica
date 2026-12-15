@@ -53,6 +53,6 @@ export async function payRates(dialog: PayDialog, ids: string[]) {
 	await dialog.ask(options, (method) => checkout(ids, method));
 }
 
-/** I dettagli (iscrizioni, rate, incassi) di ogni persona della famiglia. */
-export const details = (family: Schemas['PortalPerson'][], fetch: typeof globalThis.fetch) =>
-	Promise.all(family.map((p) => api<Schemas['PortalDetail']>(`/portal/people/${p.id}`, { fetch })));
+/** I dettagli (iscrizioni, rate, incassi) di tutta la famiglia. */
+export const details = (fetch: typeof globalThis.fetch) =>
+	api<Schemas['PortalDetail'][]>('/portal/people', { fetch });

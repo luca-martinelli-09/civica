@@ -4,9 +4,8 @@ import { details } from '../../rate.js';
 import type { PageLoad } from './$types';
 
 /** Un'iscrizione della famiglia (le altre sono 404), con la persona, le rate e le prossime lezioni. */
-export const load: PageLoad = async ({ fetch, params, parent }) => {
-	const { family } = await parent();
-	const people = await details(family, fetch);
+export const load: PageLoad = async ({ fetch, params }) => {
+	const people = await details(fetch);
 	const detail = people.find((d) => d.enrollments.some((e) => e.id === params.id));
 	if (!detail) error(404);
 	const enrollment = detail.enrollments.find((e) => e.id === params.id)!;

@@ -8088,6 +8088,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le prenotazioni di un periodo di tutta la famiglia, in una risposta. Basta l'accesso. */
+        get: operations["portal_bookings.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/bookings/{booking}": {
         parameters: {
             query?: never;
@@ -8180,6 +8197,23 @@ export interface paths {
          *     uguale ancora in attesa basta: la seconda è rifiutata. Basta l'accesso.
          */
         post: operations["portal_document_requests.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I documenti di tutta la famiglia, in una risposta. Basta l'accesso. */
+        get: operations["portal_documents.index"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8312,6 +8346,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le lezioni di un periodo di tutta la famiglia, in una risposta. Basta l'accesso. */
+        get: operations["portal_lessons.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/loan-requests": {
         parameters: {
             query?: never;
@@ -8423,6 +8474,23 @@ export interface paths {
          *     causale per il bonifico. Basta l'accesso.
          */
         get: operations["portal_payment_options.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Iscrizioni, rate e incassi di tutta la famiglia, in una risposta. Basta l'accesso. */
+        get: operations["portal_people.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14354,6 +14422,11 @@ export interface components {
             /** @description Di chi è tutore questa persona. */
             wards: components["schemas"]["FamilyLink"][];
         };
+        FamilyDocuments: {
+            people: components["schemas"]["FamilyPersonDocuments"][];
+            /** @description Tipi che la famiglia può registrare. */
+            types: components["schemas"]["PortalDocumentType"][];
+        };
         FamilyLesson: {
             /** @description La presenza di questa persona, se registrata. */
             attendance?: string | null;
@@ -14393,6 +14466,19 @@ export interface components {
             valid_from: string;
             /** Format: date */
             valid_to?: string | null;
+        };
+        FamilyPersonDocuments: {
+            /** @description Documenti a scadenza (certificato medico…), col semaforo. */
+            documents: components["schemas"]["PersonDocument"][];
+            /** @description Documenti emessi dalla segreteria, con le firme dei tutori. */
+            issued: components["schemas"]["IssuedDocument"][];
+            /** Format: uuid */
+            person_id: string;
+        };
+        FamilyPersonLessons: {
+            lessons: components["schemas"]["FamilyLesson"][];
+            /** Format: uuid */
+            person_id: string;
         };
         FamilySignup: {
             email: string;
@@ -39642,6 +39728,30 @@ export interface operations {
             };
         };
     };
+    "portal_bookings.index": {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description Anche le annullate e le rifiutate. */
+                closed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"][];
+                };
+            };
+        };
+    };
     "portal_bookings.show": {
         parameters: {
             query?: never;
@@ -39814,6 +39924,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_documents.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyDocuments"];
                 };
             };
         };
@@ -40080,6 +40209,28 @@ export interface operations {
             };
         };
     };
+    "portal_lessons.index": {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyPersonLessons"][];
+                };
+            };
+        };
+    };
     "portal_loan_requests.index": {
         parameters: {
             query?: never;
@@ -40301,6 +40452,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_people.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalDetail"][];
                 };
             };
         };

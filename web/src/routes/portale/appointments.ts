@@ -1,5 +1,5 @@
 import { resolve } from '$app/paths';
-import type { Schemas } from '#lib/api.js';
+import { api, type Schemas } from '#lib/api.js';
 import { bookingOpen } from '#lib/booking.js';
 
 /** Un impegno della famiglia nel calendario: una lezione del registro o una prenotazione. */
@@ -14,6 +14,15 @@ export type Appointment = {
 };
 
 export type Lesson = Schemas['FamilyLesson'] & { person_id: string };
+
+/** Le lezioni di tutta la famiglia in un periodo, ognuna con la sua persona. */
+export const familyLessons = (from: Date, to: Date, fetch: typeof globalThis.fetch) =>
+	api<Schemas['FamilyPersonLessons'][]>(
+		`/portal/lessons?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })}`,
+		{ fetch }
+	).then((people) =>
+		people.flatMap((p) => p.lessons.map((l): Lesson => ({ ...l, person_id: p.person_id })))
+	);
 
 /**
  * Lezioni (non annullate) e prenotazioni (aperte) insieme, in ordine di inizio. La lezione apre

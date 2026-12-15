@@ -8,11 +8,13 @@ use laravel::prelude::Params;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::booking_lists::{ListQuery, between};
 use crate::actions::bookings::Booking;
 use crate::actions::payment_methods::is_online;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::forms::ParticipationForm;
+use crate::http::Query;
 use crate::http::handlers::public_bookings::{ManagedBooking, managed};
 use crate::models::Space;
 
@@ -32,6 +34,41 @@ pub struct PortalBooking {
     pub pay_online: bool,
     /// Incassi della prenotazione, anche quelli liberati dall'annullo.
     pub payments: Vec<crate::actions::payments::PersonPayment>,
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FamilyBookingsQuery {
+    #[param(value_type = chrono::DateTime<chrono::Utc>)]
+    pub from: laravel::time::Timestamp,
+    #[param(value_type = chrono::DateTime<chrono::Utc>)]
+    pub to: laravel::time::Timestamp,
+    /// Anche le annullate e le rifiutate.
+    #[serde(default)]
+    pub closed: bool,
+}
+
+/// Le prenotazioni di un periodo di tutta la famiglia, in una risposta. Basta l'accesso.
+#[utoipa::path(get, path = "/portal/bookings", tag = "portal", params(FamilyBookingsQuery), security(("session" = [])),
+    responses((status = 200, body = Vec<Booking>)))]
+pub async fn index(
+    current: CurrentAccount,
+    Query(q): Query<FamilyBookingsQuery>,
+) -> laravel::Result<Json<Vec<Booking>>> {
+    let family = crate::actions::portal::family(current.person_id).await?;
+    let filter = ListQuery {
+        from: q.from,
+        to: q.to,
+        closed: q.closed,
+        space_id: None,
+        person_id: None,
+        kind: None,
+        tag: None,
+    };
+    let people = Some(family.iter().map(|p| p.id).collect());
+    let rows = between(&current.tenant.default_locale, &filter, people).await?;
+    Ok(Json(rows))
 }
 
 /// Una prenotazione di chi accede o di un minore della sua famiglia; le altre sono 404 (anche per
