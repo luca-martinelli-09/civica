@@ -18,7 +18,7 @@
 	<header class="border-b bg-card">
 		<div class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
 			<span class="truncate font-[650]">{data.site.name}</span>
-			<Button variant="ghost" size="sm" href={resolve('/portale/prenota')}>
+			<Button variant="ghost" size="sm" href={`${resolve('/portale/prenotazioni')}#prenota`}>
 				{m.public_events_login()}
 			</Button>
 		</div>

@@ -21,16 +21,16 @@
 	const items = [
 		{ href: resolve('/portale'), label: m.portal_nav_home, icon: HouseIcon, also: [] },
 		{
-			href: resolve('/portale/iscrizione'),
-			label: m.portal_enroll,
+			href: resolve('/portale/iscrizioni'),
+			label: m.portal_nav_enrollments,
 			icon: ClipboardPenIcon,
-			also: [resolve('/portale/iscrizioni')]
+			also: [resolve('/portale/iscrizione')]
 		},
 		{
-			href: resolve('/portale/prenota'),
-			label: m.booking_nav,
+			href: resolve('/portale/prenotazioni'),
+			label: m.portal_nav_bookings,
 			icon: CalendarPlusIcon,
-			also: [resolve('/portale/prenotazioni')]
+			also: [resolve('/portale/prenota')]
 		},
 		{
 			href: resolve('/portale/pagamenti'),
@@ -74,7 +74,12 @@
 		{m.skip_to_content()}
 	</a>
 	<header class="sticky top-0 z-30 border-b bg-card">
-		<div class="mx-auto flex min-h-14 max-w-3xl items-center gap-2 px-4">
+		<div
+			class={cn(
+				'mx-auto flex min-h-14 items-center gap-2 px-4',
+				page.data.wide ? 'max-w-6xl' : 'max-w-3xl'
+			)}
+		>
 			<a
 				href={resolve('/portale')}
 				class="flex-1 truncate rounded-sm font-[650] outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
@@ -98,7 +103,11 @@
 	<main
 		id="contenuto"
 		tabindex="-1"
-		class="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-5 outline-none md:py-8"
+		class={cn(
+			'mx-auto flex flex-col gap-5 px-4 py-5 outline-none md:py-8',
+			// gli elenchi di card (iscrizioni, prenotazioni) usano la larghezza, il resto resta stretto
+			page.data.wide ? 'max-w-6xl' : 'max-w-3xl'
+		)}
 	>
 		<PaymentReturn />
 		{#if switchable}<FamilySwitch family={data.family} />{/if}

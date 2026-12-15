@@ -113,7 +113,7 @@
 
 	const shortcuts = [
 		{
-			href: resolve('/portale/prenota'),
+			href: `${resolve('/portale/prenotazioni')}#prenota`,
 			label: m.booking_nav,
 			hint: m.portal_shortcut_book,
 			icon: CalendarPlusIcon
@@ -228,7 +228,7 @@
 {#if bookings.length}
 	<PageSection title={m.portal_next_bookings()} count={bookings.length}>
 		{#snippet action()}
-			<Button variant="outline" size="sm" href={resolve('/portale/prenota')}
+			<Button variant="outline" size="sm" href={`${resolve('/portale/prenotazioni')}#prenota`}
 				>{m.booking_nav()}</Button
 			>
 		{/snippet}
@@ -263,7 +263,9 @@
 			<Button variant="outline" href={resolve('/portale/iscrizioni')}
 				>{m.portal_enrollments_all()}</Button
 			>
-			<Button variant="ghost" href={resolve('/portale/iscrizione')}>{m.portal_enroll_cta()}</Button>
+			<Button variant="ghost" href={`${resolve('/portale/iscrizioni')}#iscriviti`}
+				>{m.portal_enroll_cta()}</Button
+			>
 		</div>
 	</section>
 {:else}
@@ -271,11 +273,13 @@
 		class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-5 py-3 text-sm ring-1 ring-foreground/10 md:px-6"
 	>
 		<span class="flex-1">{m.portal_no_enrollments_now()}</span>
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- da resolve(), più l'ancora -->
 		<a
-			href={resolve('/portale/iscrizione')}
+			href={`${resolve('/portale/iscrizioni')}#iscriviti`}
 			class="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
 			>{m.portal_enroll_cta()}<ChevronRightIcon class="size-4" aria-hidden="true" /></a
 		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	</p>
 {/if}
 
@@ -283,6 +287,7 @@
 	<ul class="grid gap-3 sm:grid-cols-3">
 		{#each shortcuts as s (s.href)}
 			<li>
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- da resolve(), più l'ancora -->
 				<a
 					href={s.href}
 					class="flex min-h-16 items-center gap-3 rounded-xl bg-card px-5 py-3 ring-1 ring-foreground/10 outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
@@ -294,6 +299,7 @@
 					</span>
 					<ChevronRightIcon class="size-4 text-muted-foreground" aria-hidden="true" />
 				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			</li>
 		{/each}
 	</ul>

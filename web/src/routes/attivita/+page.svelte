@@ -54,7 +54,9 @@
 								<span class="text-sm text-muted-foreground">
 									{o.base_cents ? m.public_offers_from({ amount: money(o.base_cents) }) : ''}
 								</span>
-								<Button href={resolve('/portale/iscrizione')}>{m.public_offers_enroll()}</Button>
+								<Button href={`${resolve('/portale/iscrizioni')}#iscriviti`}
+									>{m.public_offers_enroll()}</Button
+								>
 							</Card.Footer>
 						</Card.Root>
 					</li>

@@ -28,8 +28,8 @@ Cinque voci, le stesse ovunque:
 | Voce | Pagina | Cosa |
 |---|---|---|
 | Home | `/portale` | Da fare, iscrizioni attive, prossime prenotazioni |
-| Iscrivi | `/portale/iscrizione` | Le attività aperte, poi l'iscrizione a passi; «Le mie iscrizioni» (`/portale/iscrizioni`) |
-| Prenota | `/portale/prenota` | Gli spazi prenotabili, le prossime prenotazioni; «Le mie prenotazioni» (`/portale/prenotazioni`) |
+| Iscrizioni | `/portale/iscrizioni` | In una pagina: le iscrizioni in corso, le attività aperte (poi l'iscrizione a passi), le concluse chiuse in fondo |
+| Prenotazioni | `/portale/prenotazioni` | In una pagina: le prenotazioni in programma, gli spazi da prenotare, passate e annullate chiuse in fondo |
 | Pagamenti | `/portale/pagamenti` | Da pagare, ricevute per anno, detrazioni 730 |
 | Profilo | `/portale/profilo` | I miei dati, famiglia, richieste, prestiti, incarichi, preferenze, esci |
 
@@ -37,7 +37,10 @@ Sul telefono le voci sono una barra fissa in basso (icona + etichetta, 64 px, ri
 sicura dello schermo); sul computer stanno nella barra in alto, accanto al nome dell'ente e al
 campanello. Restano raggiungibili anche `/portale/persona/[id]` (scheda di una persona: tessera,
 iscrizioni, registro, documenti) e `/portale/730`; i link diretti già distribuiti
-(`/portale/prenota?spazio=…`, `/portale/iscrizione`) continuano a funzionare.
+(`/portale/prenota?spazio=…`, `/portale/iscrizione`) continuano a funzionare: senza spazio
+`/portale/prenota` porta a `/portale/prenotazioni#prenota`, `/portale/iscrizione` a
+`/portale/iscrizioni#iscriviti`. Queste due pagine di card usano la larghezza del computer (fino a
+1152 px, card su tre colonne, `wide` nel `load`); le altre restano strette.
 
 ## Selettore della famiglia
 
@@ -91,9 +94,10 @@ Telefono                                Computer
 └──────────────────────────┘
 ```
 
-### Iscrivi
+### Iscrizioni
 
-`/portale/iscrizione`: le attività aperte come card (nome, date, «da 120 €», due righe di
+`/portale/iscrizioni`: in cima le iscrizioni in corso della famiglia (una riga sola se non ce ne
+sono), poi «Iscriviti a un'attività» con le attività aperte come card (nome, date, «da 120 €», due righe di
 descrizione), con la ricerca per nome sopra. Una card apre `/portale/iscrizione/[id]`: descrizione e
 l'iscrizione a passi, uno per volta, con «Avanti» e «Indietro»:
 
@@ -127,11 +131,11 @@ Telefono: elenco                      Telefono: passo 4 di 4
 └──────────────────────────┘          └──────────────────────────┘
 ```
 
-### Prenota
+### Prenotazioni
 
-`/portale/prenota`: gli spazi come card (nome, tipo, luogo, descrizione), con il filtro per tipo
-quando ce n'è più d'uno; sotto, le prossime prenotazioni come card che aprono il dettaglio, e il
-collegamento a «Le mie prenotazioni». Una card apre
+`/portale/prenotazioni`: in cima le prenotazioni in programma della famiglia, poi «Prenota uno
+spazio» con gli spazi come card (nome, tipo, luogo, descrizione) e il filtro per tipo quando ce n'è
+più d'uno; in fondo, chiuse, passate e annullate. Una card apre
 `/portale/prenota?spazio=<codice>` (lo stesso link che la segreteria copia): la prenotazione in tre
 passi visibili uno sotto l'altro — **Quando** (giorno e orario), **Chi** (persona, tariffe o
 numero di persone, compagni, modulo), **Pagamento** (carnet, metodo) — e il riepilogo (orario
