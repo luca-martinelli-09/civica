@@ -7853,6 +7853,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/issued-documents/{issued_document}/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chi accede firma come tutore un documento emesso a un minore della famiglia. Basta l'accesso. */
+        post: operations["portal_issued_document_signatures.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/loan-requests": {
         parameters: {
             query?: never;
@@ -8155,6 +8172,26 @@ export interface paths {
          *     chi ne è tutore; la segreteria vede e può cambiare la tutela come tutte le altre.
          */
         post: operations["co_guardians.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people/{person}/issued-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documenti emessi a una persona della famiglia, con le firme dei tutori; il PDF è su
+         *     `/issued-documents/{issued_document}/pdf`. Basta l'accesso.
+         */
+        get: operations["portal_issued_documents.index"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -17163,6 +17200,10 @@ export interface components {
             /** @description Chi accede e i minori che segue: per chi si chiede il riepilogo per il 730. */
             people: components["schemas"]["PortalPerson"][];
             requests: components["schemas"]["DocumentRequest"][];
+        };
+        PortalSignatureInput: {
+            /** @description Chi firma dichiara che l'altro tutore è d'accordo. */
+            declaration?: boolean;
         };
         Practice: {
             /** Format: int64 */
@@ -37179,6 +37220,47 @@ export interface operations {
             };
         };
     };
+    "portal_issued_document_signatures.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issued_document: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalSignatureInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `enrollment.signature_not_allowed` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "portal_loan_requests.index": {
         parameters: {
             query?: never;
@@ -37930,6 +38012,35 @@ export interface operations {
             };
             /** @description `guardianship.exists` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_issued_documents.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedDocument"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

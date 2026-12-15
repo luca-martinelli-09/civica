@@ -663,3 +663,117 @@ async fn domanda_di_un_minore_firmata_dai_tutori(app: laravel::Application) {
     )
     .await);
 }
+
+#[laravel::test]
+async fn documento_emesso_visto_e_firmato_dal_portale(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    ok(call(&ctx, &c, "POST", "/api/document-templates", Some(json!({"code": "uscita", "kind": "letter",
+        "name": "Autorizzazione all'uscita", "paper": "a4", "html": "<p>{{ person.first_name }}</p>",
+        "guardian_signature_rule": "both"}))).await);
+    let birth = (app::tenancy::today_offline() - Duration::days(365 * 10)).to_string();
+    let kid = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Leo", "last_name": "Sole", "birth_date": birth}),
+    )
+    .await;
+    let mom = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Ada", "last_name": "Sole",
+        "birth_date": "1980-01-01", "email": "ada.sole@example.org"}),
+    )
+    .await;
+    let dad = person(&ctx, &c, json!({"first_name": "Ugo", "last_name": "Sole"})).await;
+    let other = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Eva", "last_name": "Neri",
+        "birth_date": "1982-01-01", "email": "eva.neri@example.org"}),
+    )
+    .await;
+    for g in [&mom, &dad] {
+        ok(call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": g, "ward_id": kid, "kind": "parent",
+            "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await);
+    }
+    let doc = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{kid}/issued-documents"),
+        Some(json!({"code": "uscita"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let ada = crate::portale::account_for(&ctx, &c, &mom, "ada.sole@example.org").await;
+    let eva = crate::portale::account_for(&ctx, &c, &other, "eva.neri@example.org").await;
+    let list = format!("/api/portal/people/{kid}/issued-documents");
+    let (pdf, sign) = (
+        format!("/api/issued-documents/{doc}/pdf"),
+        format!("/api/portal/issued-documents/{doc}/signatures"),
+    );
+
+    // un'altra famiglia non vede né firma il documento
+    assert_eq!(call(&ctx, &eva, "GET", &list, None).await.status, 404);
+    assert_eq!(call(&ctx, &eva, "GET", &pdf, None).await.status, 404);
+    assert_eq!(
+        call(&ctx, &eva, "POST", &sign, Some(json!({})))
+            .await
+            .status,
+        404
+    );
+
+    // la mamma lo vede, scarica il PDF e firma per sé
+    let mine = ok(call(&ctx, &ada, "GET", &list, None).await);
+    assert_eq!(mine[0]["id"], doc.as_str(), "{mine}");
+    assert_eq!(
+        mine[0]["signatures"]["missing"].as_array().unwrap().len(),
+        2
+    );
+    assert_ne!(call(&ctx, &ada, "GET", &pdf, None).await.status, 404);
+    assert_eq!(
+        call(&ctx, &ada, "POST", &sign, Some(json!({})))
+            .await
+            .status,
+        204
+    );
+    let after = ok(call(&ctx, &ada, "GET", &list, None).await);
+    assert_eq!(
+        after[0]["signatures"]["signed"][0]["guardian_id"],
+        mom.as_str()
+    );
+    assert_eq!(after[0]["signatures"]["missing"][0]["id"], dad.as_str());
+    assert_eq!(after[0]["signatures"]["complete"], false);
+
+    // a un documento suo, senza tutela, non c'è firma da dare
+    let own = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{mom}/issued-documents"),
+        Some(json!({"code": "uscita"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let refused = call(
+        &ctx,
+        &ada,
+        "POST",
+        &format!("/api/portal/issued-documents/{own}/signatures"),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(
+        refused.body["error"]["code"],
+        "enrollment.signature_not_allowed"
+    );
+}

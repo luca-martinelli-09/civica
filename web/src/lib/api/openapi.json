@@ -29567,6 +29567,66 @@
         ]
       }
     },
+    "/portal/issued-documents/{issued_document}/signatures": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Chi accede firma come tutore un documento emesso a un minore della famiglia. Basta l'accesso.",
+        "operationId": "portal_issued_document_signatures.store",
+        "parameters": [
+          {
+            "name": "issued_document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalSignatureInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`enrollment.signature_not_allowed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/loan-requests": {
       "get": {
         "tags": [
@@ -30733,6 +30793,56 @@
           },
           "409": {
             "description": "`guardianship.exists`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/people/{person}/issued-documents": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Documenti emessi a una persona della famiglia, con le firme dei tutori; il PDF è su\n`/issued-documents/{issued_document}/pdf`. Basta l'accesso.",
+        "operationId": "portal_issued_documents.index",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IssuedDocument"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -58554,6 +58664,15 @@
             "items": {
               "$ref": "#/components/schemas/DocumentRequest"
             }
+          }
+        }
+      },
+      "PortalSignatureInput": {
+        "type": "object",
+        "properties": {
+          "declaration": {
+            "type": "boolean",
+            "description": "Chi firma dichiara che l'altro tutore è d'accordo."
           }
         }
       },

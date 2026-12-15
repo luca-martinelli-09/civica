@@ -356,6 +356,8 @@ pub mod portal_engagements;
 pub mod portal_enrollments;
 pub mod portal_family;
 pub mod portal_fiscal_documents;
+pub mod portal_issued_document_signatures;
+pub mod portal_issued_documents;
 pub mod portal_loan_requests;
 pub mod portal_notices;
 pub mod portal_offer_notices;
