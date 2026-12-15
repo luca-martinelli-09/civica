@@ -10,7 +10,7 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 	const each = <T>(path: (id: string) => string) =>
 		Promise.all(family.map((p) => api<T>(path(p.id), { fetch }))).then((l) => l.flat());
 	const lessons = new URLSearchParams({ from: now.toISOString(), to: days(14) });
-	const [people, docs, register, bookings, conduct, engagements] = await Promise.all([
+	const [people, docs, register, bookings, conduct, engagements, issued] = await Promise.all([
 		details(family, fetch),
 		Promise.all(
 			family.map((p) =>
@@ -32,7 +32,14 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		),
 		// incarichi e codice di condotta sono un di più: se non rispondono, la home resta
 		api<Schemas['PortalConduct'][]>('/portal/conduct', { fetch }).catch(unlessForbidden([])),
-		api<Schemas['Engagement'][]>('/portal/engagements', { fetch }).catch(unlessForbidden([]))
+		api<Schemas['Engagement'][]>('/portal/engagements', { fetch }).catch(unlessForbidden([])),
+		Promise.all(
+			family.map((p) =>
+				api<Schemas['IssuedDocument'][]>(`/portal/people/${p.id}/issued-documents`, {
+					fetch
+				}).then((l) => l.map((doc) => ({ ...doc, person: p })))
+			)
+		).then((l) => l.flat())
 	]);
-	return { people, docs, register, bookings, conduct, engagements };
+	return { people, docs, register, bookings, conduct, engagements, issued };
 };

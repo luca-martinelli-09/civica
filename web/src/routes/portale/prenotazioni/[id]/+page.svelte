@@ -51,7 +51,7 @@
 	);
 	const pay = () => checkout([b.installment_id!]);
 
-	const SELF = ['Annullata da chi ha prenotato', 'Annullata dal portale'];
+	const SELF = ['Annullata da chi ha prenotato', 'Annullata dal portale', 'Annullata'];
 	const answers = $derived((b.answers ?? {}) as Record<string, unknown>);
 	const given = (fields: Schemas['FormField'][], a: Record<string, unknown>) =>
 		fields

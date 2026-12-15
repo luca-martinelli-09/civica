@@ -17140,6 +17140,8 @@ export interface components {
             manage?: null | components["schemas"]["ManagedBooking"];
             /** @description Lo spazio ammette il pagamento online: il dovuto si paga dal portale. */
             pay_online: boolean;
+            /** @description Incassi della prenotazione, anche quelli liberati dall'annullo. */
+            payments: components["schemas"]["PersonPayment"][];
             /** @description Firma del link della prenotazione: le azioni usano `/public/bookings/{code}/…?f=`. */
             signature?: string | null;
             space_code: string;

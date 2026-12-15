@@ -2,10 +2,10 @@
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -70,51 +70,46 @@
 </script>
 
 {#if loadError}<ErrorAlert message={loadError} />{/if}
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.req_portal_title()}</h2></Card.Title>
-		<Card.Description>{m.req_portal_hint()}</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="outline" onclick={start}>{m.req_new()}</Button>
-		</Card.Action>
-	</Card.Header>
+<PageSection title={m.req_portal_title()}>
+	{#snippet description()}{m.req_portal_hint()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={start}>{m.req_new()}</Button>
+	{/snippet}
 	{#if data.requests.length}
-		<Card.Content>
-			<ul class="flex flex-col divide-y">
-				{#each data.requests as r (r.id)}
-					<li class="flex flex-wrap items-center gap-2 py-2 text-sm">
-						<span class="flex-1">
-							<span class="block font-medium"
-								>{r.kind === 'tax_summary'
-									? m.req_kind_tax({ year: r.year ?? '' })
-									: [r.person_name, r.offer_name].filter(Boolean).join(' · ')}</span
-							>
-							<span class="text-muted-foreground">
-								{day(r.created_at)}{r.purpose ? ` · ${r.purpose}` : ''}{r.rejection_reason
-									? ` · ${r.rejection_reason}`
-									: ''}
-							</span>
+		<ul class="flex flex-col divide-y">
+			{#each data.requests as r (r.id)}
+				<li class="flex flex-wrap items-center gap-2 py-2 text-sm">
+					<span class="flex-1">
+						<span class="block font-medium"
+							>{r.kind === 'tax_summary'
+								? m.req_kind_tax({ year: r.year ?? '' })
+								: [r.person_name, r.offer_name].filter(Boolean).join(' · ')}</span
+						>
+						<span class="text-muted-foreground">
+							{day(r.created_at)}{r.purpose ? ` · ${r.purpose}` : ''}{r.rejection_reason
+								? ` · ${r.rejection_reason}`
+								: ''}
 						</span>
-						<Badge variant={r.status === 'rejected' ? 'destructive' : 'secondary'}>
-							{statuses[r.status]?.() ?? r.status}
-						</Badge>
-						{#if r.issued_document_id}
-							<Button
-								size="sm"
-								variant="outline"
-								href={`/api/issued-documents/${r.issued_document_id}/pdf`}
-								download
-							>
-								<FileDownIcon data-icon="inline-start" />
-								{m.req_download()}
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
+					</span>
+					<Badge variant={r.status === 'rejected' ? 'destructive' : 'secondary'}>
+						{statuses[r.status]?.() ?? r.status}
+					</Badge>
+					{#if r.issued_document_id}
+						<Button
+							size="sm"
+							variant="outline"
+							href={`/api/issued-documents/${r.issued_document_id}/pdf`}
+							download
+						>
+							<FileDownIcon data-icon="inline-start" />
+							{m.req_download()}
+						</Button>
+					{/if}
+				</li>
+			{/each}
+		</ul>
 	{/if}
-</Card.Root>
+</PageSection>
 
 <FormDialog
 	bind:open

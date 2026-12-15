@@ -48,7 +48,9 @@
 			>
 				<BellIcon />
 				{#if center?.unread}
-					<Badge class="absolute -top-1 -right-1 h-4 min-w-4 px-1 text-[10px] tabular-nums">
+					<Badge
+						class="absolute top-0 right-0 h-4 min-w-4 px-1 text-[10px] tabular-nums pointer-coarse:top-1 pointer-coarse:right-1"
+					>
 						{center.unread}
 					</Badge>
 				{/if}

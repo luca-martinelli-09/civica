@@ -58376,7 +58376,8 @@
           "booking",
           "space_code",
           "form",
-          "pay_online"
+          "pay_online",
+          "payments"
         ],
         "properties": {
           "booking": {
@@ -58407,6 +58408,13 @@
           "pay_online": {
             "type": "boolean",
             "description": "Lo spazio ammette il pagamento online: il dovuto si paga dal portale."
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonPayment"
+            },
+            "description": "Incassi della prenotazione, anche quelli liberati dall'annullo."
           },
           "signature": {
             "type": [

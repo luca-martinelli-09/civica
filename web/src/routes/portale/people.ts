@@ -15,6 +15,6 @@ export const tint = (family: { id: string }[], id: string) => {
 	return TINTS[(i < 0 ? 0 : i) % TINTS.length];
 };
 
-/** Lo stesso colore, più deciso, per i puntini piccoli (calendario, legenda), leggibile sul chiaro e sullo scuro. */
+/** La stessa tinta, più satura e a metà luminosità, per i puntini piccoli (calendario, legenda): mescolarla col testo la ingrigiva e due persone si confondevano. */
 export const dot = (family: { id: string }[], id: string) =>
-	`color-mix(in oklab, ${tint(family, id)} 70%, var(--foreground) 30%)`;
+	`oklch(from ${tint(family, id)} 0.62 calc(c * 2.4) h)`;

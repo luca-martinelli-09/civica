@@ -135,6 +135,20 @@ async fn dettaglio_proprio_altrui_404_e_annullo_con_la_regola(app: laravel::Appl
     .await;
     assert_eq!(r.status, 404, "{}", r.body);
 
+    // la segreteria incassa: il pagamento si vede nel dettaglio, anche dopo l'annullo
+    let money = ok(call(&ctx, &m, "GET", &format!("/api/portal/people/{mom}"), None).await);
+    let r = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/payments",
+        Some(json!({"payer_person_id": mom, "method": "cash", "amount_cents": 2000,
+                    "received_on": app::tenancy::today_offline(),
+                    "installment_ids": [money["charges"][0]["installments"][0]["id"]]})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{}", r.body);
+
     // annulla col link firmato del dettaglio: l'addebito si chiude, il dettaglio lo dice
     let signed = |action: &str| {
         format!(
@@ -149,6 +163,8 @@ async fn dettaglio_proprio_altrui_404_e_annullo_con_la_regola(app: laravel::Appl
     assert_eq!(d["booking"]["status"], "cancelled");
     assert_eq!(d["booking"]["due_cents"], 0);
     assert_eq!(d["manage"]["can_cancel"], false);
+    assert_eq!(d["payments"][0]["id"], r.body["id"], "{d}");
+    assert_eq!(d["payments"][0]["amount_cents"], 2000);
     let r = call(&ctx, &m, "POST", &signed("cancel"), None).await;
     assert_eq!(r.status, 400, "{}", r.body);
 

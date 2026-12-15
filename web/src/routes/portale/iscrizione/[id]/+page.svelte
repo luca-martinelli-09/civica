@@ -8,7 +8,8 @@
 	import FamilySwitch from '../../family-switch.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
+	import FamilyAvatar from '../../family-avatar.svelte';
+	import NoticeFold from '#lib/components/app/notice-fold.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -207,7 +208,7 @@
 				{#each people as p (p.id)}
 					<label class="flex min-h-14 items-center gap-3">
 						<Checkbox checked={!!plans[p.id]} onCheckedChange={(on) => togglePerson(p.id, on)} />
-						<PersonAvatar person={p} size={32} />
+						<FamilyAvatar person={p} family={data.family} size={32} />
 						<span>{p.first_name} {p.last_name}</span>
 					</label>
 				{/each}
@@ -257,12 +258,7 @@
 		{:else if current === 'notices'}
 			{#each data.notices as n (n.id)}
 				<div class="flex flex-col gap-2 rounded-md border p-3">
-					<details>
-						<summary class="flex min-h-11 cursor-pointer items-center font-medium"
-							>{n.title}</summary
-						>
-						<p class="mt-2 text-sm whitespace-pre-line text-muted-foreground">{n.body}</p>
-					</details>
+					<NoticeFold title={n.title} body={n.body} />
 					{#each picked as p (p.id)}
 						<label class="flex min-h-11 items-center gap-3 text-sm">
 							<Checkbox

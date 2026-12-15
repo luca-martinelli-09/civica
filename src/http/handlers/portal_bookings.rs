@@ -29,6 +29,8 @@ pub struct PortalBooking {
     pub form: ParticipationForm,
     /// Lo spazio ammette il pagamento online: il dovuto si paga dal portale.
     pub pay_online: bool,
+    /// Incassi della prenotazione, anche quelli liberati dall'annullo.
+    pub payments: Vec<crate::actions::payments::PersonPayment>,
 }
 
 /// Una prenotazione di chi accede o di un minore della sua famiglia; le altre sono 404 (anche per
@@ -58,6 +60,10 @@ pub async fn show(
         None => (None, None),
     };
     let rules = crate::actions::bookings::rules_of(booking.space_id).await?;
+    let payments = match booking.charge_id {
+        Some(charge) => crate::actions::payments::of_charge(charge).await?,
+        None => vec![],
+    };
     Ok(Json(PortalBooking {
         booking,
         manage,
@@ -66,5 +72,6 @@ pub async fn show(
         location: space.location,
         form,
         pay_online: rules.payment_methods.iter().any(|m| m == "online"),
+        payments,
     }))
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { api, type Schemas } from '#lib/api.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -119,11 +120,15 @@
 						<p class="text-sm text-muted-foreground">{m.portal_data_consent_cannot()}</p>
 					{/if}
 					{#if c.history.length}
-						<details class="text-sm">
+						<details class="group text-sm">
 							<summary
 								class="flex min-h-11 cursor-pointer items-center text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
 							>
 								{m.consents_history({ count: c.history.length })}
+								<ChevronDownIcon
+									class="ml-1 size-4 transition-transform group-open:rotate-180"
+									aria-hidden="true"
+								/>
 							</summary>
 							<ul class="flex flex-col gap-1 text-xs text-muted-foreground">
 								{#each c.history as a (a.id)}

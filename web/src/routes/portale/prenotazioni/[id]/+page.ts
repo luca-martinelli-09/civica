@@ -20,17 +20,16 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 	const charge = money?.charges.find((c) => c.id === b.charge_id);
 	const installments = new Set(charge?.installments.map((i) => i.id) ?? []);
 	// i pagamenti online lasciati a metà e poi annullati non dicono niente a chi ha prenotato
-	const payments = (money?.payments ?? []).filter(
-		(p) =>
-			!['cancelled', 'failed'].includes(p.status) &&
-			p.allocations.some((a) => installments.has(a.installment_id))
-	);
+	const payments = detail.payments.filter((p) => !['cancelled', 'failed'].includes(p.status));
 	// il già incassato sulle rate dell'addebito di chi ha prenotato (le quote degli altri a parte)
-	const paid = payments
-		.filter((p) => p.status === 'succeeded')
-		.flatMap((p) => p.allocations)
-		.filter((a) => installments.has(a.installment_id))
-		.reduce((s, a) => s + a.amount_cents, 0);
+	const received = payments.filter((p) => p.status === 'succeeded');
+	const paid = ['cancelled', 'rejected'].includes(b.status)
+		? // l'annullo libera gli incassi dalle rate: conta tutto quello che era stato pagato
+			received.reduce((s, p) => s + p.amount_cents, 0)
+		: received
+				.flatMap((p) => p.allocations)
+				.filter((a) => installments.has(a.installment_id))
+				.reduce((s, a) => s + a.amount_cents, 0);
 	// il dovuto per chi prenota: un pagamento online lasciato a metà non conta come pagato
 	const total = (charge?.installments ?? [])
 		.filter((i) => !i.cancelled)

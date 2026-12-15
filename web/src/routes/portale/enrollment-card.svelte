@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
-	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
+	import FamilyAvatar from './family-avatar.svelte';
 	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -14,6 +14,7 @@
 	let {
 		e,
 		person,
+		family,
 		due = [],
 		charged = false,
 		lesson,
@@ -21,6 +22,7 @@
 	}: {
 		e: Schemas['PortalEnrollment'];
 		person: Schemas['PortalPerson'];
+		family: { id: string }[];
 		/** Le rate ancora aperte dell'iscrizione. */
 		due?: Due[];
 		/** Ha addebiti: senza rate aperte vuol dire pagata. */
@@ -44,7 +46,7 @@
 			</span>
 			{#if many}
 				<span class="flex items-center gap-1.5 text-sm">
-					<PersonAvatar {person} size={24} />{person.first_name}
+					<FamilyAvatar {person} {family} size={24} />{person.first_name}
 				</span>
 			{/if}
 		</span>

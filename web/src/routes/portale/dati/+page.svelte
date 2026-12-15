@@ -4,7 +4,7 @@
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
+	import FamilyAvatar from '../family-avatar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { countryName, flag } from '#lib/countries.js';
 	import { customValue, portalLists } from '#lib/custom-fields.js';
@@ -63,7 +63,7 @@
 				aria-current={on ? 'page' : undefined}
 				data-sveltekit-noscroll
 			>
-				<PersonAvatar person={f} size={30} />
+				<FamilyAvatar person={f} family={data.family} size={30} />
 				{f.first_name}
 			</a>
 		{/each}

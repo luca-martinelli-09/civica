@@ -53,6 +53,13 @@
 	const docs = $derived(
 		data.docs.filter((d) => d.current && d.light !== 'ok' && ids.has(d.person.id))
 	);
+	// i documenti emessi che aspettano la firma di chi accede
+	const signer = $derived(data.family.find((p) => p.relation === 'self')?.id);
+	const toSign = $derived(
+		data.issued.filter(
+			(d) => ids.has(d.person.id) && d.signatures.missing.some((g) => g.id === signer)
+		)
+	);
 	// le iscrizioni in corso (le stesse di `offers::ALIVE`, più la lista d'attesa)
 	const alive = [
 		'active',
@@ -71,7 +78,7 @@
 	);
 	const unsigned = $derived(enrollments.filter((e) => e.status === 'pending_signature'));
 	const todo = $derived(
-		toPay.length + conduct.length + letters.length + docs.length + unsigned.length
+		toPay.length + conduct.length + letters.length + docs.length + toSign.length + unsigned.length
 	);
 
 	const bookings = $derived(
@@ -228,6 +235,28 @@
 							size="sm"
 							class="w-full sm:w-auto"
 							onclick={() => ((reading = c), (readOpen = true))}>{m.portal_read_accept()}</Button
+						>
+					</li>
+				{/each}
+				{#each toSign as d (d.id)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
+						<span
+							class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+							><PenLineIcon class="size-4" aria-hidden="true" /></span
+						>
+						<span class="flex min-w-0 flex-1 basis-48 flex-col">
+							<span class="font-medium">{d.template_name}</span>
+							<span class="text-sm text-muted-foreground"
+								>{[many && d.person.first_name, m.issued_unsigned()]
+									.filter(Boolean)
+									.join(' · ')}</span
+							>
+						</span>
+						<Button
+							variant="outline"
+							size="sm"
+							class="w-full sm:w-auto"
+							href={resolve('/portale/documenti')}>{m.portal_issued_sign()}</Button
 						>
 					</li>
 				{/each}

@@ -7,6 +7,7 @@
 	import { applyAccountLanguage } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
+	import { formView } from '#lib/form-view.svelte.js';
 	import FamilyAvatar from './family-avatar.svelte';
 	import { isActive, items, more } from './nav.js';
 	import type { LayoutProps } from './$types';
@@ -117,7 +118,8 @@
 			)}
 		>
 			<PaymentReturn />
-			{@render children()}
+			<!-- un modulo salvato o annullato si ridisegna dai dati caricati, come nel back-office -->
+			{#key formView.key}{@render children()}{/key}
 		</main>
 	</div>
 

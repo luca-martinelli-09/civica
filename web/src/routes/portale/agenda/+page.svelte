@@ -209,7 +209,14 @@
 			<ul class={GRID}>
 				{#each current as x (x.e.id)}
 					<li>
-						<EnrollmentCard e={x.e} person={x.d.person} due={left(x)} charged={charged(x)} {many} />
+						<EnrollmentCard
+							e={x.e}
+							person={x.d.person}
+							family={data.family}
+							due={left(x)}
+							charged={charged(x)}
+							{many}
+						/>
 					</li>
 				{/each}
 			</ul>
@@ -233,7 +240,14 @@
 			<ul class={GRID}>
 				{#each ended as x (x.e.id)}
 					<li>
-						<EnrollmentCard e={x.e} person={x.d.person} due={left(x)} charged={charged(x)} {many} />
+						<EnrollmentCard
+							e={x.e}
+							person={x.d.person}
+							family={data.family}
+							due={left(x)}
+							charged={charged(x)}
+							{many}
+						/>
 					</li>
 				{/each}
 			</ul>

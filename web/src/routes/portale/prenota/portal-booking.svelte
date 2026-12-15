@@ -4,6 +4,7 @@
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import { checkout } from '../rate.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import NoticeFold from '#lib/components/app/notice-fold.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import BookingSteps from '#lib/components/booking/booking-steps.svelte';
 	import BookingSummary from '#lib/components/booking/booking-summary.svelte';
@@ -406,12 +407,7 @@
 						<div id="booking-consents" class="flex flex-col gap-3">
 							{#each asked as { n, people: minors } (n.id)}
 								<div class="flex flex-col gap-2 rounded-md border p-3">
-									<details>
-										<summary class="flex min-h-11 cursor-pointer items-center font-medium">
-											{n.title}
-										</summary>
-										<p class="mt-2 text-sm whitespace-pre-line text-muted-foreground">{n.body}</p>
-									</details>
+									<NoticeFold title={n.title} body={n.body} />
 									{#each minors as p (p)}
 										{@const k = consentKey({ person: p, notice: n.id })}
 										<Field.Field orientation="horizontal">
