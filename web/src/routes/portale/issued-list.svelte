@@ -45,40 +45,44 @@
 
 <ul class="-my-2 flex flex-col divide-y">
 	{#each docs as d (d.id)}
-		<li class="flex flex-wrap items-center gap-3 py-3">
+		<li class="flex items-start gap-3 py-3">
 			<span
 				class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
 				aria-hidden="true"><FileDownIcon class="size-4" /></span
 			>
-			<span class="flex min-w-0 flex-1 basis-48 flex-col">
-				<span class="truncate font-medium">{d.template_name}</span>
-				<span class="text-sm text-muted-foreground">
-					{m.portal_issued_meta({ date: date(d.issued_at), code: d.verification_code })}
+			<!-- i pulsanti a destra o, se non ci stanno, sotto, allineati al testo -->
+			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+				<span class="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+					<span class="truncate font-medium">{d.template_name}</span>
+					<span class="text-sm text-muted-foreground">
+						{m.portal_issued_meta({ date: date(d.issued_at), code: d.verification_code })}
+					</span>
+					{#if d.signatures.rule}
+						<span class="flex">
+							<Chip tone={d.signatures.complete ? 'success' : 'warning'}>
+								{d.signatures.complete ? m.issued_signed() : m.issued_unsigned()}
+							</Chip>
+						</span>
+					{/if}
 				</span>
-			</span>
-			<!-- sul telefono va a capo, allineato al testo -->
-			<span class="flex items-center gap-2 max-sm:w-full max-sm:pl-12">
-				{#if d.signatures.rule}
-					<Chip tone={d.signatures.complete ? 'success' : 'warning'}>
-						{d.signatures.complete ? m.issued_signed() : m.issued_unsigned()}
-					</Chip>
-				{/if}
-				{#if canSign(d)}
-					<Button size="sm" onclick={() => ((signing = d), (declaration = false), (open = true))}>
-						<PenLineIcon data-icon="inline-start" />
-						{m.portal_issued_sign()}
+				<span class="flex items-center gap-2">
+					{#if canSign(d)}
+						<Button size="sm" onclick={() => ((signing = d), (declaration = false), (open = true))}>
+							<PenLineIcon data-icon="inline-start" />
+							{m.portal_issued_sign()}
+						</Button>
+					{/if}
+					<Button
+						size="sm"
+						variant="outline"
+						href="/api/issued-documents/{d.id}/pdf"
+						aria-label={m.issued_download({ name: d.template_name })}
+						download
+					>
+						<FileDownIcon data-icon="inline-start" />
+						{m.portal_issued_pdf()}
 					</Button>
-				{/if}
-				<Button
-					size="sm"
-					variant="outline"
-					href="/api/issued-documents/{d.id}/pdf"
-					aria-label={m.issued_download({ name: d.template_name })}
-					download
-				>
-					<FileDownIcon data-icon="inline-start" />
-					{m.portal_issued_pdf()}
-				</Button>
+				</span>
 			</span>
 		</li>
 	{/each}

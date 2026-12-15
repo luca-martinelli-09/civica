@@ -9,6 +9,7 @@
 	 * quando, quante persone e le tariffe scelte. Il totale lo mette chi lo usa. */
 	let {
 		name = '',
+		person = '',
 		when,
 		day,
 		count,
@@ -17,6 +18,8 @@
 		tickets
 	}: {
 		name?: string;
+		/** Per chi si prenota (nel portale, dove si sceglie nella famiglia). */
+		person?: string;
 		/** Giorno e orario scelti; vuoto finché non si sceglie l'orario (allora il giorno). */
 		when: string;
 		day: string;
@@ -45,6 +48,7 @@
 
 <dl class="flex flex-col gap-2">
 	{#if name}{@render row(m.booking_space(), name)}{/if}
+	{#if person}{@render row(m.booking_who(), person)}{/if}
 	{@render row(
 		m.booking_step_when(),
 		when ? (count > 1 ? `${when} · ${turns(count)}` : when) : day ? weekdayDate(day) : '—'

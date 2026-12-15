@@ -4887,5 +4887,7 @@
 	"portal_person_data": "Details and contacts",
 	"portal_person_photo": "Photo",
 	"portal_data_edit": "Edit details",
-	"portal_data_identity_edit_hint": "Name, tax code and birth details, as shown on official documents."
+	"portal_data_identity_edit_hint": "Name, tax code and birth details, as shown on official documents.",
+	"portal_messages_more": "Read more",
+	"portal_messages_less": "Show less"
 }

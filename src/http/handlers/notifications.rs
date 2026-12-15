@@ -17,6 +17,8 @@ pub struct Notification {
     pub subject: String,
     /// Il testo, accorciato.
     pub excerpt: String,
+    /// Il testo intero, per leggerlo tutto nell'app; vuoto se non si compone più.
+    pub body: String,
     #[sqlx(try_from = "crate::support::time::Instant")]
     pub queued_at: DateTime<Utc>,
     pub unread: bool,
@@ -45,11 +47,17 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Notification
             }
             let (subject, body) = crate::messages::render(&template, &locale, &payload);
             let excerpt = excerpt(&template, &body);
+            let body = if excerpt.is_empty() {
+                String::new()
+            } else {
+                body.trim().to_string()
+            };
             Notification {
                 id,
                 template,
                 subject,
                 excerpt,
+                body,
                 queued_at,
                 unread,
             }

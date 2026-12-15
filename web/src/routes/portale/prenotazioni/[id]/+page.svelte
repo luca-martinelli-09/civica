@@ -96,181 +96,192 @@
 	<Chip tone={bookingTone(b.status)}>{bookingStatus[b.status]?.() ?? b.status}</Chip>
 </PageHeader>
 
-<PageSection title={m.booking_details()}>
-	<p class="text-sm">{bookingStatusHint[b.status]?.() ?? ''}</p>
-	<!-- shortcut: il motivo dell'annullo fatto da sé è un testo fisso del backend, che non serve ripetere -->
-	{#if b.status === 'cancelled' || b.status === 'rejected'}
-		{#if d.manage?.reason && !SELF.includes(d.manage.reason)}
-			<p class="text-sm text-muted-foreground">{m.booking_reason({ reason: d.manage.reason })}</p>
-		{/if}
-	{/if}
-	<DescList
-		items={[
-			{ label: m.booking_when(), value: when.charAt(0).toUpperCase() + when.slice(1) },
-			{ label: m.booking_where(), value: d.location },
-			{ label: m.booking_who(), value: b.person_name },
-			{ label: m.booking_party(), value: b.party_size },
-			{ label: m.booking_code(), value: b.code }
-		].filter((i) => i.value != null && i.value !== '')}
-	/>
-	{#if directions || (open && !ended)}
-		<div class="flex flex-col gap-2 sm:flex-row">
-			{#if directions}
-				<Button variant="outline" href={directions} target="_blank" rel="noopener noreferrer">
-					<MapPinIcon data-icon="inline-start" />
-					{m.booking_directions()}
-				</Button>
+<!-- sul computer l'ingresso (il QR) sta in una colonna stretta a destra, fermo mentre si scorre;
+	sul telefono resta subito dopo i dettagli -->
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+	<PageSection title={m.booking_details()} class="lg:col-start-1">
+		<p class="text-sm">{bookingStatusHint[b.status]?.() ?? ''}</p>
+		<!-- shortcut: il motivo dell'annullo fatto da sé è un testo fisso del backend, che non serve ripetere -->
+		{#if b.status === 'cancelled' || b.status === 'rejected'}
+			{#if d.manage?.reason && !SELF.includes(d.manage.reason)}
+				<p class="text-sm text-muted-foreground">{m.booking_reason({ reason: d.manage.reason })}</p>
 			{/if}
-			{#if open && !ended}
-				<Button variant="outline" onclick={addToCalendar}>
-					<CalendarPlusIcon data-icon="inline-start" />
-					{m.booking_add_calendar()}
-				</Button>
-			{/if}
-		</div>
+		{/if}
+		<DescList
+			items={[
+				{ label: m.booking_when(), value: when.charAt(0).toUpperCase() + when.slice(1) },
+				{ label: m.booking_where(), value: d.location },
+				{ label: m.booking_who(), value: b.person_name },
+				{ label: m.booking_party(), value: b.party_size },
+				{ label: m.booking_code(), value: b.code }
+			].filter((i) => i.value != null && i.value !== '')}
+		/>
+		{#if directions || (open && !ended)}
+			<div class="flex flex-col gap-2 sm:flex-row">
+				{#if directions}
+					<Button variant="outline" href={directions} target="_blank" rel="noopener noreferrer">
+						<MapPinIcon data-icon="inline-start" />
+						{m.booking_directions()}
+					</Button>
+				{/if}
+				{#if open && !ended}
+					<Button variant="outline" onclick={addToCalendar}>
+						<CalendarPlusIcon data-icon="inline-start" />
+						{m.booking_add_calendar()}
+					</Button>
+				{/if}
+			</div>
+		{/if}
+	</PageSection>
+
+	{#if d.manage && (d.manage.qr_svg || d.manage.passes.length || d.manage.checked_in_at)}
+		<PageSection
+			title={m.booking_entry()}
+			class="lg:sticky lg:top-6 lg:col-start-2 lg:row-span-6 lg:row-start-1"
+		>
+			<BookingEntry b={d.manage} />
+		</PageSection>
 	{/if}
-</PageSection>
 
-{#if d.manage && (d.manage.qr_svg || d.manage.passes.length || d.manage.checked_in_at)}
-	<PageSection title={m.booking_entry()}>
-		<BookingEntry b={d.manage} />
-	</PageSection>
-{/if}
+	{#if orderAnswers.length}
+		<PageSection title={m.booking_form_answers()} class="lg:col-start-1">
+			<DescList items={orderAnswers} />
+		</PageSection>
+	{/if}
 
-{#if orderAnswers.length}
-	<PageSection title={m.booking_form_answers()}>
-		<DescList items={orderAnswers} />
-	</PageSection>
-{/if}
-
-{#if b.tickets.length || b.attendees.length || b.participants.length}
-	<PageSection title={m.booking_people()}>
-		{#if b.tickets.length}
-			<ul class="flex flex-col divide-y text-sm">
-				{#each b.tickets as t (t.code)}
-					<li class="flex justify-between gap-3 py-2">
-						<span>{t.label ?? t.code} × {t.quantity}</span>
-						{#if t.amount_cents != null}
-							<span class="tabular-nums">{money(t.amount_cents * t.quantity)}</span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		{#if b.attendees.length}
-			<ul class="flex flex-col gap-3">
-				{#each b.attendees as a, i (i)}
-					<li class="flex flex-col gap-1 rounded-md border p-3">
-						<span class="font-medium">{a.first_name} {a.last_name}</span>
-						{#if given(attendeeFields, (a.answers ?? {}) as Record<string, unknown>).length}
-							<DescList
-								items={given(attendeeFields, (a.answers ?? {}) as Record<string, unknown>)}
-							/>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		{#if b.participants.length}
-			<div class="flex flex-col gap-1">
-				<h3 class="type-label">{m.booking_mates()}</h3>
+	{#if b.tickets.length || b.attendees.length || b.participants.length}
+		<PageSection title={m.booking_people()} class="lg:col-start-1">
+			{#if b.tickets.length}
 				<ul class="flex flex-col divide-y text-sm">
-					{#each b.participants as p (p.person_id)}
-						<li class="flex flex-wrap justify-between gap-2 py-2">
-							<span>{p.name}</span>
-							<!-- la quota c'è solo se la prenotazione si divide: gratis o non divisa, niente da dire -->
-							{#if p.share_cents}
-								<span class="text-muted-foreground">
-									{money(p.share_cents)} · {p.paid ? m.booking_share_paid() : m.booking_share_due()}
-								</span>
+					{#each b.tickets as t (t.code)}
+						<li class="flex justify-between gap-3 py-2">
+							<span>{t.label ?? t.code} × {t.quantity}</span>
+							{#if t.amount_cents != null}
+								<span class="tabular-nums">{money(t.amount_cents * t.quantity)}</span>
 							{/if}
 						</li>
 					{/each}
 				</ul>
-			</div>
-		{/if}
-	</PageSection>
-{/if}
+			{/if}
+			{#if b.attendees.length}
+				<ul class="flex flex-col gap-3">
+					{#each b.attendees as a, i (i)}
+						<li class="flex flex-col gap-1 rounded-md border p-3">
+							<span class="font-medium">{a.first_name} {a.last_name}</span>
+							{#if given(attendeeFields, (a.answers ?? {}) as Record<string, unknown>).length}
+								<DescList
+									items={given(attendeeFields, (a.answers ?? {}) as Record<string, unknown>)}
+								/>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if b.participants.length}
+				<div class="flex flex-col gap-1">
+					<h3 class="type-label">{m.booking_mates()}</h3>
+					<ul class="flex flex-col divide-y text-sm">
+						{#each b.participants as p (p.person_id)}
+							<li class="flex flex-wrap justify-between gap-2 py-2">
+								<span>{p.name}</span>
+								<!-- la quota c'è solo se la prenotazione si divide: gratis o non divisa, niente da dire -->
+								{#if p.share_cents}
+									<span class="text-muted-foreground">
+										{money(p.share_cents)} · {p.paid
+											? m.booking_share_paid()
+											: m.booking_share_due()}
+									</span>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+		</PageSection>
+	{/if}
 
-<PageSection title={m.booking_manage_payment()}>
-	{#if b.status === 'waitlist'}
-		<p class="text-sm">{m.booking_waitlist_payment_hint()}</p>
-	{:else if b.with_pass}
-		<p class="text-sm">{m.booking_paid_with_pass()}</p>
-	{:else if !b.amount_cents}
-		<p class="text-sm">{m.booking_free_hint()}</p>
-	{:else}
-		<DescList
-			items={[
-				{ label: m.booking_amount(), value: money(b.amount_cents) },
-				...(open || data.paid > 0
-					? [{ label: m.booking_paid_amount(), value: money(data.paid) }]
-					: []),
-				...(open && data.owed > 0
-					? [{ label: m.booking_due_amount(), value: money(data.owed) }]
-					: [])
-			]}
-		/>
-		{#if b.status === 'cancelled' || b.status === 'rejected'}
-			{#if data.payments.some((p) => p.status === 'succeeded')}
+	<PageSection title={m.booking_manage_payment()} class="lg:col-start-1">
+		{#if b.status === 'waitlist'}
+			<p class="text-sm">{m.booking_waitlist_payment_hint()}</p>
+		{:else if b.with_pass}
+			<p class="text-sm">{m.booking_paid_with_pass()}</p>
+		{:else if !b.amount_cents}
+			<p class="text-sm">{m.booking_free_hint()}</p>
+		{:else}
+			<DescList
+				items={[
+					{ label: m.booking_amount(), value: money(b.amount_cents) },
+					...(open || data.paid > 0
+						? [{ label: m.booking_paid_amount(), value: money(data.paid) }]
+						: []),
+					...(open && data.owed > 0
+						? [{ label: m.booking_due_amount(), value: money(data.owed) }]
+						: [])
+				]}
+			/>
+			{#if b.status === 'cancelled' || b.status === 'rejected'}
+				{#if data.payments.some((p) => p.status === 'succeeded')}
+					<p class="text-sm text-muted-foreground">
+						{m.booking_closed_paid({ name: data.site.name })}
+					</p>
+				{/if}
+			{:else if data.owed > 0 && !payable && b.status !== 'waitlist'}
 				<p class="text-sm text-muted-foreground">
-					{m.booking_closed_paid({ name: data.site.name })}
+					{d.pay_online
+						? m.booking_pay_ask({ name: data.site.name })
+						: m.booking_pay_on_site_hint()}
 				</p>
 			{/if}
-		{:else if data.owed > 0 && !payable && b.status !== 'waitlist'}
-			<p class="text-sm text-muted-foreground">
-				{d.pay_online ? m.booking_pay_ask({ name: data.site.name }) : m.booking_pay_on_site_hint()}
-			</p>
 		{/if}
-	{/if}
-	{#if data.payments.length}
-		<ul class="flex flex-col divide-y">
-			{#each data.payments as p (p.id)}
-				<li class="flex flex-wrap items-center justify-between gap-2 py-2">
-					<span class="flex flex-col">
-						<span class="font-medium tabular-nums">{money(p.amount_cents)}</span>
-						<span class="text-sm text-muted-foreground">
-							{date(p.received_on ?? p.created_at)}{p.method ? ` · ${methodLabel(p.method)}` : ''}
-							{#if p.status !== 'succeeded'}· {m.portal_not_paid()}{/if}
+		{#if data.payments.length}
+			<ul class="flex flex-col divide-y">
+				{#each data.payments as p (p.id)}
+					<li class="flex flex-wrap items-center justify-between gap-2 py-2">
+						<span class="flex flex-col">
+							<span class="font-medium tabular-nums">{money(p.amount_cents)}</span>
+							<span class="text-sm text-muted-foreground">
+								{date(p.received_on ?? p.created_at)}{p.method ? ` · ${methodLabel(p.method)}` : ''}
+								{#if p.status !== 'succeeded'}· {m.portal_not_paid()}{/if}
+							</span>
 						</span>
-					</span>
-					{#if p.receipt_id}
-						<Button
-							variant="outline"
-							size="sm"
-							href="/api/portal/documents/{p.receipt_id}/pdf"
-							download
-						>
-							<FileDownIcon data-icon="inline-start" />
-							{m.portal_receipt({ number: p.receipt_number ?? '' })}
-						</Button>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
-</PageSection>
-
-{#if d.manage && d.signature}
-	<PageSection title={m.booking_changes()}>
-		<BookingManage
-			portal
-			b={d.manage}
-			f={d.signature}
-			siteName={data.site.name}
-			{paidCents}
-			dueCents={open ? data.owed : 0}
-			withPass={b.with_pass}
-			shares={b.participants.length > 0}
-			{payable}
-			{pay}
-		/>
-		{#if !open || ended}
-			<p class="text-sm text-muted-foreground">{m.booking_no_changes()}</p>
+						{#if p.receipt_id}
+							<Button
+								variant="outline"
+								size="sm"
+								href="/api/portal/documents/{p.receipt_id}/pdf"
+								download
+							>
+								<FileDownIcon data-icon="inline-start" />
+								{m.portal_receipt({ number: p.receipt_number ?? '' })}
+							</Button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
 		{/if}
 	</PageSection>
-{:else if payable}
-	<Button class="w-full sm:w-auto sm:self-start" onclick={pay}>
-		{m.portal_pay_now({ amount: money(data.owed) })}
-	</Button>
-{/if}
+
+	{#if d.manage && d.signature}
+		<PageSection title={m.booking_changes()} class="lg:col-start-1">
+			<BookingManage
+				portal
+				b={d.manage}
+				f={d.signature}
+				siteName={data.site.name}
+				{paidCents}
+				dueCents={open ? data.owed : 0}
+				withPass={b.with_pass}
+				shares={b.participants.length > 0}
+				{payable}
+				{pay}
+			/>
+			{#if !open || ended}
+				<p class="text-sm text-muted-foreground">{m.booking_no_changes()}</p>
+			{/if}
+		</PageSection>
+	{:else if payable}
+		<Button class="w-full sm:w-auto sm:justify-self-start lg:col-start-1" onclick={pay}>
+			{m.portal_pay_now({ amount: money(data.owed) })}
+		</Button>
+	{/if}
+</div>

@@ -32,6 +32,7 @@ pub struct PortalProfile {
     /// ma finché non ha l'età per decidere da sé (`subject_decides`) il consenso lo dà un tutore.
     pub can_sign: bool,
     pub birth_date: Option<NaiveDate>,
+    pub sex: Option<models::Sex>,
     pub tax_code: Option<String>,
     pub birth_place: Option<String>,
     pub birth_country: Option<String>,
@@ -62,6 +63,9 @@ pub struct PortalProfileInput {
     /// `null` svuota. Con il codice fiscale, se manca si legge da lì e se c'è deve coincidere.
     #[schema(value_type = Option<NaiveDate>, nullable)]
     pub birth_date: Sometimes<Option<laravel::time::civil::Date>>,
+    /// `null` svuota; con il codice fiscale, se manca si legge da lì e se c'è deve coincidere.
+    #[schema(value_type = Option<models::Sex>, nullable)]
+    pub sex: Sometimes<Option<models::Sex>>,
     #[schema(value_type = Option<String>, nullable)]
     pub birth_place: Sometimes<Option<String>>,
     /// Codici ISO 3166 a due lettere; `null` svuota.
@@ -122,6 +126,7 @@ pub async fn show(
         person,
         can_sign,
         birth_date: p.birth_date.map(crate::support::time::to_naive),
+        sex: p.sex,
         tax_code: p.tax_code,
         birth_place: p.birth_place,
         birth_country: p.birth_country,
@@ -175,7 +180,11 @@ pub async fn update(
                 Sometimes::Missing if new_code => None,
                 Sometimes::Missing => person.birth_date,
             },
-            sex: if new_code { None } else { person.sex },
+            sex: match i.sex {
+                Sometimes::Present(s) => s,
+                Sometimes::Missing if new_code => None,
+                Sometimes::Missing => person.sex,
+            },
             tax_code: if keep_code {
                 None
             } else {

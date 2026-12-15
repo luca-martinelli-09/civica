@@ -317,24 +317,29 @@
 	<div class="h-14 md:hidden" aria-hidden="true"></div>
 	<div
 		data-bleed
-		class="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-20 flex flex-row-reverse gap-2 rounded-2xl border bg-background/95 p-2 shadow-lg backdrop-blur md:sticky md:bottom-0 md:z-10 md:mx-[calc(50%-50cqw-1.5rem)] md:rounded-none md:border-0 md:border-t md:px-6 md:py-3 md:shadow-none [&>*]:flex-1 md:[&>*]:flex-none"
+		class="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-20 rounded-2xl border bg-background/95 p-2 shadow-lg backdrop-blur md:sticky md:bottom-0 md:z-10 md:mx-[calc(50%-50cqw-1.5rem)] md:rounded-none md:border-0 md:border-t md:px-6 md:py-3 md:shadow-none"
 	>
-		{#if current === 'summary'}
-			<Button
-				disabled={busy || !accepted || !picked.length || (needsDeclaration && !declaration)}
-				onclick={confirm}
-			>
-				{m.portal_enroll_confirm()}
-			</Button>
-		{:else}
-			<Button disabled={!canNext} onclick={() => go(step + 1)}>
-				{m.portal_next()}
-			</Button>
-		{/if}
-		{#if step > 0}
-			<Button variant="outline" class="md:mr-auto" onclick={() => go(step - 1)}>
-				{m.portal_previous()}
-			</Button>
-		{/if}
+		<!-- i pulsanti in colonna col contenuto, come nella prenotazione -->
+		<div
+			class="mx-auto flex w-full max-w-7xl flex-row-reverse gap-2 [&>*]:flex-1 md:[&>*]:flex-none"
+		>
+			{#if current === 'summary'}
+				<Button
+					disabled={busy || !accepted || !picked.length || (needsDeclaration && !declaration)}
+					onclick={confirm}
+				>
+					{m.portal_enroll_confirm()}
+				</Button>
+			{:else}
+				<Button disabled={!canNext} onclick={() => go(step + 1)}>
+					{m.portal_next()}
+				</Button>
+			{/if}
+			{#if step > 0}
+				<Button variant="outline" class="md:mr-auto" onclick={() => go(step - 1)}>
+					{m.portal_previous()}
+				</Button>
+			{/if}
+		</div>
 	</div>
 {/if}

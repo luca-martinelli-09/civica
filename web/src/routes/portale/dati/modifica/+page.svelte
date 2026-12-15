@@ -1,9 +1,13 @@
 <script lang="ts">
+	import CalculatorIcon from '@lucide/svelte/icons/calculator';
 	import { resolve } from '$app/paths';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import Choice from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { countries, flag } from '#lib/countries.js';
@@ -30,6 +34,7 @@
 		last_name: p.person.last_name,
 		tax_code: text(p.tax_code),
 		birth_date: text(p.birth_date),
+		sex: text(p.sex),
 		birth_place: text(p.birth_place),
 		birth_country: text(p.birth_country),
 		citizenship: text(p.citizenship),
@@ -48,12 +53,45 @@
 		keywords: c.code
 	}));
 
+	// come nel gestionale: i comuni suggeriti mentre si scrive il luogo di nascita, e il codice
+	// fiscale calcolato dai dati di nascita
+	let places = $state<string[]>([]);
+	let placeTimer: ReturnType<typeof setTimeout> | undefined;
+	let taxError = $state<string | null>(null);
+	function suggestPlaces() {
+		clearTimeout(placeTimer);
+		placeTimer = setTimeout(async () => {
+			const q = form.birth_place.trim();
+			places = q.length < 2 ? [] : await api<string[]>(`/places?${new URLSearchParams({ q })}`);
+		}, 150);
+	}
+	async function computeTaxCode() {
+		taxError = null;
+		try {
+			const res = await api<Schemas['ComputedTaxCode']>('/tax-code', {
+				method: 'POST',
+				body: {
+					first_name: form.first_name,
+					last_name: form.last_name,
+					birth_date: form.birth_date || null,
+					sex: (form.sex || null) as Schemas['Sex'] | null,
+					birth_place: orNull(form.birth_place),
+					birth_country: form.birth_country || null
+				} satisfies Schemas['TaxCodeRequest']
+			});
+			form.tax_code = res.tax_code;
+		} catch (e) {
+			taxError = e instanceof ApiError ? e.message : m.error_internal();
+		}
+	}
+
 	const save = () =>
 		saveProfile(p, {
 			first_name: form.first_name.trim(),
 			last_name: form.last_name.trim(),
 			tax_code: orNull(form.tax_code.toUpperCase()),
 			birth_date: form.birth_date || null,
+			sex: (form.sex || null) as Schemas['Sex'] | null,
 			birth_place: orNull(form.birth_place),
 			birth_country: form.birth_country || null,
 			citizenship: form.citizenship || null,
@@ -70,7 +108,7 @@
 <svelte:head><title>{m.portal_data_edit()} · {data.site.name}</title></svelte:head>
 
 <FormPage
-	title={self ? m.portal_data_edit() : name}
+	title={m.person_edit({ name })}
 	current={m.portal_data_edit()}
 	crumbs={[
 		{ label: m.portal_nav_profile(), href: resolve('/portale/profilo') },
@@ -79,54 +117,89 @@
 	value={form}
 	onsubmit={save}
 >
-	<FormSection title={m.portal_data_identity()}>
-		<Field.Field>
-			<Field.FieldLabel for="first_name">{m.person_first_name()}</Field.FieldLabel>
-			<Input
-				id="first_name"
-				name="first_name"
-				required
-				autocomplete={self ? 'given-name' : 'off'}
-				bind:value={form.first_name}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="last_name">{m.person_last_name()}</Field.FieldLabel>
-			<Input
-				id="last_name"
-				name="last_name"
-				required
-				autocomplete={self ? 'family-name' : 'off'}
-				bind:value={form.last_name}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="tax_code">{m.people_tax_code()}</Field.FieldLabel>
-			<Input
-				id="tax_code"
-				name="tax_code"
-				class="font-mono uppercase"
-				maxlength={16}
-				autocomplete="off"
-				bind:value={form.tax_code}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="birth_date">{m.person_birth_date()}</Field.FieldLabel>
-			<DatePicker birth id="birth_date" bind:value={form.birth_date} />
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="birth_place">{m.person_birth_place()}</Field.FieldLabel>
-			<Input id="birth_place" name="birth_place" autocomplete="off" bind:value={form.birth_place} />
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="birth_country">{m.person_birth_country()}</Field.FieldLabel>
-			<SearchChoice id="birth_country" items={countryList} bind:value={form.birth_country} />
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="citizenship">{m.person_citizenship()}</Field.FieldLabel>
-			<SearchChoice id="citizenship" items={countryList} bind:value={form.citizenship} />
-		</Field.Field>
+	<FormSection title={m.portal_data_identity()} columns={1}>
+		<Field.FieldGroup class="grid gap-4 md:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="first_name">{m.person_first_name()}</Field.FieldLabel>
+				<Input
+					id="first_name"
+					name="first_name"
+					required
+					autocomplete={self ? 'given-name' : 'off'}
+					bind:value={form.first_name}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="last_name">{m.person_last_name()}</Field.FieldLabel>
+				<Input
+					id="last_name"
+					name="last_name"
+					required
+					autocomplete={self ? 'family-name' : 'off'}
+					bind:value={form.last_name}
+				/>
+			</Field.Field>
+			<Field.Field class="md:col-span-2">
+				<Field.FieldLabel for="tax_code">{m.people_tax_code()}</Field.FieldLabel>
+				<div class="flex gap-2">
+					<Input
+						id="tax_code"
+						name="tax_code"
+						class="font-mono uppercase"
+						maxlength={16}
+						autocomplete="off"
+						bind:value={form.tax_code}
+					/>
+					<Button variant="outline" onclick={computeTaxCode}>
+						<CalculatorIcon data-icon="inline-start" />
+						{m.person_tax_code_compute()}
+					</Button>
+				</div>
+				{#if taxError}
+					<Field.FieldError>{taxError}</Field.FieldError>
+				{:else}
+					<Field.FieldDescription>{m.person_tax_code_hint()}</Field.FieldDescription>
+				{/if}
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="birth_date">{m.person_birth_date()}</Field.FieldLabel>
+				<DatePicker birth id="birth_date" bind:value={form.birth_date} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="sex">{m.person_sex()}</Field.FieldLabel>
+				<Choice
+					id="sex"
+					items={[
+						{ value: '', label: '—' },
+						{ value: 'F', label: m.person_sex_f() },
+						{ value: 'M', label: m.person_sex_m() }
+					]}
+					bind:value={form.sex}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="birth_place">{m.person_birth_place()}</Field.FieldLabel>
+				<Input
+					id="birth_place"
+					name="birth_place"
+					list="birth-places"
+					autocomplete="off"
+					bind:value={form.birth_place}
+					oninput={suggestPlaces}
+				/>
+				<datalist id="birth-places">
+					{#each places as place (place)}<option value={place}></option>{/each}
+				</datalist>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="birth_country">{m.person_birth_country()}</Field.FieldLabel>
+				<SearchChoice id="birth_country" items={countryList} bind:value={form.birth_country} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="citizenship">{m.person_citizenship()}</Field.FieldLabel>
+				<SearchChoice id="citizenship" items={countryList} bind:value={form.citizenship} />
+			</Field.Field>
+		</Field.FieldGroup>
 	</FormSection>
 
 	<FormSection

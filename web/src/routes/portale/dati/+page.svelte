@@ -76,6 +76,10 @@
 				{ label: m.person_first_name(), value: p.person.first_name },
 				{ label: m.person_last_name(), value: p.person.last_name },
 				{ label: m.person_birth_date(), value: p.birth_date ? date(p.birth_date) : null },
+				{
+					label: m.person_sex(),
+					value: p.sex === 'F' ? m.person_sex_f() : p.sex === 'M' ? m.person_sex_m() : null
+				},
 				{ label: m.person_birth_place(), value: p.birth_place },
 				{ label: m.people_tax_code(), value: p.tax_code },
 				{ label: m.person_birth_country(), value: country(p.birth_country) },

@@ -76,7 +76,8 @@
 	class="flex scroll-mt-20 flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-foreground/10 md:p-6"
 >
 	<header class="flex flex-wrap items-center gap-3">
-		<div class="flex min-w-0 flex-1 items-center gap-3">{@render heading()}</div>
+		<!-- il nome non si taglia per far posto al pulsante: se non ci stanno, il pulsante va sotto -->
+		<div class="flex min-w-0 flex-1 basis-56 items-center gap-3">{@render heading()}</div>
 		{#if docs.types.length}
 			<Button size="sm" variant="outline" onclick={add}>
 				<PlusIcon data-icon="inline-start" />
@@ -101,37 +102,46 @@
 			<h3 class="type-label text-muted-foreground">{m.portal_registered_title()}</h3>
 			<ul class="-my-2 flex flex-col divide-y">
 				{#each registered as d (d.id)}
-					<li class="flex flex-wrap items-center gap-3 py-3" class:opacity-60={!d.current}>
+					<li class="flex items-start gap-3 py-3" class:opacity-60={!d.current}>
 						<span
 							class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
 							aria-hidden="true"><FileTextIcon class="size-4" /></span
 						>
-						<span class="flex min-w-0 flex-1 basis-48 flex-col">
-							<span class="truncate font-medium">{d.type_name}</span>
-							<span class="text-sm text-muted-foreground">
-								{d.expires_on ? m.portal_doc_until({ date: date(d.expires_on) }) : ''}
+						<!-- nome, scadenza e stato in colonna; il file a destra o, se non ci sta, sotto, sempre
+							allineato al testo -->
+						<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+							<span class="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+								<span class="truncate font-medium">{d.type_name}</span>
+								{#if d.expires_on}
+									<span class="text-sm text-muted-foreground">
+										{m.portal_doc_until({ date: date(d.expires_on) })}
+									</span>
+								{/if}
+								<span class="flex flex-wrap items-center gap-1.5">
+									{#if d.status === 'uploaded'}
+										<Chip tone="muted">{m.portal_doc_to_check()}</Chip>
+									{/if}
+									{#if d.light === 'expired'}
+										<Chip tone="danger">{m.portal_doc_expired()}</Chip>
+									{:else if d.light === 'expiring'}
+										<Chip tone="warning">{m.portal_doc_expiring()}</Chip>
+									{:else}
+										<Chip tone="success">{m.portal_doc_ok()}</Chip>
+									{/if}
+								</span>
 							</span>
-						</span>
-						<span class="flex items-center gap-2 max-sm:w-full max-sm:pl-12">
-							{#if d.status === 'uploaded'}
-								<Chip tone="muted">{m.portal_doc_to_check()}</Chip>
-							{/if}
-							{#if d.light === 'expired'}
-								<Chip tone="danger">{m.portal_doc_expired()}</Chip>
-							{:else if d.light === 'expiring'}
-								<Chip tone="warning">{m.portal_doc_expiring()}</Chip>
-							{:else}
-								<Chip tone="success">{m.portal_doc_ok()}</Chip>
-							{/if}
-							{#if d.link_url}
-								<DocumentLink url={d.link_url} />
-							{:else}
-								<DocumentFile
-									fileName={d.file_name}
-									path="/portal/people/{person.id}/documents/{d.id}/file"
-									canUpload={d.current && d.status !== 'verified'}
-								/>
-							{/if}
+							<span class="flex min-w-0 items-center">
+								{#if d.link_url}
+									<DocumentLink url={d.link_url} />
+								{:else}
+									<DocumentFile
+										fileName={d.file_name}
+										path="/portal/people/{person.id}/documents/{d.id}/file"
+										canUpload={d.current && d.status !== 'verified'}
+										variant="outline"
+									/>
+								{/if}
+							</span>
 						</span>
 					</li>
 				{/each}

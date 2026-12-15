@@ -118,7 +118,12 @@
 				<div
 					class={[
 						'flex flex-wrap items-center gap-2',
-						stuck && 'max-sm:min-w-0 max-sm:flex-nowrap max-sm:overflow-x-auto'
+						stuck && 'max-sm:min-w-0 max-sm:flex-nowrap max-sm:overflow-x-auto',
+						// nel portale, sul telefono, staccata: i pulsanti con l'icona restano solo icona,
+						// così il titolo ha spazio (il testo resta per i lettori di schermo)
+						stuck &&
+							portal &&
+							'max-sm:[&_[data-slot=button]:has(svg)]:w-11 max-sm:[&_[data-slot=button]:has(svg)]:gap-0 max-sm:[&_[data-slot=button]:has(svg)]:px-0! max-sm:[&_[data-slot=button]:has(svg)]:text-[0px]'
 					]}
 				>
 					{@render children()}

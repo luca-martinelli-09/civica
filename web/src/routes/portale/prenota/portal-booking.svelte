@@ -131,6 +131,10 @@
 			.filter((x) => x.people.length)
 	);
 	const firstName = (id: string) => family.find((p) => p.id === id)?.first_name ?? '';
+	const fullName = (id: string) => {
+		const p = family.find((x) => x.id === id);
+		return p ? `${p.first_name} ${p.last_name}` : '';
+	};
 	const guardianFields = $derived(ask.consents.length > 0 || ask.declaration || ask.awaiting);
 
 	// la bozza, finché non si prenota
@@ -273,8 +277,10 @@
 	}
 </script>
 
-{#snippet summary()}
+{#snippet summary(full = false)}
 	<BookingSummary
+		name={full ? space.name : ''}
+		person={full ? fullName(who) : ''}
 		when={picked && endsAt ? bookingWhen(picked, endsAt) : ''}
 		{day}
 		{count}
@@ -297,7 +303,7 @@
 			: m.bookings_book()}
 	total={totalText}
 	barClass="bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-3 md:left-[calc(16rem+0.75rem)]"
-	stickyClass="-mx-4 px-4 sm:-mx-6 sm:px-6"
+	stickyClass="mx-[calc(-1*var(--portal-bleed))] px-(--portal-bleed)"
 	{summary}
 >
 	{#snippet content(step)}
@@ -437,8 +443,10 @@
 				</div>
 			{/if}
 		{:else}
-			<div class="flex flex-col gap-3 rounded-lg border p-4 text-sm lg:hidden">
-				{@render summary()}
+			<!-- il riepilogo completo, anche sul computer dove c'è già quello a lato: qui si controlla
+				tutto prima di prenotare -->
+			<div class="flex flex-col gap-3 rounded-lg border p-4 text-sm">
+				{@render summary(true)}
 				<p class="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
 					<span>{m.booking_total()}</span>
 					<span class="tabular-nums">{totalText}</span>

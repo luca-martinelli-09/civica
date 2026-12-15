@@ -24,7 +24,7 @@
 
 <span
 	class={cn(
-		'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium [&>svg]:size-3',
+		'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap [&>svg]:size-3',
 		tones[tone],
 		className
 	)}

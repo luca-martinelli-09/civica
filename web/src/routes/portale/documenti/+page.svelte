@@ -23,7 +23,8 @@
 	{#snippet toolbar()}<FamilySwitch family={data.family} />{/snippet}
 </PageHeader>
 
-<div class="grid items-start gap-5 xl:grid-cols-2">
+<!-- due colonne solo se ci sono più persone: una sola card occupa tutta la larghezza -->
+<div class={['grid items-start gap-5', groups.length > 1 && 'xl:grid-cols-2']}>
 	{#each groups as g (g.person.id)}
 		<PersonDocuments person={g.person} docs={g.documents} issued={g.issued} {signer}>
 			{#snippet heading()}

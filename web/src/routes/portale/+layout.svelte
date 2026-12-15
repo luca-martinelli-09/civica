@@ -112,7 +112,8 @@
 				'@container/contenuto flex w-full flex-1 flex-col gap-6 p-4 outline-none sm:p-6',
 				// sugli schermi grandi il contenuto resta largo al massimo 80rem, centrato; la testata
 				// (`data-bleed`) va comunque da bordo a bordo, come la sua linea
-				'[&>*:not([data-bleed])]:mx-auto [&>*:not([data-bleed])]:w-full [&>*:not([data-bleed])]:max-w-7xl'
+				'[&>*:not([data-bleed])]:mx-auto [&>*:not([data-bleed])]:w-full [&>*:not([data-bleed])]:max-w-7xl',
+				'[&>*]:[--portal-bleed:calc((100cqw-min(100cqw,80rem))/2+1rem)] sm:[&>*]:[--portal-bleed:calc((100cqw-min(100cqw,80rem))/2+1.5rem)]'
 			)}
 		>
 			<PaymentReturn />

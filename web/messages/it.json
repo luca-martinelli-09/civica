@@ -4887,5 +4887,7 @@
 	"portal_person_data": "Dati e contatti",
 	"portal_person_photo": "Foto",
 	"portal_data_edit": "Modifica i dati",
-	"portal_data_identity_edit_hint": "Nome, codice fiscale e dati di nascita, come risultano dai documenti."
+	"portal_data_identity_edit_hint": "Nome, codice fiscale e dati di nascita, come risultano dai documenti.",
+	"portal_messages_more": "Leggi tutto",
+	"portal_messages_less": "Mostra meno"
 }

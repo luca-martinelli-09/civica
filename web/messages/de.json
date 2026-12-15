@@ -4887,5 +4887,7 @@
 	"portal_person_data": "Daten und Kontakte",
 	"portal_person_photo": "Foto",
 	"portal_data_edit": "Daten bearbeiten",
-	"portal_data_identity_edit_hint": "Name, Steuernummer und Geburtsdaten, wie in den Dokumenten angegeben."
+	"portal_data_identity_edit_hint": "Name, Steuernummer und Geburtsdaten, wie in den Dokumenten angegeben.",
+	"portal_messages_more": "Weiterlesen",
+	"portal_messages_less": "Weniger anzeigen"
 }

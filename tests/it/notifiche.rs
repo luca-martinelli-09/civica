@@ -235,13 +235,20 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
         .as_str().unwrap().to_owned();
     let a = crate::portale::account_for(&ctx, &c, &ada, "ada.campana@example.org").await;
     let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    // un elenco lungo: l'estratto si accorcia, il testo intero resta tutto
+    let list = std::iter::once("- Niente prove · Pallavolo".to_owned())
+        .chain((1..=30).map(|n| format!("- Prova numero {n} · Calcio")))
+        .collect::<Vec<_>>()
+        .join("\n");
     tenancy::run(tenant, async || {
         for (template, payload) in [
             (
                 "enrollments-digest",
-                json!({"name": "Ada", "count": "1", "list": "- Niente prove · Pallavolo", "tenant": "Prove sospese",
+                json!({"name": "Ada", "count": "31", "list": list, "tenant": "Prove sospese",
                 "secret_unsubscribe": "https://x/disiscrizione/abc"}),
             ),
+            // un modello che non si compone più: niente estratto né testo
+            ("modello-sparito", json!({"name": "Ada"})),
             (
                 "auth-magic-link",
                 json!({"name": "Ada", "tenant": "Ente", "secret_link": "https://x/accesso?token=abc"}),
@@ -268,9 +275,9 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
     .unwrap();
 
     let center = ok(call(&ctx, &a, "GET", "/api/notifications", None).await);
-    assert_eq!(center["unread"], 2, "{center}");
+    assert_eq!(center["unread"], 3, "{center}");
     let all = center["items"].as_array().unwrap();
-    assert_eq!(all.len(), 2, "il link di accesso non si rimostra");
+    assert_eq!(all.len(), 3, "il link di accesso non si rimostra");
     let pick = |t: &str| all.iter().find(|i| i["template"] == t).unwrap().clone();
     assert!(
         pick("booking")["excerpt"]
@@ -293,6 +300,20 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
             .unwrap()
             .contains("Niente prove"),
         "{center}"
+    );
+    let (excerpt, body) = (
+        items[0]["excerpt"].as_str().unwrap(),
+        items[0]["body"].as_str().unwrap(),
+    );
+    assert!(excerpt.ends_with('…'), "{excerpt}");
+    assert!(
+        body.contains("Prova numero 30") && !body.contains("disiscrizione"),
+        "{body}"
+    );
+    let gone = pick("modello-sparito");
+    assert_eq!(
+        (gone["excerpt"].as_str(), gone["body"].as_str()),
+        (Some(""), Some(""))
     );
     // la segreteria non vede le comunicazioni di Ada fra le sue
     assert_eq!(

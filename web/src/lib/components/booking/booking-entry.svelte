@@ -9,7 +9,8 @@
 
 {#if b.passes.length}
 	<p class="text-sm text-muted-foreground">{m.manage_booking_passes_hint()}</p>
-	<ul class="grid gap-3 sm:grid-cols-2">
+	<!-- quante colonne ci stanno: due nella pagina pubblica, una nella colonna stretta del portale -->
+	<ul class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
 		{#each b.passes as p (p.code)}
 			<li class="flex flex-col items-center gap-1 rounded-md border p-3">
 				<span class="font-medium">{p.holder}</span>

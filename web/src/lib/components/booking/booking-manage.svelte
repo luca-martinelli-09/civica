@@ -186,7 +186,7 @@
 			</Button>
 		{/if}
 		{#if b.can_cancel || closed}
-			<Button variant="outline" disabled={busy || closed} onclick={() => (cancelling = true)}>
+			<Button variant="destructive" disabled={busy || closed} onclick={() => (cancelling = true)}>
 				{b.status === 'waitlist' ? m.booking_leave_waitlist() : m.manage_booking_cancel()}
 			</Button>
 		{/if}
