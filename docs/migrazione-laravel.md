@@ -1537,3 +1537,23 @@ di ogni data.
   `platform.stripe_account` è tolta dalle migrazioni; nel database di sviluppo resta, vuota.
 - **Carta (test)**: `card_test`, provider `fake`, è un metodo a parte e c'è solo con
   `FAKE_PAYMENTS=true`; prima la carta era simulata al posto di Stripe.
+
+## Funzioni per le associazioni (15/12/2026)
+
+- **Rendiconti**: `actions/statement_lines.rs` ha le voci del modello D e quella proposta per ogni
+  natura o origine; vince la voce del tag (`tag.report_line`). `statements.rs` compone il modello,
+  `fund_statements.rs` il 5 per mille e le raccolte (un centro di costo `fundraising`). In
+  `financial_statement` sta solo ciò che si scrive a mano: gli importi si ricalcolano sempre dalla
+  prima nota, e chi non ha voce resta fuori dai totali e si vede. Migrazione `0115`.
+- **RASD**: `actions/rasd.rs`. Il portale non importa file: si scaricano gli elenchi `rasd_*` e si
+  segna la data di comunicazione su tessera, offerta o incarico. Chi non ha una stagione rientra in
+  quella scelta se le date si sovrappongono. Migrazione `0116`.
+- **Cruscotto**: i riquadri nuovi sono voci di `home::CATALOG`; si calcolano solo se scelti e
+  permessi (`actions/dashboard.rs`).
+- **Infortuni**: `models/injury.rs`, permesso `injury.manage`, allegati cifrati. Migrazione `0117`.
+- **Presenze col QR**: il codice è firmato e cambia nel tempo (`actions/lesson_checkins.rs`), vale da
+  mezz'ora prima alla fine della lezione. `attendance.checked_in_at` resta finché chi insegna non
+  salva il registro: una lezione da registrare ora si salva anche senza modifiche. Migrazione `0118`.
+- **Avvisi**: `actions/announcements.rs`, solo email, una per indirizzo, categoria facoltativa
+  `news`, permesso `communication.send`. Migrazione `0119`.
+- **Test**: `tests/it/rendiconti.rs`, `tests/it/associazioni.rs`.

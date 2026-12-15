@@ -130,29 +130,33 @@
 	>{/snippet}
 
 {#snippet amounts(title: string, rows: Line[], total?: Schemas['Amounts'])}
-	<DataTable
-		{rows}
-		key={(l) => l.code || l.label}
-		label={title}
-		muted={(l) => !!l.code && !l.amounts.cents && !l.amounts.previous_cents}
-		showTotals={!!total}
-		columns={[
-			{ label: title, cell: labelCell, primary: true, total: total ? m.st_total() : undefined },
-			{
-				label: s.year_label,
-				cell: now,
-				right: true,
-				end: true,
-				total: total && money(total.cents)
-			},
-			{
-				label: s.previous_label,
-				cell: before,
-				right: true,
-				total: total && money(total.previous_cents)
-			}
-		] satisfies Column<Line>[]}
-	/>
+	<div class="flex min-w-0 flex-col gap-2">
+		<!-- a schede, sul telefono, manca l'intestazione che dice uscite o entrate -->
+		<h3 class="text-sm font-medium text-muted-foreground md:hidden">{title}</h3>
+		<DataTable
+			{rows}
+			key={(l) => l.code || l.label}
+			label={title}
+			muted={(l) => !!l.code && !l.amounts.cents && !l.amounts.previous_cents}
+			showTotals={!!total}
+			columns={[
+				{ label: title, cell: labelCell, primary: true, total: total ? m.st_total() : undefined },
+				{
+					label: s.year_label,
+					cell: now,
+					right: true,
+					end: true,
+					total: total && money(total.cents)
+				},
+				{
+					label: s.previous_label,
+					cell: before,
+					right: true,
+					total: total && money(total.previous_cents)
+				}
+			] satisfies Column<Line>[]}
+		/>
+	</div>
 {/snippet}
 
 {#snippet section(x: Schemas['StatementSection'])}

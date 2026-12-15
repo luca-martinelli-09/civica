@@ -12,7 +12,9 @@
   .sum { width: 100%; }
   .small { font-size: 7.5pt; color: #6b655c; }
   .warn { border: 0.5pt solid #1f1d1a; padding: 5pt; margin: 0 0 8pt; }
-  .sign { margin: 28pt 0 0 55%; border-top: 0.5pt solid #1f1d1a; padding-top: 4pt; }
+  /* la data sta accanto alla firma: così non finisce da sola su una terza pagina */
+  .close { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 12pt; break-inside: avoid; }
+  .sign { width: 45%; margin-top: 18pt; border-top: 0.5pt solid #1f1d1a; padding-top: 4pt; }
 </style>
 {% macro row(a, b) %}<tr>
   <td>{{ a.label if a else "" }}</td><td class="n">{{ a.amounts.cents | money if a else "" }}</td><td class="n">{{ a.amounts.previous_cents | money if a else "" }}</td><td class="gap"></td>
@@ -30,7 +32,7 @@
 {% macro line(label, a) %}<tr><td>{{ label }}</td><td class="n">{{ a.cents | money }}</td><td class="n">{{ a.previous_cents | money }}</td></tr>{% endmacro %}
 <h1>Rendiconto per cassa {{ statement.year_label }}</h1>
 <p class="lead">Modello D, decreto del Ministro del lavoro e delle politiche sociali 5 marzo 2020 (art. 13, comma 2, D.Lgs. 117/2017). Esercizio dal {{ statement.from | date }} al {{ statement.to | date }}, importi in euro.</p>
-{% if statement.unclassified_count %}<p class="warn">Bozza: {{ statement.unclassified_count }} movimenti non hanno ancora una voce e non sono nei totali (entrate {{ statement.unclassified_in_cents | money }}, uscite {{ statement.unclassified_out_cents | money }}).</p>{% endif %}
+{% if statement.unclassified_count %}<p class="warn">Bozza: movimenti ancora senza voce, fuori dai totali: {{ statement.unclassified_count }} (entrate {{ statement.unclassified_in_cents | money }}, uscite {{ statement.unclassified_out_cents | money }}).</p>{% endif %}
 {{ block(statement.sections[0], "A) Uscite da attività di interesse generale", "A) Entrate da attività di interesse generale", "Avanzo/disavanzo attività di interesse generale") }}
 {{ block(statement.sections[1], "B) Uscite da attività diverse", "B) Entrate da attività diverse", "Avanzo/disavanzo attività diverse") }}
 {{ block(statement.sections[2], "C) Uscite da attività di raccolta fondi", "C) Entrate da attività di raccolta fondi", "Avanzo/disavanzo attività di raccolta fondi") }}
@@ -64,5 +66,4 @@
   </tbody>
 </table>{% endif %}
 {% if n.secondary_note %}<p><strong>Carattere secondario e strumentale delle attività diverse (art. 13, comma 6, D.Lgs. 117/2017)</strong><br>{% for p in n.secondary_note | lines %}{{ p }}<br>{% endfor %}</p>{% endif %}
-<p>{{ today | date }}</p>
-<div class="sign">Il legale rappresentante</div>
+<div class="close"><span>{{ today | date }}</span><div class="sign">Il legale rappresentante</div></div>

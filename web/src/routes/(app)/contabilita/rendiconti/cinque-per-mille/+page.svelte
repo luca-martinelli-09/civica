@@ -98,7 +98,7 @@
 	let removing = $state(false);
 	async function remove() {
 		await api(data.path!, { method: 'DELETE' });
-		 
+
 		await goto(back);
 	}
 </script>

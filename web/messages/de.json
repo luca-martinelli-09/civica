@@ -5120,7 +5120,7 @@
 	"an_body": "Text",
 	"an_body_hint": "Anrede und Unterschrift des Vereins werden automatisch ergänzt.",
 	"an_to": "Empfänger",
-	"an_audience_hint": "Bei Minderjährigen geht die E-Mail an die Eltern, die Mitteilungen erhalten. Jede Adresse erhält nur eine E-Mail, auch bei mehreren Kindern.",
+	"an_audience_hint": "Bei Minderjährigen geht die E-Mail auch an die Eltern, die Mitteilungen erhalten. Jede Adresse erhält nur eine E-Mail, auch bei mehreren Kindern.",
 	"an_all": "Alle (Teilnehmende, Mitglieder und Mitarbeitende)",
 	"an_all_short": "Alle",
 	"an_section": "Eine Abteilung",

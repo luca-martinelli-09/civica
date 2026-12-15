@@ -1605,7 +1605,9 @@ Voto segreto: in una transazione l'API registra il votante in `ballot_voter` e g
 | `valid_from`, `valid_to` | `date` | Periodo |
 | `rate` | `jsonb` | Compenso orario, per lezione o forfettario |
 | `letter_document_id` | `uuid` | Lettera d'incarico generata |
-| `rasd_notified_on` | `date` | Comunicazione al registro sportivo, se dovuta |
+| `rasd_notified_on` | `date` | Comunicazione al registro sportivo, se dovuta (anche su `card` e `offer`, `0116`; `offer.rasd_activity jsonb` ha i dati sportivi dell'attività) |
+
+**`injury`** · `0117` — Registro infortuni: `person_id`, `occurred_on date`, `occurred_time text`, `occurrence_id` e `offer_id` facoltativi, `place`, `description text`, `insurance_policy_id`, `claim_status`, `claimed_on date`, `claim_number`, `note`. Dati sanitari: permesso `injury.manage`, allegati cifrati (raccolta `infortuni`), cancellati con l'anonimizzazione.
 
 **`compensation`** · `nuova` — Compenso di un periodo: `engagement_id uuid`, `period_start`, `period_end date`, `units numeric` (ore o lezioni dal registro), `amount_cents bigint`, `payout_batch_id uuid`.
 
@@ -1631,7 +1633,9 @@ Voto segreto: in una transazione l'API registra il votante in `ballot_voter` e g
 
 ### 5.13 Contabilità e pratiche
 
-Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, niente rendiconti generati, niente calcolo dell'IVA. L'ente classifica i movimenti con **tag** e centri di costo (`cost_center`, §5.7), tiene i saldi dei conti di cassa e banca e consegna al commercialista un'esportazione Excel (modello d'esempio nel §5.2, `export_template`).
+**`financial_statement`** · `0115` — Ciò che si scrive a mano in un rendiconto composto dalla prima nota: `kind` (modello D, 5 per mille, raccolta fondi), `year` o `cost_center_id`, `data jsonb`. Gli importi non si copiano: si ricalcolano. La voce del modello sta sul tag (`tag.report_line`).
+
+Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, niente calcolo dell'IVA. L'ente classifica i movimenti con **tag** e centri di costo (`cost_center`, §5.7), tiene i saldi dei conti di cassa e banca e consegna al commercialista un'esportazione Excel (modello d'esempio nel §5.2, `export_template`).
 
 **`tag`** · `nuova` — Etichette create dall'ente (es. "Sagra 2027", "5×1000", "Scuola di musica"): `code`, `legal_entity_id uuid` (null = tutto l'ente), `name text`, `color text`, `applies_to text[]` (`payment`, `refund`, `expense`, `expense_claim`, `compensation`, `cash_entry`), `archived_at timestamp`. Gestite con il permesso `tag.manage`.
 
@@ -1777,7 +1781,9 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 
 **`segment`** · `nuova` — Destinatari salvati: `code`, `name text`, `condition jsonb` (grammatica §1.1, contesto persona; era `filter`).
 
-**`announcement`** · `nuova` — Avvisi nel portale: `title_i18n`, `body_i18n jsonb`, `segment_id uuid`, `visible_from`, `visible_to timestamp`.
+**`announcement`** · `0119` — Avviso per email a un pubblico: `title`, `body text`, `audience_kind` (`all`, `section`, `offer`, `group`), `audience_id uuid`, `created_by_account_id`, quando. Si manda una volta e non si modifica.
+
+**`announcement_recipient`** · `0119` — A chi era rivolto un avviso e se l'email è partita: serve allo storico e agli Avvisi del portale.
 
 ### 5.15 Integrazioni, automazioni, audit
 

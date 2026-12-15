@@ -5120,7 +5120,7 @@
 	"an_body": "Text",
 	"an_body_hint": "The greeting and the organisation's signature are added automatically.",
 	"an_to": "Recipients",
-	"an_audience_hint": "For minors it writes to the parents who receive communications. An address receives a single email, even with several children.",
+	"an_audience_hint": "For minors it also writes to the parents who receive communications. An address receives a single email, even with several children.",
 	"an_all": "Everyone (enrolled, members and staff)",
 	"an_all_short": "Everyone",
 	"an_section": "A section",

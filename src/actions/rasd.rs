@@ -119,7 +119,7 @@ pub struct RasdWorker {
     pub notified_on: Option<NaiveDate>,
 }
 
-/// Quali righe: della stagione, e solo quelle (non) comunicate.
+/// Quali righe: della stagione (chi non ne ha una vale per le date), e solo quelle (non) comunicate.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct RasdFilter {
     pub season_id: Option<Uuid>,
@@ -134,7 +134,10 @@ pub(crate) async fn cards(f: RasdFilter) -> laravel::Result<Vec<RasdCard>> {
                 c.card_type, c.card_number, c.valid_from, c.valid_to, c.rasd_notified_on as notified_on
          from card c join person p on p.tenant_id = c.tenant_id and p.id = c.person_id
          join affiliation_body b on b.tenant_id = c.tenant_id and b.id = c.affiliation_body_id
-         where p.deleted_at is null and ($1::uuid is null or c.season_id = $1)
+         left join season se on se.id = $1
+         where p.deleted_at is null
+           and ($1::uuid is null or c.season_id = $1
+                or (c.season_id is null and c.valid_from <= se.ends_on and c.valid_to >= se.starts_on))
            and ($2::boolean is null or (c.rasd_notified_on is not null) = $2)
          order by lower(p.last_name), lower(p.first_name), c.valid_from desc",
     )
@@ -157,7 +160,11 @@ pub(crate) async fn activities(locale: &str, f: RasdFilter) -> laravel::Result<V
          from offer o join section s on s.tenant_id = o.tenant_id and s.id = o.section_id
          join legal_entity l on l.tenant_id = s.tenant_id and l.id = s.legal_entity_id
          left join season se on se.tenant_id = o.tenant_id and se.id = o.season_id
-         where o.deleted_at is null and o.status <> 'draft' and ($2::uuid is null or o.season_id = $2)
+         where o.deleted_at is null and o.status <> 'draft'
+           and ($2::uuid is null or o.season_id = $2
+                or exists (select 1 from season f where f.id = $2 and o.season_id is null
+                           and coalesce(o.starts_on, f.starts_on) <= f.ends_on
+                           and coalesce(o.ends_on, f.ends_on) >= f.starts_on))
            and ($3::boolean is null or (o.rasd_notified_on is not null) = $3)
          order by starts_on desc nulls last, name",
     )

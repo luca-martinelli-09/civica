@@ -65,6 +65,8 @@
 		tick().then(() => (saved = snapshot([chosen, marks, content, note])));
 	});
 	const dirty = $derived(changed(saved, [chosen, marks, content, note]));
+	// una lezione ancora da registrare, o con presenze dal QR, si salva anche così com'è
+	const pending = $derived(!o.state || d.roster.some((p) => p.checked_in));
 	const held = $derived(d.states.find((s) => s.code === chosen)?.counts_as_held ?? true);
 	const when = $derived(
 		new Intl.DateTimeFormat(getLocale(), {
@@ -306,7 +308,7 @@
 		{#if d.can_record}
 			<FormActions
 				pending={busy}
-				clean={!dirty}
+				clean={!dirty && !pending}
 				submitLabel={m.register_save()}
 				oncancel={redrawForm}
 			/>

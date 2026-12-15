@@ -418,6 +418,33 @@ async fn rasd_e_cruscotto(app: laravel::Application) {
         "request.invalid"
     );
     ok(call(&ctx, &s.c, "PUT", &path, Some(data)).await);
+    // il corso non ha una stagione: vale per le date
+    for (from, to, found) in [
+        ("2026-09-01", "2027-08-31", 1),
+        ("2023-09-01", "2024-08-31", 0),
+    ] {
+        let season = id(&ok(call(
+            &ctx,
+            &s.c,
+            "POST",
+            "/api/seasons",
+            Some(json!({"code": from, "starts_on": from, "ends_on": to, "status": "open"})),
+        )
+        .await));
+        let rows = ok(call(
+            &ctx,
+            &s.c,
+            "GET",
+            &format!("/api/rasd?season_id={season}"),
+            None,
+        )
+        .await);
+        assert_eq!(
+            rows["activities"].as_array().unwrap().len(),
+            found,
+            "{from}"
+        );
+    }
     let pending = ok(call(&ctx, &s.c, "GET", "/api/rasd?notified=false", None).await);
     let a = &pending["activities"][0];
     assert_eq!(
