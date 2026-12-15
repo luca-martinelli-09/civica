@@ -2,7 +2,7 @@
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { payMethods, payMethodCodes } from '#lib/booking.js';
+	import { officeMethods, payMethodCodes } from '#lib/booking.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** I metodi di pagamento di un'attività o di uno spazio: gli stessi dell'entità (lista vuota) o
@@ -30,7 +30,7 @@
 						checked={value.includes(x)}
 						onCheckedChange={(on) => (value = on ? [...value, x] : value.filter((y) => y !== x))}
 					/>
-					{payMethods[x]()}
+					{officeMethods[x]()}
 				</label>
 			{/each}
 		</div>

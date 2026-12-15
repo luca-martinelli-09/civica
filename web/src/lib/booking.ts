@@ -38,6 +38,9 @@ export const payMethods: Record<string, () => string> = {
 	on_site: m.booking_pay_on_site
 };
 
+/** I metodi per chi li configura: col nome del provider, mentre chi paga legge «Carta». */
+export const officeMethods: Record<string, () => string> = { ...payMethods, card: () => 'Stripe' };
+
 /** Alla cassa: «online» vuol dire trattenuta finché non si registra l'incasso. */
 export const deskMethods: Record<string, () => string> = {
 	online: m.booking_pay_desk_now,
