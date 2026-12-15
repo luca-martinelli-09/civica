@@ -4116,6 +4116,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legal-entities/{legal_entity}/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Accende e spegne i metodi dell'entità, con IBAN e istruzioni. Permesso `structure.manage`. */
+        put: operations["payment_methods.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/legal-entities/{legal_entity}/paypal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Collega PayPal o cambia le chiavi, dopo averle provate su PayPal. Permesso `structure.manage`. */
+        put: operations["paypal_accounts.update"];
+        post?: never;
+        /**
+         * Scollega PayPal: le chiavi si cancellano e il metodo non compare più. Non si scollega con un
+         *     pagamento in corso, di cui non si saprebbe l'esito. Permesso `structure.manage`.
+         */
+        delete: operations["paypal_accounts.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/legal-entities/{legal_entity}/receipt-counter": {
         parameters: {
             query?: never;
@@ -6147,6 +6185,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I metodi di pagamento di ogni entità. Permesso `structure.manage`. */
+        get: operations["payment_methods.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments": {
         parameters: {
             query?: never;
@@ -6285,6 +6340,26 @@ export interface paths {
          *     Permesso `payout.manage`.
          */
         get: operations["payout_batch_xmls.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/paypal/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Incassa l'ordine approvato e torna alla pagina con `pagamento=ok`, `attesa` (PayPal non ha
+         *     ancora l'esito) o `annullato`. Senza accesso: l'ordine dice di quale incasso si tratta.
+         */
+        get: operations["paypal_returns.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8040,6 +8115,26 @@ export interface paths {
          *     Basta l'accesso.
          */
         post: operations["portal_payments.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/payment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I metodi attivi per le rate scelte, di chi accede o dei minori di cui può pagare, con IBAN e
+         *     causale per il bonifico. Basta l'accesso.
+         */
+        get: operations["portal_payment_options.show"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11586,7 +11681,10 @@ export interface components {
             party_max?: number | null;
             /** Format: int32 */
             party_min?: number | null;
-            /** @description `online` e/o `on_site`. */
+            /**
+             * @description `card`, `paypal`, `bank_transfer`, `cash`: solo quelli attivi; vuoto = a pagamento non si
+             *     prenota da qui.
+             */
             payment_methods: string[];
             /** @description Le tariffe a scelta del tariffario dello spazio; vuoto = una tariffa automatica. */
             prices: components["schemas"]["PriceChoice"][];
@@ -11752,6 +11850,8 @@ export interface components {
         };
         BookingPaymentInput: {
             code: string;
+            /** @description `card` o `paypal`, fra quelli attivi; senza, il primo. */
+            method?: string | null;
         };
         /** @description Regole di prenotazione: quelle dello spazio, o del padre, o le predefinite. */
         BookingRules: {
@@ -11798,8 +11898,9 @@ export interface components {
              */
             min_advance_hours?: number;
             /**
-             * @description Come si può pagare: `online` (trattenuta finché non si paga) e/o `on_site` (sul posto o
-             *     in contanti: l'addebito resta aperto).
+             * @description Come si può pagare, fra i metodi dell'entità: `card` e `paypal` (trattenuta finché non si
+             *     paga), `bank_transfer` e `cash` (l'addebito resta aperto); vuoto = tutti quelli
+             *     dell'entità. Valgono ancora `online` e `on_site`.
              */
             payment_methods?: string[];
             /**
@@ -13396,6 +13497,22 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        EntityPaymentMethods: {
+            iban?: string | null;
+            /** @description Le istruzioni scritte dall'ente, mostrate insieme ai metodi. */
+            instructions?: string | null;
+            /** Format: uuid */
+            legal_entity_id: string;
+            methods: components["schemas"]["MethodState"][];
+            name: string;
+            paypal?: null | components["schemas"]["PaypalAccount"];
+            /** @description La piattaforma ha le chiavi di Stripe: senza, nessuna entità si collega. */
+            stripe_available: boolean;
+            /** @description Assente = non collegata, falso = onboarding da completare, vero = incassa. */
+            stripe_charges_enabled?: boolean | null;
+            /** @description Pagamenti finti accesi (sviluppo): la carta risulta pronta anche senza Stripe. */
+            test_payments: boolean;
+        };
         EntitySafeguarding: {
             code?: null | components["schemas"]["ConductCode"];
             /** Format: uuid */
@@ -14787,6 +14904,7 @@ export interface components {
             party_size: number;
             /** @description I codici per persona, se lo spazio li dà: ognuno col suo QR. */
             passes: components["schemas"]["PassView"][];
+            payment?: null | components["schemas"]["PaymentOptions"];
             /** @description Il QR col codice, da mostrare all'ingresso (solo se confermata o in attesa). */
             qr_svg?: string | null;
             reason?: string | null;
@@ -15016,6 +15134,14 @@ export interface components {
              * @description Scheda unita nella prima: sparisce dagli elenchi, i suoi collegamenti passano all'altra.
              */
             merged_id: string;
+        };
+        /** @description Un metodo di un'entità: acceso, e pronto a incassare. */
+        MethodState: {
+            /** @description `card`, `paypal`, `bank_transfer` o `cash`. */
+            code: string;
+            enabled: boolean;
+            /** @description Configurato: provider collegato, IBAN presente. Chi paga lo vede solo se è anche acceso. */
+            ready: boolean;
         };
         MinorNeeds: {
             /** @description Chi accede è un suo tutore che può firmare: solo allora prenota per lui. */
@@ -15676,6 +15802,8 @@ export interface components {
             name: string;
             /** Format: uuid */
             offer_type_id?: string | null;
+            /** @description I metodi con cui si paga, fra quelli dell'entità; vuoto = tutti. */
+            payment_methods: string[];
             requires_approval: boolean;
             /** Format: uuid */
             season_id?: string | null;
@@ -15717,6 +15845,8 @@ export interface components {
             name: string;
             /** Format: uuid */
             offer_type_id: string;
+            /** @description `card`, `paypal`, `bank_transfer`, `cash`: fra quelli dell'entità; vuoto = tutti. */
+            payment_methods?: string[];
             requires_approval?: boolean;
             /** Format: uuid */
             season_id?: string | null;
@@ -16767,6 +16897,35 @@ export interface components {
             /** Format: date */
             received_on: string;
         };
+        PaymentMethodsInput: {
+            /** @description I metodi accesi: `card`, `paypal`, `bank_transfer`, `cash`; vuoto = nessuno. */
+            enabled: string[];
+            /**
+             * @description L'IBAN dell'entità: chi paga con bonifico lo vede, e da qui partono i bonifici ai
+             *     collaboratori. Serve se il bonifico è acceso.
+             */
+            iban?: string | null;
+            instructions?: string | null;
+        };
+        /** @description Come si può pagare un dovuto, con i dati che servono a chi non paga online. */
+        PaymentOptions: {
+            /**
+             * Format: int64
+             * @description Quanto manca.
+             */
+            amount_cents: number;
+            holder: string;
+            /** @description Con il bonifico: l'IBAN, a chi è intestato e la causale da scrivere. */
+            iban?: string | null;
+            /** @description Le istruzioni scritte dall'ente. */
+            instructions?: string | null;
+            /**
+             * @description `card`, `paypal`, `bank_transfer`, `cash`: solo quelli attivi per tutto il dovuto; vuoto =
+             *     ci si accorda con la segreteria.
+             */
+            methods: string[];
+            reference: string;
+        };
         PaymentSaved: {
             /** Format: uuid */
             id: string;
@@ -16813,6 +16972,19 @@ export interface components {
             person_name: string;
             /** @description Perché resta fuori: `no_iban` o `not_verified`. */
             reason?: string | null;
+        };
+        /** @description Il conto PayPal collegato; il secret non si rilegge. */
+        PaypalAccount: {
+            client_id: string;
+            /** @description `sandbox` (prove) o `live`. */
+            environment: string;
+        };
+        PaypalAccountInput: {
+            client_id: string;
+            /** @description `sandbox` (prove) o `live`. */
+            environment: string;
+            /** @description Assente = resta quello salvato. */
+            secret?: string | null;
         };
         PendingConduct: {
             /**
@@ -17232,7 +17404,7 @@ export interface components {
             /** @description Dove si trova lo spazio, come l'ha scritto la segreteria. */
             location?: string | null;
             manage?: null | components["schemas"]["ManagedBooking"];
-            /** @description Lo spazio ammette il pagamento online: il dovuto si paga dal portale. */
+            /** @description Il dovuto si paga online dal portale; i metodi sono in `manage.payment`. */
             pay_online: boolean;
             /** @description Incassi della prenotazione, anche quelli liberati dall'annullo. */
             payments: components["schemas"]["PersonPayment"][];
@@ -17369,6 +17541,8 @@ export interface components {
         };
         PortalPay: {
             installment_ids: string[];
+            /** @description `card` o `paypal`, fra quelli di `/portal/payment-options`; senza, il primo attivo. */
+            method?: string | null;
             /**
              * @description La pagina del portale dove tornare dopo il pagamento (es. `/portale/prenotazioni/{id}`),
              *     con `?pagamento=ok` o `annullato`. Solo percorsi `/portale…`; senza, `/portale/pagamenti`.
@@ -17749,7 +17923,10 @@ export interface components {
             last_name: string;
             /** Format: int32 */
             party_size?: number;
-            /** @description `online` o `on_site`, tra quelli ammessi dallo spazio. */
+            /**
+             * @description Uno dei `payment_methods` dello spazio (`card`, `paypal`, `bank_transfer`, `cash`); `online`
+             *     e `on_site` dicono solo se si paga adesso.
+             */
             payment_method?: string | null;
             /** Format: int32 */
             slots?: number;
@@ -28962,6 +29139,122 @@ export interface operations {
             };
         };
     };
+    "payment_methods.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentMethodsInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "paypal_accounts.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaypalAccountInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid` (con `detail`): chiavi non accettate da PayPal */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "paypal_accounts.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid`: pagamenti in corso */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "receipt_counters.update": {
         parameters: {
             query?: never;
@@ -33748,6 +34041,33 @@ export interface operations {
             };
         };
     };
+    "payment_methods.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityPaymentMethods"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "payments.index": {
         parameters: {
             query: {
@@ -34026,6 +34346,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    "paypal_returns.show": {
+        parameters: {
+            query?: {
+                /** @description L'ordine, aggiunto da PayPal. */
+                token?: string;
+                /** @description La pagina dell'ente dove tornare. */
+                back?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alla pagina dell'ente */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -37900,6 +38243,45 @@ export interface operations {
             };
         };
     };
+    "portal_payment_options.show": {
+        parameters: {
+            query: {
+                /** @description Gli id delle rate, separati da virgola. */
+                installments: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentOptions"];
+                };
+            };
+            /** @description `payment.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "portal_people.show": {
         parameters: {
             query?: never;
@@ -39889,6 +40271,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Checkout"];
+                };
+            };
+            /** @description `payment.invalid`: metodo non attivo */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description `not_found`: codice sconosciuto, già pagato o scaduto */

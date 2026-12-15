@@ -45,6 +45,9 @@ pub struct Offer {
     pub pass_rule: Option<Value>,
     #[default]
     pub loan_kit: Value,
+    /// I metodi con cui si paga, fra quelli dell'entità; vuoto = tutti.
+    #[default]
+    pub payment_methods: Value,
 }
 
 impl Offer {

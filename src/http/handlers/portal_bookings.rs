@@ -9,6 +9,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::bookings::Booking;
+use crate::actions::payment_methods::is_online;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::forms::ParticipationForm;
@@ -27,7 +28,7 @@ pub struct PortalBooking {
     pub location: Option<String>,
     /// Il modulo dello spazio, per le etichette delle risposte.
     pub form: ParticipationForm,
-    /// Lo spazio ammette il pagamento online: il dovuto si paga dal portale.
+    /// Il dovuto si paga online dal portale; i metodi sono in `manage.payment`.
     pub pay_online: bool,
     /// Incassi della prenotazione, anche quelli liberati dall'annullo.
     pub payments: Vec<crate::actions::payments::PersonPayment>,
@@ -59,7 +60,10 @@ pub async fn show(
         ),
         None => (None, None),
     };
-    let rules = crate::actions::bookings::rules_of(booking.space_id).await?;
+    let pay_online = manage
+        .as_ref()
+        .and_then(|m: &ManagedBooking| m.payment.as_ref())
+        .is_some_and(|p| p.methods.iter().any(|m| is_online(m)));
     let payments = match booking.charge_id {
         Some(charge) => crate::actions::payments::of_charge(charge).await?,
         None => vec![],
@@ -71,7 +75,7 @@ pub async fn show(
         space_code: space.code,
         location: space.location,
         form,
-        pay_online: rules.payment_methods.iter().any(|m| m == "online"),
+        pay_online,
         payments,
     }))
 }

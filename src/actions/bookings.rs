@@ -57,9 +57,10 @@ pub struct BookingRules {
     /// `pending` (la conferma la segreteria).
     #[serde(default = "confirmed")]
     pub default_status: String,
-    /// Come si può pagare: `online` (trattenuta finché non si paga) e/o `on_site` (sul posto o
-    /// in contanti: l'addebito resta aperto).
-    #[serde(default = "online")]
+    /// Come si può pagare, fra i metodi dell'entità: `card` e `paypal` (trattenuta finché non si
+    /// paga), `bank_transfer` e `cash` (l'addebito resta aperto); vuoto = tutti quelli
+    /// dell'entità. Valgono ancora `online` e `on_site`.
+    #[serde(default)]
     pub payment_methods: Vec<String>,
     /// Sugli orari pieni ci si mette in lista d'attesa.
     #[serde(default)]
@@ -121,10 +122,6 @@ fn confirmed() -> String {
     "confirmed".into()
 }
 
-fn online() -> Vec<String> {
-    vec!["online".into()]
-}
-
 fn each() -> String {
     "each".into()
 }
@@ -182,7 +179,10 @@ pub(crate) async fn rules_of(space: Uuid) -> Result<BookingRules, AppError> {
         name: String::new(),
     };
     let value = levels::resolve([(at(Level::ParentSpace), parent), (at(Level::Space), own)]).value;
-    Ok(serde_json::from_value(value).unwrap_or_default())
+    let mut rules: BookingRules = serde_json::from_value(value).unwrap_or_default();
+    rules.payment_methods =
+        crate::actions::payment_methods::clean(&rules.payment_methods).unwrap_or_default();
+    Ok(rules)
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -471,7 +471,8 @@ pub struct BookableSpace {
     /// Turni di fila che si possono prendere.
     #[sqlx(default)]
     pub max_slots: i64,
-    /// `online` e/o `on_site`.
+    /// `card`, `paypal`, `bank_transfer`, `cash`: solo quelli attivi; vuoto = a pagamento non si
+    /// prenota da qui.
     #[sqlx(default)]
     pub payment_methods: Vec<String>,
     /// Sugli orari pieni ci si mette in lista d'attesa.
@@ -507,7 +508,8 @@ pub(crate) async fn bookable_spaces(
     for r in &mut rows {
         let rules = rules_of(r.id).await?;
         r.max_slots = rules.max_slots;
-        r.payment_methods = rules.payment_methods;
+        r.payment_methods =
+            crate::actions::payment_methods::of_space(r.id, &rules.payment_methods).await?;
         r.waitlist = rules.waitlist;
         if let Some((_, items)) = crate::actions::price_lists::of_space(r.id).await? {
             r.prices = crate::actions::price_lists::choices(&items, public, &Default::default());

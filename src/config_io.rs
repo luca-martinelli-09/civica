@@ -671,6 +671,7 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
                         'dunning_policy', e.dunning_policy, 'stamp_duty', e.stamp_duty,
                         'stamp_duty_text', e.stamp_duty_text, 'credit_validity_months', e.credit_validity_months,
                         'sepa_iban', e.sepa_iban, 'payment_instructions', e.payment_instructions,
+                        'payment_methods', e.payment_methods,
                         'registrations', (select coalesce(jsonb_agg(jsonb_build_object('registry', r.registry,
                             'number', r.number, 'since', r.since, 'until', r.until) order by r.registry, r.number), '[]')
                             from legal_entity_registration r where r.legal_entity_id = e.id),
@@ -750,7 +751,7 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
                         'waitlist_enabled', o.waitlist_enabled, 'waitlist_offer_hours', o.waitlist_offer_hours,
                         'requires_approval', o.requires_approval,
                         'enrollment_windows', o.enrollment_windows, 'starts_on', o.starts_on, 'ends_on', o.ends_on,
-                        'status', o.status, 'guardian_signature_rule', o.guardian_signature_rule,
+                        'status', o.status, 'payment_methods', o.payment_methods, 'guardian_signature_rule', o.guardian_signature_rule,
                         'dunning_policy', o.dunning_policy, 'suspension_policy', o.suspension_policy, 'refund_policy', o.refund_policy,
                         'occurrence_policy', o.occurrence_policy, 'pass_rule', o.pass_rule, 'loan_kit', o.loan_kit,
                         'options', (select coalesce(jsonb_agg(jsonb_build_object('code', op.code, 'label', op.label_i18n,
@@ -1112,6 +1113,7 @@ async fn import_rows(
                     "credit_validity_months",
                     "sepa_iban",
                     "payment_instructions",
+                    "payment_methods",
                 ];
                 let id = upsert(
                     &current.tenant.default_locale,
@@ -1457,6 +1459,7 @@ async fn import_rows(
                         "occurrence_policy",
                         "pass_rule",
                         "loan_kit",
+                        "payment_methods",
                     ],
                     &[
                         Ref {

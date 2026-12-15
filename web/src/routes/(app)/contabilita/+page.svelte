@@ -83,6 +83,7 @@
 		bank_transfer: m.ledger_method_bank_transfer,
 		pos: m.ledger_method_pos,
 		card: m.ledger_method_card,
+		paypal: m.payment_method_paypal,
 		check: m.ledger_method_check,
 		voucher: m.ledger_method_voucher,
 		other: m.ledger_method_other

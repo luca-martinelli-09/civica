@@ -152,6 +152,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 			{ route: '/(app)/impostazioni/modelli', label: m.nav_templates },
 			{ route: '/(app)/impostazioni/informative', label: m.nav_notices },
 			{ route: '/(app)/impostazioni/entrate', label: m.nav_revenue },
+			{ route: '/(app)/impostazioni/metodi-pagamento', label: m.pm_title },
 			{ route: '/(app)/impostazioni/ruoli', label: m.nav_roles },
 			{ route: '/(app)/impostazioni/promemoria', label: m.nav_reminders },
 			{ route: '/(app)/impostazioni/email-inviate', label: m.nav_sent_emails },

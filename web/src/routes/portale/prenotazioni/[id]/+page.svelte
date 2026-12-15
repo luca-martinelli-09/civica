@@ -4,10 +4,11 @@
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
-	import { checkout } from '../../rate.js';
+	import { payRates } from '../../rate.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PayDialog from '#lib/components/app/pay-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import BookingEntry from '#lib/components/booking/booking-entry.svelte';
 	import BookingManage from '#lib/components/booking/booking-manage.svelte';
@@ -40,16 +41,12 @@
 	const ended = $derived(Date.parse(b.ends_at) <= Date.now());
 	const when = $derived(bookingWhen(b.starts_at, b.ends_at));
 	const paidCents = $derived(open ? data.paid : 0);
-	// il dovuto si paga online dal portale se lo spazio lo ammette e chi accede può pagare per lei
+	// il dovuto si paga dal portale, coi metodi dello spazio, se chi accede può pagare per lei
 	const payable = $derived(
-		d.pay_online &&
-			open &&
-			b.status !== 'waitlist' &&
-			data.owed > 0 &&
-			!!b.installment_id &&
-			!!data.person?.can_pay
+		open && b.status !== 'waitlist' && data.owed > 0 && !!b.installment_id && !!data.person?.can_pay
 	);
-	const pay = () => checkout([b.installment_id!]);
+	let payDialog: PayDialog;
+	const pay = () => payRates(payDialog, [b.installment_id!]);
 
 	const SELF = ['Annullata da chi ha prenotato', 'Annullata dal portale', 'Annullata'];
 	const answers = $derived((b.answers ?? {}) as Record<string, unknown>);
@@ -227,9 +224,7 @@
 				{/if}
 			{:else if data.owed > 0 && !payable && b.status !== 'waitlist'}
 				<p class="text-sm text-muted-foreground">
-					{d.pay_online
-						? m.booking_pay_ask({ name: data.site.name })
-						: m.booking_pay_on_site_hint()}
+					{m.booking_pay_ask({ name: data.site.name })}
 				</p>
 			{/if}
 		{/if}
@@ -285,3 +280,5 @@
 		</Button>
 	{/if}
 </div>
+
+<PayDialog bind:this={payDialog} />

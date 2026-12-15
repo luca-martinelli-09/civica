@@ -5,10 +5,11 @@
 	import DayChoice from '#lib/components/booking/day-choice.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
+	import PayOptions from '#lib/components/app/pay-options.svelte';
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
 	import BookingSteps from '#lib/components/booking/booking-steps.svelte';
 	import BookingSummary from '#lib/components/booking/booking-summary.svelte';
-	import { bookingStatus, bookingWhen, payMethods } from '#lib/booking.js';
+	import { bookingStatus, bookingWhen, isOnline, payMethods } from '#lib/booking.js';
 	import {
 		clearDraft,
 		controlId,
@@ -51,7 +52,7 @@
 		queued: false,
 		party: 0,
 		tickets: [] as Schemas['TicketLine'][],
-		method: 'online',
+		method: '',
 		who: { first: '', last: '', email: '' },
 		contactEdited: false,
 		lead: { first: '', last: '', answers: {} as Answers },
@@ -71,7 +72,7 @@
 	let pickedAllDay = $state(false);
 	let count = $state(saved.count ?? 1);
 	let queued = $state(saved.queued ?? false);
-	let method = $state(saved.method ?? 'online');
+	let method = $state(saved.method ?? '');
 	let amount = $state<number | null>(null);
 	let who = $state(saved.who ?? empty.who);
 	// la prima persona è chi prenota: i suoi recapiti vengono dal suo nome, finché non si cambiano
@@ -85,6 +86,7 @@
 	let companions = $state<Companion[]>(saved.companions ?? []);
 	let made = $state<Schemas['PublicBooking'] | null>(null);
 	let checkout = $state<string | null>(null);
+	let howTo = $state<Schemas['PaymentOptions'] | null>(null);
 
 	$effect(() => {
 		space ||= spaces[0]?.id ?? '';
@@ -223,9 +225,17 @@
 			// la prenotazione c'è già: se il pagamento non parte si paga dal link per gestirla
 			const c = await api<Schemas['Checkout']>('/public/booking-payments', {
 				method: 'POST',
-				body: { code: b.code } satisfies Schemas['BookingPaymentInput']
+				body: { code: b.code, method } satisfies Schemas['BookingPaymentInput']
 			}).catch(() => null);
 			checkout = c?.checkout_url ?? null;
+		} else if (method === 'bank_transfer' && b.amount_cents) {
+			// i dati del bonifico; se non arrivano restano nel link per gestirla
+			const q = new URLSearchParams({ f: b.signature });
+			howTo = await api<Schemas['ManagedBooking']>(
+				`/public/bookings/${encodeURIComponent(b.code)}?${q}`
+			)
+				.then((x) => x.payment ?? null)
+				.catch(() => null);
 		}
 		made = b;
 	}
@@ -290,6 +300,7 @@
 			</span>
 		</Alert.Description>
 	</Alert.Root>
+	{#if howTo}<PayOptions options={{ ...howTo, methods: ['bank_transfer'] }} />{/if}
 {:else if spaces.length === 0}
 	<p class="text-muted-foreground">{m.booking_no_spaces()}</p>
 {:else if chosen}
@@ -310,7 +321,7 @@
 		confirm={book}
 		confirmLabel={queued
 			? m.booking_join_waitlist()
-			: method === 'online' && !free
+			: isOnline(method) && !free
 				? m.booking_book()
 				: m.bookings_book()}
 		total={totalText}
@@ -443,16 +454,12 @@
 				{#if queued}
 					<p class="text-sm">{m.booking_waitlist_hint()}</p>
 				{:else if !free}
-					<PayMethod
-						methods={chosen.payment_methods ?? ['online']}
-						labels={payMethods}
-						bind:value={method}
-					/>
+					<PayMethod methods={chosen.payment_methods} labels={payMethods} bind:value={method} />
 				{/if}
 			{/if}
 		{/snippet}
 		{#snippet note()}
-			{#if method === 'online' && !queued && !free}
+			{#if isOnline(method) && !queued && !free}
 				<p class="text-sm text-muted-foreground">{m.booking_hold_hint()}</p>
 			{/if}
 		{/snippet}

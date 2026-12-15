@@ -185,6 +185,8 @@ document-request-rejected-body =
 
     { $tenant }
 
+payment-how-bank = Per Überweisung: IBAN { $iban }, Inhaber { $holder }, Verwendungszweck „{ $reference }“.
+
 enrollment-summary-subject = Anmeldung zu { $offer } · { $tenant }
 enrollment-summary-body =
     Hallo { $name },

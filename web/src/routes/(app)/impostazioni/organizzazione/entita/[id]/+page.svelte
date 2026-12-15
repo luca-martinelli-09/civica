@@ -13,7 +13,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { slug } from '#lib/slug.js';
@@ -48,6 +47,7 @@
 		stamp_duty: e?.stamp_duty ?? 'exempt',
 		stamp_duty_text: e?.stamp_duty_text ?? '',
 		credit_validity_months: e?.credit_validity_months ?? null,
+		// si cambiano in Metodi di pagamento; qui passano com'erano
 		sepa_iban: e?.sepa_iban ?? '',
 		admits_entity_members: e?.admits_entity_members ?? false,
 		payment_instructions: e?.payment_instructions ?? '',
@@ -291,22 +291,12 @@
 	{@render numbering('invoice')}
 
 	<FormSection title={m.org_section_payments()}>
-		<Field.Field class="md:col-span-2">
-			<Field.FieldLabel for="le-sepa-iban">{m.org_sepa_iban()}</Field.FieldLabel>
-			<Input id="le-sepa-iban" class="font-mono" bind:value={form.sepa_iban} />
-			<Field.FieldDescription>{m.org_iban_hint()}</Field.FieldDescription>
-		</Field.Field>
-		<Field.Field class="md:col-span-2">
-			<Field.FieldLabel for="le-how">{m.org_payment_instructions()}</Field.FieldLabel>
-			<Textarea
-				id="le-how"
-				rows={4}
-				maxlength={2000}
-				placeholder={m.org_payment_instructions_example()}
-				bind:value={form.payment_instructions}
-			/>
-			<Field.FieldDescription>{m.org_payment_instructions_hint()}</Field.FieldDescription>
-		</Field.Field>
+		<p class="text-sm text-muted-foreground md:col-span-2">
+			{m.pm_entity_link()}
+			<a class="underline underline-offset-4" href={resolve('/(app)/impostazioni/metodi-pagamento')}
+				>{m.pm_title()}</a
+			>
+		</p>
 	</FormSection>
 
 	<FormSection title={m.org_registrations()} columns={1}>

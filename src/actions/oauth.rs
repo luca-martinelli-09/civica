@@ -101,6 +101,7 @@ pub const AREAS: [(&str, &[&str]); 8] = [
             "/units",
             "/unit-types",
             "/structure",
+            "/payment-methods",
             "/teaching",
             "/engagements",
             "/staff-hours",

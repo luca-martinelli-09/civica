@@ -9,6 +9,7 @@
 	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
+	import MethodChoice from '#lib/components/app/method-choice.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import type { Crumb } from '#lib/components/app/crumbs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -52,7 +53,8 @@
 			status: 'draft',
 			starts_on: '',
 			ends_on: '',
-			guardian_signature_rule: ''
+			guardian_signature_rule: '',
+			payment_methods: [] as string[]
 		};
 	}
 
@@ -72,7 +74,8 @@
 					status: offer.status,
 					starts_on: offer.starts_on ?? '',
 					ends_on: offer.ends_on ?? '',
-					guardian_signature_rule: offer.guardian_signature_rule ?? ''
+					guardian_signature_rule: offer.guardian_signature_rule ?? '',
+					payment_methods: offer.payment_methods
 				}
 			: {
 					...blank(),
@@ -230,5 +233,6 @@
 			bind:checked={form.requires_approval}
 			class="md:col-span-2"
 		/>
+		<MethodChoice id="offer-methods" bind:value={form.payment_methods} class="md:col-span-2" />
 	</FormSection>
 </FormPage>

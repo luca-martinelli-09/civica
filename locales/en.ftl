@@ -185,6 +185,8 @@ document-request-rejected-body =
 
     { $tenant }
 
+payment-how-bank = By bank transfer: IBAN { $iban }, account holder { $holder }, reference “{ $reference }”.
+
 enrollment-summary-subject = Enrolment in { $offer } · { $tenant }
 enrollment-summary-body =
     Hello { $name },

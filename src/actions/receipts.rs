@@ -42,6 +42,7 @@ pub(crate) fn method_it(method: &str) -> &'static str {
         "pos" => "POS",
         "check" => "assegno",
         "card" => "carta",
+        "paypal" => "PayPal",
         "sepa_debit" => "addebito SEPA",
         _ => "altro",
     }

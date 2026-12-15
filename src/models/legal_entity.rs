@@ -2,6 +2,7 @@ use laravel::auth::{Access, policy};
 use laravel::model::{HasMany, HasOne, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use serde_json::Value;
 
 use crate::auth::CurrentAccount;
 use crate::models::{Branding, LegalEntityRegistration};
@@ -38,6 +39,9 @@ pub struct LegalEntity {
     /// Prefisso delle fatture, la loro serie: vuoto = nessuno.
     #[default]
     pub invoice_prefix: String,
+    /// I metodi accesi per chi paga da fuori (`actions::payment_methods`).
+    #[default]
+    pub payment_methods: Value,
     #[default]
     pub created_at: Timestamp,
 

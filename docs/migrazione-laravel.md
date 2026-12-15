@@ -1506,3 +1506,25 @@ di ogni data.
 - **Test lenti**: i lavori periodici girano su tutti gli enti attivi, e `gestionale_test` ne
   accumula uno o più a ogni test. Con decine di migliaia di enti i test di solleciti e avvisi
   durano minuti; su un database appena creato, secondi. Conviene ricrearlo ogni tanto.
+
+## Metodi di pagamento e PayPal (15/12/2026)
+
+- **Metodi**: `card` (Stripe, o finto in sviluppo), `paypal`, `bank_transfer`, `cash`, in
+  `actions/payment_methods.rs`. L'entità li accende (`legal_entity.payment_methods`; il bonifico
+  nasce spento, perché mostra l'IBAN); l'offerta (`offer.payment_methods`) e lo spazio
+  (`booking_rules.payment_methods`) possono tenerne solo alcuni, lista vuota = come l'entità. Si
+  vede solo un metodo acceso **e** pronto (provider collegato, IBAN presente). I nomi di prima
+  valgono ancora: `online` = carta e PayPal, `on_site` = contanti, insieme = tutti. Migrazione `0113`.
+- **Prenotazione**: `booking.payment_method` resta `online`, `on_site` o `bank_transfer`: il
+  provider si sceglie quando si paga. Trattenuta, si paga solo online.
+- **Dove**: Impostazioni → Metodi di pagamento (`GET /payment-methods`,
+  `PUT /legal-entities/{id}/payment-methods`), con Stripe, IBAN e istruzioni che prima stavano in
+  Struttura. Chi paga vede tutto insieme in `pay-dialog.svelte`, con i dati di
+  `GET /portal/payment-options` o di `ManagedBooking.payment`. Un provider nuovo: un codice in
+  `payment_methods::ALL`, un `PaymentProvider` e una riga della pagina.
+- **PayPal**: API Orders v2 diretta, conto Business e chiavi di ogni entità in
+  `payment_provider_account` (secret cifrato, provato su PayPal prima di salvarlo). Niente webhook:
+  si incassa al ritorno (`GET /paypal/return`) o, se la pagina si chiude, col controllo periodico
+  `poll_pending`, e l'esito si chiede sempre a PayPal. Se la prenotazione è stata annullata prima
+  del ritorno, l'ordine non si incassa. I rimborsi si fanno a mano su PayPal e qui si registrano.
+  `PAYPAL_API_BASE` sostituisce l'indirizzo solo per le prove con un finto.

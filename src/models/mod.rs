@@ -60,6 +60,7 @@ mod organization_relation;
 mod party;
 mod passkey;
 mod payment;
+mod payment_provider_account;
 mod person;
 mod person_document;
 mod person_merge;
@@ -154,6 +155,7 @@ pub use organization_relation::{OrganizationRelation, OrganizationRelationPolicy
 pub use party::Party;
 pub use passkey::{AccountPasskey, WebauthnChallenge};
 pub use payment::{CashClosing, Payment, PaymentPolicy, Refund};
+pub use payment_provider_account::PaymentProviderAccount;
 pub use person::{Person, PersonFactory, PersonPolicy, Sex};
 pub use person_document::{DocumentStatus, PersonDocument, PersonDocumentPolicy};
 pub use person_merge::{PersonMerge, PersonMergePolicy};

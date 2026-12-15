@@ -15,7 +15,7 @@
 	import PayMethod from '#lib/components/booking/pay-method.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import TicketLines from '#lib/components/booking/ticket-lines.svelte';
-	import { bookingStatus, bookingWhen, payMethods } from '#lib/booking.js';
+	import { bookingStatus, bookingWhen, isOnline, payMethods } from '#lib/booking.js';
 	import { attendeesOf, participantsOf, type Companion } from '#lib/booking-people.js';
 	import {
 		clearDraft,
@@ -59,7 +59,7 @@
 		queued: false,
 		party: 0,
 		tickets: [] as Schemas['TicketLine'][],
-		method: 'online',
+		method: '',
 		pickedWho: '',
 		lead: { first: '', last: '', answers: {} as Answers },
 		companions: [] as Companion[],
@@ -73,7 +73,7 @@
 	let endsAt = $state<string | null>(null);
 	let count = $state(saved.count ?? 1);
 	let queued = $state(saved.queued ?? false);
-	let method = $state(saved.method ?? 'online');
+	let method = $state(saved.method ?? '');
 	let amount = $state<number | null>(null);
 	// la persona del selettore della famiglia, finché chi prenota non ne sceglie un'altra
 	let pickedWho = $state(saved.pickedWho ?? '');
@@ -270,7 +270,11 @@
 		done = true;
 		clearDraft(sessionStorage, key);
 		if (b.status === 'held' && b.installment_id)
-			await checkout([b.installment_id], resolve('/portale/prenotazioni/[id]', { id: b.id }));
+			await checkout(
+				[b.installment_id],
+				method,
+				resolve('/portale/prenotazioni/[id]', { id: b.id })
+			);
 		else {
 			await goto(resolve('/portale/prenotazioni/[id]', { id: b.id }), { invalidateAll: true });
 			toast(m.booking_done({ status: bookingStatus[b.status]?.() ?? b.status }));
@@ -299,7 +303,7 @@
 	confirm={book}
 	confirmLabel={queued
 		? m.booking_join_waitlist()
-		: method === 'online' && !free && !pass
+		: isOnline(method) && !free && !pass
 			? m.booking_book()
 			: m.bookings_book()}
 	total={totalText}
@@ -452,16 +456,12 @@
 			{#if queued}
 				<p class="text-sm">{m.booking_waitlist_hint()}</p>
 			{:else if !free && !pass}
-				<PayMethod
-					methods={space.payment_methods ?? ['online']}
-					labels={payMethods}
-					bind:value={method}
-				/>
+				<PayMethod methods={space.payment_methods} labels={payMethods} bind:value={method} />
 			{/if}
 		{/if}
 	{/snippet}
 	{#snippet note()}
-		{#if method === 'online' && !queued && !free && !pass}
+		{#if isOnline(method) && !queued && !free && !pass}
 			<p class="text-sm text-muted-foreground">{m.booking_hold_hint()}</p>
 		{/if}
 	{/snippet}

@@ -8,6 +8,7 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::actions::bookings::BookingRules;
 use crate::actions::bookings::invalid;
 use crate::actions::conditions;
 use crate::auth::CurrentAccount;
@@ -45,6 +46,12 @@ pub async fn show(
         .ok_or(AppError::NotFound)?;
     let rates = rates_of(space).await?;
     let periods = crate::space_periods::of_space(space).await?;
+    let mut rules: Option<BookingRules> =
+        s.booking_rules.and_then(|r| serde_json::from_value(r).ok());
+    if let Some(r) = &mut rules {
+        r.payment_methods =
+            crate::actions::payment_methods::clean(&r.payment_methods).unwrap_or_default();
+    }
     Ok(Json(BookingSettings {
         status: s.booking_status,
         kind: s.kind,
@@ -54,7 +61,7 @@ pub async fn show(
         party_min: s.party_min,
         party_max: s.party_max,
         opening_hours: s.opening_hours,
-        booking_rules: s.booking_rules.and_then(|r| serde_json::from_value(r).ok()),
+        booking_rules: rules,
         rates,
         form: s.booking_form.0,
         access: s.booking_access,
@@ -74,7 +81,7 @@ pub async fn show(
 pub async fn update(
     current: CurrentAccount,
     Params(space): Params<Uuid>,
-    Valid(s): Valid<BookingSettings>,
+    Valid(mut s): Valid<BookingSettings>,
 ) -> laravel::Result<NoContent> {
     if let Some(hours) = &s.opening_hours {
         hours_ok(hours).map_err(invalid)?;
@@ -89,7 +96,9 @@ pub async fn update(
     if !["public", "registered", "members"].contains(&s.access.as_str()) {
         return Err(invalid("chi può prenotare").into());
     }
-    if let Some(r) = &s.booking_rules {
+    if let Some(r) = &mut s.booking_rules {
+        r.payment_methods =
+            crate::actions::payment_methods::clean(&r.payment_methods).map_err(invalid)?;
         if !["each", "once", "formula"].contains(&r.run_pricing.as_str()) {
             return Err(invalid("prezzo di più turni").into());
         }
@@ -104,13 +113,6 @@ pub async fn update(
         }
         if !crate::actions::signatures::RULES.contains(&r.guardian_signature_rule.as_str()) {
             return Err(invalid("firme dei tutori").into());
-        }
-        if r.payment_methods.is_empty()
-            || r.payment_methods
-                .iter()
-                .any(|m| !["online", "on_site"].contains(&m.as_str()))
-        {
-            return Err(invalid("metodi di pagamento").into());
         }
     }
     if matches!((s.shared_capacity, s.party_max), (Some(cap), Some(max)) if max > cap) {

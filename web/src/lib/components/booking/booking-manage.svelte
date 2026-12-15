@@ -3,11 +3,12 @@
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DayChoice from '#lib/components/booking/day-choice.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import PayDialog from '#lib/components/app/pay-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { bookingOpen, bookingWhen } from '#lib/booking.js';
+	import { bookingOpen, bookingWhen, isOnline } from '#lib/booking.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -42,9 +43,9 @@
 		withPass?: boolean;
 		/** Ci sono le quote degli altri partecipanti. */
 		shares?: boolean;
-		/** Si paga da qui: di serie quando è trattenuta. */
+		/** Si paga da qui: di serie finché c'è un dovuto. */
 		payable?: boolean;
-		/** Il pagamento: di serie quello della prenotazione trattenuta, col codice. */
+		/** Il pagamento: di serie quello della prenotazione, col codice. */
 		pay?: () => Promise<void>;
 		/** Dal portale (con l'accesso) i giorni si leggono dallo spazio, non dalla pagina pubblica. */
 		portal?: boolean;
@@ -66,7 +67,9 @@
 	const future = $derived(new Date(b.starts_at) > new Date());
 	// annullabile online fino a un momento già passato: il pulsante resta, spento, col perché
 	const closed = $derived(open && future && !b.can_cancel);
-	const canPay = $derived(payable ?? b.can_pay);
+	const canPay = $derived(payable ?? !!b.payment);
+	const online = $derived(!!b.payment?.methods.some(isOnline));
+	let payDialog: PayDialog;
 
 	let error = $state<string | null>(null);
 	let busy = $state(false);
@@ -89,13 +92,14 @@
 	const payNow = () =>
 		run(
 			pay ??
-				(async () => {
-					const c = await api<Schemas['Checkout']>('/public/booking-payments', {
-						method: 'POST',
-						body: { code: b.code } satisfies Schemas['BookingPaymentInput']
-					});
-					location.assign(c.checkout_url);
-				})
+				(() =>
+					payDialog.ask(b.payment!, async (method) => {
+						const c = await api<Schemas['Checkout']>('/public/booking-payments', {
+							method: 'POST',
+							body: { code: b.code, method } satisfies Schemas['BookingPaymentInput']
+						});
+						location.assign(c.checkout_url);
+					}))
 		);
 
 	// cambio data: un altro orario libero, con gli stessi turni e persone
@@ -177,7 +181,7 @@
 		{/if}
 		{#if canPay}
 			<Button disabled={busy} onclick={payNow}>
-				{m.portal_pay_now({ amount: money(dueCents || b.amount_cents) })}
+				{online ? m.portal_pay_now({ amount: money(dueCents || b.amount_cents) }) : m.pay_how()}
 			</Button>
 		{/if}
 		{#if b.can_reschedule && !moving}
@@ -218,3 +222,5 @@
 		<li>{m.booking_cancel_final()}</li>
 	</ul>
 </FormDialog>
+
+<PayDialog bind:this={payDialog} />

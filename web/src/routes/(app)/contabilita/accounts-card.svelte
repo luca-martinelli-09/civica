@@ -27,6 +27,7 @@
 		['cash', m.ledger_method_cash],
 		['bank_transfer', m.ledger_method_bank_transfer],
 		['card', m.ledger_method_card],
+		['paypal', m.payment_method_paypal],
 		['pos', m.ledger_method_pos],
 		['check', m.ledger_method_check],
 		['voucher', m.ledger_method_voucher],

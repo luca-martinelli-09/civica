@@ -25,6 +25,9 @@ pub struct Offer {
     pub requires_approval: bool,
     /// Firme dei tutori per un minore: `one`, `one_with_declaration`, `both`; assente = dal tipo.
     pub guardian_signature_rule: Option<String>,
+    /// I metodi con cui si paga, fra quelli dell'entità; vuoto = tutti.
+    #[sqlx(json)]
+    pub payment_methods: Vec<String>,
     /// Finestre `[ { from, to, condition } ]`, istanti ISO 8601.
     #[schema(value_type = Vec<Object>)]
     pub enrollment_windows: Value,
@@ -40,7 +43,7 @@ pub struct Offer {
 fn offer_select() -> String {
     format!(
         "select o.id, o.code, {} as name, o.offer_type_id, {} as type_name, o.section_id, o.season_id,
-                o.capacity, o.waitlist_enabled, o.waitlist_offer_hours, o.requires_approval, o.guardian_signature_rule, o.enrollment_windows, o.starts_on, o.ends_on,
+                o.capacity, o.waitlist_enabled, o.waitlist_offer_hours, o.requires_approval, o.guardian_signature_rule, o.payment_methods, o.enrollment_windows, o.starts_on, o.ends_on,
                 o.status,
                 (select count(*) from enrollment e where e.tenant_id = o.tenant_id and e.offer_id = o.id
                    and e.status in {ALIVE}) as taken,

@@ -14,6 +14,7 @@ const methods: Record<string, () => string> = {
 	credit: m.payment_method_credit,
 	voucher: m.payment_method_voucher,
 	card: m.payment_method_card,
+	paypal: m.payment_method_paypal,
 	sepa_debit: m.payment_method_sepa,
 	other: m.payment_method_other,
 	provider: m.refund_method_provider
@@ -70,7 +71,17 @@ export const editableFields: Record<
 	payment: {
 		day: true,
 		account: true,
-		methods: ['cash', 'bank_transfer', 'pos', 'check', 'card', 'sepa_debit', 'voucher', 'other'],
+		methods: [
+			'cash',
+			'bank_transfer',
+			'pos',
+			'check',
+			'card',
+			'paypal',
+			'sepa_debit',
+			'voucher',
+			'other'
+		],
 		party: true,
 		description: true
 	},

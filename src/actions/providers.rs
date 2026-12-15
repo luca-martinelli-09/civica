@@ -48,10 +48,9 @@ pub(crate) async fn start(
 ) -> Result<Checkout, AppError> {
     let invalid = |d: &str| AppError::PaymentInvalid(d.into());
     match provider_choice {
-        "fake" if state.fake_payments => {}
-        "fake" => return Err(invalid("provider finto spento")),
-        "stripe" if state.stripe.is_some() => {}
-        "auto" => {}
+        "fake" if !state.fake_payments => return Err(invalid("provider finto spento")),
+        "stripe" if state.stripe.is_none() => return Err(invalid("provider non collegato")),
+        "fake" | "stripe" | "card" | "paypal" | "auto" => {}
         _ => return Err(invalid("provider non collegato")),
     }
     if installment_ids.is_empty() {
@@ -90,39 +89,61 @@ pub(crate) async fn start(
         return Err(invalid("niente da pagare"));
     }
     let id = Uuid::new_v4();
-    let account = match state.stripe {
-        Some(_) if provider_choice != "fake" => {
-            let ready = crate::actions::stripe::ready_account(tenant, open[0].2).await;
-            match ready {
-                Err(_) if provider_choice == "auto" => None,
-                other => Some(other?),
+    let entity = open[0].2;
+    // `auto`: la carta se l'entità la incassa, se no PayPal
+    let paypal = match provider_choice {
+        "paypal" => true,
+        "auto" => {
+            let active = crate::actions::payment_methods::active(entity).await?;
+            match active
+                .iter()
+                .find(|m| crate::actions::payment_methods::is_online(m))
+            {
+                Some(first) => first == "paypal",
+                None => return Err(invalid("l'entità non ha un metodo online attivo")),
             }
         }
-        _ => None,
+        _ => false,
     };
-    let provider = match &account {
-        Some(_) => "stripe",
-        None if state.fake_payments => "fake",
-        None => return Err(invalid("l'entità non ha un account Stripe attivo")),
-    };
-    let (reference, checkout_url) = match (account, state.stripe.as_deref()) {
-        (Some(account), Some(stripe)) => {
-            crate::actions::stripe::checkout_session(
-                stripe, &account, tenant, id, amount, origin, back, expires,
-            )
+    let (provider, (reference, checkout_url)) = if paypal {
+        let keys = crate::actions::paypal::keys_of(state, entity)
             .await?
-        }
-        _ => {
-            let reference = format!("fake_{}", Uuid::new_v4().simple());
-            let url = format!("{origin}/pagamento-finto/{reference}?back={}", encode(back));
-            (reference, url)
+            .ok_or_else(|| invalid("l'entità non ha collegato PayPal"))?;
+        let order =
+            crate::actions::paypal::create_order(state, &keys, id, amount, origin, back).await?;
+        ("paypal", order)
+    } else {
+        let account = match state.stripe {
+            Some(_) if provider_choice != "fake" => {
+                let ready = crate::actions::stripe::ready_account(tenant, entity).await;
+                match ready {
+                    Err(_) if provider_choice != "stripe" => None,
+                    other => Some(other?),
+                }
+            }
+            _ => None,
+        };
+        match (account, state.stripe.as_deref()) {
+            (Some(account), Some(stripe)) => (
+                "stripe",
+                crate::actions::stripe::checkout_session(
+                    stripe, &account, tenant, id, amount, origin, back, expires,
+                )
+                .await?,
+            ),
+            _ if state.fake_payments => {
+                let reference = format!("fake_{}", Uuid::new_v4().simple());
+                let url = format!("{origin}/pagamento-finto/{reference}?back={}", encode(back));
+                ("fake", (reference, url))
+            }
+            _ => return Err(invalid("l'entità non ha un account Stripe attivo")),
         }
     };
     create!(models::Payment {
         id,
-        legal_entity_id: open[0].2,
+        legal_entity_id: entity,
         payer_person_id: payer,
-        method: "card",
+        method: if paypal { "paypal" } else { "card" },
         amount_cents: amount,
         status: "pending",
         provider,
@@ -190,8 +211,8 @@ pub(crate) async fn link_back(tenant: Uuid, installments: &[Uuid]) -> Result<Str
     })
 }
 
-/// Il percorso di ritorno nell'indirizzo della pagina del provider finto.
-fn encode(s: &str) -> String {
+/// Il percorso di ritorno nell'indirizzo della pagina di un provider.
+pub(crate) fn encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
@@ -359,6 +380,42 @@ pub(crate) fn site_origin(tenant: &Tenant, base_domain: &str, secure: bool) -> S
     format!("{scheme}://{}.{base_domain}", tenant.slug)
 }
 
+/// Chiede al provider lo stato di un incasso e applica l'esito. Niente se è ancora in attesa o se
+/// qualcosa non va: si scrive nei log e il prossimo giro riprova.
+pub async fn settle(
+    tenant: &Tenant,
+    provider: &dyn PaymentProvider,
+    reference: &str,
+    account: Option<String>,
+    origin: &str,
+) -> Option<&'static str> {
+    let (kind, fee_cents) = match provider.status(reference.to_owned(), account).await {
+        Ok(Outcome::Succeeded { fee_cents }) => ("payment.succeeded", fee_cents),
+        Ok(Outcome::Failed) => ("payment.failed", 0),
+        Ok(Outcome::Cancelled) => ("payment.cancelled", 0),
+        Ok(Outcome::Pending) => return None,
+        Err(e) => {
+            tracing::warn!(provider = provider.name(), error = %e, "stato del pagamento non letto");
+            return None;
+        }
+    };
+    let event = Event {
+        provider: provider.name(),
+        event_id: &format!("poll:{reference}:{kind}"),
+        provider_ref: reference,
+        kind,
+        created_at: crate::support::time::now_utc(),
+        fee_cents,
+    };
+    match apply_event(tenant, &event, origin).await {
+        Ok(result) => Some(result),
+        Err(e) => {
+            tracing::error!(payment = reference, error = %e, "esito del pagamento non registrato");
+            None
+        }
+    }
+}
+
 /// Un incasso è «in attesa» almeno così prima di chiederlo al provider: l'esito di solito arriva
 /// prima col webhook.
 const POLL_AFTER: &str = "2 minutes";
@@ -382,11 +439,11 @@ pub async fn poll_pending(
             continue;
         };
         crate::tenancy::run(id, async || {
-        // shortcut: l'account presso il provider si legge dagli account Stripe; un altro provider
-        // con account per entità avrà la sua tabella
-        // SQL: provider da un array (`any`), finestre di tempo come `interval` e l'account Stripe dell'entità
-        let pending: Vec<(String, String, Option<String>)> = crate::sql::query_built(&format!(
-            "select p.provider, p.provider_ref,
+            // shortcut: l'account presso il provider si legge dagli account Stripe; un altro provider
+            // con account per entità avrà la sua tabella
+            // SQL: provider da un array (`any`), finestre di tempo come `interval` e l'account Stripe dell'entità
+            let pending: Vec<(String, String, Option<String>)> = crate::sql::query_built(&format!(
+                "select p.provider, p.provider_ref,
                     (select a.account_id from platform.stripe_account a
                      where a.tenant_id = p.tenant_id and a.legal_entity_id = p.legal_entity_id)
              from payment p
@@ -394,42 +451,22 @@ pub async fn poll_pending(
                and p.created_at < now() - interval '{POLL_AFTER}'
                and p.created_at > now() - interval '{SESSION_EXPIRES}'
              order by p.created_at limit 100"
-        ))
-        .bind(&names).all()
-        .await?;
-        for (name, reference, account) in pending {
-            let Some(provider) = providers.iter().find(|p| p.name() == name) else {
-                continue;
-            };
-            let (kind, fee_cents) = match provider.status(reference.clone(), account).await {
-                Ok(Outcome::Succeeded { fee_cents }) => ("payment.succeeded", fee_cents),
-                Ok(Outcome::Failed) => ("payment.failed", 0),
-                Ok(Outcome::Cancelled) => ("payment.cancelled", 0),
-                Ok(Outcome::Pending) => continue,
-                Err(e) => {
-                    tracing::warn!(provider = name, error = %e, "stato del pagamento non letto");
+            ))
+            .bind(&names)
+            .all()
+            .await?;
+            for (name, reference, account) in pending {
+                let Some(provider) = providers.iter().find(|p| p.name() == name) else {
                     continue;
-                }
-            };
-            let event = Event {
-                provider: provider.name(),
-                event_id: &format!("poll:{reference}:{kind}"),
-                provider_ref: &reference,
-                kind,
-                created_at: crate::support::time::now_utc(),
-                fee_cents,
-            };
-            let origin = site_origin(&tenant, base_domain, secure);
-            // un incasso che non si registra non ferma gli altri: il prossimo giro riprova
-            match apply_event(&tenant, &event, &origin).await {
-                Ok("applied") => applied += 1,
-                Ok(_) => {}
-                Err(e) => {
-                    tracing::error!(payment = reference, error = %e, "esito del pagamento non registrato")
+                };
+                let origin = site_origin(&tenant, base_domain, secure);
+                if settle(&tenant, provider.as_ref(), &reference, account, &origin).await
+                    == Some("applied")
+                {
+                    applied += 1;
                 }
             }
-        }
-        Ok::<_, AppError>(())
+            Ok::<_, AppError>(())
         })
         .await?;
     }

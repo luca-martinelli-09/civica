@@ -91,6 +91,7 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
             webhook_secret: "whsec_test".into(),
             api_base: fake_stripe().await,
         })),
+        paypal_api_base: Some(fake_paypal().await.into()),
         email_webhook_secret: Some("segreto-di-prova".into()),
         // i webhook dei test vanno a un server in locale
         webhook_allow_private: true,
@@ -347,4 +348,67 @@ pub async fn section_entity(tenant: uuid::Uuid, section: &str) -> uuid::Uuid {
     })
     .await
     .unwrap()
+}
+
+/// Un finto PayPal in locale: accetta il secret `secret-buono`; ogni ordine nasce già approvato da
+/// chi paga e resta tale finché non lo si incassa (commissione 87 centesimi).
+pub async fn fake_paypal() -> String {
+    use axum::extract::{Path, State};
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::response::IntoResponse;
+    use axum::routing::{get, post};
+    use base64::Engine as _;
+    use serde_json::{Value, json};
+    type Orders = Arc<std::sync::Mutex<std::collections::HashMap<String, Value>>>;
+    let orders = Orders::default();
+    let app = axum::Router::new()
+        .route(
+            "/v1/oauth2/token",
+            post(|headers: HeaderMap| async move {
+                let good = base64::engine::general_purpose::STANDARD.encode("client-di-prova:secret-buono");
+                match headers.get("authorization").and_then(|h| h.to_str().ok()) {
+                    Some(h) if h == format!("Basic {good}") => {
+                        axum::Json(json!({"access_token": "token-di-prova"})).into_response()
+                    }
+                    _ => StatusCode::UNAUTHORIZED.into_response(),
+                }
+            }),
+        )
+        .route(
+            "/v2/checkout/orders",
+            post(|State(o): State<Orders>, axum::Json(body): axum::Json<Value>| async move {
+                let id = format!("PP{}", uuid::Uuid::new_v4().simple());
+                let order = json!({"id": id, "status": "APPROVED", "richiesta": body,
+                    "links": [{"rel": "payer-action", "href": format!("https://paypal.test/{id}")}]});
+                o.lock().unwrap().insert(id, order.clone());
+                axum::Json(order)
+            }),
+        )
+        .route(
+            "/v2/checkout/orders/{id}",
+            get(|State(o): State<Orders>, Path(id): Path<String>| async move {
+                match o.lock().unwrap().get(&id) {
+                    Some(order) => axum::Json(order.clone()).into_response(),
+                    None => StatusCode::NOT_FOUND.into_response(),
+                }
+            }),
+        )
+        .route(
+            "/v2/checkout/orders/{id}/capture",
+            post(|State(o): State<Orders>, Path(id): Path<String>| async move {
+                let mut all = o.lock().unwrap();
+                let Some(order) = all.get_mut(&id).filter(|o| o["status"] == "APPROVED") else {
+                    return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+                };
+                order["status"] = json!("COMPLETED");
+                order["purchase_units"] = json!([{"payments": {"captures": [{"status": "COMPLETED",
+                    "seller_receivable_breakdown": {"paypal_fee": {"value": "0.87"}}}]}}]);
+                axum::Json(order.clone()).into_response()
+            }),
+        )
+        .with_state(orders);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{address}")
 }

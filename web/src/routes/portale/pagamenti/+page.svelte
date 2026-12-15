@@ -9,6 +9,7 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FamilySwitch from '../family-switch.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PayDialog from '#lib/components/app/pay-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -19,7 +20,7 @@
 	import { cn } from '#lib/utils.js';
 	import FamilyAvatar from '../family-avatar.svelte';
 	import { shown } from '../famiglia.svelte.js';
-	import { checkout, dues } from '../rate.js';
+	import { dues, payRates } from '../rate.js';
 	import type { PageProps } from './$types';
 
 	/**
@@ -51,14 +52,16 @@
 	}
 
 	let error = $state<string | null>(null);
+	let payDialog: PayDialog;
 	let busy = $state(false);
 	async function pay() {
 		busy = true;
 		error = null;
 		try {
-			await checkout(picked);
+			await payRates(payDialog, picked);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
+		} finally {
 			busy = false;
 		}
 	}
@@ -327,3 +330,5 @@
 	</span>
 	<ChevronRightIcon class="text-muted-foreground" aria-hidden="true" />
 </a>
+
+<PayDialog bind:this={payDialog} />

@@ -7,6 +7,7 @@
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PayDialog from '#lib/components/app/pay-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -15,7 +16,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { enrollmentStatus } from '../../../(app)/offerte/status.js';
-	import { checkout, dues } from '../../rate.js';
+	import { payRates, dues } from '../../rate.js';
 	import type { PageProps } from './$types';
 
 	/**
@@ -61,14 +62,19 @@
 				: ('muted' as const);
 
 	let error = $state<string | null>(null);
+	let payDialog: PayDialog;
 	let busy = $state(false);
 	async function pay(rows: typeof open) {
 		busy = true;
 		error = null;
 		try {
-			await checkout(rows.map((i) => i.id));
+			await payRates(
+				payDialog,
+				rows.map((i) => i.id)
+			);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : m.error_internal();
+		} finally {
 			busy = false;
 		}
 	}
@@ -203,3 +209,5 @@
 		</ul>
 	{/if}
 </PageSection>
+
+<PayDialog bind:this={payDialog} />

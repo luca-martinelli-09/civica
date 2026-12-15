@@ -8,9 +8,14 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	/** L'esito di chi torna dalla pagina del provider (`?pagamento=ok|annullato`). L'incasso lo
+	/** L'esito di chi torna dalla pagina del provider (`?pagamento=ok|attesa|annullato`). L'incasso lo
 	 * conferma il webhook: qui si dice solo com'è andata dal lato di chi paga. */
 	const outcome = $derived(page.url.searchParams.get('pagamento'));
+	const messages: Record<string, () => string> = {
+		ok: m.payment_back_ok,
+		attesa: m.payment_back_pending,
+		annullato: m.payment_back_cancelled
+	};
 	let closed = $state(false);
 
 	function close() {
@@ -22,11 +27,11 @@
 	}
 </script>
 
-{#if !closed && (outcome === 'ok' || outcome === 'annullato')}
+{#if !closed && outcome && messages[outcome]}
 	<Alert.Root class="pr-12" role="status">
 		{#if outcome === 'ok'}<CircleCheckIcon />{:else}<CircleAlertIcon />{/if}
 		<Alert.Title class="line-clamp-none">
-			{outcome === 'ok' ? m.payment_back_ok() : m.payment_back_cancelled()}
+			{messages[outcome]()}
 		</Alert.Title>
 		<Alert.Action>
 			<Button variant="ghost" size="icon-sm" aria-label={m.close()} onclick={close}>

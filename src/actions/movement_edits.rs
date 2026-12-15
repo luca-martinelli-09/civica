@@ -27,6 +27,7 @@ pub const EDITABLE: &[&str] = &[
 /// I metodi che un incasso può prendere a mano (il credito ha i suoi movimenti).
 const PAYMENT_METHODS: &[&str] = &[
     "card",
+    "paypal",
     "sepa_debit",
     "bank_transfer",
     "cash",

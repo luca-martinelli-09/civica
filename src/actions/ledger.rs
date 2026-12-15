@@ -419,6 +419,7 @@ fn method_label(code: &str) -> String {
         "bank_transfer" => "Bonifico",
         "pos" => "POS",
         "card" => "Carta online",
+        "paypal" => "PayPal",
         "check" => "Assegno",
         "voucher" => "Voucher",
         "sepa_debit" => "Addebito SEPA",

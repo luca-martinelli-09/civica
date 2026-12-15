@@ -185,6 +185,8 @@ document-request-rejected-body =
 
     { $tenant }
 
+payment-how-bank = Con bonifico: IBAN { $iban }, intestato a { $holder }, causale «{ $reference }».
+
 enrollment-summary-subject = Iscrizione a { $offer } · { $tenant }
 enrollment-summary-body =
     Ciao { $name },

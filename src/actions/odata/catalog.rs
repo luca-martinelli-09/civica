@@ -391,6 +391,7 @@ pub const ENTITIES: &[Entity] = &[
                 "{t}.method",
                 &[
                     ("card", "Carta online"),
+                    ("paypal", "PayPal"),
                     ("sepa_debit", "Addebito SEPA"),
                     ("bank_transfer", "Bonifico"),
                     ("cash", "Contanti"),

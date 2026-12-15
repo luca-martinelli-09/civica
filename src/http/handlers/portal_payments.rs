@@ -16,10 +16,46 @@ use crate::error::{AppError, ErrorBody};
 #[derive(utoipa::ToSchema)]
 pub struct PortalPay {
     pub installment_ids: Vec<Uuid>,
+    /// `card` o `paypal`, fra quelli di `/portal/payment-options`; senza, il primo attivo.
+    #[serde(default)]
+    pub method: Option<String>,
     /// La pagina del portale dove tornare dopo il pagamento (es. `/portale/prenotazioni/{id}`),
     /// con `?pagamento=ok` o `annullato`. Solo percorsi `/portale…`; senza, `/portale/pagamenti`.
     #[serde(default)]
     pub return_to: Option<String>,
+}
+
+/// Le rate sono tutte di chi accede o dei minori di cui può pagare; se no 404.
+pub(super) async fn check_payable(
+    current: &CurrentAccount,
+    installments: &[Uuid],
+) -> Result<(), AppError> {
+    let payable: Vec<Uuid> = family(current.person_id)
+        .await?
+        .into_iter()
+        .filter(|p| p.can_pay)
+        .map(|p| p.id)
+        .collect();
+    let mine = crate::actions::data::portal_payments::count_payable(installments, &payable).await?;
+    if mine as usize != installments.len() {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+/// Il metodo online scelto, se è attivo per queste rate; senza scelta il primo.
+pub(super) async fn online_method(
+    installments: &[Uuid],
+    asked: Option<&str>,
+) -> Result<String, AppError> {
+    use crate::actions::payment_methods::{is_online, of_installments};
+    of_installments(installments)
+        .await?
+        .methods
+        .into_iter()
+        .filter(|m| is_online(m))
+        .find(|m| asked.is_none_or(|a| a == m))
+        .ok_or_else(|| AppError::PaymentInvalid("metodo di pagamento non attivo".into()))
 }
 
 /// "Paga ora": pagamento online delle rate scelte, di chi accede o dei minori di cui può pagare.
@@ -33,17 +69,8 @@ pub async fn store(
     headers: HeaderMap,
     Valid(p): Valid<PortalPay>,
 ) -> laravel::Result<Created<crate::actions::providers::Checkout>> {
-    let payable: Vec<Uuid> = family(current.person_id)
-        .await?
-        .into_iter()
-        .filter(|p| p.can_pay)
-        .map(|p| p.id)
-        .collect();
-    let mine =
-        crate::actions::data::portal_payments::count_payable(&p.installment_ids, &payable).await?;
-    if mine as usize != p.installment_ids.len() {
-        return Err(AppError::NotFound.into());
-    }
+    check_payable(&current, &p.installment_ids).await?;
+    let method = online_method(&p.installment_ids, p.method.as_deref()).await?;
     let back = crate::actions::providers::back_path(p.return_to.as_deref())?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let checkout = crate::actions::providers::start(
@@ -52,7 +79,7 @@ pub async fn store(
         Some(current.id),
         current.person_id,
         &p.installment_ids,
-        "auto",
+        &method,
         &origin,
         &back,
         crate::actions::stripe::longest_expiry(),

@@ -16,6 +16,7 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PayDialog from '#lib/components/app/pay-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -27,7 +28,7 @@
 	import FamilyAvatar from './family-avatar.svelte';
 	import FamilySwitch from './family-switch.svelte';
 	import { shown } from './famiglia.svelte.js';
-	import { checkout, dues } from './rate.js';
+	import { payRates, dues } from './rate.js';
 	import type { PageProps } from './$types';
 
 	/**
@@ -121,14 +122,16 @@
 	]);
 
 	let error = $state<string | null>(null);
+	let payDialog: PayDialog;
 	let paying = $state<string | null>(null);
 	async function pay(id: string) {
 		paying = id;
 		error = null;
 		try {
-			await checkout([id]);
+			await payRates(payDialog, [id]);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
+		} finally {
 			paying = null;
 		}
 	}
@@ -403,3 +406,5 @@
 		{reading?.code.body}
 	</div>
 </FormDialog>
+
+<PayDialog bind:this={payDialog} />

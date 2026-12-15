@@ -15123,6 +15123,174 @@
         ]
       }
     },
+    "/legal-entities/{legal_entity}/payment-methods": {
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Accende e spegne i metodi dell'entità, con IBAN e istruzioni. Permesso `structure.manage`.",
+        "operationId": "payment_methods.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentMethodsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`payment.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/legal-entities/{legal_entity}/paypal": {
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Collega PayPal o cambia le chiavi, dopo averle provate su PayPal. Permesso `structure.manage`.",
+        "operationId": "paypal_accounts.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaypalAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`payment.invalid` (con `detail`): chiavi non accettate da PayPal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Scollega PayPal: le chiavi si cancellano e il metodo non compare più. Non si scollega con un\npagamento in corso, di cui non si saprebbe l'esito. Permesso `structure.manage`.",
+        "operationId": "paypal_accounts.destroy",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`payment.invalid`: pagamenti in corso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/legal-entities/{legal_entity}/receipt-counter": {
       "put": {
         "tags": [
@@ -23773,6 +23941,45 @@
         ]
       }
     },
+    "/payment-methods": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "I metodi di pagamento di ogni entità. Permesso `structure.manage`.",
+        "operationId": "payment_methods.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntityPaymentMethods"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/payments": {
       "get": {
         "tags": [
@@ -24207,6 +24414,40 @@
             "session": []
           }
         ]
+      }
+    },
+    "/paypal/return": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Incassa l'ordine approvato e torna alla pagina con `pagamento=ok`, `attesa` (PayPal non ha\nancora l'esito) o `annullato`. Senza accesso: l'ordine dice di quale incasso si tratta.",
+        "operationId": "paypal_returns.show",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "description": "L'ordine, aggiunto da PayPal.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "back",
+            "in": "query",
+            "description": "La pagina dell'ente dove tornare.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Alla pagina dell'ente"
+          }
+        }
       }
     },
     "/person-relations": {
@@ -30133,6 +30374,63 @@
         ]
       }
     },
+    "/portal/payment-options": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "I metodi attivi per le rate scelte, di chi accede o dei minori di cui può pagare, con IBAN e\ncausale per il bonifico. Basta l'accesso.",
+        "operationId": "portal_payment_options.show",
+        "parameters": [
+          {
+            "name": "installments",
+            "in": "query",
+            "description": "Gli id delle rate, separati da virgola.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`payment.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/people/{person}": {
       "get": {
         "tags": [
@@ -33288,6 +33586,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Checkout"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`payment.invalid`: metodo non attivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -42095,7 +42403,7 @@
             "items": {
               "type": "string"
             },
-            "description": "`online` e/o `on_site`."
+            "description": "`card`, `paypal`, `bank_transfer`, `cash`: solo quelli attivi; vuoto = a pagamento non si\nprenota da qui."
           },
           "prices": {
             "type": "array",
@@ -42535,6 +42843,13 @@
         "properties": {
           "code": {
             "type": "string"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`card` o `paypal`, fra quelli attivi; senza, il primo."
           }
         }
       },
@@ -42588,7 +42903,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Come si può pagare: `online` (trattenuta finché non si paga) e/o `on_site` (sul posto o\nin contanti: l'addebito resta aperto)."
+            "description": "Come si può pagare, fra i metodi dell'entità: `card` e `paypal` (trattenuta finché non si\npaga), `bank_transfer` e `cash` (l'addebito resta aperto); vuoto = tutti quelli\ndell'entità. Valgono ancora `online` e `on_site`."
           },
           "reschedule_hours": {
             "type": [
@@ -47266,6 +47581,69 @@
           }
         }
       },
+      "EntityPaymentMethods": {
+        "type": "object",
+        "required": [
+          "legal_entity_id",
+          "name",
+          "methods",
+          "stripe_available",
+          "test_payments"
+        ],
+        "properties": {
+          "iban": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Le istruzioni scritte dall'ente, mostrate insieme ai metodi."
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MethodState"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "paypal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaypalAccount"
+              }
+            ]
+          },
+          "stripe_available": {
+            "type": "boolean",
+            "description": "La piattaforma ha le chiavi di Stripe: senza, nessuna entità si collega."
+          },
+          "stripe_charges_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Assente = non collegata, falso = onboarding da completare, vero = incassa."
+          },
+          "test_payments": {
+            "type": "boolean",
+            "description": "Pagamenti finti accesi (sviluppo): la carta risulta pronta anche senza Stripe."
+          }
+        }
+      },
       "EntitySafeguarding": {
         "type": "object",
         "required": [
@@ -51424,6 +51802,17 @@
             },
             "description": "I codici per persona, se lo spazio li dà: ognuno col suo QR."
           },
+          "payment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentOptions",
+                "description": "Come si paga quel che manca a chi ha prenotato; assente se non manca niente."
+              }
+            ]
+          },
           "qr_svg": {
             "type": [
               "string",
@@ -52099,6 +52488,28 @@
             "type": "string",
             "format": "uuid",
             "description": "Scheda unita nella prima: sparisce dagli elenchi, i suoi collegamenti passano all'altra."
+          }
+        }
+      },
+      "MethodState": {
+        "type": "object",
+        "description": "Un metodo di un'entità: acceso, e pronto a incassare.",
+        "required": [
+          "code",
+          "enabled",
+          "ready"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`card`, `paypal`, `bank_transfer` o `cash`."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Configurato: provider collegato, IBAN presente. Chi paga lo vede solo se è anche acceso."
           }
         }
       },
@@ -53899,6 +54310,7 @@
           "section_id",
           "waitlist_enabled",
           "requires_approval",
+          "payment_methods",
           "enrollment_windows",
           "status",
           "taken",
@@ -53953,6 +54365,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "payment_methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I metodi con cui si paga, fra quelli dell'entità; vuoto = tutti."
           },
           "requires_approval": {
             "type": "boolean"
@@ -54078,6 +54497,13 @@
           "offer_type_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "payment_methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`card`, `paypal`, `bank_transfer`, `cash`: fra quelli dell'entità; vuoto = tutti."
           },
           "requires_approval": {
             "type": "boolean"
@@ -57240,6 +57666,78 @@
           }
         }
       },
+      "PaymentMethodsInput": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I metodi accesi: `card`, `paypal`, `bank_transfer`, `cash`; vuoto = nessuno."
+          },
+          "iban": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'IBAN dell'entità: chi paga con bonifico lo vede, e da qui partono i bonifici ai\ncollaboratori. Serve se il bonifico è acceso."
+          },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PaymentOptions": {
+        "type": "object",
+        "description": "Come si può pagare un dovuto, con i dati che servono a chi non paga online.",
+        "required": [
+          "amount_cents",
+          "methods",
+          "holder",
+          "reference"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Quanto manca."
+          },
+          "holder": {
+            "type": "string"
+          },
+          "iban": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con il bonifico: l'IBAN, a chi è intestato e la causale da scrivere."
+          },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Le istruzioni scritte dall'ente."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`card`, `paypal`, `bank_transfer`, `cash`: solo quelli attivi per tutto il dovuto; vuoto =\nci si accorda con la segreteria."
+          },
+          "reference": {
+            "type": "string"
+          }
+        }
+      },
       "PaymentSaved": {
         "type": "object",
         "required": [
@@ -57390,6 +57888,46 @@
               "null"
             ],
             "description": "Perché resta fuori: `no_iban` o `not_verified`."
+          }
+        }
+      },
+      "PaypalAccount": {
+        "type": "object",
+        "description": "Il conto PayPal collegato; il secret non si rilegge.",
+        "required": [
+          "environment",
+          "client_id"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "description": "`sandbox` (prove) o `live`."
+          }
+        }
+      },
+      "PaypalAccountInput": {
+        "type": "object",
+        "required": [
+          "environment",
+          "client_id"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "description": "`sandbox` (prove) o `live`."
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assente = resta quello salvato."
           }
         }
       },
@@ -58612,7 +59150,7 @@
           },
           "pay_online": {
             "type": "boolean",
-            "description": "Lo spazio ammette il pagamento online: il dovuto si paga dal portale."
+            "description": "Il dovuto si paga online dal portale; i metodi sono in `manage.payment`."
           },
           "payments": {
             "type": "array",
@@ -59078,6 +59616,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`card` o `paypal`, fra quelli di `/portal/payment-options`; senza, il primo attivo."
           },
           "return_to": {
             "type": [
@@ -60294,7 +60839,7 @@
               "string",
               "null"
             ],
-            "description": "`online` o `on_site`, tra quelli ammessi dallo spazio."
+            "description": "Uno dei `payment_methods` dello spazio (`card`, `paypal`, `bank_transfer`, `cash`); `online`\ne `on_site` dicono solo se si paga adesso."
           },
           "slots": {
             "type": "integer",

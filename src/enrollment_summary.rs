@@ -42,6 +42,42 @@ fn lines(rates: &[(String, NaiveDate, i64)]) -> String {
         .join("\n")
 }
 
+/// Come si paga: i dati del bonifico, se è attivo per questa iscrizione, e le istruzioni dell'ente.
+async fn how_to_pay(enrollment: Uuid, locale: &str) -> Result<String, AppError> {
+    let first: Vec<Uuid> = db::table("installment as i")
+        .join(
+            "charge as c",
+            col("c.tenant_id").eq(col("i.tenant_id")) & col("c.id").eq(col("i.charge_id")),
+        )
+        .select(["i.id"])
+        .filter(col("c.enrollment_id").eq(enrollment))
+        .filter(col("c.cancelled_at").is_null() & col("i.cancelled_at").is_null())
+        .order_by("c.created_at")
+        .limit(1)
+        .get::<(Uuid,)>()
+        .await?
+        .into_iter()
+        .map(|(id,)| id)
+        .collect();
+    let o = crate::actions::payment_methods::of_installments(&first).await?;
+    let bank = o.iban.map(|iban| {
+        crate::i18n::t(
+            locale,
+            "payment-how-bank",
+            &[
+                ("iban", &iban),
+                ("holder", &o.holder),
+                ("reference", &o.reference),
+            ],
+        )
+    });
+    Ok([bank, o.instructions]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n\n"))
+}
+
 /// Accoda il riepilogo per i tutori che pagano (se è minore) o per la persona.
 pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(), AppError> {
     let locale = &current.tenant.default_locale;
@@ -65,11 +101,9 @@ pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(
     if rates.is_empty() {
         return Ok(());
     }
-    // SQL: istruzioni di pagamento dell'entità del primo addebito da una sottoquery correlata
-    let (person, who, offer, how): (Uuid, String, String, Option<String>) = crate::sql::query(
-        "select p.id, p.first_name || ' ' || p.last_name, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it'),
-                (select l.payment_instructions from charge c join legal_entity l on l.tenant_id = c.tenant_id
-                 and l.id = c.legal_entity_id where c.enrollment_id = e.id order by c.created_at limit 1)
+    // SQL: nome e cognome uniti, nome dell'offerta dal jsonb i18n
+    let (person, who, offer): (Uuid, String, String) = crate::sql::query(
+        "select p.id, p.first_name || ' ' || p.last_name, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it')
          from enrollment e join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
          join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          where e.id = $1",
@@ -94,6 +128,7 @@ pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(
     .bind(person)
     .all()
     .await?;
+    let how = how_to_pay(enrollment, locale).await?;
     let total: i64 = rates.iter().map(|r| r.2).sum();
     for (id, email, name) in recipients {
         enqueue_email(NewEmail {
@@ -103,7 +138,7 @@ pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(
             template: "enrollment-summary",
             locale,
             payload: json!({"name": name, "person": who, "offer": offer, "list": lines(&rates),
-                                "total": euros(total), "how": how.clone().unwrap_or_default(),
+                                "total": euros(total), "how": how,
                                 "tenant": current.tenant.name}),
         })
         .await?;

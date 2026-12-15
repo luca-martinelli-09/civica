@@ -54,7 +54,8 @@ pub struct PublicBookingInput {
     pub answers: Answers,
     #[serde(default)]
     pub attendees: Vec<Attendee>,
-    /// `online` o `on_site`, tra quelli ammessi dallo spazio.
+    /// Uno dei `payment_methods` dello spazio (`card`, `paypal`, `bank_transfer`, `cash`); `online`
+    /// e `on_site` dicono solo se si paga adesso.
     #[serde(default)]
     pub payment_method: Option<String>,
     /// In lista d'attesa sull'orario pieno, se lo spazio la ammette.
@@ -194,6 +195,8 @@ pub struct ManagedBooking {
     pub checked_in_at: Option<DateTime<Utc>>,
     /// I codici per persona, se lo spazio li dà: ognuno col suo QR.
     pub passes: Vec<PassView>,
+    /// Come si paga quel che manca a chi ha prenotato; assente se non manca niente.
+    pub payment: Option<crate::actions::payment_methods::PaymentOptions>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -259,7 +262,14 @@ pub(crate) async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBookin
             })
         })
         .collect();
+    let unpaid = crate::actions::data::public_bookings::unpaid(booking).await?;
+    let payment = if open && !unpaid.is_empty() {
+        Some(crate::actions::payment_methods::of_installments(&unpaid).await?)
+    } else {
+        None
+    };
     Ok(ManagedBooking {
+        payment,
         space_id: space,
         can_reschedule: valid
             && checked_in_at.is_none()

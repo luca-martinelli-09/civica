@@ -135,11 +135,9 @@ pub(crate) async fn create(
             rules.max_slots
         )));
     }
-    let method = b.payment_method.as_deref().unwrap_or("online");
-    let allowed = rules.payment_methods.iter().any(|m| m == method);
-    if !["online", "on_site"].contains(&method) || !(allowed || via.office) {
-        return Err(invalid("metodo di pagamento"));
-    }
+    let asked_method = b.payment_method.as_deref().unwrap_or("online");
+    let method = crate::actions::payment_methods::of_booking(asked_method)
+        .ok_or_else(|| invalid("metodo di pagamento"))?;
     let waitlist = b.waitlist;
     if waitlist && (!(rules.waitlist || via.office) || b.pass_id.is_some() || !others.is_empty()) {
         return Err(invalid("lista d'attesa"));
@@ -187,6 +185,19 @@ pub(crate) async fn create(
     };
     // col carnet o l'abbonamento non c'è niente da pagare
     let amount = if b.pass_id.is_some() { 0 } else { full };
+    if amount > 0 && !via.office {
+        let active =
+            crate::actions::payment_methods::of_space(b.space_id, &rules.payment_methods).await?;
+        // «online» e «on_site» dicono solo se si paga adesso: basta un metodo di quel tipo
+        let ok = active.iter().any(|m| {
+            m == asked_method
+                || (["online", "on_site"].contains(&asked_method)
+                    && crate::actions::payment_methods::of_booking(m) == Some(method))
+        });
+        if !ok {
+            return Err(invalid("metodo di pagamento"));
+        }
+    }
     let split = b.split && !others.is_empty();
     let needs_approval =
         (!via.office && rules.default_status == "pending") || via.awaiting_signature;

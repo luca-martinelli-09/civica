@@ -14,6 +14,7 @@
 	import SortableList from '#lib/components/app/sortable-list.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
+	import MethodChoice from '#lib/components/app/method-choice.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import FormBuilder from '#lib/components/participation/form-builder.svelte';
@@ -25,7 +26,7 @@
 	import TagInput from '#lib/components/app/tag-input.svelte';
 	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { payMethods, spaceKinds, spaceStatusItems, placesLeft } from '#lib/booking.js';
+	import { spaceKinds, spaceStatusItems, placesLeft } from '#lib/booking.js';
 	import { emptyForm, withKeys } from '#lib/participation.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -87,7 +88,7 @@
 		run_pricing: 'each',
 		default_status: 'confirmed',
 		guardian_signature_rule: 'one',
-		payment_methods: ['online'],
+		payment_methods: [],
 		waitlist: false,
 		min_advance_hours: 0,
 		running: false,
@@ -781,24 +782,10 @@
 				<Field.FieldDescription>{m.booking_settings_run_formula_hint()}</Field.FieldDescription>
 			</Field.Field>
 		{/if}
-		<Field.FieldSet>
-			<Field.FieldLegend variant="label">{m.booking_settings_methods()}</Field.FieldLegend>
-			<div class="flex flex-wrap gap-x-6">
-				{#each ['online', 'on_site'] as x (x)}
-					<label class="flex min-h-9 items-center gap-2 text-sm">
-						<Checkbox
-							checked={(rules.payment_methods ?? []).includes(x)}
-							onCheckedChange={(on) =>
-								(rules.payment_methods = on
-									? [...(rules.payment_methods ?? []), x]
-									: (rules.payment_methods ?? []).filter((y) => y !== x))}
-						/>
-						{payMethods[x]()}
-					</label>
-				{/each}
-			</div>
-			<Field.FieldDescription>{m.booking_settings_methods_hint()}</Field.FieldDescription>
-		</Field.FieldSet>
+		<MethodChoice
+			id="bk-methods"
+			bind:value={() => rules.payment_methods ?? [], (v) => (rules.payment_methods = v)}
+		/>
 	</FormSection>
 
 	<RatesSection bind:rates />

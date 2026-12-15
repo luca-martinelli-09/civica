@@ -48,19 +48,21 @@ impl Mailable for TenantEmail {
     }
 }
 
-/// I provider per il controllo degli incassi online (Stripe, se configurato).
+/// I provider per il controllo degli incassi online: Stripe, se configurato, e PayPal, che ha le
+/// chiavi di ogni entità.
 pub fn providers(
     state: &AppState,
 ) -> Vec<std::sync::Arc<dyn crate::actions::providers::PaymentProvider>> {
-    state
-        .stripe
-        .clone()
-        .map(|s| {
-            std::sync::Arc::new(crate::actions::stripe::StripeProvider(s))
-                as std::sync::Arc<dyn crate::actions::providers::PaymentProvider>
-        })
-        .into_iter()
-        .collect()
+    let mut all: Vec<std::sync::Arc<dyn crate::actions::providers::PaymentProvider>> =
+        vec![std::sync::Arc::new(crate::actions::paypal::PaypalProvider(
+            state.clone(),
+        ))];
+    if let Some(s) = state.stripe.clone() {
+        all.push(std::sync::Arc::new(crate::actions::stripe::StripeProvider(
+            s,
+        )));
+    }
+    all
 }
 
 /// Invia un messaggio in coda, se è ancora da inviare (un tentativo precedente può averlo fatto, o

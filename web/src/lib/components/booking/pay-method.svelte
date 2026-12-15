@@ -7,11 +7,11 @@
 	let {
 		methods,
 		labels,
-		value = $bindable('online')
+		value = $bindable('')
 	}: { methods: string[]; labels: Record<string, () => string>; value?: string } = $props();
 
 	$effect(() => {
-		if (!methods.includes(value)) value = methods[0] ?? 'online';
+		if (!methods.includes(value)) value = methods[0] ?? '';
 	});
 </script>
 
@@ -27,4 +27,6 @@
 			{/each}
 		</RadioGroup.Root>
 	</Field.FieldSet>
+{:else if methods.length === 0}
+	<p class="text-sm">{m.booking_pay_none()}</p>
 {/if}

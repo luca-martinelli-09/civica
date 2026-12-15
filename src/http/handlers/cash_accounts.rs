@@ -19,6 +19,7 @@ const METHODS: &[&str] = &[
     "cash",
     "bank_transfer",
     "card",
+    "paypal",
     "pos",
     "check",
     "voucher",

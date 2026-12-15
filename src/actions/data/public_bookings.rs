@@ -61,3 +61,19 @@ pub async fn passes(booking: Uuid) -> laravel::Result<Vec<(String, String, bool)
         .get()
         .await
 }
+
+/// Le rate ancora da pagare di chi ha prenotato (non le quote degli altri).
+pub async fn unpaid(booking: Uuid) -> laravel::Result<Vec<Uuid>> {
+    // SQL: residuo della rata dagli incassi riusciti
+    crate::sql::query(
+        "select i.id from booking b
+         join installment i on i.tenant_id = b.tenant_id and i.charge_id = b.charge_id and i.cancelled_at is null
+         where b.id = $1 and i.amount_cents > coalesce((select sum(pa.amount_cents) from payment_allocation pa
+             join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
+             where pa.installment_id = i.id and p.status = 'succeeded'), 0)
+         order by i.seq",
+    )
+    .bind(booking)
+    .scalar_all()
+    .await
+}

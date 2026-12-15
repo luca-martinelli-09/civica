@@ -55,6 +55,7 @@ mod liste_contabilita;
 mod liste_iscrizioni;
 mod mcp;
 mod media;
+mod metodi_di_pagamento;
 mod modelli;
 mod movimenti;
 mod notifiche;

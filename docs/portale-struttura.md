@@ -22,7 +22,7 @@ senza diventarne una copia da scrivania.
 - **Prima quello che c'è da fare.** Ogni pagina parte dalle azioni in sospeso, poi lo stato, poi lo
   storico.
 - **Stessa API.** Le pagine usano gli endpoint `/portal/*`, `/bookings`, `/bookable-spaces`; il
-  pagamento resta `/portal/pay` → Stripe. Aggiunte all'API: `offer_id` nelle iscrizioni del
+  pagamento resta `/portal/pay`, con carta o PayPal. Aggiunte all'API: `offer_id` nelle iscrizioni del
   portale (per legare iscrizione e addebiti) e `prices` nelle offerte (le voci obbligatorie, per il
   riepilogo dei costi).
 
@@ -150,8 +150,8 @@ scelto e persone) col pulsante. Il prezzo si vede su ogni orario, nella scelta d
 `/portale/prenotazioni/[id]`: lo stato con cosa vuol dire, quando, dove (con «Indicazioni» sulla
 mappa), per chi, persone, codice; «Aggiungi al calendario» (file .ics fatto nel browser); il QR
 dell'ingresso; tariffe, risposte al modulo con le etichette, partecipanti e quote dei compagni;
-il pagamento (importo, pagato, da pagare, incassi con la ricevuta da scaricare, «Paga ora» se lo
-spazio ammette l'online); **Cambi e annullamento** con le regole dello spazio (fino a quando si
+il pagamento (importo, pagato, da pagare, incassi con la ricevuta da scaricare, «Paga ora» con i
+metodi attivi per lo spazio); **Cambi e annullamento** con le regole dello spazio (fino a quando si
 annulla o si cambia data), «Cambia data», «Prendi il posto» dalla lista d'attesa e «Annulla la
 prenotazione», che chiede conferma dicendo cosa succede (il posto si libera, il già pagato si
 rimborsa o resta a credito, il dovuto non lo è più, l'ingresso del carnet torna, le quote degli
@@ -177,7 +177,7 @@ conferma (dal portale non si ritira).
 │ 2 Chi                    │
 │ [ Luca Rossi          ▾] │
 │ 3 Pagamento              │
-│ (•) Online  ( ) In sede  │
+│ (•) Carta ( ) PayPal …   │
 │ sab 19/12 10:00 Pers.: 2 │
 │ [   Prenota e paga     ] │
 └──────────────────────────┘

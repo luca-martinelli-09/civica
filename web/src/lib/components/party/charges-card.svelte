@@ -69,7 +69,11 @@
 		other: m.payment_method_other
 	};
 	// la piattaforma dell'incasso online (`payment.provider`)
-	const providers: Record<string, string> = { stripe: 'Stripe', fake: m.payments_provider_fake() };
+	const providers: Record<string, string> = {
+		stripe: 'Stripe',
+		paypal: 'PayPal',
+		fake: m.payments_provider_fake()
+	};
 	const creditTotal = $derived(credit.reduce((s, c) => s + c.balance_cents, 0));
 
 	let actions = $state<PaymentActions>();

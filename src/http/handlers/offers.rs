@@ -49,6 +49,9 @@ pub struct OfferInput {
     #[serde(default)]
     pub requires_approval: bool,
     pub guardian_signature_rule: Option<String>,
+    /// `card`, `paypal`, `bank_transfer`, `cash`: fra quelli dell'entità; vuoto = tutti.
+    #[serde(default)]
+    pub payment_methods: Vec<String>,
     #[serde(default = "empty")]
     #[schema(value_type = Vec<Object>)]
     pub enrollment_windows: Value,
@@ -68,7 +71,7 @@ pub struct Saved {
     pub id: Uuid,
 }
 
-async fn check_offer(current: &CurrentAccount, o: &OfferInput) -> Result<String, AppError> {
+async fn check_offer(current: &CurrentAccount, o: &mut OfferInput) -> Result<String, AppError> {
     let code = o.code.trim().to_lowercase();
     if !slug_ok(&code) {
         return Err(AppError::CodeInvalid);
@@ -99,6 +102,8 @@ async fn check_offer(current: &CurrentAccount, o: &OfferInput) -> Result<String,
             check_condition(current, cond).await?;
         }
     }
+    o.payment_methods = crate::actions::payment_methods::clean(&o.payment_methods)
+        .map_err(AppError::OfferInvalid)?;
     Ok(code)
 }
 
@@ -109,10 +114,10 @@ async fn check_offer(current: &CurrentAccount, o: &OfferInput) -> Result<String,
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn store(
     current: CurrentAccount,
-    Valid(o): Valid<OfferInput>,
+    Valid(mut o): Valid<OfferInput>,
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(OfferPolicy::manage, ()).await?;
-    let code = check_offer(&current, &o).await?;
+    let code = check_offer(&current, &mut o).await?;
     let name_i18n = serde_json::json!({ current.tenant.default_locale.as_str(): o.name.trim() });
     let offer = create!(models::Offer {
         code,
@@ -132,6 +137,7 @@ pub async fn store(
             .as_deref()
             .filter(|r| !r.is_empty()),
         waitlist_offer_hours: o.waitlist_offer_hours,
+        payment_methods: serde_json::json!(o.payment_methods),
     })
     .await
     .map_err(db_error)?;
@@ -145,10 +151,10 @@ pub async fn store(
 pub async fn update(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
-    Valid(o): Valid<OfferInput>,
+    Valid(mut o): Valid<OfferInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(OfferPolicy::manage, ()).await?;
-    let code = check_offer(&current, &o).await?;
+    let code = check_offer(&current, &mut o).await?;
     let (locale, name) = (&current.tenant.default_locale, o.name.trim());
     // il nome nella lingua si fonde con le altre lingue nella stessa istruzione
     let done = models::Offer::query()
@@ -168,6 +174,7 @@ pub async fn update(
             status: &o.status,
             guardian_signature_rule: o.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()),
             waitlist_offer_hours: o.waitlist_offer_hours,
+            payment_methods: serde_json::json!(o.payment_methods),
         })
         .await
         .map_err(db_error)?;
