@@ -24,6 +24,7 @@ pub(crate) async fn call(
     send(&ctx.app, method, &ctx.a, path, Some(cookie), body).await
 }
 
+#[track_caller]
 pub(crate) fn ok(r: crate::common::Resp) -> Value {
     assert!(r.status.is_success(), "{} {}", r.status, r.body);
     r.body
@@ -1067,6 +1068,160 @@ async fn incassi_ripartiti_sulle_rate(app: laravel::Application) {
     assert_eq!(allocated, 3000);
     assert_eq!(charges().await[0]["source"], "enrollment");
     assert!(charges().await[0]["offer_id"].is_string());
+}
+
+#[laravel::test]
+async fn ricevute_col_prefisso_e_numero_iniziale(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let offer = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "coro", "name": "Coro",
+        "offer_type_id": kind, "section_id": unit, "status": "published"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{offer}/prices"),
+        Some(json!([{"code": "retta", "label": "Retta",
+        "amount_cents": 3000, "revenue_nature": "specific_consideration"}])),
+    )
+    .await);
+    let ada = person(&ctx, &c, "Ada", "1990-01-01").await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/offers/{offer}/enrollments"),
+        Some(json!({"person_id": ada})),
+    )
+    .await);
+    let tenant = ctx.tenant(&ctx.a).await;
+    let today = tenancy::run(tenant, async || tenancy::today().await)
+        .await
+        .unwrap();
+    let year = chrono::Datelike::year(&today);
+    let pay = async || {
+        let ids: Vec<Value> = ok(call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/persons/{ada}/charges"),
+            None,
+        )
+        .await)[0]["installments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].clone())
+            .collect();
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/payments",
+            Some(json!({"payer_person_id": ada, "method": "cash",
+            "amount_cents": 1000, "received_on": today.to_string(), "installment_ids": ids})),
+        )
+        .await)
+    };
+    let entity = || async {
+        ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"][0].clone()
+    };
+    let e = entity().await;
+    let id = e["id"].as_str().unwrap().to_owned();
+    assert_eq!(e["next_receipt_number"], format!("{year}/0001"));
+
+    // il prefisso arriva in minuscolo e si salva in maiuscolo; uno con spazi non va
+    let mut body = json!({});
+    for k in [
+        "code",
+        "name",
+        "legal_form",
+        "ets_branch",
+        "tax_code",
+        "vat_number",
+        "address",
+        "fiscal_year_start_month",
+        "stamp_duty",
+        "stamp_duty_text",
+        "credit_validity_months",
+        "sepa_iban",
+        "admits_entity_members",
+        "payment_instructions",
+        "registrations",
+    ] {
+        body[k] = e[k].clone();
+    }
+    body["receipt_prefix"] = json!("b so");
+    let path = format!("/api/legal-entities/{id}");
+    let bad = call(&ctx, &c, "PUT", &path, Some(body.clone())).await;
+    assert_eq!(
+        bad.body["error"]["code"],
+        "legal_entity.receipt_prefix_invalid"
+    );
+    body["receipt_prefix"] = json!(" bso ");
+    ok(call(&ctx, &c, "PUT", &path, Some(body.clone())).await);
+    assert_eq!(
+        entity().await["next_receipt_number"],
+        format!("BSO-{year}/0001")
+    );
+
+    // la serie riparte da 40 per seguire le ricevute fatte a mano; indietro no
+    let counter = format!("/api/legal-entities/{id}/receipt-counter");
+    ok(call(&ctx, &c, "PUT", &counter, Some(json!({"next": 40}))).await);
+    let first = pay().await;
+    assert_eq!(first["receipt"]["number"], format!("BSO-{year}/0040"));
+    let back = call(&ctx, &c, "PUT", &counter, Some(json!({"next": 40}))).await;
+    assert_eq!(back.status, 409, "il 40 è già emesso");
+    assert_eq!(
+        back.body["error"]["code"],
+        "legal_entity.receipt_counter_backwards"
+    );
+    ok(call(&ctx, &c, "PUT", &counter, Some(json!({"next": 41}))).await);
+    assert_eq!(
+        entity().await["next_receipt_number"],
+        format!("BSO-{year}/0041")
+    );
+    let payments = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{ada}/payments"),
+        None,
+    )
+    .await);
+    assert_eq!(payments[0]["receipt_number"], format!("BSO-{year}/0040"));
+
+    // lo storno sta nella serie della ricevuta, con la sua numerazione
+    let receipt = first["receipt"]["id"].as_str().unwrap();
+    let note = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/fiscal-documents/{receipt}/credit-note"),
+        Some(json!({"reason": "Errore", "amount_cents": 500})),
+    )
+    .await);
+    assert_eq!(note["number"], format!("BSO-{year}/0001"));
+
+    // senza prefisso si torna alla serie di prima, che non ne sa nulla
+    body["receipt_prefix"] = json!("");
+    ok(call(&ctx, &c, "PUT", &path, Some(body)).await);
+    let second = pay().await;
+    assert_eq!(second["receipt"]["number"], format!("{year}/0001"));
 }
 
 #[laravel::test]

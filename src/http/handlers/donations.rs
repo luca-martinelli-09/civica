@@ -109,7 +109,7 @@ pub async fn store(
     };
     let year = day.year() as i16;
     let number = crate::actions::data::donations::next_number(d.legal_entity_id, year).await?;
-    let shown = format!("{year}/{number:04}");
+    let shown = crate::actions::fiscal::label("", year, number);
     let code = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
     let mut data = crate::actions::document_templates::context_for(
         &current.tenant,

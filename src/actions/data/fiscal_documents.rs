@@ -10,7 +10,7 @@ use crate::sql::Fetch as _;
 pub async fn lock_receipt(id: Uuid) -> laravel::Result<Option<(Uuid, String, bool)>> {
     // SQL: lucchetto sulla ricevuta in vigore e non stornata, in una sola lettura
     crate::sql::query_built(&format!(
-        "select d.payment_id, d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0'),
+        "select d.payment_id, document_label(d.series, d.year, d.number),
                 {CURRENT} and not exists (select 1 from fiscal_document n
                                           where n.related_document_id = d.id and n.kind = 'credit_note')
          from fiscal_document d where d.id = $1 and d.kind = 'receipt' and d.payment_id is not null

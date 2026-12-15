@@ -64,7 +64,7 @@ async fn about(doc: Sendable) -> Result<About, AppError> {
     let found = match doc {
         Sendable::Fiscal(id) => crate::sql::query(
             "select case d.kind when 'invoice' then 'Fattura ' else 'Nota di credito NC' end
-                    || d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') as label,
+                    || document_label(d.series, d.year, d.number) as label,
                     d.issued_on as date, abs(d.total_cents) as total_cents, d.recipient_party_id as party_id,
                     p.id as person_id, coalesce(p.email, o.email) as email, d.issuer ->> 'name' as issuer
              from fiscal_document d
@@ -75,7 +75,7 @@ async fn about(doc: Sendable) -> Result<About, AppError> {
         .bind(id)
         .bind(crate::actions::invoices::CREDIT_NOTE_SERIES),
         Sendable::Estimate(id) => crate::sql::query(
-            "select 'Preventivo P' || x.year || '/' || lpad(x.number::text, greatest(4, length(x.number::text)), '0') as label, x.issued_on as date,
+            "select 'Preventivo P' || document_label('', x.year, x.number) as label, x.issued_on as date,
                     x.total_cents, x.party_id, p.id as person_id, coalesce(p.email, o.email) as email, e.name as issuer
              from estimate x
              join legal_entity e on e.id = x.legal_entity_id

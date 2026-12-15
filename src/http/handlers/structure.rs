@@ -1,6 +1,7 @@
 //! Struttura dell'ente (piano F1): entità giuridiche con forma e iscrizioni a registri, tipi di
 //! unità, unità organizzative e stagioni. Tutto si configura dal back-office, senza sviluppo.
 
+use chrono::Datelike as _;
 use laravel::http::Json;
 use laravel::model::Relation as _;
 use laravel::prelude::Authorizable as _;
@@ -113,6 +114,10 @@ pub struct LegalEntity {
     pub admits_entity_members: bool,
     /// Come pagare, nel riepilogo che riceve chi si iscrive.
     pub payment_instructions: Option<String>,
+    /// Prefisso delle ricevute; vuoto = nessuno.
+    pub receipt_prefix: String,
+    /// Il numero della prossima ricevuta dell'anno, col prefisso.
+    pub next_receipt_number: String,
     /// Stripe: assente = non collegata, falso = onboarding da completare, vero = incassa.
     pub stripe_charges_enabled: Option<bool>,
     pub registrations: Vec<Registration>,
@@ -143,9 +148,13 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
         .get()
         .await?;
     let stripe = crate::actions::data::structure::stripe_accounts().await?;
-    let legal_entities = entities
-        .into_iter()
-        .map(|e| LegalEntity {
+    let year = crate::tenancy::today().await?.year() as i16;
+    let mut legal_entities = Vec::with_capacity(entities.len());
+    for e in entities {
+        let next = crate::actions::receipts::next_number(e.id, &e.receipt_prefix, year).await?;
+        legal_entities.push(LegalEntity {
+            next_receipt_number: crate::actions::fiscal::label(&e.receipt_prefix, year, next),
+            receipt_prefix: e.receipt_prefix,
             stripe_charges_enabled: stripe.iter().find(|(id, _)| *id == e.id).map(|s| s.1),
             registrations: e
                 .registrations
@@ -172,8 +181,8 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
             sepa_iban: e.sepa_iban,
             admits_entity_members: e.admits_entity_members,
             payment_instructions: e.payment_instructions,
-        })
-        .collect();
+        });
+    }
     let unit_types = crate::actions::data::structure::unit_types(locale).await?;
     Ok(Json(Structure {
         legal_forms,

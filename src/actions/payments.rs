@@ -137,12 +137,12 @@ const PAYMENTS: &str = "select p.id, p.method, p.amount_cents, p.received_on, p.
                 coalesce(payer.first_name || ' ' || payer.last_name,
                          (select o.name from organization o where o.id = p.payer_organization_id)) as payer_name,
                 p.note, p.created_at,
-                d.id as receipt_id, d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') as receipt_number,
+                d.id as receipt_id, document_label(d.series, d.year, d.number) as receipt_number,
                 case when p.status = 'succeeded' then
                     p.amount_cents - coalesce((select sum(amount_cents) from payment_allocation where payment_id = p.id), 0)
                                    - coalesce((select sum(amount_cents) from refund where payment_id = p.id), 0)
                 else 0 end::bigint as available_cents,
-                n.id as credit_note_id, n.year || '/' || lpad(n.number::text, greatest(4, length(n.number::text)), '0') as credit_note_number,
+                n.id as credit_note_id, document_label(n.series, n.year, n.number) as credit_note_number,
                 coalesce((select -sum(x.total_cents) from fiscal_document x
                           where x.related_document_id = d.id and x.kind = 'credit_note'), 0)::bigint as reversed_cents,
                 p.void_reason, p.fee_cents::bigint as fee_cents,
@@ -153,7 +153,7 @@ const PAYMENTS: &str = "select p.id, p.method, p.amount_cents, p.received_on, p.
                           from payment_allocation pa where pa.payment_id = p.id), '[]') as allocations
          from payment p left join person payer on payer.tenant_id = p.tenant_id and payer.id = p.payer_person_id
          left join fiscal_document d on d.tenant_id = p.tenant_id and d.payment_id = p.id and d.kind in ('receipt', 'donation_receipt') and not exists (select 1 from fiscal_document r where r.tenant_id = d.tenant_id and r.related_document_id = d.id and r.kind = 'receipt')
-         left join lateral (select x.id, x.year, x.number from fiscal_document x
+         left join lateral (select x.id, x.series, x.year, x.number from fiscal_document x
                             where x.related_document_id = d.id and x.kind = 'credit_note'
                             order by x.created_at desc limit 1) n on true";
 

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
@@ -50,6 +51,7 @@
 		sepa_iban: e?.sepa_iban ?? '',
 		admits_entity_members: e?.admits_entity_members ?? false,
 		payment_instructions: e?.payment_instructions ?? '',
+		receipt_prefix: e?.receipt_prefix ?? '',
 		registrations: (e?.registrations ?? []).map((r) => ({ ...r }))
 	});
 
@@ -58,6 +60,19 @@
 		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
 		{ label: m.nav_organization(), href: back }
 	];
+	/** Il prefisso scritto è ancora quello salvato: l'anteprima e il numero iniziale valgono per lui. */
+	const samePrefix = $derived(
+		form.receipt_prefix.trim().toUpperCase() === (data.entity?.receipt_prefix ?? '')
+	);
+	let counterOpen = $state(false);
+	let next = $state<number | null>(null);
+	async function setCounter() {
+		await api(`/legal-entities/${e!.id}/receipt-counter`, {
+			method: 'PUT',
+			body: { next: next ?? 0 } satisfies Schemas['ReceiptCounterInput']
+		});
+		await invalidateAll();
+	}
 	const title = $derived(data.entity ? data.entity.name : m.org_entity_new());
 	async function save() {
 		const body: Schemas['LegalEntityInput'] = {
@@ -199,6 +214,44 @@
 		</Field.Field>
 	</FormSection>
 
+	<FormSection title={m.org_section_receipt_numbers()}>
+		<Field.Field>
+			<Field.FieldLabel for="le-prefix">{m.org_receipt_prefix()}</Field.FieldLabel>
+			<Input
+				id="le-prefix"
+				class="font-mono uppercase"
+				maxlength={10}
+				autocomplete="off"
+				placeholder={m.org_receipt_prefix_example()}
+				bind:value={form.receipt_prefix}
+			/>
+			<Field.FieldDescription>{m.org_receipt_prefix_hint()}</Field.FieldDescription>
+		</Field.Field>
+		{#if data.entity}
+			<Field.Field>
+				<Field.FieldLabel>{m.org_receipt_next()}</Field.FieldLabel>
+				{#if samePrefix}
+					<div class="flex min-h-9 flex-wrap items-center gap-3">
+						<span class="font-mono font-medium">{data.entity.next_receipt_number}</span>
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => {
+								next = null;
+								counterOpen = true;
+							}}
+						>
+							{m.org_receipt_next_change()}
+						</Button>
+					</div>
+					<Field.FieldDescription>{m.org_receipt_next_hint()}</Field.FieldDescription>
+				{:else}
+					<p class="text-sm text-muted-foreground">{m.org_receipt_prefix_unsaved()}</p>
+				{/if}
+			</Field.Field>
+		{/if}
+	</FormSection>
+
 	<FormSection title={m.org_section_payments()}>
 		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="le-sepa-iban">{m.org_sepa_iban()}</Field.FieldLabel>
@@ -261,3 +314,18 @@
 		{/if}
 	</FormSection>
 </FormPage>
+
+{#if data.entity}
+	<FormDialog
+		bind:open={counterOpen}
+		title={m.org_receipt_next_change()}
+		description={m.org_receipt_next_dialog({ current: data.entity.next_receipt_number })}
+		submitLabel={m.org_receipt_next_confirm()}
+		onsubmit={setCounter}
+	>
+		<Field.Field>
+			<Field.FieldLabel for="le-next">{m.org_receipt_next_number()}</Field.FieldLabel>
+			<Input id="le-next" type="number" min="1" max="999999" required bind:value={next} />
+		</Field.Field>
+	</FormDialog>
+{/if}

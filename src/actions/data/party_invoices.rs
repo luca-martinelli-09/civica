@@ -11,7 +11,7 @@ pub async fn list(party: Uuid) -> laravel::Result<Vec<Invoice>> {
     // del destinatario (nome e identificativi di allora), solo per le organizzazioni
     // SQL: confronti sulle chiavi del jsonb del destinatario
     crate::sql::query(
-        "select d.id, d.kind, case d.kind when 'invoice' then '' else 'NC' end || d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') as number,
+        "select d.id, d.kind, case d.kind when 'invoice' then '' else 'NC' end || document_label(d.series, d.year, d.number) as number,
                 d.issued_on, abs(d.total_cents) as total_cents
          from fiscal_document d
          left join organization o on o.id = $1

@@ -95,11 +95,11 @@ pub struct BillingDocumentQuery {
 /// delle ricevute), bozze, preventivi.
 const DOCUMENTS: &str = "with docs as (
     select d.id, case d.kind when 'invoice' then 'invoice' else 'credit_note' end as kind, d.legal_entity_id,
-           case d.kind when 'invoice' then '' else 'NC' end || d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') as number,
+           case d.kind when 'invoice' then '' else 'NC' end || document_label(d.series, d.year, d.number) as number,
            d.issued_on, d.recipient_party_id as party_id, coalesce(p.display_name, d.recipient ->> 'name') as party_name,
            case d.kind when 'invoice' then abs(d.total_cents) else -abs(d.total_cents) end::bigint as total_cents,
            'issued' as status, d.lines, null::date as valid_until, null::text as notes, null::text as tax_regime,
-           (select r.year || '/' || lpad(r.number::text, greatest(4, length(r.number::text)), '0') from fiscal_document r where r.id = d.related_document_id) as related_number,
+           (select document_label(r.series, r.year, r.number) from fiscal_document r where r.id = d.related_document_id) as related_number,
            coalesce((select -sum(n.total_cents) from fiscal_document n
                      where n.related_document_id = d.id and n.kind = 'credit_note'), 0)::bigint as credited_cents,
            null::text as invoice_number, m.sent_at at time zone 'UTC' as emailed_at, m.recipient as emailed_to
@@ -114,9 +114,9 @@ const DOCUMENTS: &str = "with docs as (
     from invoice_draft x
     left join party s on s.id = coalesce(x.person_id, x.organization_id)
     union all
-    select x.id, 'estimate', x.legal_entity_id, 'P' || x.year || '/' || lpad(x.number::text, greatest(4, length(x.number::text)), '0'), x.issued_on,
+    select x.id, 'estimate', x.legal_entity_id, 'P' || document_label('', x.year, x.number), x.issued_on,
            x.party_id, s.display_name, x.total_cents::bigint, x.status, x.lines, x.valid_until, x.notes, null, null, 0,
-           (select d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') from fiscal_document d where d.id = x.invoice_id),
+           (select document_label(d.series, d.year, d.number) from fiscal_document d where d.id = x.invoice_id),
            m.sent_at at time zone 'UTC', m.recipient
     from estimate x
     left join party s on s.id = x.party_id
@@ -246,18 +246,18 @@ pub async fn lines(kind: &str, id: Uuid) -> laravel::Result<Vec<InvoiceLine>> {
 pub async fn references(kind: &str, id: Uuid) -> laravel::Result<Vec<DocumentRef>> {
     // SQL: i collegamenti nei due versi, con i numeri come nell'elenco
     crate::sql::query(
-        "select 'credit_note' as kind, n.id, 'NC' || n.year || '/' || lpad(n.number::text, greatest(4, length(n.number::text)), '0') as number
+        "select 'credit_note' as kind, n.id, 'NC' || document_label(n.series, n.year, n.number) as number
          from fiscal_document n
          where $2 = 'fiscal_document' and n.related_document_id = $1 and n.kind = 'credit_note' and n.series = $3
          union all
-         select 'invoice', r.id, r.year || '/' || lpad(r.number::text, greatest(4, length(r.number::text)), '0')
+         select 'invoice', r.id, document_label(r.series, r.year, r.number)
          from fiscal_document d join fiscal_document r on r.id = d.related_document_id
          where $2 = 'fiscal_document' and d.id = $1 and d.kind = 'credit_note' and r.kind = 'invoice'
          union all
-         select 'estimate', e.id, 'P' || e.year || '/' || lpad(e.number::text, greatest(4, length(e.number::text)), '0')
+         select 'estimate', e.id, 'P' || document_label('', e.year, e.number)
          from estimate e where $2 = 'fiscal_document' and e.invoice_id = $1
          union all
-         select 'invoice', d.id, d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0')
+         select 'invoice', d.id, document_label(d.series, d.year, d.number)
          from estimate e join fiscal_document d on d.id = e.invoice_id where $2 = 'estimate' and e.id = $1
          order by 3",
     )

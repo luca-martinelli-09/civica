@@ -46,6 +46,10 @@ pub struct LegalEntityInput {
     /// Come pagare (IBAN e causale, contanti in segreteria…), nel riepilogo dell'iscrizione.
     #[serde(default)]
     pub payment_instructions: Option<String>,
+    /// Prefisso delle ricevute (lettere, cifre e trattino, al più 10, in maiuscolo): le ricevute
+    /// nuove hanno una numerazione loro, «BSO-2026/0001»; vuoto = nessuno. Le emesse non cambiano.
+    #[serde(default)]
+    pub receipt_prefix: String,
     /// Sostituiscono quelle salvate.
     #[serde(default)]
     pub registrations: Vec<Registration>,
@@ -77,6 +81,10 @@ fn validate_entity(mut e: LegalEntityInput) -> Result<LegalEntityInput, AppError
         return Err(AppError::VatNumberInvalid);
     }
     e.address = optional(e.address);
+    e.receipt_prefix = e.receipt_prefix.trim().to_uppercase();
+    if !valid_prefix(&e.receipt_prefix) {
+        return Err(AppError::ReceiptPrefixInvalid);
+    }
     e.stamp_duty_text = optional(e.stamp_duty_text);
     e.payment_instructions = optional(e.payment_instructions);
     if e.payment_instructions
@@ -105,6 +113,16 @@ fn validate_entity(mut e: LegalEntityInput) -> Result<LegalEntityInput, AppError
     Ok(e)
 }
 
+/// Vuoto, o da 1 a 10 fra lettere maiuscole, cifre e trattini, non all'inizio: come il vincolo
+/// `legal_entity_receipt_prefix_check`.
+fn valid_prefix(prefix: &str) -> bool {
+    prefix.len() <= 10
+        && !prefix.starts_with('-')
+        && prefix
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+}
+
 async fn save_registrations(
     entity: &models::LegalEntity,
     registrations: &[Registration],
@@ -126,7 +144,7 @@ async fn save_registrations(
 #[utoipa::path(post, path = "/legal-entities", tag = "structure", request_body = LegalEntityInput,
     security(("session" = [])),
     responses((status = 201, body = Saved),
-              (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `structure.dates_invalid`"),
+              (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `legal_entity.receipt_prefix_invalid`, `structure.dates_invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`: forma giuridica sconosciuta"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`: codice o codice fiscale già usati")))]
 pub async fn store(
@@ -150,6 +168,7 @@ pub async fn store(
         sepa_iban: e.sepa_iban,
         admits_entity_members: e.admits_entity_members,
         payment_instructions: e.payment_instructions,
+        receipt_prefix: e.receipt_prefix,
     })
     .await
     .map_err(db_error)?;
@@ -189,10 +208,26 @@ pub async fn update(
         sepa_iban: e.sepa_iban,
         admits_entity_members: e.admits_entity_members,
         payment_instructions: e.payment_instructions,
+        receipt_prefix: e.receipt_prefix,
     })
     .await
     .map_err(db_error)?;
     save_registrations(&entity, &e.registrations).await?;
     events::emit("legal_entity.updated", "legal_entity", id, json!({})).await?;
     Ok(NoContent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_prefix;
+
+    #[test]
+    fn prefisso() {
+        for ok in ["", "BSO", "A-1", "ABCDEFGHIJ"] {
+            assert!(valid_prefix(ok), "{ok}");
+        }
+        for ko in ["-A", "bso", "A B", "ABCDEFGHIJK", "À"] {
+            assert!(!valid_prefix(ko), "{ko}");
+        }
+    }
 }

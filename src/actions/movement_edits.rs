@@ -133,7 +133,7 @@ pub async fn impact(source: &str, id: Uuid) -> Result<MovementImpact, AppError> 
     let documents: Vec<String> = if payment {
         // SQL: numero leggibile dei documenti dell'incasso
         crate::sql::query(
-            "select year || '/' || lpad(number::text, greatest(4, length(number::text)), '0') from fiscal_document
+            "select document_label(series, year, number) from fiscal_document
              where payment_id = $1 order by issued_on, number",
         )
         .bind(id)

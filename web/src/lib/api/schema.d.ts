@@ -4059,6 +4059,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legal-entities/{legal_entity}/receipt-counter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Fa ripartire le ricevute dell'anno, nella serie del prefisso salvato, dal numero dato: per
+         *     seguire una numerazione tenuta altrove. Solo in avanti. Permesso `structure.manage`.
+         */
+        put: operations["receipt_counters.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/legal-entities/{legal_entity}/safeguarding-officer": {
         parameters: {
             query?: never;
@@ -14288,8 +14308,12 @@ export interface components {
             id: string;
             legal_form: string;
             name: string;
+            /** @description Il numero della prossima ricevuta dell'anno, col prefisso. */
+            next_receipt_number: string;
             /** @description Come pagare, nel riepilogo che riceve chi si iscrive. */
             payment_instructions?: string | null;
+            /** @description Prefisso delle ricevute; vuoto = nessuno. */
+            receipt_prefix: string;
             registrations: components["schemas"]["Registration"][];
             /** @description IBAN dell'entità, da cui partono i bonifici ai collaboratori. */
             sepa_iban?: string | null;
@@ -14320,6 +14344,11 @@ export interface components {
             name: string;
             /** @description Come pagare (IBAN e causale, contanti in segreteria…), nel riepilogo dell'iscrizione. */
             payment_instructions?: string | null;
+            /**
+             * @description Prefisso delle ricevute (lettere, cifre e trattino, al più 10, in maiuscolo): le ricevute
+             *     nuove hanno una numerazione loro, «BSO-2026/0001»; vuoto = nessuno. Le emesse non cambiano.
+             */
+            receipt_prefix?: string;
             /** @description Sostituiscono quelle salvate. */
             registrations?: components["schemas"]["Registration"][];
             sepa_iban?: string | null;
@@ -17641,8 +17670,15 @@ export interface components {
         Receipt: {
             /** Format: uuid */
             id: string;
-            /** @description Numero come si stampa: anno/progressivo. */
+            /** @description Numero come si stampa: «2026/0011», col prefisso dell'entità se ne ha uno («BSO-2026/0011»). */
             number: string;
+        };
+        ReceiptCounterInput: {
+            /**
+             * Format: int32
+             * @description Il numero della prossima ricevuta dell'anno in corso.
+             */
+            next: number;
         };
         RecordInput: {
             attendances?: components["schemas"]["AttendanceInput"][];
@@ -28192,7 +28228,7 @@ export interface operations {
                     "application/json": components["schemas"]["Saved"];
                 };
             };
-            /** @description `structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `structure.dates_invalid` */
+            /** @description `structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `legal_entity.receipt_prefix_invalid`, `structure.dates_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28560,6 +28596,48 @@ export interface operations {
             };
             /** @description `membership.invalid` */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "receipt_counters.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptCounterInput"];
+            };
+        };
+        responses: {
+            /** @description Impostato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `legal_entity.receipt_counter_backwards`: sotto l'ultimo numero emesso, o fuori da 1-999999 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

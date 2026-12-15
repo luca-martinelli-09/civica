@@ -96,6 +96,10 @@ pub enum AppError {
     EntityTaxCodeInvalid,
     #[error("partita IVA non valida")]
     VatNumberInvalid,
+    #[error("prefisso delle ricevute non valido")]
+    ReceiptPrefixInvalid,
+    #[error("il numero delle ricevute non torna indietro")]
+    ReceiptCounterBackwards,
     #[error("indirizzo non nella forma \"Via e numero, CAP Comune (PR)\"")]
     AddressInvalid,
     #[error("date non valide")]
@@ -536,6 +540,8 @@ impl AppError {
             Self::NameRequired => "structure.name_required",
             Self::EntityTaxCodeInvalid => "legal_entity.tax_code_invalid",
             Self::VatNumberInvalid => "legal_entity.vat_number_invalid",
+            Self::ReceiptPrefixInvalid => "legal_entity.receipt_prefix_invalid",
+            Self::ReceiptCounterBackwards => "legal_entity.receipt_counter_backwards",
             Self::AddressInvalid => "organization.address_format",
             Self::DatesInvalid => "structure.dates_invalid",
             Self::PermissionUnknown => "role.permission_unknown",
@@ -740,9 +746,11 @@ impl AppError {
             | Self::DomainInvalid
             | Self::DomainVerificationFailed
             | Self::PasskeyFailed => StatusCode::BAD_REQUEST,
-            Self::DomainTaken | Self::TaxCodeTaken | Self::GuardianshipExists | Self::CodeTaken => {
-                StatusCode::CONFLICT
-            }
+            Self::DomainTaken
+            | Self::TaxCodeTaken
+            | Self::GuardianshipExists
+            | Self::CodeTaken
+            | Self::ReceiptCounterBackwards => StatusCode::CONFLICT,
             Self::PersonNameRequired
             | Self::TaxCodeInvalid
             | Self::TaxCodeMismatch
@@ -758,6 +766,7 @@ impl AppError {
             | Self::NameRequired
             | Self::EntityTaxCodeInvalid
             | Self::VatNumberInvalid
+            | Self::ReceiptPrefixInvalid
             | Self::AddressInvalid
             | Self::DatesInvalid
             | Self::PermissionUnknown

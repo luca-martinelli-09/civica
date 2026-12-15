@@ -32,6 +32,9 @@ pub struct LegalEntity {
     #[default]
     pub admits_entity_members: bool,
     pub payment_instructions: Option<String>,
+    /// Prefisso delle ricevute, la loro serie: vuoto = nessuno.
+    #[default]
+    pub receipt_prefix: String,
     #[default]
     pub created_at: Timestamp,
 

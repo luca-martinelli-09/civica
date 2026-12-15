@@ -107,7 +107,7 @@ async fn deductions(payment: Uuid, day: NaiveDate) -> Result<Vec<Value>, AppErro
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Receipt {
     pub id: Uuid,
-    /// Numero come si stampa: anno/progressivo.
+    /// Numero come si stampa: «2026/0011», col prefisso dell'entità se ne ha uno («BSO-2026/0011»).
     pub number: String,
 }
 
@@ -215,13 +215,15 @@ pub(crate) async fn issue_replacing(
     ensure_defaults().await?;
     let template = crate::layouts::latest("ricevuta").await?.id;
     let year = issued_on.year() as i16;
+    let series = crate::actions::fiscal::receipt_series(entity).await?;
     // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
-    let number: i32 = crate::sql::query("select next_document_number($1, 'receipt', '', $2)")
+    let number: i32 = crate::sql::query("select next_document_number($1, 'receipt', $2, $3)")
         .bind(entity)
+        .bind(&series)
         .bind(year)
         .scalar_one()
         .await?;
-    let shown = format!("{year}/{number:04}");
+    let shown = crate::actions::fiscal::label(&series, year, number);
     let code = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
     let mut data = context_for(tenant, "receipt", payer, Some(entity), &code).await?;
     let items: Vec<Value> = lines
@@ -248,6 +250,7 @@ pub(crate) async fn issue_replacing(
     let id = create!(models::FiscalDocument {
         legal_entity_id: entity,
         kind: "receipt",
+        series: &series,
         year,
         number,
         issued_on: from_naive(issued_on),
@@ -316,19 +319,18 @@ pub(crate) async fn document_file(
     // la nota di credito e la ricevuta per erogazione liberale stanno sulla carta intestata
     // SQL: il modello del documento con le scelte predefinite (join e `case`)
     #[allow(clippy::type_complexity)]
-    let (html, own_paper, parent, data, year, number, created_at): (
+    let (html, own_paper, parent, data, shown, created_at): (
         String,
         Option<String>,
         Option<String>,
         Value,
-        i16,
-        i32,
+        String,
         chrono::DateTime<chrono::Utc>,
     ) = crate::sql::query(
         "select coalesce(t.html, case d.kind when 'donation_receipt' then $3 else $2 end),
                 case when t.id is null then 'a4' else t.paper end,
                 case when t.id is null then $4 else t.parent_code end,
-                d.data, d.year, d.number, d.created_at at time zone 'UTC' from fiscal_document d
+                d.data, document_label(d.series, d.year, d.number), d.created_at at time zone 'UTC' from fiscal_document d
          left join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
          where d.id = $1",
     )
@@ -346,7 +348,7 @@ pub(crate) async fn document_file(
     };
     let (html, paper) = crate::layouts::compose(source, &data, Some(created_at)).await?;
     let bytes = pdf::render(state.pdf_service.as_deref(), html, paper, true).await?;
-    Ok((bytes, format!("ricevuta-{year}-{number:04}.pdf")))
+    Ok((bytes, format!("ricevuta-{}.pdf", shown.replace('/', "-"))))
 }
 
 /// Modello interno della ricevuta per erogazione liberale.
@@ -361,3 +363,44 @@ pub const DONATION_HTML: &str = r#"<style>
 {% for d in deductions %}<p class="deduction">{{ d.wording }}</p>{% endfor %}
 {% if stamp_duty %}<p class="deduction">{{ stamp_duty.wording }}</p>{% endif %}
 <footer class="muted">{% if verify_qr %}<div style="width:22mm">{{ verify_qr }}</div>{% endif %}Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</footer>"#;
+
+/// Il numero che avrà la prossima ricevuta della serie nell'anno.
+pub(crate) async fn next_number(entity: Uuid, series: &str, year: i16) -> Result<i32, AppError> {
+    // SQL: l'ultimo numero del contatore, se c'è
+    let last: Option<(i32,)> = crate::sql::query(
+        "select last_number from document_counter
+         where legal_entity_id = $1 and kind = 'receipt' and series = $2 and year = $3",
+    )
+    .bind(entity)
+    .bind(series)
+    .bind(year)
+    .optional()
+    .await?;
+    Ok(last.map_or(0, |l| l.0) + 1)
+}
+
+/// Fa ripartire la serie delle ricevute dell'anno da `next`, per seguire una numerazione tenuta
+/// altrove; solo in avanti, mai sotto l'ultimo numero emesso.
+pub(crate) async fn start_at(
+    entity: Uuid,
+    series: &str,
+    year: i16,
+    next: i32,
+) -> Result<(), AppError> {
+    // SQL: upsert che sposta il contatore solo in avanti; nessuna riga = sarebbe tornato indietro
+    let moved: Option<(i32,)> = crate::sql::query(
+        "insert into document_counter (legal_entity_id, kind, series, year, last_number)
+         values ($1, 'receipt', $2, $3, $4)
+         on conflict (tenant_id, legal_entity_id, kind, series, year)
+             do update set last_number = excluded.last_number
+             where document_counter.last_number <= excluded.last_number
+         returning last_number",
+    )
+    .bind(entity)
+    .bind(series)
+    .bind(year)
+    .bind(next - 1)
+    .optional()
+    .await?;
+    moved.map(|_| ()).ok_or(AppError::ReceiptCounterBackwards)
+}

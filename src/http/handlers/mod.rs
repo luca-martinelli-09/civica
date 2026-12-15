@@ -402,6 +402,7 @@ pub mod public_widgets;
 pub mod query_catalog;
 pub mod query_files;
 pub mod query_previews;
+pub mod receipt_counters;
 pub mod recovery_grants;
 pub mod relation_types;
 pub mod relationship_types;

@@ -397,7 +397,7 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
             "data della fattura: non nel futuro né prima dell'ultima fattura emessa",
         ));
     }
-    let shown = format!("{year}/{number:04}");
+    let shown = crate::actions::fiscal::label("", year, number);
     let total = total(&i.lines);
     // bollo sulle operazioni senza IVA, con la regola dell'entità
     let untaxed: i64 = i
@@ -520,7 +520,8 @@ pub(crate) async fn credit_note(
     let data = invoice.data.unwrap_or_default();
     let invoice_lines: Vec<InvoiceLine> = serde_json::from_value(data["lines"].clone())
         .map_err(|e| AppError::Internal(e.to_string()))?;
-    let invoice_number = format!("{}/{:04}", invoice.year, invoice.number);
+    let invoice_number =
+        crate::actions::fiscal::label(&invoice.series, invoice.year, invoice.number);
     let left = left_to_credit(invoice_id, invoice.total_cents).await?;
     if left <= 0 {
         return Err(invalid("la fattura è già stornata del tutto"));
@@ -550,7 +551,10 @@ pub(crate) async fn credit_note(
         .bind(year)
         .scalar_one()
         .await?;
-    let shown = format!("NC{year}/{number:04}");
+    let shown = format!(
+        "NC{}",
+        crate::actions::fiscal::label(CREDIT_NOTE_SERIES, year, number)
+    );
     let note = json!({
         "issuer": data["issuer"],
         "recipient": data["recipient"],

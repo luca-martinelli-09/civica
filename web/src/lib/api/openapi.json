@@ -14369,7 +14369,7 @@
             }
           },
           "400": {
-            "description": "`structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `structure.dates_invalid`",
+            "description": "`structure.code_invalid`, `structure.name_required`, `legal_entity.tax_code_invalid`, `legal_entity.vat_number_invalid`, `legal_entity.receipt_prefix_invalid`, `structure.dates_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -14935,6 +14935,66 @@
           },
           "400": {
             "description": "`membership.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/legal-entities/{legal_entity}/receipt-counter": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Fa ripartire le ricevute dell'anno, nella serie del prefisso salvato, dal numero dato: per\nseguire una numerazione tenuta altrove. Solo in avanti. Permesso `structure.manage`.",
+        "operationId": "receipt_counters.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptCounterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Impostato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`legal_entity.receipt_counter_backwards`: sotto l'ultimo numero emesso, o fuori da 1-999999",
             "content": {
               "application/json": {
                 "schema": {
@@ -49855,6 +49915,8 @@
           "fiscal_year_start_month",
           "stamp_duty",
           "admits_entity_members",
+          "receipt_prefix",
+          "next_receipt_number",
           "registrations"
         ],
         "properties": {
@@ -49896,12 +49958,20 @@
           "name": {
             "type": "string"
           },
+          "next_receipt_number": {
+            "type": "string",
+            "description": "Il numero della prossima ricevuta dell'anno, col prefisso."
+          },
           "payment_instructions": {
             "type": [
               "string",
               "null"
             ],
             "description": "Come pagare, nel riepilogo che riceve chi si iscrive."
+          },
+          "receipt_prefix": {
+            "type": "string",
+            "description": "Prefisso delle ricevute; vuoto = nessuno."
           },
           "registrations": {
             "type": "array",
@@ -49996,6 +50066,10 @@
               "null"
             ],
             "description": "Come pagare (IBAN e causale, contanti in segreteria…), nel riepilogo dell'iscrizione."
+          },
+          "receipt_prefix": {
+            "type": "string",
+            "description": "Prefisso delle ricevute (lettere, cifre e trattino, al più 10, in maiuscolo): le ricevute\nnuove hanno una numerazione loro, «BSO-2026/0001»; vuoto = nessuno. Le emesse non cambiano."
           },
           "registrations": {
             "type": "array",
@@ -60043,7 +60117,20 @@
           },
           "number": {
             "type": "string",
-            "description": "Numero come si stampa: anno/progressivo."
+            "description": "Numero come si stampa: «2026/0011», col prefisso dell'entità se ne ha uno («BSO-2026/0011»)."
+          }
+        }
+      },
+      "ReceiptCounterInput": {
+        "type": "object",
+        "required": [
+          "next"
+        ],
+        "properties": {
+          "next": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Il numero della prossima ricevuta dell'anno in corso."
           }
         }
       },

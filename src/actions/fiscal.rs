@@ -19,6 +19,26 @@ use crate::support::time::from_naive;
 use crate::tabular::{Cell, Table};
 
 /// Modello interno della nota di credito: non è un modello dell'ente, il documento è sempre questo.
+/// Il numero di un documento come si mostra, «BSO-2026/0011» o «2026/0011» senza serie: lo
+/// stesso di `document_label` in SQL. La serie `fe` delle note di credito elettroniche non si
+/// scrive (le distingue il «NC» davanti).
+pub fn label(series: &str, year: i16, number: i32) -> String {
+    match series {
+        "" | "fe" => format!("{year}/{number:04}"),
+        _ => format!("{series}-{year}/{number:04}"),
+    }
+}
+
+/// La serie delle ricevute di un'entità: il suo prefisso, vuoto se non ne ha.
+pub(crate) async fn receipt_series(entity: Uuid) -> Result<String, AppError> {
+    Ok(
+        crate::sql::query("select receipt_prefix from legal_entity where id = $1")
+            .bind(entity)
+            .scalar_one()
+            .await?,
+    )
+}
+
 pub const CREDIT_NOTE_HTML: &str = r#"<style>
   body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; }
   .number { text-align: right; } h1 { font-size: 15pt; margin: 18pt 0 4pt; } .muted { color: #6b655c; }
@@ -69,6 +89,8 @@ pub(crate) async fn issue_credit_note(
         receipt.number,
         receipt.total_cents,
     );
+    // lo storno sta nella serie della ricevuta
+    let series = receipt.series.clone();
     let data = receipt.data.unwrap_or(Value::Null);
     // le note di credito hanno il totale negativo
     let reversed = -db::table("fiscal_document")
@@ -88,12 +110,13 @@ pub(crate) async fn issue_credit_note(
     let note_year = today.year() as i16;
     // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
     let note_number: i32 =
-        crate::sql::query("select next_document_number($1, 'credit_note', '', $2)")
+        crate::sql::query("select next_document_number($1, 'credit_note', $2, $3)")
             .bind(entity)
+            .bind(&series)
             .bind(note_year)
             .scalar_one()
             .await?;
-    let shown = format!("{note_year}/{note_number:04}");
+    let shown = label(&series, note_year, note_number);
     let code = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
     let verify_url = format!("{origin}/verifica/{code}");
     let mut note = data.clone();
@@ -104,7 +127,7 @@ pub(crate) async fn issue_credit_note(
         json!([{"description": "Storno parziale della ricevuta", "amount": amount}])
     };
     note["credit_note"] = json!({"number": shown, "date": today.to_string(), "reason": reason,
-                                 "receipt_number": format!("{year}/{number:04}"),
+                                 "receipt_number": label(&series, year, number),
                                  "items": items, "total": amount});
     note["document"] = json!({
         "verification_code": code,
@@ -119,6 +142,7 @@ pub(crate) async fn issue_credit_note(
     let note_id = create!(models::FiscalDocument {
         legal_entity_id: entity,
         kind: "credit_note",
+        series: &series,
         year: note_year,
         number: note_number,
         issued_on: from_naive(today),
@@ -174,7 +198,7 @@ pub(crate) async fn summary(
                 coalesce(d.data -> 'beneficiary' ->> 'tax_code', d.data -> 'person' ->> 'tax_code') as beneficiary_tax_code,
                 -- ogni detrazione scende in proporzione a quanto della ricevuta è stornato
                 round(sum(x.amount::numeric * k.kept / d.total_cents))::bigint as paid_cents, r.cap_cents,
-                array_agg(distinct d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0')) as receipts
+                array_agg(distinct document_label(d.series, d.year, d.number)) as receipts
          from fiscal_document d
          join payment p on p.tenant_id = d.tenant_id and p.id = d.payment_id
          cross join lateral (select d.total_cents + coalesce(sum(n.total_cents), 0) as kept from fiscal_document n
