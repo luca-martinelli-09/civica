@@ -3473,6 +3473,35 @@
         ]
       }
     },
+    "/booking-tags": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "I tag già usati su prenotazioni e spazi, distinti e in ordine. Permesso `payment.record`.",
+        "operationId": "booking_tags.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bookings": {
       "get": {
         "tags": [

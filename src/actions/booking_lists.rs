@@ -225,3 +225,16 @@ pub async fn page(locale: &str, q: &PagedQuery, page: &PageQuery) -> laravel::Re
         tags,
     })
 }
+
+/// I tag già usati nell'ente, sulle prenotazioni e sugli spazi, in ordine: i suggerimenti del campo.
+pub async fn tags() -> Result<Vec<String>, AppError> {
+    // SQL: i tag sono jsonb, da aprire con jsonb_array_elements_text
+    let (tags,): (crate::sql::Jsonb<Vec<String>>,) = crate::sql::query(
+        "select coalesce(jsonb_agg(distinct t order by t), '[]')
+           from (select jsonb_array_elements_text(tags) t from booking
+                 union select jsonb_array_elements_text(tags) from space) x",
+    )
+    .one()
+    .await?;
+    Ok(tags.0)
+}

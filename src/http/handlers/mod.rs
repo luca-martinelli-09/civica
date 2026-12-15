@@ -43,6 +43,7 @@ pub mod booking_pages;
 pub mod booking_rejections;
 pub mod booking_signatures;
 pub mod booking_statuses;
+pub mod booking_tags;
 pub mod bookings;
 pub mod branding;
 pub mod branding_logos;

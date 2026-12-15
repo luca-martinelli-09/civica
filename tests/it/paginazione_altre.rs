@@ -320,6 +320,11 @@ async fn prenotazioni_a_pagine(app: laravel::Application) {
         (all["kinds"].clone(), all["tags"].clone()),
         (json!(["court"]), json!(["estate"]))
     );
+    // i suggerimenti dei tag: gli stessi, senza periodo
+    assert_eq!(
+        ok(get(&ctx, &c, "/api/booking-tags").await),
+        json!(["estate"])
+    );
     assert_eq!(
         col(&list("status=closed").await, "person_name"),
         ["Carlo Grest"]

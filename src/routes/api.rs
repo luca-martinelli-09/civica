@@ -17,15 +17,15 @@ use crate::http::handlers::{
     bank_transactions, billing_document_lines, billing_documents, bodies, body_publications,
     bookable_space_hours, bookable_spaces, booking_activity, booking_cancellations,
     booking_confirmations, booking_notes, booking_pages, booking_rejections, booking_signatures,
-    booking_statuses, bookings, branding, branding_logos, branding_signatures, card_exports,
-    card_numbers, card_types, cards, cash_account_openings, cash_accounts, cash_closings,
-    cash_entries, cash_transfers, charge_amounts, charge_cancellations, checkin_access_revocations,
-    checkin_accesses, checkin_lists, checkin_scans, children, co_guardians, coming_of_age,
-    compensation_declarations, compensation_previews, compensations, conduct_acceptances,
-    conduct_codes, conduct_pending, config_exports, config_imports, config_schema, consent_kinds,
-    consistency_check_people, consistency_checks, contact_channels, contact_logs, contact_points,
-    cost_centers, custom_field_groups, custom_fields, deceased, document_files,
-    document_request_decisions, document_requests, document_template_previews,
+    booking_statuses, booking_tags, bookings, branding, branding_logos, branding_signatures,
+    card_exports, card_numbers, card_types, cards, cash_account_openings, cash_accounts,
+    cash_closings, cash_entries, cash_transfers, charge_amounts, charge_cancellations,
+    checkin_access_revocations, checkin_accesses, checkin_lists, checkin_scans, children,
+    co_guardians, coming_of_age, compensation_declarations, compensation_previews, compensations,
+    conduct_acceptances, conduct_codes, conduct_pending, config_exports, config_imports,
+    config_schema, consent_kinds, consistency_check_people, consistency_checks, contact_channels,
+    contact_logs, contact_points, cost_centers, custom_field_groups, custom_fields, deceased,
+    document_files, document_request_decisions, document_requests, document_template_previews,
     document_template_versions, document_templates, document_types, document_verifications,
     documents, domain_verifications, domains, donations, due_installments, dunning_policies,
     duplicates, email_bounces, email_change_confirmations, email_notice_customizations,
@@ -686,6 +686,7 @@ fn routes_3() -> Api {
         .routes(routes!(bookable_space_hours::index))
         .routes(routes!(bookings::store, bookings::index))
         .routes(routes!(booking_pages::index))
+        .routes(routes!(booking_tags::index))
         .routes(routes!(booking_cancellations::store))
         .routes(routes!(booking_confirmations::store))
         .routes(routes!(booking_rejections::store))

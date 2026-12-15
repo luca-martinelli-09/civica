@@ -22,6 +22,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import TagInput from '#lib/components/app/tag-input.svelte';
 	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { payMethods, spaceKinds, spaceStatusItems, placesLeft } from '#lib/booking.js';
@@ -66,7 +67,7 @@
 		kind: s.kind ?? 'room',
 		description: s.description ?? '',
 		location: s.location ?? '',
-		tags: (s.tags ?? []).join(', ')
+		tags: [...(s.tags ?? [])]
 	});
 	let party = $state({ min: s.party_min ?? null, max: s.party_max ?? null });
 	let days = $state<Day[]>(
@@ -243,10 +244,7 @@
 				kind: info.kind,
 				description: info.description || null,
 				location: info.location || null,
-				tags: info.tags
-					.split(',')
-					.map((t) => t.trim())
-					.filter(Boolean),
+				tags: info.tags,
 				party_min: party.min || null,
 				party_max: party.max || null,
 				opening_hours: (mode === 'dates'
@@ -361,8 +359,13 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="bk-tags">{m.space_tags()}</Field.FieldLabel>
-				<Input id="bk-tags" autocomplete="off" bind:value={info.tags} />
-				<Field.FieldDescription>{m.space_tags_hint()}</Field.FieldDescription>
+				<TagInput
+					id="bk-tags"
+					aria-describedby="bk-tags-hint"
+					suggestions={data.tags}
+					bind:value={info.tags}
+				/>
+				<Field.FieldDescription id="bk-tags-hint">{m.space_tags_hint()}</Field.FieldDescription>
 			</Field.Field>
 		</div>
 	</FormSection>

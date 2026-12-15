@@ -21,14 +21,16 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
 			unlessForbidden([])
 		)
 	]);
-	const [money, activity] = await Promise.all([
+	const [money, activity, tags] = await Promise.all([
 		section === 'pagamenti' ? paymentsOf(booking, fetch) : null,
 		// il registro è della segreteria: chi non lo vede ha la sezione vuota
 		section === 'registro'
 			? api<Schemas['ActivityEntry'][]>(`/bookings/${params.id}/activity`, { fetch }).catch(
 					unlessForbidden([])
 				)
-			: null
+			: null,
+		// i tag già usati, suggeriti nella modifica del riepilogo: senza, il campo funziona lo stesso
+		section === 'riepilogo' ? api<string[]>('/booking-tags', { fetch }).catch(() => []) : []
 	]);
 	return {
 		booking,
@@ -38,6 +40,7 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
 		minors,
 		section,
 		money,
-		activity
+		activity,
+		tags
 	};
 };

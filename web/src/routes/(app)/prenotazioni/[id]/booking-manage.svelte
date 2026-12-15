@@ -4,7 +4,7 @@
 	import FormFill from '#lib/components/participation/form-fill.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import TagInput from '#lib/components/app/tag-input.svelte';
 	import { NumberField } from '#lib/components/ui/number-field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -22,24 +22,27 @@
 	let {
 		booking,
 		space,
-		movable
+		movable,
+		suggestions = []
 	}: {
 		booking: Schemas['Booking'];
 		space: Schemas['BookableSpace'] | undefined;
 		/** Si può spostare: allora il rimando a «Sposta» in testata. */
 		movable: boolean;
+		/** I tag già usati nell'ente. */
+		suggestions?: string[];
 	} = $props();
 
 	const ACTIVE = ['held', 'pending', 'confirmed', 'waitlist'];
 	const blankForm: ParticipationForm = { fields: [], attendees: false };
 	let party = $state(1);
-	let tags = $state('');
+	let tags = $state<string[]>([]);
 	let answers = $state<Answers>({});
 	let attendees = $state<AttendeeInput[]>([]);
 
 	$effect.pre(() => {
 		party = booking.party_size;
-		tags = booking.tags.join(', ');
+		tags = [...booking.tags];
 		answers = { ...(booking.answers as Answers) };
 		attendees = booking.attendees.map((a) => ({
 			first_name: a.first_name,
@@ -58,10 +61,7 @@
 				party_size: party,
 				answers: answers as Record<string, never>,
 				attendees: space ? attendeesFor(space.form, attendees) : [],
-				tags: tags
-					.split(',')
-					.map((t) => t.trim())
-					.filter(Boolean)
+				tags
 			} satisfies Schemas['BookingChange']
 		});
 </script>
@@ -98,8 +98,13 @@
 					/>
 					<Field.Field>
 						<Field.FieldLabel for="bm-tags">{m.space_tags()}</Field.FieldLabel>
-						<Input id="bm-tags" autocomplete="off" bind:value={tags} />
-						<Field.FieldDescription>{m.space_tags_hint()}</Field.FieldDescription>
+						<TagInput
+							id="bm-tags"
+							aria-describedby="bm-tags-hint"
+							{suggestions}
+							bind:value={tags}
+						/>
+						<Field.FieldDescription id="bm-tags-hint">{m.space_tags_hint()}</Field.FieldDescription>
 					</Field.Field>
 				</Field.FieldGroup>
 			</Card.Content>

@@ -299,7 +299,7 @@
 	{/if}
 
 	{#key b.id}
-		<BookingManage booking={b} space={data.space} movable={movable(b)} />
+		<BookingManage booking={b} space={data.space} movable={movable(b)} suggestions={data.tags} />
 	{/key}
 {:else if data.section === 'pagamenti'}
 	{#if pay?.charges.length && pay.family}

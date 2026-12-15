@@ -11,5 +11,7 @@ export const load: PageLoad = async ({ fetch, params }) => {
 	]);
 	const space = spaces.find((s) => s.id === params.id);
 	if (!space) error(404);
-	return { space, settings, offers, lists };
+	// i tag degli altri spazi, suggeriti nel campo dei tag
+	const tags = [...new Set(spaces.flatMap((s) => s.tags))].sort();
+	return { space, settings, offers, lists, tags };
 };
