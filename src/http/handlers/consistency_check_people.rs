@@ -25,14 +25,16 @@ pub async fn index(
     let bound = conditions::bind_params(&condition, &params).map_err(|_| AppError::CheckInvalid)?;
     let persons = crate::actions::data::consistency_check_people::living().await?;
     let today = crate::tenancy::today().await?;
-    let mut flagged = Vec::new();
-    // shortcut: i fatti si leggono una persona alla volta; con migliaia di persone servirà
-    // leggerli in blocco (o tradurre la condizione in SQL)
-    for p in persons {
-        let facts = conditions::person_facts(p.id, today).await?;
-        if conditions::evaluate(&bound, &facts) {
-            flagged.push(p);
-        }
-    }
-    Ok(Json(flagged))
+    let ids: Vec<Uuid> = persons.iter().map(|p| p.id).collect();
+    let facts = conditions::people_facts(&ids, today).await?;
+    Ok(Json(
+        persons
+            .into_iter()
+            .filter(|p| {
+                facts
+                    .get(&p.id)
+                    .is_some_and(|f| conditions::evaluate(&bound, f))
+            })
+            .collect(),
+    ))
 }

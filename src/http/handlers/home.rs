@@ -15,7 +15,7 @@ use crate::error::AppError;
 use crate::models::{Engagement, LegalEntity, Occurrence, Payment};
 use crate::permissions::{
     ENROLLMENT_WRITE, MEMBERSHIP_ADMIT, PAYMENT_RECORD, PAYOUT_MANAGE, PERSON_READ, PERSON_WRITE,
-    SAFEGUARDING_MANAGE, has,
+    SAFEGUARDING_MANAGE, held,
 };
 
 /// I widget, nell'ordine predefinito.
@@ -79,8 +79,8 @@ async fn conduct_pending() -> laravel::Result<i64> {
 }
 
 /// I da fare: le proprie lezioni da registrare, poi ogni voce solo con il suo permesso.
-async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
-    let me = current.person_id;
+async fn todos(me: uuid::Uuid, held: &[String]) -> Result<Vec<Todo>, AppError> {
+    let has = |permission: &str| held.iter().any(|p| p == permission);
     let to_record = Occurrence::query()
         .filter(Occurrence::staff_person_id.eq(me) & Occurrence::active.eq(true))
         .filter(Occurrence::state.is_null())
@@ -102,21 +102,21 @@ async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
         (PAYOUT_MANAGE, "ibans"),
     ];
     for (permission, code) in checks {
-        if has(current.id, permission).await? {
+        if has(permission) {
             out.push(Todo {
                 code: code.into(),
                 count: data::pending(code).await? as i64,
             });
         }
     }
-    if has(current.id, PERSON_READ).await? {
+    if has(PERSON_READ) {
         let overdue = data::overdue().await?;
         out.push(Todo {
             code: "overdue".into(),
             count: overdue,
         });
     }
-    if has(current.id, SAFEGUARDING_MANAGE).await? {
+    if has(SAFEGUARDING_MANAGE) {
         out.push(Todo {
             code: "conduct".into(),
             count: conduct_pending().await?,
@@ -144,9 +144,22 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
             ))
             .exists()
             .await?;
-    let records_payments = has(current.id, PAYMENT_RECORD).await?;
-    let reads_people = has(current.id, PERSON_READ).await?;
-    let todos = todos(&current).await?;
+    let held = held(
+        current.id,
+        &[
+            ENROLLMENT_WRITE,
+            MEMBERSHIP_ADMIT,
+            PAYMENT_RECORD,
+            PAYOUT_MANAGE,
+            PERSON_READ,
+            PERSON_WRITE,
+            SAFEGUARDING_MANAGE,
+        ],
+    )
+    .await?;
+    let records_payments = held.iter().any(|p| p == PAYMENT_RECORD);
+    let reads_people = held.iter().any(|p| p == PERSON_READ);
+    let todos = todos(me, &held).await?;
     let backoffice = reads_people || !todos.is_empty();
     let available: Vec<String> = CATALOG
         .iter()

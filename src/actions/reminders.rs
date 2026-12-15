@@ -48,6 +48,7 @@ pub async fn upcoming(
     let mut out = vec![];
     let open = dunning::with_balance().await?;
     let mut sent_of = dunning::already_sent(&open).await?;
+    let to = dunning::recipients(open.iter().map(|o| o.person_id).collect()).await?;
     for mut o in open {
         if let Some((entity, policy)) = &draft.policy
             && *entity == o.legal_entity_id
@@ -77,11 +78,13 @@ pub async fn upcoming(
                 subject: o.description.clone(),
                 due_date: o.due_date,
                 left_cents: Some(o.left_cents),
-                recipients: emails(dunning::recipients(o.person_id).await?),
+                recipients: emails(to.get(&o.person_id)),
             });
         }
     }
-    for mut d in documents::expiring(locale).await? {
+    let expiring = documents::expiring(locale).await?;
+    let to = documents::recipients(expiring.iter().map(|d| d.person_id).collect()).await?;
+    for mut d in expiring {
         if let Some((kind, reminder_days)) = &draft.document
             && *kind == d.document_type_id
         {
@@ -106,7 +109,7 @@ pub async fn upcoming(
                 subject: d.type_name.clone(),
                 due_date: d.expires_on,
                 left_cents: None,
-                recipients: emails(documents::recipients(d.person_id).await?),
+                recipients: emails(to.get(&d.person_id)),
             });
         }
     }
@@ -114,6 +117,7 @@ pub async fn upcoming(
     Ok(out)
 }
 
-fn emails(people: Vec<(Uuid, String, String)>) -> Vec<String> {
-    people.into_iter().map(|(_, email, _)| email).collect()
+fn emails(people: Option<&dunning::Recipients>) -> Vec<String> {
+    let people = people.into_iter().flatten();
+    people.map(|(_, email, _)| email.clone()).collect()
 }

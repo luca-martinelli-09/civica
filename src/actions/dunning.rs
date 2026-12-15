@@ -202,6 +202,7 @@ pub async fn send_notices() -> Result<usize, AppError> {
             let today = crate::tenancy::today().await?;
             let open = with_balance().await?;
             let mut sent_of = already_sent(&open).await?;
+            let recipients = recipients(open.iter().map(|o| o.person_id).collect()).await?;
             let mut escalated = vec![];
             for o in &open {
                 let policy = policy_of(o);
@@ -237,12 +238,12 @@ pub async fn send_notices() -> Result<usize, AppError> {
                 } else {
                     "installment-due"
                 };
-                for (to, email, name) in recipients(o.person_id).await? {
+                for (to, email, name) in recipients.get(&o.person_id).into_iter().flatten() {
                     enqueue_email(
                         NewEmail {
                             source: None,
-                            person_id: Some(to),
-                            recipient: &email,
+                            person_id: Some(*to),
+                            recipient: email,
                             template,
                             locale: &locale,
                             payload: json!({"name": name, "person": o.person_name, "description": o.description,
@@ -264,25 +265,43 @@ pub async fn send_notices() -> Result<usize, AppError> {
     Ok(sent_count)
 }
 
-/// A chi scrivere delle rate di una persona: i tutori che pagano per un minore, altrimenti la
-/// persona. (Persona, email, nome.)
-pub(crate) async fn recipients(person: Uuid) -> laravel::Result<Vec<(Uuid, String, String)>> {
+/// A chi scrivere: persona, email, nome.
+pub(crate) type Recipients = Vec<(Uuid, String, String)>;
+
+/// Righe (di chi si tratta, a chi scrivere, email, nome) raccolte per persona.
+pub(crate) fn by_person(
+    rows: Vec<(Uuid, Uuid, String, String)>,
+) -> std::collections::HashMap<Uuid, Recipients> {
+    let mut out: std::collections::HashMap<Uuid, Recipients> = Default::default();
+    for (about, to, email, name) in rows {
+        out.entry(about).or_default().push((to, email, name));
+    }
+    out
+}
+
+/// A chi scrivere delle rate di queste persone: i tutori che pagano per un minore, altrimenti la
+/// persona. Chi non ha nessuno con un'email manca.
+pub(crate) async fn recipients(
+    people: Vec<Uuid>,
+) -> laravel::Result<std::collections::HashMap<Uuid, Recipients>> {
     // SQL: `union` di tutori e persona, con l'età dalla data di oggi del database
-    crate::sql::query(
-        "select g.id, g.email, g.first_name
+    let rows = crate::sql::query(
+        "select t.ward_id, g.id, g.email, g.first_name
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
          join person p on p.tenant_id = t.tenant_id and p.id = t.ward_id
-         where t.ward_id = $1 and t.can_pay and g.email is not null
+         where t.ward_id = any($1) and t.can_pay and g.email is not null
            and t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)
            and p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'
          union
-         select p.id, p.email, p.first_name from person p
-         where p.id = $1 and p.email is not null
-           and (p.birth_date is null or p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years')",
+         select p.id, p.id, p.email, p.first_name from person p
+         where p.id = any($1) and p.email is not null
+           and (p.birth_date is null or p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years')
+         order by 1, 2",
     )
-    .bind(person)
+    .bind(people)
     .all()
-    .await
+    .await?;
+    Ok(by_person(rows))
 }
 
 async fn log(installment: Uuid, kind: &str, days: i64) -> Result<(), AppError> {

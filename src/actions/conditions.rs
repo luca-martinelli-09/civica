@@ -380,43 +380,47 @@ pub(crate) async fn catalog(locale: &str) -> Result<Vec<CatalogField>, AppError>
 
 /// Fatti di una persona per le condizioni, a un giorno (di solito oggi o l'inizio dell'offerta).
 pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppError> {
-    let p = crate::models::Person::query()
-        .filter(crate::models::Person::id.eq(person))
-        .filter(crate::models::Person::deleted_at.is_null())
-        .first()
+    people_facts(&[person], day)
         .await?
-        .ok_or(AppError::NotFound)?;
-    let (birth, city, citizenship, custom) = (
-        p.birth_date.map(crate::support::time::to_naive),
-        p.city,
-        p.citizenship,
-        p.custom,
-    );
-    let on = crate::support::time::from_naive(day);
-    let mut facts = Facts::new();
-    if let Some(birth) = birth {
-        let age = age_on(birth, day);
-        facts.insert("person.age".into(), json!(age));
-        facts.insert("person.birth_year".into(), json!(birth.year()));
-        facts.insert("person.is_minor".into(), json!(age < 18));
-        facts.insert("person.birth_date".into(), json!(birth.to_string()));
+        .remove(&person)
+        .ok_or(AppError::NotFound)
+}
+
+/// Righe (persona, valore) raccolte per persona.
+fn by_person<T>(rows: Vec<(Uuid, T)>) -> HashMap<Uuid, Vec<T>> {
+    let mut out: HashMap<Uuid, Vec<T>> = HashMap::new();
+    for (person, value) in rows {
+        out.entry(person).or_default().push(value);
     }
-    facts.insert("person.city".into(), json!(city));
-    facts.insert("person.citizenship".into(), json!(citizenship));
-    let relationships: Vec<String> = db::table("person_relationship as r")
-        .join(
-            "relationship_type as t",
-            col("t.tenant_id").eq(col("r.tenant_id"))
-                & col("t.id").eq(col("r.relationship_type_id")),
-        )
-        .select(["t.code"])
-        .distinct()
-        .filter(col("r.person_id").eq(person) & col("r.valid_from").le(on))
-        .filter(col("r.valid_to").is_null() | col("r.valid_to").ge(on))
+    out
+}
+
+/// Fatti di più persone, con le stesse query di una sola; chi non c'è o è cancellato manca.
+pub async fn people_facts(
+    people: &[Uuid],
+    day: NaiveDate,
+) -> Result<HashMap<Uuid, Facts>, AppError> {
+    let rows = crate::models::Person::query()
+        .filter(crate::models::Person::id.is_in(people.to_vec()))
+        .filter(crate::models::Person::deleted_at.is_null())
         .get()
         .await?;
-    facts.insert("person.relationships".into(), json!(relationships));
-    let is_member = db::table("membership as m")
+    let on = crate::support::time::from_naive(day);
+    let mut relationships: HashMap<Uuid, Vec<String>> = by_person(
+        db::table("person_relationship as r")
+            .join(
+                "relationship_type as t",
+                col("t.tenant_id").eq(col("r.tenant_id"))
+                    & col("t.id").eq(col("r.relationship_type_id")),
+            )
+            .select(["r.person_id", "t.code"])
+            .distinct()
+            .filter(col("r.person_id").is_in(people) & col("r.valid_from").le(on))
+            .filter(col("r.valid_to").is_null() | col("r.valid_to").ge(on))
+            .get()
+            .await?,
+    );
+    let members: Vec<Uuid> = db::table("membership as m")
         .join(
             "membership_status_rule as r",
             col("r.tenant_id").eq(col("m.tenant_id"))
@@ -425,23 +429,24 @@ pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppErro
                 & (col("r.membership_type_id").is_null()
                     | col("r.membership_type_id").eq(col("m.membership_type_id"))),
         )
-        .filter(col("m.person_id").eq(person) & col("m.ended_on").is_null())
+        .filter(col("m.person_id").is_in(people) & col("m.ended_on").is_null())
         .filter(col("r.counts_as_member").eq(true))
-        .exists()
+        .pluck("m.person_id")
         .await?;
-    facts.insert("person.is_member".into(), json!(is_member));
-    let groups: Vec<String> = db::table("standing_group_membership as m")
-        .join(
-            "standing_group as g",
-            col("g.tenant_id").eq(col("m.tenant_id")) & col("g.id").eq(col("m.standing_group_id")),
-        )
-        .select(["g.code"])
-        .filter(col("m.person_id").eq(person) & col("m.valid_from").le(on))
-        .filter(col("m.valid_to").is_null() | col("m.valid_to").ge(on))
-        .get()
-        .await?;
-    facts.insert("person.standing_groups".into(), json!(groups));
-    let enrolled: Vec<(String, String)> = db::table("enrollment as e")
+    let mut groups: HashMap<Uuid, Vec<String>> = by_person(
+        db::table("standing_group_membership as m")
+            .join(
+                "standing_group as g",
+                col("g.tenant_id").eq(col("m.tenant_id"))
+                    & col("g.id").eq(col("m.standing_group_id")),
+            )
+            .select(["m.person_id", "g.code"])
+            .filter(col("m.person_id").is_in(people) & col("m.valid_from").le(on))
+            .filter(col("m.valid_to").is_null() | col("m.valid_to").ge(on))
+            .get()
+            .await?,
+    );
+    let enrolled: Vec<(Uuid, String, String)> = db::table("enrollment as e")
         .join(
             "offer as o",
             col("o.tenant_id").eq(col("e.tenant_id")) & col("o.id").eq(col("e.offer_id")),
@@ -450,9 +455,9 @@ pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppErro
             "offer_type as t",
             col("t.tenant_id").eq(col("o.tenant_id")) & col("t.id").eq(col("o.offer_type_id")),
         )
-        .select(["o.code", "t.code"])
+        .select(["e.person_id", "o.code", "t.code"])
         .distinct()
-        .filter(col("e.person_id").eq(person))
+        .filter(col("e.person_id").is_in(people))
         // `ALIVE` è un elenco fisso del codice
         .filter(db::raw!(AssertSqlSafe(format!(
             "e.status in {}",
@@ -460,33 +465,68 @@ pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppErro
         ))))
         .get()
         .await?;
-    let (offers, types): (Vec<String>, Vec<String>) = enrolled.into_iter().unzip();
-    facts.insert("person.enrolled_offers".into(), json!(offers));
-    let mut types = types;
-    types.sort();
-    types.dedup();
-    facts.insert("person.enrolled_offer_types".into(), json!(types));
+    let mut enrolled: HashMap<Uuid, Vec<(String, String)>> = by_person(
+        enrolled
+            .into_iter()
+            .map(|(person, offer, kind)| (person, (offer, kind)))
+            .collect(),
+    );
     // documento valido = l'ultimo del tipo non è scaduto quel giorno (e, se serve, è verificato)
-    // SQL: `bool_or` per tipo di documento sul left join
-    let documents: Vec<(String, bool)> = crate::sql::query(
-        "select t.code, coalesce(bool_or(d.id is not null and (d.expires_on is null or d.expires_on >= $2)
-                                         and (not t.needs_verification or d.status = 'verified')), false)
+    // SQL: `bool_or` per persona e tipo di documento; i tipi senza documenti validi sono `false`
+    let valid: Vec<(Uuid, String)> = crate::sql::query(
+        "select d.person_id, t.code
          from document_type t
-         left join person_document d on d.tenant_id = t.tenant_id and d.document_type_id = t.id and d.person_id = $1
-         group by t.code",
+         join person_document d on d.tenant_id = t.tenant_id and d.document_type_id = t.id and d.person_id = any($1)
+         group by d.person_id, t.code
+         having bool_or((d.expires_on is null or d.expires_on >= $2) and (not t.needs_verification or d.status = 'verified'))",
     )
-    .bind(person)
-    .bind(day).all()
+    .bind(people.to_vec())
+    .bind(day)
+    .all()
     .await?;
-    for (code, valid) in documents {
-        facts.insert(format!("person.has_valid_document:{code}"), json!(valid));
-    }
-    if let Value::Object(map) = custom {
-        for (k, v) in map {
-            facts.insert(format!("custom.{k}"), v);
+    let mut valid = by_person(valid);
+    let types: Vec<String> = db::table("document_type").pluck("code").await?;
+    let mut out = HashMap::new();
+    for p in rows {
+        let mut facts = Facts::new();
+        if let Some(birth) = p.birth_date.map(crate::support::time::to_naive) {
+            let age = age_on(birth, day);
+            facts.insert("person.age".into(), json!(age));
+            facts.insert("person.birth_year".into(), json!(birth.year()));
+            facts.insert("person.is_minor".into(), json!(age < 18));
+            facts.insert("person.birth_date".into(), json!(birth.to_string()));
         }
+        facts.insert("person.city".into(), json!(p.city));
+        facts.insert("person.citizenship".into(), json!(p.citizenship));
+        let of = relationships.remove(&p.id).unwrap_or_default();
+        facts.insert("person.relationships".into(), json!(of));
+        facts.insert("person.is_member".into(), json!(members.contains(&p.id)));
+        let of = groups.remove(&p.id).unwrap_or_default();
+        facts.insert("person.standing_groups".into(), json!(of));
+        let (offers, mut kinds): (Vec<String>, Vec<String>) = enrolled
+            .remove(&p.id)
+            .unwrap_or_default()
+            .into_iter()
+            .unzip();
+        facts.insert("person.enrolled_offers".into(), json!(offers));
+        kinds.sort();
+        kinds.dedup();
+        facts.insert("person.enrolled_offer_types".into(), json!(kinds));
+        let valid = valid.remove(&p.id).unwrap_or_default();
+        for code in &types {
+            facts.insert(
+                format!("person.has_valid_document:{code}"),
+                json!(valid.contains(code)),
+            );
+        }
+        if let Value::Object(map) = p.custom {
+            for (k, v) in map {
+                facts.insert(format!("custom.{k}"), v);
+            }
+        }
+        out.insert(p.id, facts);
     }
-    Ok(facts)
+    Ok(out)
 }
 
 #[cfg(test)]

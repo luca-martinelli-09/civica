@@ -57,7 +57,7 @@ pub fn clean(list: &[String]) -> Result<Vec<String>, String> {
 }
 
 /// Quelli dell'entità ristretti alla scelta dell'offerta o dello spazio; vuota = tutti.
-fn narrow(active: Vec<String>, chosen: &[String]) -> Vec<String> {
+pub(crate) fn narrow(active: Vec<String>, chosen: &[String]) -> Vec<String> {
     active
         .into_iter()
         .filter(|m| chosen.is_empty() || chosen.contains(m))

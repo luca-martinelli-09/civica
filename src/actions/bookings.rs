@@ -173,6 +173,10 @@ pub(crate) async fn rules_of(space: Uuid) -> Result<BookingRules, AppError> {
         .first()
         .await?
         .ok_or(AppError::NotFound)?;
+    Ok(merged_rules(own, parent))
+}
+
+fn merged_rules(own: Option<Value>, parent: Option<Value>) -> BookingRules {
     let at = |level| Origin {
         level,
         id: None,
@@ -182,7 +186,7 @@ pub(crate) async fn rules_of(space: Uuid) -> Result<BookingRules, AppError> {
     let mut rules: BookingRules = serde_json::from_value(value).unwrap_or_default();
     rules.payment_methods =
         crate::actions::payment_methods::clean(&rules.payment_methods).unwrap_or_default();
-    Ok(rules)
+    rules
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -223,25 +227,26 @@ pub(crate) async fn day_slots(
     step: i64,
 ) -> Result<Vec<DaySlot>, AppError> {
     let plan = crate::space_periods::day_plan(space, day, step).await?;
-    slots_in(space, day, &plan).await
+    slots_in(space, &[(day, plan)]).await
 }
 
-/// Gli orari di un giorno dalle sue fasce già lette.
+/// Gli orari di più giorni dalle loro fasce già lette, in ordine.
 async fn slots_in(
     space: Uuid,
-    day: NaiveDate,
-    plan: &[crate::space_periods::Band],
+    plans: &[(NaiveDate, Vec<crate::space_periods::Band>)],
 ) -> Result<Vec<DaySlot>, AppError> {
-    if plan.is_empty() {
-        return Ok(vec![]);
-    }
     let (mut starts, mut minutes, mut caps) = (vec![], vec![], vec![]);
-    for band in plan {
-        for at in band.starts(day) {
-            starts.push(at);
-            minutes.push(band.minutes as i32);
-            caps.push(band.capacity);
+    for (day, plan) in plans {
+        for band in plan {
+            for at in band.starts(*day) {
+                starts.push(at);
+                minutes.push(band.minutes as i32);
+                caps.push(band.capacity);
+            }
         }
+    }
+    if starts.is_empty() {
+        return Ok(vec![]);
     }
     // SQL: CTE ricorsiva sui sottospazi, turni da array (`unnest`), ora locale e intervalli `tsrange`
     Ok(crate::sql::query(
@@ -421,11 +426,20 @@ pub(crate) async fn days_of(
     let last = today + Duration::days(rules.advance_days.clamp(0, 366));
     let to = q.to.map(to_naive).unwrap_or(last).min(last);
     let schedule = crate::space_periods::Schedule::load(space, rules.slot_minutes).await?;
+    let plans: Vec<_> = from
+        .iter_days()
+        .take_while(|d| *d <= to)
+        .map(|day| (day, schedule.day(day)))
+        .collect();
+    let mut by_day: std::collections::HashMap<NaiveDate, Vec<DaySlot>> = Default::default();
+    for slot in slots_in(space, &plans).await? {
+        by_day.entry(slot.0.date()).or_default().push(slot);
+    }
     let mut out = vec![];
-    for day in from.iter_days().take_while(|d| *d <= to) {
-        let plan = schedule.day(day);
-        let open: Vec<DaySlot> = slots_in(space, day, &plan)
-            .await?
+    for (day, plan) in plans {
+        let open: Vec<DaySlot> = by_day
+            .remove(&day)
+            .unwrap_or_default()
             .into_iter()
             .filter(|s| rules.bookable_at(s.1, s.2, office))
             .collect();
@@ -491,13 +505,27 @@ pub(crate) async fn bookable_spaces(
     only: Option<&str>,
     all: bool,
 ) -> Result<Vec<BookableSpace>, AppError> {
-    // SQL: `tags` è un jsonb, che il query builder non legge in un `Vec`
-    let mut rows: Vec<BookableSpace> = crate::sql::query(
-        "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, party_min, party_max,
-                booking_form as form, booking_access as access, shared_capacity, kind, description, location, tags
-         from space
-         where active and (not $2 or booking_access = 'public') and ($3::text is null or code = $3)
-           and (booking_status = 'published' or (booking_status = 'hidden' and ($3::text is not null or $4)))
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        #[sqlx(flatten)]
+        space: BookableSpace,
+        own_rules: Option<Value>,
+        parent_rules: Option<Value>,
+        entity: Uuid,
+        has_list: bool,
+    }
+    // SQL: `tags` è un jsonb, che il query builder non legge in un `Vec`; con le regole del padre e
+    // l'entità dell'unità, per non rileggerle spazio per spazio
+    let rows: Vec<Row> = crate::sql::query(
+        "select s.id, s.code, coalesce(s.name_i18n ->> $1, s.name_i18n ->> 'it') as name, s.party_min, s.party_max,
+                s.booking_form as form, s.booking_access as access, s.shared_capacity, s.kind, s.description, s.location, s.tags,
+                s.booking_rules as own_rules, p.booking_rules as parent_rules, u.legal_entity_id as entity,
+                s.price_list_id is not null as has_list
+         from space s
+         join section u on u.tenant_id = s.tenant_id and u.id = s.section_id
+         left join space p on p.tenant_id = s.tenant_id and p.id = s.parent_space_id
+         where s.active and (not $2 or s.booking_access = 'public') and ($3::text is null or s.code = $3)
+           and (s.booking_status = 'published' or (s.booking_status = 'hidden' and ($3::text is not null or $4)))
          order by 2",
     )
     .bind(locale)
@@ -505,17 +533,28 @@ pub(crate) async fn bookable_spaces(
     .bind(only)
     .bind(all).all()
     .await?;
-    for r in &mut rows {
-        let rules = rules_of(r.id).await?;
+    let mut active: std::collections::HashMap<Uuid, Vec<String>> = Default::default();
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let rules = merged_rules(row.own_rules, row.parent_rules);
+        if let std::collections::hash_map::Entry::Vacant(e) = active.entry(row.entity) {
+            e.insert(crate::actions::payment_methods::active(row.entity).await?);
+        }
+        let mut r = row.space;
         r.max_slots = rules.max_slots;
-        r.payment_methods =
-            crate::actions::payment_methods::of_space(r.id, &rules.payment_methods).await?;
+        r.payment_methods = crate::actions::payment_methods::narrow(
+            active[&row.entity].clone(),
+            &rules.payment_methods,
+        );
         r.waitlist = rules.waitlist;
-        if let Some((_, items)) = crate::actions::price_lists::of_space(r.id).await? {
+        if row.has_list
+            && let Some((_, items)) = crate::actions::price_lists::of_space(r.id).await?
+        {
             r.prices = crate::actions::price_lists::choices(&items, public, &Default::default());
         }
+        out.push(r);
     }
-    Ok(rows)
+    Ok(out)
 }
 
 #[laravel::input]

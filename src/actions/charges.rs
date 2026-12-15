@@ -465,18 +465,33 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppE
     .bind(person)
     .bind(locale).all()
     .await?;
+    #[derive(sqlx::FromRow)]
+    struct OfCharge {
+        charge_id: Uuid,
+        #[sqlx(flatten)]
+        installment: Installment,
+    }
+    // SQL: l'incassato di ogni rata, solo dagli incassi riusciti
+    let installments: Vec<OfCharge> = crate::sql::query(
+        "select i.charge_id, i.id, i.seq, i.due_date, i.amount_cents,
+                coalesce((select sum(pa.amount_cents) from payment_allocation pa
+                          join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
+                          where pa.installment_id = i.id and p.status = 'succeeded'), 0)::bigint as paid_cents,
+                i.cancelled_at is not null as cancelled
+         from installment i where i.charge_id = any($1) order by i.seq",
+    )
+    .bind(rows.iter().map(|c| c.id).collect::<Vec<_>>())
+    .all()
+    .await?;
+    let mut of_charge: std::collections::HashMap<Uuid, Vec<Installment>> = Default::default();
+    for i in installments {
+        of_charge
+            .entry(i.charge_id)
+            .or_default()
+            .push(i.installment);
+    }
     for c in &mut rows {
-        // SQL: l'incassato di ogni rata, solo dagli incassi riusciti
-        c.installments = crate::sql::query(
-            "select i.id, i.seq, i.due_date, i.amount_cents,
-                    coalesce((select sum(pa.amount_cents) from payment_allocation pa
-                              join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                              where pa.installment_id = i.id and p.status = 'succeeded'), 0)::bigint as paid_cents,
-                    i.cancelled_at is not null as cancelled
-             from installment i where i.charge_id = $1 order by i.seq",
-        )
-        .bind(c.id).all()
-        .await?;
+        c.installments = of_charge.remove(&c.id).unwrap_or_default();
     }
     Ok(rows)
 }

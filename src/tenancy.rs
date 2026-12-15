@@ -249,9 +249,20 @@ pub async fn act_as(account: Uuid, operator: Option<Uuid>) -> laravel::Result<()
     )
     .select()
     .await?;
-    laravel::db::query!("select set_config('app.reach', coalesce(app_reach(), ''), true)")
-        .select()
-        .await?;
+    // SQL: chi non ha ruoli, o ne ha uno che arriva a tutti, vede tutto (vuoto, come `app_reach`):
+    // si decide prima, perché preparare `app_reach` costa 6–7 ms a ogni richiesta
+    laravel::db::query!(
+        "select set_config('app.reach', case
+             when l.roles = 0 or l.everyone then ''
+             else coalesce(app_reach(), '') end, true)
+         from (select count(*) as roles, coalesce(bool_or(r.reach = 'all'), false) as everyone
+               from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
+               where ra.account_id = nullif(current_setting('app.account_id', true), '')::uuid
+                 and (now() at time zone 'Europe/Rome')::date >= ra.valid_from
+                 and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)) l"
+    )
+    .select()
+    .await?;
     Ok(())
 }
 

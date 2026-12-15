@@ -33,12 +33,11 @@ pub async fn check(text: &str, account: Uuid) -> Result<(Query, Vec<String>), Ap
 }
 
 async fn allowed(permissions: &[&'static str], account: Uuid) -> Result<(), AppError> {
-    for p in permissions {
-        if !crate::permissions::has(account, p).await? {
-            return Err(AppError::Forbidden(p));
-        }
+    let held = crate::permissions::held(account, permissions).await?;
+    match permissions.iter().find(|p| !held.iter().any(|h| h == *p)) {
+        Some(p) => Err(AppError::Forbidden(p)),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn cell(text: Option<String>, kind: Kind) -> Cell {

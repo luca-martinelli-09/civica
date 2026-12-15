@@ -346,12 +346,12 @@ pub async fn page(q: &ListQuery, page: &PageQuery) -> Result<BankTransactionPage
     .bind(q.cash_account_id)
     .scalar_one()
     .await?;
-    let mut out = vec![];
-    for r in rows {
-        out.push(described(entity, (r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8)).await?);
-    }
+    let rows = rows
+        .into_iter()
+        .map(|r| (r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8))
+        .collect();
     Ok(BankTransactionPage {
-        items: out,
+        items: described(entity, rows).await?,
         total,
         page: page.page(),
         per_page: page.per_page(),
@@ -385,43 +385,60 @@ pub async fn transaction(id: Uuid) -> Result<BankTransaction, AppError> {
         .bind(id)
         .one()
         .await?;
-    described(entity, row).await
+    described(entity, vec![row])
+        .await?
+        .pop()
+        .ok_or(AppError::NotFound)
 }
 
-/// La riga con le rate proposte, se è un'entrata non ancora assegnata.
-async fn described(entity: Uuid, row: TransactionRow) -> Result<BankTransaction, AppError> {
-    let (
-        id,
-        booked_on,
-        amount_cents,
-        description,
-        counterparty,
-        payment_id,
-        assigned,
-        matched_label,
-    ) = row;
-    let candidates = if !assigned && amount_cents > 0 {
-        candidates(
-            entity,
-            &format!("{description} {}", counterparty.clone().unwrap_or_default()),
+/// Le righe con le rate proposte, per le entrate non ancora assegnate.
+async fn described(
+    entity: Uuid,
+    rows: Vec<TransactionRow>,
+) -> Result<Vec<BankTransaction>, AppError> {
+    let texts = rows
+        .iter()
+        .map(
+            |(_, _, amount, description, counterparty, _, assigned, _)| {
+                (!assigned && *amount > 0).then(|| {
+                    format!(
+                        "{description} {}",
+                        counterparty.as_deref().unwrap_or_default()
+                    )
+                })
+            },
         )
-        .await?
-    } else {
-        vec![]
-    };
-    let (suggestions, combined) = propose(candidates, amount_cents);
-    Ok(BankTransaction {
-        id,
-        booked_on,
-        amount_cents,
-        description,
-        counterparty,
-        payment_id,
-        assigned,
-        matched_label,
-        suggestions,
-        combined,
-    })
+        .collect();
+    let candidates = candidates(entity, texts).await?;
+    Ok(rows
+        .into_iter()
+        .zip(candidates)
+        .map(|(row, candidates)| {
+            let (
+                id,
+                booked_on,
+                amount_cents,
+                description,
+                counterparty,
+                payment_id,
+                assigned,
+                matched_label,
+            ) = row;
+            let (suggestions, combined) = propose(candidates, amount_cents);
+            BankTransaction {
+                id,
+                booked_on,
+                amount_cents,
+                description,
+                counterparty,
+                payment_id,
+                assigned,
+                matched_label,
+                suggestions,
+                combined,
+            }
+        })
+        .collect())
 }
 
 /// Le rate col residuo uguale all'importo; se non ce n'è, le più vecchie che sommate lo fanno.
@@ -442,30 +459,63 @@ fn propose(candidates: Vec<Suggestion>, amount: i64) -> (Vec<Suggestion>, Vec<Su
     }
 }
 
-/// Rate aperte dell'entità, dalla più vecchia, la cui persona (o un suo tutore che paga) ha il
-/// cognome nella causale.
-async fn candidates(entity: Uuid, text: &str) -> Result<Vec<Suggestion>, AppError> {
-    // SQL: sottoquery sul residuo e sui tutori col cognome nella causale (`ilike`)
-    Ok(crate::sql::query(
-        "select * from (
-             select i.id as installment_id, c.person_id, pe.first_name || ' ' || pe.last_name as person_name,
-                    c.description, i.due_date,
-                    coalesce((select g.guardian_id from guardianship g join person gp on gp.tenant_id = g.tenant_id and gp.id = g.guardian_id
-                              where g.ward_id = c.person_id and g.can_pay and g.valid_to is null
-                                and $2 ilike '%' || gp.last_name || '%' limit 1), c.person_id) as payer_person_id,
-                    (i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
-                                                join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                                                where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0))::bigint as left_cents
-             from installment i
-             join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-             join person pe on pe.tenant_id = c.tenant_id and pe.id = c.person_id
-             where c.legal_entity_id = $1 and i.cancelled_at is null and c.cancelled_at is null
-               and ($2 ilike '%' || pe.last_name || '%'
-                    or exists (select 1 from guardianship g join person gp on gp.tenant_id = g.tenant_id and gp.id = g.guardian_id
-                               where g.ward_id = c.person_id and g.valid_to is null and $2 ilike '%' || gp.last_name || '%'))
-         ) s where s.left_cents > 0 order by s.due_date, s.person_name limit 30",
+#[derive(sqlx::FromRow)]
+struct Candidate {
+    /// Posizione della causale, da 1.
+    line: i64,
+    #[sqlx(flatten)]
+    suggestion: Suggestion,
+}
+
+/// Per ogni causale le rate aperte dell'entità, dalla più vecchia, la cui persona (o un suo tutore
+/// che paga) ha il cognome nella causale; nessuna dove la causale manca.
+async fn candidates(
+    entity: Uuid,
+    texts: Vec<Option<String>>,
+) -> Result<Vec<Vec<Suggestion>>, AppError> {
+    let mut out: Vec<Vec<Suggestion>> = texts.iter().map(|_| vec![]).collect();
+    if texts.iter().all(Option::is_none) {
+        return Ok(out);
+    }
+    // SQL: una `lateral` per causale sulle rate aperte (lette una volta), col residuo e i tutori
+    // che hanno il cognome nella causale (`ilike`)
+    let found: Vec<Candidate> = crate::sql::query(
+        "with open as materialized (
+             select * from (
+                 select i.id as installment_id, c.person_id, pe.last_name,
+                        pe.first_name || ' ' || pe.last_name as person_name, c.description, i.due_date,
+                        (i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
+                                                    join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
+                                                    where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0))::bigint as left_cents
+                 from installment i
+                 join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
+                 join person pe on pe.tenant_id = c.tenant_id and pe.id = c.person_id
+                 where c.legal_entity_id = $1 and i.cancelled_at is null and c.cancelled_at is null) s
+             where s.left_cents > 0),
+              guardians as materialized (
+             select g.ward_id, g.guardian_id, g.can_pay, gp.last_name
+             from guardianship g join person gp on gp.tenant_id = g.tenant_id and gp.id = g.guardian_id
+             where g.valid_to is null)
+         select t.line, o.*
+         from unnest($2::text[]) with ordinality as t(text, line)
+         cross join lateral (
+             select o.installment_id, o.person_id, o.person_name, o.description, o.due_date, o.left_cents,
+                    coalesce((select g.guardian_id from guardians g
+                              where g.ward_id = o.person_id and g.can_pay
+                                and t.text ilike '%' || g.last_name || '%' limit 1), o.person_id) as payer_person_id
+             from open o
+             where t.text ilike '%' || o.last_name || '%'
+                or exists (select 1 from guardians g
+                           where g.ward_id = o.person_id and t.text ilike '%' || g.last_name || '%')
+             order by o.due_date, o.person_name limit 30) o
+         order by t.line, o.due_date, o.person_name",
     )
     .bind(entity)
-    .bind(text).all()
-    .await?)
+    .bind(texts)
+    .all()
+    .await?;
+    for c in found {
+        out[c.line as usize - 1].push(c.suggestion);
+    }
+    Ok(out)
 }

@@ -52,6 +52,9 @@ pub async fn store(
         .get()
         .await?;
     let today = crate::tenancy::today().await?;
+    let people: Vec<Uuid> = enrollments.iter().map(|e| e.person_id).collect();
+    let facts = crate::actions::conditions::people_facts(&people, today).await?;
+    let nobody = Default::default();
     let mut rows = vec![];
     for enrollment in enrollments {
         let person = enrollment.person_id;
@@ -61,8 +64,9 @@ pub async fn store(
         );
         let chosen = crate::actions::enrollments::chosen_choices(enrollment.id).await?;
         let picked = picked(&options, &chosen);
-        let facts = crate::actions::conditions::person_facts(person, today).await?;
-        let outcome = passes(&input.script, &facts, &picked);
+        // chi è nel cestino non ha fatti: la regola si prova senza
+        let facts = facts.get(&person).unwrap_or(&nobody);
+        let outcome = passes(&input.script, facts, &picked);
         rows.push(RulePreviewRow {
             person_name,
             choices: picked

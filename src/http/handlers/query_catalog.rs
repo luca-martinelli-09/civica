@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::actions::odata::catalog::{ENTITIES, Kind};
 use crate::auth::CurrentAccount;
-use crate::permissions::has;
+use crate::permissions::held;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct QueryField {
@@ -46,12 +46,17 @@ pub struct QueryEntity {
 #[utoipa::path(get, path = "/queries/catalog", tag = "exports", security(("session" = [])),
     responses((status = 200, body = Vec<QueryEntity>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<QueryEntity>>> {
-    let mut allowed = vec![];
-    for e in ENTITIES {
-        if current.tenant.backoffice && has(current.id, e.permission).await? {
-            allowed.push(e.name);
-        }
-    }
+    let held = if current.tenant.backoffice {
+        let asked: Vec<&str> = ENTITIES.iter().map(|e| e.permission).collect();
+        held(current.id, &asked).await?
+    } else {
+        vec![]
+    };
+    let allowed: Vec<&str> = ENTITIES
+        .iter()
+        .filter(|e| held.iter().any(|p| p == e.permission))
+        .map(|e| e.name)
+        .collect();
     Ok(Json(
         ENTITIES
             .iter()

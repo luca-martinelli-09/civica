@@ -162,25 +162,38 @@ pub const LIMITED: &[&str] = &[
 ];
 
 pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
+    Ok(!held(account_id, &[permission]).await?.is_empty())
+}
+
+/// Quali di questi permessi ha oggi l'account, con una query sola.
+pub async fn held(account_id: Uuid, permissions: &[&str]) -> laravel::Result<Vec<String>> {
     // dati sanitari e tutela non vanno a un assistente esterno, qualunque ruolo abbia l'account
-    if crate::mcp::current().is_some()
-        && [HEALTH_DATA_READ, SAFEGUARDING_MANAGE, INJURY_MANAGE].contains(&permission)
-    {
-        return Ok(false);
+    let external = crate::mcp::current().is_some();
+    let asked: Vec<String> = permissions
+        .iter()
+        .filter(|p| {
+            !(external && [HEALTH_DATA_READ, SAFEGUARDING_MANAGE, INJURY_MANAGE].contains(p))
+        })
+        .map(|p| (*p).to_owned())
+        .collect();
+    if asked.is_empty() {
+        return Ok(vec![]);
     }
     // SQL: ruoli di oggi col permesso in un join a sinistra, o il ruolo admin di sistema
     crate::sql::query(
-        "select exists (
+        "select p.code from unnest($2::text[]) as p(code)
+         where exists (
              select 1
              from role_assignment ra
              join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
-             left join role_permission rp on rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = $2
+             left join role_permission rp on rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = p.code
              where ra.account_id = $1
                and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
                and ((r.is_system and r.key = 'admin') or rp.permission is not null))",
     )
     .bind(account_id)
-    .bind(permission).scalar_one()
+    .bind(asked)
+    .scalar_all()
     .await
 }
 

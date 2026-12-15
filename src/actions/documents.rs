@@ -236,20 +236,24 @@ pub(crate) async fn expiring(locale: &str) -> laravel::Result<Vec<Expiring>> {
     .await
 }
 
-/// A chi scrivere dei documenti di una persona: lei e i tutori che ricevono le comunicazioni, se
-/// hanno un'email. (Persona, email, nome.)
-pub(crate) async fn recipients(person: Uuid) -> laravel::Result<Vec<(Uuid, String, String)>> {
-    // SQL: `union` della persona con i suoi tutori
-    crate::sql::query(
-        "select p.id, p.email, p.first_name from person p where p.id = $1 and p.email is not null
+/// A chi scrivere dei documenti di queste persone: loro e i tutori che ricevono le comunicazioni,
+/// se hanno un'email. Chi non ha nessuno manca.
+pub(crate) async fn recipients(
+    people: Vec<Uuid>,
+) -> laravel::Result<std::collections::HashMap<Uuid, crate::actions::dunning::Recipients>> {
+    // SQL: `union` delle persone con i loro tutori
+    let rows = crate::sql::query(
+        "select p.id, p.id, p.email, p.first_name from person p where p.id = any($1) and p.email is not null
          union
-         select g.id, g.email, g.first_name from guardianship gs
+         select gs.ward_id, g.id, g.email, g.first_name from guardianship gs
          join person g on g.tenant_id = gs.tenant_id and g.id = gs.guardian_id
-         where gs.ward_id = $1 and gs.valid_to is null and gs.receives_communications and g.email is not null",
+         where gs.ward_id = any($1) and gs.valid_to is null and gs.receives_communications and g.email is not null
+         order by 1, 2",
     )
-    .bind(person)
+    .bind(people)
     .all()
-    .await
+    .await?;
+    Ok(crate::actions::dunning::by_person(rows))
 }
 
 /// Avvisi del giorno, per ogni ente: a chi ha il documento in scadenza o scaduto (se ha un'email)
@@ -264,7 +268,9 @@ pub async fn send_reminders() -> Result<usize, AppError> {
     let mut sent = 0;
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
-            for d in expiring(&locale).await? {
+            let expiring = expiring(&locale).await?;
+            let recipients = recipients(expiring.iter().map(|d| d.person_id).collect()).await?;
+            for d in expiring {
                 let Some(day) = reminder_due(&d.reminder_days, d.left, &d.sent) else {
                     continue;
                 };
@@ -273,11 +279,13 @@ pub async fn send_reminders() -> Result<usize, AppError> {
                 } else {
                     "document-expiring"
                 };
-                for (person_id, email, first_name) in recipients(d.person_id).await? {
+                for (person_id, email, first_name) in
+                    recipients.get(&d.person_id).into_iter().flatten()
+                {
                     enqueue_email(NewEmail {
                         source: None,
-                        person_id: Some(person_id),
-                        recipient: &email,
+                        person_id: Some(*person_id),
+                        recipient: email,
                         template,
                         locale: &locale,
                         payload: json!({

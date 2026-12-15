@@ -4,6 +4,8 @@
 //! segreteria (permesso `occurrence.record`) di tutte. Gli stati vengono dal tipo di offerta.
 
 use crate::sql::Fetch as _;
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use laravel::db::{self, col};
 use serde::Serialize;
@@ -312,6 +314,47 @@ pub(crate) async fn enrollment_in(
     .await?)
 }
 
+/// Come una persona sta in un'occorrenza.
+#[derive(sqlx::FromRow)]
+struct Place {
+    occurrence_id: Uuid,
+    /// Le iscrizioni con cui è nell'elenco.
+    enrollments: Vec<Uuid>,
+    /// Ha una presenza registrata, con lo stato se c'è.
+    marked: bool,
+    status: Option<String>,
+    notified: bool,
+    content: Value,
+}
+
+/// `roster` ed `enrollment_in` di una persona su più occorrenze, con una query sola.
+async fn places_in(occurrences: Vec<Uuid>, person: Uuid) -> Result<HashMap<Uuid, Place>, AppError> {
+    const PLACES: &str = concat!(
+        "select o.id as occurrence_id,
+                array(select e.id from enrollment e where e.person_id = $3 and ",
+        enrolled_in!(),
+        "
+                      union
+                      select e.id from recovery_credit r join enrollment e on e.tenant_id = r.tenant_id and e.id = r.enrollment_id
+                      where r.used_by_occurrence_id = o.id and e.person_id = $3) as enrollments,
+                a.person_id is not null as marked, a.status,
+                exists (select 1 from absence_notice n where n.occurrence_id = o.id and n.person_id = $3) as notified,
+                coalesce(o.content, 'null') as content
+         from (select id, offer_id, origin, assignment_id, enrollment_id, content,
+                      ((starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date as day
+               from occurrence where id = any($1)) o
+         left join attendance a on a.occurrence_id = o.id and a.person_id = $3"
+    );
+    // SQL: le condizioni dell'elenco (`enrolled_in!`) correlate a ogni occorrenza
+    let rows: Vec<Place> = crate::sql::query(PLACES)
+        .bind(occurrences)
+        .bind(Enrollment::ATTENDING.to_vec())
+        .bind(person)
+        .all()
+        .await?;
+    Ok(rows.into_iter().map(|p| (p.occurrence_id, p)).collect())
+}
+
 /// Può gestire le lezioni fuori calendario di un'offerta: con `occurrence.record`, o se insegna già
 /// in quell'offerta (un orario, un'assegnazione o una lezione sua) e la lezione è sua.
 pub(crate) async fn may_add(
@@ -393,21 +436,20 @@ pub(crate) async fn lessons_of(
     .bind(person)
     .all()
     .await?;
+    let mut places = places_in(candidates.iter().map(|o| o.id).collect(), person).await?;
+    let mut states: HashMap<Uuid, Vec<AttendanceState>> = HashMap::new();
     let mut out = vec![];
     for row in with_labels(candidates) {
-        let Some(me) = roster(row.id)
-            .await?
-            .into_iter()
-            .find(|p| p.person_id == person)
+        let Some(me) = places
+            .remove(&row.id)
+            .filter(|p| p.marked || !p.enrollments.is_empty())
         else {
             continue;
         };
-        let (_, attendance_states) = states_of(row.offer_id).await?;
-        let content = Occurrence::query()
-            .filter(Occurrence::id.eq(row.id))
-            .value(Occurrence::content)
-            .await?
-            .unwrap_or_default();
+        if let std::collections::hash_map::Entry::Vacant(e) = states.entry(row.offer_id) {
+            e.insert(states_of(row.offer_id).await?.1);
+        }
+        let attendance_states = &states[&row.offer_id];
         out.push(FamilyLesson {
             id: row.id,
             offer_name: row.offer_name,
@@ -421,7 +463,7 @@ pub(crate) async fn lessons_of(
                     .find(|s| s.code == code)
                     .map_or(code.clone(), |s| s.label.clone())
             }),
-            content,
+            content: me.content,
             notified: me.notified,
         });
     }
@@ -466,21 +508,20 @@ pub(crate) async fn lessons_of_enrollment(
     .bind(enrollment.id)
     .all()
     .await?;
-    let marked: Vec<Uuid> = db::table("attendance")
-        .filter(col("person_id").eq(enrollment.person_id))
-        .pluck("occurrence_id")
-        .await?;
-    let mut out = vec![];
-    // shortcut: una query dell'elenco per lezione (come `lessons_of`); bastano le centinaia di
-    // lezioni di una stagione, se servisse di più `ENROLLED` va riscritta per più occorrenze
-    for row in with_labels(candidates) {
-        let mine = (row.offer_id == enrollment.offer_id && marked.contains(&row.id))
-            || enrollment_in(row.id, enrollment.person_id).await? == Some(enrollment.id);
-        if mine {
-            out.push(row);
-        }
-    }
-    Ok(out)
+    let places = places_in(
+        candidates.iter().map(|o| o.id).collect(),
+        enrollment.person_id,
+    )
+    .await?;
+    Ok(with_labels(candidates)
+        .into_iter()
+        .filter(|row| {
+            places.get(&row.id).is_some_and(|p| {
+                (row.offer_id == enrollment.offer_id && p.marked)
+                    || p.enrollments.contains(&enrollment.id)
+            })
+        })
+        .collect())
 }
 
 /// La presenza di una persona a una lezione già passata, dalla sua iscrizione: con gli stessi
