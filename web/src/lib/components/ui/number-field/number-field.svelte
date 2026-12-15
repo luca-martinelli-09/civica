@@ -28,7 +28,8 @@
 
 	let {
 		ref = $bindable(null),
-		value = $bindable(null),
+		// senza valore di riserva: un campo facoltativo assente (`undefined`) si lega come vuoto
+		value = $bindable(),
 		min = null,
 		max = null,
 		step = 1,
