@@ -296,7 +296,7 @@
 			? m.booking_book()
 			: m.bookings_book()}
 	total={totalText}
-	barClass="bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-0"
+	barClass="bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-64"
 	{summary}
 >
 	{#snippet content(step)}

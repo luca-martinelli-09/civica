@@ -7,6 +7,7 @@
 	import { ApiError } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FamilySwitch from '../family-switch.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -138,7 +139,9 @@
 
 <svelte:head><title>{m.portal_nav_payments()} · {data.site.name}</title></svelte:head>
 
-<PageHeader title={m.portal_nav_payments()} description={m.portal_payments_description()} />
+<PageHeader title={m.portal_nav_payments()} description={m.portal_payments_description()}>
+	{#snippet toolbar()}<FamilySwitch family={data.family} />{/snippet}
+</PageHeader>
 
 <div class="flex flex-col gap-3">
 	<div

@@ -4861,5 +4861,17 @@
 	"portal_pay_now_short": "Paga ora",
 	"portal_documents_none": "Nessun documento",
 	"portal_messages_description": "Avvisi, ricevute e conferme che l'associazione ti ha mandato.",
-	"portal_installment_of": "{what} · rata {n} di {total}"
+	"portal_installment_of": "{what} · rata {n} di {total}",
+	"portal_data_edit_title": "Contatti e indirizzo",
+	"portal_issued_meta": "Emesso il {date} · verifica {code}",
+	"portal_issued_sign": "Firma",
+	"portal_issued_sign_title": "Firma il documento",
+	"portal_issued_sign_hint": "{name} di {person}: leggilo prima di firmare. La firma viene registrata a tuo nome, con data e ora.",
+	"portal_issued_read": "Apri il PDF",
+	"portal_issued_pdf": "PDF",
+	"portal_issued_title": "Emessi dalla segreteria",
+	"portal_registered_title": "Certificati e documenti a scadenza",
+	"portal_documents_page_hint": "Gli attestati e gli altri documenti emessi dalla segreteria, da scaricare e firmare, e i certificati a scadenza che registri tu.",
+	"portal_person_data": "Dati e contatti",
+	"portal_person_photo": "Foto"
 }

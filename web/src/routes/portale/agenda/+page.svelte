@@ -8,6 +8,7 @@
 	import { bookingOpen } from '#lib/booking.js';
 	import { iso } from '#lib/calendar.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FamilySwitch from '../family-switch.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -117,6 +118,7 @@
 <svelte:head><title>{m.portal_nav_mine()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.portal_nav_mine()} description={m.portal_mine_description()}>
+	{#snippet toolbar()}<FamilySwitch family={data.family} />{/snippet}
 	<Button href={resolve('/portale/attivita')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.portal_mine_add()}

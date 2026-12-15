@@ -8,7 +8,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
 	import FamilyAvatar from './family-avatar.svelte';
-	import FamilySwitch from './family-switch.svelte';
 	import { isActive, items, more } from './nav.js';
 	import type { LayoutProps } from './$types';
 
@@ -21,14 +20,6 @@
 		self ?? { id: data.me.account_id, first_name: data.me.first_name, last_name: data.me.last_name }
 	);
 	const bar = [...items.filter((i) => i.bar), more];
-	// il selettore solo dove la scelta conta: panoramica, le mie attività, pagamenti e documenti
-	// filtrano, iscrizione e prenotazione di un'attività o di uno spazio propongono la persona
-	const switchable = $derived(
-		data.family.length > 1 &&
-			(['/portale', '/portale/agenda', '/portale/pagamenti', '/portale/documenti'].includes(path) ||
-				path.startsWith('/portale/iscrizione/') ||
-				(path === '/portale/prenota' && page.url.searchParams.has('spazio')))
-	);
 	const link =
 		'outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset';
 </script>
@@ -47,13 +38,19 @@
 	<aside
 		class="sticky top-0 hidden h-dvh flex-col gap-6 border-r bg-card px-3 py-5 text-card-foreground md:flex"
 	>
-		<a href={resolve('/portale')} class={cn('flex items-center gap-3 rounded-lg px-2 py-1', link)}>
-			<span
-				class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 font-display text-xl text-primary"
-				aria-hidden="true">{data.site.name.trim()[0]?.toUpperCase()}</span
+		<div class="flex items-center gap-1">
+			<a
+				href={resolve('/portale')}
+				class={cn('flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1', link)}
 			>
-			<span class="line-clamp-2 text-sm leading-tight font-semibold">{data.site.name}</span>
-		</a>
+				<span
+					class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 font-display text-xl text-primary"
+					aria-hidden="true">{data.site.name.trim()[0]?.toUpperCase()}</span
+				>
+				<span class="line-clamp-2 text-sm leading-tight font-semibold">{data.site.name}</span>
+			</a>
+			<NotificationBell />
+		</div>
 		<nav aria-label={m.portal_nav()} class="flex flex-col gap-0.5">
 			{#each items as i (i.href)}
 				{@const on = isActive(i, path)}
@@ -92,14 +89,12 @@
 	</aside>
 
 	<div class="flex min-w-0 flex-col">
-		<!-- telefono: barra in alto con l'ente; computer: campanello e profilo in alto a destra -->
-		<header
-			class="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b bg-card px-4 md:static md:border-0 md:bg-transparent md:px-8 md:pt-4"
-		>
+		<!-- solo sul telefono: barra in alto con l'ente, il campanello e il profilo; sul computer
+			stanno nel menu a sinistra e la testata delle pagine va in cima, come nel back-office -->
+		<header class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-card px-4 md:hidden">
 			<a
 				href={resolve('/portale')}
-				class={cn('min-w-0 flex-1 truncate rounded-sm font-[650] md:invisible', link)}
-				>{data.site.name}</a
+				class={cn('min-w-0 flex-1 truncate rounded-sm font-[650]', link)}>{data.site.name}</a
 			>
 			<NotificationBell />
 			<a
@@ -113,14 +108,9 @@
 		<main
 			id="contenuto"
 			tabindex="-1"
-			class={cn(
-				'mx-auto flex w-full flex-col gap-5 px-4 py-5 outline-none md:px-8 md:pt-0 md:pb-10',
-				// le pagine del portale usano la larghezza, i moduli a passi e le schede restano stretti
-				page.data.wide ? 'max-w-6xl' : 'max-w-3xl'
-			)}
+			class="@container/contenuto flex w-full flex-1 flex-col gap-6 p-4 outline-none sm:p-6"
 		>
 			<PaymentReturn />
-			{#if switchable}<FamilySwitch family={data.family} />{/if}
 			{@render children()}
 		</main>
 	</div>

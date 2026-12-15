@@ -5,6 +5,7 @@
 	import Chip from '#lib/components/app/chip.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FamilySwitch from '../../family-switch.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
@@ -73,10 +74,9 @@
 	const canNext = $derived(
 		current === 'who' ? picked.length > 0 : current === 'notices' ? accepted : true
 	);
-	let top = $state<HTMLElement>();
 	function go(to: number) {
 		step = to;
-		top?.scrollIntoView({ block: 'start' });
+		scrollTo({ top: 0 });
 	}
 
 	// riepilogo: le voci obbligatorie (un addebito ciascuna) e i supplementi delle scelte
@@ -145,12 +145,12 @@
 
 <svelte:head><title>{offer.name} · {data.site.name}</title></svelte:head>
 
-<div bind:this={top} class="scroll-mt-20">
-	<PageHeader
-		title={offer.name}
-		crumbs={[{ label: m.portal_nav_catalog(), href: resolve('/portale/attivita') }]}
-	/>
-</div>
+<PageHeader
+	title={offer.name}
+	crumbs={[{ label: m.portal_nav_catalog(), href: resolve('/portale/attivita') }]}
+>
+	{#snippet toolbar()}<FamilySwitch family={data.family} />{/snippet}
+</PageHeader>
 
 {#if results.length}
 	<PageSection title={m.portal_enroll_done()}>

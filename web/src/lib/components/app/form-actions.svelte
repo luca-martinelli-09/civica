@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -29,12 +30,18 @@
 		/** A sinistra: azioni secondarie (es. Elimina). */
 		extra?: Snippet;
 	} = $props();
+
+	// nel portale, sul telefono, sta sopra la barra di navigazione in basso
+	const portal = $derived(page.route.id?.startsWith('/portale') ?? false);
 </script>
 
 <!-- da qualunque colonna esce fino ai bordi di #contenuto (`@container/contenuto`, coi suoi
      margini interni): 50% è metà della colonna, 50cqw metà del contenuto -->
 <div
-	class="sticky bottom-0 z-10 mx-[calc(50%-50cqw-1rem)] border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-[calc(50%-50cqw-1.5rem)] sm:px-6"
+	class={[
+		'sticky z-10 mx-[calc(50%-50cqw-1rem)] border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-[calc(50%-50cqw-1.5rem)] sm:px-6',
+		portal ? 'bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0' : 'bottom-0'
+	]}
 >
 	<div class={['mx-auto flex w-full flex-wrap items-center gap-2', !full && 'max-w-230']}>
 		{#if extra}<div class="flex items-center gap-2">{@render extra()}</div>{/if}

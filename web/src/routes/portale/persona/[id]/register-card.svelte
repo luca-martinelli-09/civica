@@ -80,7 +80,7 @@
 		{:else}
 			<ul class="flex flex-col divide-y">
 				{#each lessons as l (l.id)}
-					{@const c = l.content as Content}
+					{@const c = (l.content ?? {}) as Content}
 					<li class="flex flex-col gap-1 py-2 first:pt-0 last:pb-0">
 						<span class="flex flex-wrap items-center gap-2">
 							<span class="flex-1 font-medium">{l.offer_name}</span>

@@ -32,10 +32,12 @@
 		children?: Snippet;
 	} = $props();
 
-	// il portale ha la sua impaginazione: lì la testata resta nel flusso
+	// la stessa testata nel back-office, nella console e nel portale delle famiglie; nel portale,
+	// sul telefono, resta in vista sotto la sua barra in alto (alta 3.5rem)
 	const sticky = $derived(
-		['/(app)', '/console/(area)'].some((r) => page.route.id?.startsWith(r) ?? false)
+		['/(app)', '/console/(area)', '/portale'].some((r) => page.route.id?.startsWith(r) ?? false)
 	);
+	const portal = $derived(page.route.id?.startsWith('/portale') ?? false);
 	let el = $state<HTMLElement>();
 	let stuck = $state(false);
 
@@ -43,7 +45,10 @@
 	// della sua altezza: accorciandosi la pagina, il browser la riporterebbe su e si riaprirebbe
 	function measure() {
 		if (!el || !sticky) return;
-		const atTop = scrollY > 0 && el.getBoundingClientRect().top < 1;
+		// in cima: dove la ferma il suo `top` (0, o sotto la barra del portale sul telefono)
+		const atTop =
+			scrollY > 0 &&
+			el.getBoundingClientRect().top < (parseFloat(getComputedStyle(el).top) || 0) + 1;
 		const room = document.documentElement.scrollHeight - innerHeight > el.offsetHeight;
 		stuck = atTop && (stuck || room);
 	}
@@ -70,7 +75,8 @@
 	bind:this={el}
 	class={sticky
 		? [
-				'sticky top-0 z-10 -mx-4 border-b bg-background/95 px-4 backdrop-blur first:-mt-4 sm:-mx-6 sm:px-6 sm:first:-mt-6',
+				'sticky z-10 -mx-4 border-b bg-background/95 px-4 backdrop-blur first:-mt-4 sm:-mx-6 sm:px-6 sm:first:-mt-6',
+				portal ? 'top-14 md:top-0' : 'top-0',
 				stuck ? 'py-2 sm:py-3' : ['pt-4 sm:pt-6', toolbar ? 'pb-2' : 'pb-4']
 			]
 		: 'contents'}

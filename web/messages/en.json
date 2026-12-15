@@ -4861,5 +4861,17 @@
 	"portal_pay_now_short": "Pay now",
 	"portal_documents_none": "No documents",
 	"portal_messages_description": "Notices, receipts and confirmations the association has sent you.",
-	"portal_installment_of": "{what} · instalment {n} of {total}"
+	"portal_installment_of": "{what} · instalment {n} of {total}",
+	"portal_data_edit_title": "Contacts and address",
+	"portal_issued_meta": "Issued on {date} · check {code}",
+	"portal_issued_sign": "Sign",
+	"portal_issued_sign_title": "Sign the document",
+	"portal_issued_sign_hint": "{name} for {person}: read it before signing. The signature is recorded in your name, with date and time.",
+	"portal_issued_read": "Open the PDF",
+	"portal_issued_pdf": "PDF",
+	"portal_issued_title": "Issued by the office",
+	"portal_registered_title": "Certificates and expiring documents",
+	"portal_documents_page_hint": "Certificates and other documents issued by the office, to download and sign, and the expiring documents you register.",
+	"portal_person_data": "Details and contacts",
+	"portal_person_photo": "Photo"
 }

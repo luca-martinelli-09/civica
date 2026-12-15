@@ -15,6 +15,7 @@
 	import Chip from '#lib/components/app/chip.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -24,6 +25,7 @@
 	import AppointmentRow from './appointment-row.svelte';
 	import { appointments } from './appointments.js';
 	import FamilyAvatar from './family-avatar.svelte';
+	import FamilySwitch from './family-switch.svelte';
 	import { shown } from './famiglia.svelte.js';
 	import { checkout, dues } from './rate.js';
 	import type { PageProps } from './$types';
@@ -141,12 +143,12 @@
 
 <svelte:head><title>{m.portal_nav_overview()} · {data.site.name}</title></svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="type-page">{m.portal_hello({ name: data.me.first_name })}</h1>
-	<p class="text-sm text-muted-foreground">
-		{data.family.length > 1 ? m.portal_overview_family() : m.portal_overview_single()}
-	</p>
-</header>
+<PageHeader
+	title={m.portal_hello({ name: data.me.first_name })}
+	description={data.family.length > 1 ? m.portal_overview_family() : m.portal_overview_single()}
+>
+	{#snippet toolbar()}<FamilySwitch family={data.family} />{/snippet}
+</PageHeader>
 
 <!-- tre numeri che portano alla pagina che li spiega -->
 <ul class="grid grid-cols-3 gap-2 sm:gap-3">

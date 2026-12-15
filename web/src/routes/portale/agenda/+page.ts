@@ -39,5 +39,5 @@ export const load: PageLoad = async ({ fetch, parent, url }) => {
 			)
 		).then((l) => l.flat())
 	]);
-	return { people, bookings, register, month: month.toISOString(), wide: true };
+	return { people, bookings, register, month: month.toISOString() };
 };

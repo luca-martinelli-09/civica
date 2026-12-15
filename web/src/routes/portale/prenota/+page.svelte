@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FamilySwitch from '../family-switch.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { spaceKinds } from '#lib/booking.js';
@@ -21,7 +22,9 @@
 		title={chosen.name}
 		description={[spaceKinds[chosen.kind]?.(), chosen.location].filter(Boolean).join(' · ')}
 		crumbs={[{ label: m.portal_nav_catalog(), href: back }]}
-	/>
+	>
+		{#snippet toolbar()}<FamilySwitch family={data.family} />{/snippet}
+	</PageHeader>
 	{#if chosen.description}
 		<p class="text-sm whitespace-pre-line">{chosen.description}</p>
 	{/if}

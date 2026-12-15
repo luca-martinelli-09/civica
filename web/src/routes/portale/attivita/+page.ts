@@ -7,5 +7,5 @@ export const load: PageLoad = async ({ fetch }) => {
 		api<Schemas['PortalOffer'][]>('/portal/offers', { fetch }),
 		api<Schemas['BookableSpace'][]>('/bookable-spaces', { fetch })
 	]);
-	return { offers, spaces, wide: true };
+	return { offers, spaces };
 };

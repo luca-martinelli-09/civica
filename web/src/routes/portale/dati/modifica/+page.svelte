@@ -1,0 +1,125 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import FormPage from '#lib/components/app/form-page.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
+	import SearchChoice from '#lib/components/app/search-choice.svelte';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { countries, flag } from '#lib/countries.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { saveProfile } from '../profile.js';
+	import type { PageProps } from './$types';
+
+	/**
+	 * Modifica di email e telefono principali e dell'indirizzo, come la scheda della persona nel
+	 * back-office: pagina sua, sezioni in card, paese con la bandierina, Annulla e Salva in fondo.
+	 */
+	let { data }: PageProps = $props();
+	const p = $derived(data.profile);
+	const self = $derived(p.person.relation === 'self');
+	const name = $derived(`${p.person.first_name} ${p.person.last_name}`);
+	const back = $derived(`${resolve('/portale/dati')}?persona=${p.person.id}`);
+
+	const text = (v: string | null | undefined) => v ?? '';
+	const orNull = (v: string) => (v.trim() === '' ? null : v.trim());
+	// svelte-ignore state_referenced_locally
+	let form = $state({
+		email: text(p.email),
+		phone: text(p.phone),
+		street: text(p.street),
+		postal_code: text(p.postal_code),
+		city: text(p.city),
+		province: text(p.province),
+		country: p.country || 'IT'
+	});
+
+	const countryList = countries().map((c) => ({
+		value: c.code,
+		label: `${flag(c.code)} ${c.name}`,
+		keywords: c.code
+	}));
+
+	const save = () =>
+		saveProfile(p, {
+			email: orNull(form.email),
+			phone: orNull(form.phone),
+			street: orNull(form.street),
+			postal_code: orNull(form.postal_code),
+			city: orNull(form.city),
+			province: orNull(form.province.toUpperCase()),
+			country: form.country
+		});
+</script>
+
+<svelte:head><title>{m.portal_data_edit_title()} · {data.site.name}</title></svelte:head>
+
+<FormPage
+	title={m.portal_data_edit_title()}
+	description={self ? undefined : name}
+	crumbs={[
+		{ label: m.portal_nav_profile(), href: resolve('/portale/profilo') },
+		{ label: m.portal_data_title(), href: back }
+	]}
+	value={form}
+	onsubmit={save}
+>
+	<FormSection
+		title={m.person_section_contacts()}
+		description={self ? m.portal_data_main_hint() : undefined}
+		columns={1}
+	>
+		<Field.FieldGroup class="grid gap-4 md:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="email">{m.contacts_kind_email()}</Field.FieldLabel>
+				<Input id="email" name="email" type="email" autocomplete="email" bind:value={form.email} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="phone">{m.person_phone()}</Field.FieldLabel>
+				<Input id="phone" name="phone" type="tel" autocomplete="tel" bind:value={form.phone} />
+				<Field.FieldDescription>{m.person_phone_hint()}</Field.FieldDescription>
+			</Field.Field>
+		</Field.FieldGroup>
+	</FormSection>
+
+	<FormSection title={m.person_section_address()} columns={1}>
+		<Field.FieldGroup class="grid gap-4 md:grid-cols-6">
+			<Field.Field class="md:col-span-6">
+				<Field.FieldLabel for="street">{m.person_street()}</Field.FieldLabel>
+				<Input id="street" name="street" autocomplete="street-address" bind:value={form.street} />
+			</Field.Field>
+			<Field.Field class="md:col-span-2">
+				<Field.FieldLabel for="postal_code">{m.person_postal_code()}</Field.FieldLabel>
+				<Input
+					id="postal_code"
+					name="postal_code"
+					autocomplete="postal-code"
+					inputmode="numeric"
+					bind:value={form.postal_code}
+				/>
+			</Field.Field>
+			<Field.Field class="md:col-span-3">
+				<Field.FieldLabel for="city">{m.people_city()}</Field.FieldLabel>
+				<Input id="city" name="city" autocomplete="address-level2" bind:value={form.city} />
+			</Field.Field>
+			<Field.Field class="md:col-span-1">
+				<Field.FieldLabel for="province">{m.person_province()}</Field.FieldLabel>
+				<Input
+					id="province"
+					name="province"
+					class="uppercase"
+					maxlength={2}
+					bind:value={form.province}
+				/>
+			</Field.Field>
+			<Field.Field class="md:col-span-6">
+				<Field.FieldLabel for="country">{m.person_country()}</Field.FieldLabel>
+				<SearchChoice
+					id="country"
+					items={countryList}
+					clearable={false}
+					bind:value={form.country}
+				/>
+			</Field.Field>
+		</Field.FieldGroup>
+	</FormSection>
+</FormPage>

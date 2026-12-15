@@ -7,12 +7,13 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		from: new Date(Date.now() - 30 * day).toISOString(),
 		to: new Date(Date.now() + 14 * day).toISOString()
 	});
-	const [detail, cards, docs, lessons, recoveries] = await Promise.all([
+	const [detail, cards, docs, issued, lessons, recoveries] = await Promise.all([
 		api<Schemas['PortalDetail']>(`/portal/people/${params.id}`, { fetch }),
 		api<Schemas['PortalCard'][]>(`/portal/people/${params.id}/cards`, { fetch }),
 		api<Schemas['PortalDocuments']>(`/portal/people/${params.id}/documents`, { fetch }),
+		api<Schemas['IssuedDocument'][]>(`/portal/people/${params.id}/issued-documents`, { fetch }),
 		api<Schemas['FamilyLesson'][]>(`/portal/people/${params.id}/register?${range}`, { fetch }),
 		api<Schemas['OpenRecovery'][]>(`/portal/people/${params.id}/recoveries`, { fetch })
 	]);
-	return { detail, cards, docs, lessons, recoveries };
+	return { detail, cards, docs, issued, lessons, recoveries };
 };

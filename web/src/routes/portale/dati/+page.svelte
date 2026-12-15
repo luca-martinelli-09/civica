@@ -2,13 +2,11 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { resolve } from '$app/paths';
 	import DescList from '#lib/components/app/desc-list.svelte';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { countryName, flag } from '#lib/countries.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
@@ -16,7 +14,6 @@
 	import AccessCard from './access-card.svelte';
 	import ConsentsCard from './consents-card.svelte';
 	import ContactsCard from './contacts-card.svelte';
-	import { saveProfile } from './profile.js';
 	import type { PageProps } from './$types';
 
 	/** «I miei dati»: anagrafica, contatti, indirizzo, consensi e accesso, per sé e per i figli. */
@@ -25,19 +22,7 @@
 	const self = $derived(p?.person.relation === 'self');
 	const name = $derived(p ? `${p.person.first_name} ${p.person.last_name}` : '');
 
-	let addressOpen = $state(false);
-	let address = $state({ street: '', postal_code: '', city: '', province: '', country: '' });
-	function editAddress() {
-		if (!p) return;
-		address = {
-			street: p.street ?? '',
-			postal_code: p.postal_code ?? '',
-			city: p.city ?? '',
-			province: p.province ?? '',
-			country: p.country
-		};
-		addressOpen = true;
-	}
+	const edit = $derived(p ? `${resolve('/portale/dati/modifica')}?persona=${p.person.id}` : '');
 
 	const pill =
 		'flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 pl-1.5 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring';
@@ -90,12 +75,13 @@
 		<p class="rounded-lg bg-muted px-4 py-3 text-sm">{m.portal_data_readonly({ name })}</p>
 	{/if}
 
-	<ContactsCard profile={p} />
+	<ContactsCard profile={p} editHref={edit} />
 
 	<PageSection title={m.portal_data_address()}>
 		{#snippet action()}
 			{#if p.editable}
-				<Button variant="outline" size="sm" onclick={editAddress}>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+				<Button variant="outline" size="sm" href={edit}>
 					<PencilIcon data-icon="inline-start" />
 					{m.edit()}
 				</Button>
@@ -107,7 +93,10 @@
 				{ label: m.person_postal_code(), value: p.postal_code },
 				{ label: m.people_city(), value: p.city },
 				{ label: m.person_province(), value: p.province },
-				{ label: m.person_country(), value: p.country }
+				{
+					label: m.person_country(),
+					value: p.country ? `${flag(p.country)} ${countryName(p.country)}` : null
+				}
 			]}
 		/>
 	</PageSection>
@@ -119,47 +108,4 @@
 
 		<PreferencesCard />
 	{/if}
-
-	<FormDialog
-		bind:open={addressOpen}
-		title={m.portal_data_address_edit()}
-		onsubmit={() => saveProfile(p, address)}
-	>
-		<Field.FieldGroup>
-			<Field.Field>
-				<Field.FieldLabel for="dati-street">{m.person_street()}</Field.FieldLabel>
-				<Input id="dati-street" autocomplete="street-address" bind:value={address.street} />
-			</Field.Field>
-			<div class="grid grid-cols-[1fr_2fr] gap-3">
-				<Field.Field>
-					<Field.FieldLabel for="dati-postal-code">{m.person_postal_code()}</Field.FieldLabel>
-					<Input
-						id="dati-postal-code"
-						autocomplete="postal-code"
-						inputmode="numeric"
-						bind:value={address.postal_code}
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="dati-city">{m.people_city()}</Field.FieldLabel>
-					<Input id="dati-city" autocomplete="address-level2" bind:value={address.city} />
-				</Field.Field>
-			</div>
-			<div class="grid grid-cols-2 gap-3">
-				<Field.Field>
-					<Field.FieldLabel for="dati-province">{m.person_province()}</Field.FieldLabel>
-					<Input id="dati-province" maxlength={2} bind:value={address.province} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="dati-country">{m.person_country()}</Field.FieldLabel>
-					<Input
-						id="dati-country"
-						autocomplete="country"
-						maxlength={2}
-						bind:value={address.country}
-					/>
-				</Field.Field>
-			</div>
-		</Field.FieldGroup>
-	</FormDialog>
 {/if}

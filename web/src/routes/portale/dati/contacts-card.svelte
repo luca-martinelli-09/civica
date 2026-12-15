@@ -12,10 +12,10 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/toast.svelte.js';
-	import { saveProfile } from './profile.js';
 
 	/** Email e telefono principali e gli altri recapiti: si aggiungono, cambiano, tolgono e promuovono. */
-	let { profile: p }: { profile: Schemas['PortalProfile'] } = $props();
+	/** `editHref`: la pagina dove si cambiano email e telefono principali (e l'indirizzo). */
+	let { profile: p, editHref }: { profile: Schemas['PortalProfile']; editHref: string } = $props();
 	const base = $derived(`/portal/people/${p.person.id}/contact-points`);
 
 	const kinds: Record<string, () => string> = {
@@ -26,13 +26,6 @@
 		social: m.contacts_kind_social,
 		other: m.contacts_kind_other
 	};
-
-	let mainOpen = $state(false);
-	let main = $state({ email: '', phone: '' });
-	function editMain() {
-		main = { email: p.email ?? '', phone: p.phone ?? '' };
-		mainOpen = true;
-	}
 
 	let open = $state(false);
 	let editing = $state<string | null>(null);
@@ -106,37 +99,13 @@
 		{/each}
 	</ul>
 	{#if p.editable}
-		<Button variant="outline" class="self-start" onclick={editMain}>
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+		<Button variant="outline" class="self-start" href={editHref}>
 			<PencilIcon data-icon="inline-start" />
 			{m.portal_data_main_edit()}
 		</Button>
 	{/if}
 </PageSection>
-
-<FormDialog
-	bind:open={mainOpen}
-	title={m.portal_data_main_edit()}
-	description={p.person.relation === 'self' ? m.portal_data_main_hint() : undefined}
-	onsubmit={() => saveProfile(p, { email: main.email || null, phone: main.phone || null })}
->
-	<Field.FieldGroup>
-		<Field.Field>
-			<Field.FieldLabel for="dati-email">{m.contacts_kind_email()}</Field.FieldLabel>
-			<Input
-				id="dati-email"
-				name="email"
-				type="email"
-				autocomplete="email"
-				bind:value={main.email}
-			/>
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="dati-phone">{m.person_phone()}</Field.FieldLabel>
-			<Input id="dati-phone" name="phone" type="tel" autocomplete="tel" bind:value={main.phone} />
-			<Field.FieldDescription>{m.person_phone_hint()}</Field.FieldDescription>
-		</Field.Field>
-	</Field.FieldGroup>
-</FormDialog>
 
 <FormDialog
 	bind:open
