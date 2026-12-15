@@ -17,8 +17,12 @@
 		<div class="min-w-0">
 			<h2 class="truncate font-medium">{o.name}</h2>
 			<p class="text-sm text-muted-foreground">
-				{o.starts_on ? date(o.starts_on) : ''}
-				{o.base_cents ? `· ${m.public_offers_from({ amount: money(o.base_cents) })}` : ''}
+				{[
+					o.starts_on && date(o.starts_on),
+					o.base_cents && m.public_offers_from({ amount: money(o.base_cents) })
+				]
+					.filter(Boolean)
+					.join(' · ')}
 			</p>
 		</div>
 		<a
