@@ -85,6 +85,9 @@ esempio senza un filtro obbligatorio) resta com'era.
   catalogo eseguiti dall'API; conversione delle salvate con lo stesso file prima e dopo.
 - Nel browser, su `esempio-banda` ed `esempio-sport`: i 17 elenchi dalla pagina o dal menu al
   costruttore, stesse righe e colonne e nessun errore; salvataggio, Excel e PDF.
+- Suite completa: 359 su 360. `offerte::cinquanta_iscrizioni_su_cinque_posti` è caduto con il computer
+  carico (una o più delle 50 iscrizioni insieme senza risposta) e da solo passa 3 volte su 3. Dopo le
+  ultime novità di `integrazione` ripetuti solo i 46 test delle aree toccate: passano.
 
 ## Resta
 
