@@ -38,11 +38,15 @@ pub async fn store(
     _current: CurrentAccount,
     Valid(r): Valid<TaxCodeRequest>,
 ) -> laravel::Result<Json<ComputedTaxCode>> {
+    Ok(Json(compute(&r)?))
+}
+
+pub(crate) fn compute(r: &TaxCodeRequest) -> Result<ComputedTaxCode, AppError> {
     let (Some(birth), Some(sex)) = (r.birth_date, r.sex) else {
-        return Err(AppError::TaxCodeDataMissing.into());
+        return Err(AppError::TaxCodeDataMissing);
     };
     if r.first_name.trim().is_empty() || r.last_name.trim().is_empty() {
-        return Err(AppError::TaxCodeDataMissing.into());
+        return Err(AppError::TaxCodeDataMissing);
     }
     let abroad = r
         .birth_country
@@ -57,7 +61,7 @@ pub async fn store(
         ),
     }
     .ok_or(AppError::PlaceUnknown)?;
-    Ok(Json(ComputedTaxCode {
+    Ok(ComputedTaxCode {
         tax_code: crate::tax_code::compute(
             &r.first_name,
             &r.last_name,
@@ -65,5 +69,5 @@ pub async fn store(
             sex == Sex::F,
             place,
         ),
-    }))
+    })
 }

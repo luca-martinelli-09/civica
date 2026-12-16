@@ -12,14 +12,15 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::actions::custom_fields::{
-    FieldDef, FieldType, PortalAccess, PrivacyClass, check_value, defs, list_items,
+    FieldDef, FieldType, PortalAccess, PrivacyClass, check_value, defs, list_items, special_values,
+    write,
 };
 use crate::actions::portal::{editable, visible};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::Valid;
 use crate::http::handlers::option_lists::OptionItem;
-use crate::http::handlers::person_custom_values::{CustomUpdate, special_values, write};
+use crate::http::handlers::person_custom_values::CustomUpdate;
 use crate::models;
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -64,7 +65,7 @@ async fn portal_defs(locale: &str) -> Result<Vec<FieldDef>, AppError> {
 }
 
 /// Le voci attive degli elenchi, in ordine, con l'etichetta nella lingua dell'ente.
-async fn options(locale: &str) -> Result<HashMap<Uuid, Vec<OptionItem>>, AppError> {
+pub(crate) async fn options(locale: &str) -> Result<HashMap<Uuid, Vec<OptionItem>>, AppError> {
     let items = models::OptionItem::query()
         .filter(models::OptionItem::active.eq(true))
         .order_by(models::OptionItem::sort)

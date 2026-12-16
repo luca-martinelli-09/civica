@@ -8,14 +8,17 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
-use laravel::db::{self, col};
+use laravel::db::{self, col, values};
+use laravel::model::update;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+use crate::AppState;
 use crate::auth::CurrentAccount;
+use crate::crypto;
 use crate::error::AppError;
-use crate::models;
+use crate::models::{self, Person};
 use crate::permissions::{HEALTH_DATA_READ, has};
 use crate::sql::Fetch as _;
 
@@ -267,4 +270,60 @@ pub(crate) fn check_value(f: &FieldDef, v: &Value, items: &HashMap<Uuid, Vec<Str
         }
         _ => false,
     }
+}
+
+/// I dati particolari della persona, decifrati.
+pub(crate) async fn special_values(
+    state: &AppState,
+    tenant: Uuid,
+    person: &Person,
+) -> Result<Map<String, Value>, AppError> {
+    match &person.custom_special_enc {
+        None => Ok(Map::new()),
+        Some(enc) => {
+            let plain = crypto::decrypt(&state.master_key, tenant, SPECIAL_CONTEXT, enc).await?;
+            serde_json::from_slice(&plain).map_err(|e| AppError::Internal(e.to_string()))
+        }
+    }
+}
+
+/// Scrive valori già controllati: i comuni nel jsonb della persona (`null` toglie la chiave), i
+/// particolari cifrati con la chiave dell'ente.
+pub(crate) async fn write(
+    state: &AppState,
+    tenant: Uuid,
+    person: Uuid,
+    common: Map<String, Value>,
+    special: Map<String, Value>,
+) -> Result<(), AppError> {
+    if !common.is_empty() {
+        // le chiavi con null si tolgono, le altre si sostituiscono
+        let common = Value::Object(common);
+        let updated = Person::query()
+            .filter(Person::id.eq(person) & Person::deleted_at.is_null())
+            .update_values(values! { custom: db::raw!("jsonb_strip_nulls(custom || {common})") })
+            .await?;
+        if updated == 0 {
+            return Err(AppError::NotFound);
+        }
+    }
+    if !special.is_empty() {
+        let mut current_values =
+            special_values(state, tenant, &Person::find_or_fail(person).await?).await?;
+        for (k, v) in special {
+            if v.is_null() {
+                current_values.remove(&k);
+            } else {
+                current_values.insert(k, v);
+            }
+        }
+        let plain =
+            serde_json::to_vec(&current_values).map_err(|e| AppError::Internal(e.to_string()))?;
+        let enc = crypto::encrypt(&state.master_key, tenant, SPECIAL_CONTEXT, &plain).await?;
+        update!(Person::query().filter(Person::id.eq(person)) {
+            custom_special_enc: enc,
+        })
+        .await?;
+    }
+    Ok(())
 }
