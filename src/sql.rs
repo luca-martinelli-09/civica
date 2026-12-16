@@ -141,14 +141,6 @@ pub fn constraint(error: &laravel::Error) -> Option<&str> {
         .and_then(|e| e.constraint())
 }
 
-/// L'errore è "nessuna riga" (`one`, `scalar_one`).
-pub fn is_row_not_found(error: &laravel::Error) -> bool {
-    matches!(
-        error.downcast_ref::<sqlx::Error>(),
-        Some(sqlx::Error::RowNotFound)
-    )
-}
-
 /// L'errore del database dentro un errore di Laravel, per riconoscere i vincoli violati.
 pub fn db_error(error: &laravel::Error) -> Option<&dyn sqlx::error::DatabaseError> {
     error
