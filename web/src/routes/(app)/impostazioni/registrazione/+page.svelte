@@ -1,0 +1,297 @@
+<script lang="ts">
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import { resolve } from '$app/paths';
+	import { api, type Schemas } from '#lib/api.js';
+	import Chip from '#lib/components/app/chip.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import FormPage from '#lib/components/app/form-page.svelte';
+	import SortableList from '#lib/components/app/sortable-list.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { redrawForm } from '#lib/form-view.svelte.js';
+	import { kindName } from '#lib/notices.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { signupFields } from '#lib/signup-labels.js';
+	import FamilySignupCard from '../organizzazione/family-signup-card.svelte';
+	import AddItemMenu from './add-item-menu.svelte';
+	import type { PageProps } from './$types';
+
+	/** La pagina di registrazione delle famiglie: gli step, nell'ordine in cui si compilano. */
+	let { data }: PageProps = $props();
+
+	type Step = Schemas['SignupStep'];
+	type Item = Schemas['SignupItem'];
+	// come nel backend (`actions/signup_flow.rs`)
+	const MAX_STEPS = 8;
+	const MAX_ITEMS = 30;
+	const MAX_TITLE = 80;
+	const MAX_TEXT = 4000;
+
+	// svelte-ignore state_referenced_locally
+	let steps = $state<Step[]>(structuredClone(data.signup.flow.steps));
+	let removing = $state<Step | null>(null);
+	let resetting = $state(false);
+
+	const items = $derived(steps.flatMap((s) => s.items));
+	const kinds = $derived(data.signup.consent_kinds);
+	const kindOf = (item: Item) =>
+		item.type === 'consent' ? kinds.find((k) => k.code === item.kind) : undefined;
+	/** Nome, cognome ed email non si tolgono. */
+	const essential = (item: Item) =>
+		item.type === 'field' && ['first_name', 'last_name', 'email'].includes(item.field);
+	const title = (step: Step) => step.title || m.family_signup_step_new();
+	const typeName: Record<Item['type'], () => string> = {
+		field: m.family_signup_item_field,
+		custom: m.family_signup_item_custom,
+		consent: m.family_signup_item_consent,
+		text: m.family_signup_item_text
+	};
+	function itemName(item: Item): string {
+		switch (item.type) {
+			case 'field':
+				return signupFields[item.field]();
+			case 'custom':
+				return data.signup.custom_fields.find((f) => f.key === item.key)?.label ?? item.key;
+			case 'consent':
+				return kindName(kinds, item.kind);
+			case 'text':
+				return item.title || m.family_signup_item_text();
+		}
+	}
+
+	const save = (flow: Schemas['SignupFlow'] | null) =>
+		api('/tenant/family-signup/flow', {
+			method: 'PUT',
+			body: { flow } satisfies Schemas['SignupFlowInput']
+		});
+
+	function addStep() {
+		steps.push({ id: `s${Date.now().toString(36)}`, title: '', text: null, items: [] });
+	}
+	const dropStep = (step: Step) => (steps = steps.filter((s) => s.id !== step.id));
+	function dropItem(step: Step, item: Item) {
+		step.items = step.items.filter((i) => i !== item);
+	}
+	function moveTo(from: Step, item: Item, to: Step) {
+		dropItem(from, item);
+		to.items = [...to.items, item];
+	}
+
+	// ripristinato il predefinito, la pagina si ridisegna appena i dati sono ricaricati
+	let restored = false;
+	$effect(() => {
+		if (data.signup.customized || !restored) return;
+		restored = false;
+		redrawForm();
+	});
+</script>
+
+<svelte:head><title>{m.family_signup_editor_title()} · {m.app_name()}</title></svelte:head>
+
+<FormPage
+	title={m.family_signup_editor_title()}
+	description={m.family_signup_editor_hint()}
+	value={steps}
+	onsubmit={() => save({ steps })}
+>
+	{#snippet header()}
+		{#if data.site.family_signup}
+			<Button variant="outline" href={resolve('/registrati')} target="_blank">
+				<ExternalLinkIcon data-icon="inline-start" />
+				{m.family_signup_open()}
+			</Button>
+		{/if}
+	{/snippet}
+	{#snippet extra()}
+		{#if data.signup.customized}
+			<Button variant="ghost" onclick={() => (resetting = true)}>{m.family_signup_reset()}</Button>
+		{/if}
+	{/snippet}
+
+	<FamilySignupCard enabled={data.site.family_signup} customize={false} />
+
+	<SortableList bind:items={steps} name={title} class="gap-4 [&>li]:items-start">
+		{#snippet row(step, n)}
+			<Card.Root class="min-w-0 flex-1">
+				<Card.Header>
+					<Card.Title><h2>{m.family_signup_step_number({ n: n + 1 })}</h2></Card.Title>
+					{#if steps.length > 1}
+						{@const locked = step.items.some(essential)}
+						{#if locked}
+							<Card.Description>{m.family_signup_step_locked()}</Card.Description>
+						{/if}
+						<Card.Action>
+							<Button
+								variant="destructive"
+								size="sm"
+								disabled={locked}
+								onclick={() => (step.items.length ? (removing = step) : dropStep(step))}
+							>
+								<Trash2Icon data-icon="inline-start" />
+								{m.family_signup_step_delete()}
+							</Button>
+						</Card.Action>
+					{/if}
+				</Card.Header>
+				<Card.Content class="flex flex-col gap-4">
+					<Field.Field>
+						<Field.FieldLabel for="title-{step.id}">{m.family_signup_step_title()}</Field.FieldLabel
+						>
+						<Input id="title-{step.id}" required maxlength={MAX_TITLE} bind:value={step.title} />
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel for="text-{step.id}">{m.family_signup_step_text()}</Field.FieldLabel>
+						<Textarea
+							id="text-{step.id}"
+							rows={2}
+							maxlength={MAX_TEXT}
+							bind:value={() => step.text ?? '', (v) => (step.text = v || null)}
+						/>
+					</Field.Field>
+					{#if step.items.length}
+						<SortableList
+							bind:items={step.items}
+							name={itemName}
+							class="gap-0 divide-y rounded-lg border [&>li]:rounded-none [&>li]:px-1 [&>li]:py-1.5"
+						>
+							{#snippet row(item)}
+								{@const name = itemName(item)}
+								{@const kind = kindOf(item)}
+								<div class="flex min-w-0 flex-1 flex-col gap-2">
+									<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+										<span class="min-w-0 text-sm font-medium break-words">{name}</span>
+										<Chip tone="muted">{typeName[item.type]()}</Chip>
+										{#if kind && !kind.in_force}
+											<Chip tone="warning" class="shrink whitespace-normal">
+												{m.family_signup_no_notice()}
+											</Chip>
+										{/if}
+										{#if item.type !== 'text'}
+											<label class="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+												{m.family_signup_item_required()}
+												<Switch
+													aria-label={m.family_signup_item_required_of({ name })}
+													disabled={essential(item) || kind?.required === true}
+													bind:checked={
+														() =>
+															essential(item) || kind?.required === true || item.required === true,
+														(on) => (item.required = on)
+													}
+												/>
+											</label>
+										{/if}
+									</div>
+									{#if item.type === 'text'}
+										<Input
+											aria-label={m.family_signup_text_title()}
+											placeholder={m.family_signup_text_title()}
+											maxlength={MAX_TITLE}
+											bind:value={() => item.title ?? '', (v) => (item.title = v || null)}
+										/>
+										<Textarea
+											aria-label={m.family_signup_text_body()}
+											placeholder={m.family_signup_text_body()}
+											rows={3}
+											required
+											maxlength={MAX_TEXT}
+											bind:value={item.body}
+										/>
+									{/if}
+								</div>
+								{#if steps.length > 1 || !essential(item)}
+									<DropdownMenu.Root>
+										<DropdownMenu.Trigger>
+											{#snippet child({ props })}
+												<Button
+													{...props}
+													variant="ghost"
+													size="icon-sm"
+													aria-label={m.pay_actions({ name })}
+												>
+													<EllipsisIcon />
+												</Button>
+											{/snippet}
+										</DropdownMenu.Trigger>
+										<DropdownMenu.Content align="end" class="w-auto">
+											{#if steps.length > 1}
+												<DropdownMenu.Sub>
+													<DropdownMenu.SubTrigger>
+														{m.family_signup_item_move()}
+													</DropdownMenu.SubTrigger>
+													<DropdownMenu.SubContent>
+														{#each steps.filter((s) => s.id !== step.id) as to (to.id)}
+															<DropdownMenu.Item
+																disabled={to.items.length >= MAX_ITEMS}
+																onSelect={() => moveTo(step, item, to)}
+															>
+																{title(to)}
+															</DropdownMenu.Item>
+														{/each}
+													</DropdownMenu.SubContent>
+												</DropdownMenu.Sub>
+											{/if}
+											{#if !essential(item)}
+												<DropdownMenu.Item
+													variant="destructive"
+													onSelect={() => dropItem(step, item)}
+												>
+													{m.family_signup_item_remove()}
+												</DropdownMenu.Item>
+											{/if}
+										</DropdownMenu.Content>
+									</DropdownMenu.Root>
+								{/if}
+							{/snippet}
+						</SortableList>
+					{:else}
+						<p class="text-sm text-muted-foreground">{m.family_signup_step_empty()}</p>
+					{/if}
+					{#if step.items.length < MAX_ITEMS}
+						<AddItemMenu
+							settings={data.signup}
+							used={items}
+							onadd={(item) => (step.items = [...step.items, item])}
+						/>
+					{/if}
+				</Card.Content>
+			</Card.Root>
+		{/snippet}
+	</SortableList>
+	<Button
+		variant="outline"
+		class="self-start"
+		disabled={steps.length >= MAX_STEPS}
+		onclick={addStep}
+	>
+		<PlusIcon data-icon="inline-start" />
+		{m.family_signup_step_add()}
+	</Button>
+</FormPage>
+
+<FormDialog
+	bind:open={() => removing !== null, (o) => !o && (removing = null)}
+	destructive
+	title={m.family_signup_step_delete_title({ name: removing ? title(removing) : '' })}
+	description={m.family_signup_step_delete_hint()}
+	submitLabel={m.family_signup_step_delete()}
+	onsubmit={async () => removing && dropStep(removing)}
+/>
+<FormDialog
+	bind:open={resetting}
+	destructive
+	title={m.family_signup_reset_title()}
+	description={m.family_signup_reset_hint()}
+	submitLabel={m.family_signup_reset()}
+	onsubmit={async () => {
+		await save(null);
+		restored = true;
+	}}
+/>

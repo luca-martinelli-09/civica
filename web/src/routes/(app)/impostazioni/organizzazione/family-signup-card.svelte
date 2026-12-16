@@ -4,11 +4,12 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Le famiglie si registrano da sole dal portale, o le invita la segreteria. */
-	let { enabled }: { enabled: boolean } = $props();
+	let { enabled, customize = true }: { enabled: boolean; customize?: boolean } = $props();
 	let error = $state<string | null>(null);
 
 	async function change(on: boolean) {
@@ -42,6 +43,15 @@
 					>/registrati</a
 				>
 			</p>
+		{/if}
+		{#if customize}
+			<Button
+				variant="outline"
+				class="self-start"
+				href={resolve('/(app)/impostazioni/registrazione')}
+			>
+				{m.family_signup_customize()}
+			</Button>
 		{/if}
 	</div>
 </PageSection>

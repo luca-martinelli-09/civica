@@ -150,6 +150,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 		label: m.nav_settings,
 		tabs: [
 			{ route: '/(app)/impostazioni/organizzazione', label: m.nav_organization },
+			{ route: '/(app)/impostazioni/registrazione', label: m.nav_family_signup },
 			{ route: '/(app)/impostazioni/campi', label: m.nav_fields },
 			{ route: '/(app)/impostazioni/tesseramento', label: m.nav_membership },
 			{ route: '/(app)/impostazioni/regole', label: m.nav_rules },

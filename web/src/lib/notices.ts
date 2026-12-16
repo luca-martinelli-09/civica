@@ -11,6 +11,9 @@ export const noticeKinds: Record<string, () => string> = {
 };
 
 /** Nome di un tipo di consenso: quello dell'ente, altrimenti lo standard, altrimenti il codice. */
-export function kindName(kinds: Schemas['ConsentKind'][], code: string): string {
+export function kindName(
+	kinds: Pick<Schemas['ConsentKind'], 'code' | 'name'>[],
+	code: string
+): string {
 	return kinds.find((k) => k.code === code)?.name ?? noticeKinds[code]?.() ?? code;
 }
