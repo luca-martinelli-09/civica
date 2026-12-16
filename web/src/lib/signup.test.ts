@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	emptySignup,
+	fieldValue,
 	missingFields,
 	signupBody,
 	signupControlId,
@@ -80,4 +81,18 @@ test('si invia solo ciò che il flusso chiede e che è scritto', () => {
 		[body.city, body.province, body.country, body.tax_code, body.consents],
 		['Sona', 'VR', 'IT', 'BNCLRA85C52L781X', ['n1']]
 	);
+});
+
+test('il valore di un campo cambia con la risposta, non da solo', () => {
+	const form = emptySignup(steps);
+	const fields = ['email', 'custom.corsi', 'consents.n1'];
+	const before = fields.map((f) => fieldValue(form, f));
+	assert.deepEqual(
+		fields.map((f) => fieldValue(form, f)),
+		before
+	);
+	form.person.email = 'a@example.org';
+	form.custom.corsi = ['x'];
+	form.consents.n1 = true;
+	fields.forEach((f, i) => assert.notEqual(fieldValue(form, f), before[i], f));
 });

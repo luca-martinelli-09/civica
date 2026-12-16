@@ -8,10 +8,11 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { clearFieldErrors, formError, markFields } from '#lib/field-errors.js';
+	import { clearFieldError, clearFieldErrors, formError, markFields } from '#lib/field-errors.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		emptySignup,
+		fieldValue,
 		missingFields,
 		signupBody,
 		signupControlId,
@@ -34,6 +35,14 @@
 	let pending = $state(false);
 	let error = $state<string | null>(null);
 	let element = $state<HTMLFormElement>();
+	/** I campi con un errore sotto, col valore sbagliato. */
+	let wrong = $state.raw<[string, string | undefined][]>([]);
+	const remember = (fields: string[]) => (wrong = fields.map((f) => [f, fieldValue(form, f)]));
+	// l'errore si toglie appena il campo cambia, anche se a scriverlo è «Calcola»
+	$effect(() => {
+		for (const [field, value] of wrong)
+			if (fieldValue(form, field) !== value) clearFieldError(signupControlId(field));
+	});
 
 	const step = $derived(steps[at]);
 	const last = $derived(at === steps.length - 1);
@@ -61,7 +70,7 @@
 	/** Cosa non va nello step, visto dal browser. */
 	function problems(): [string, string][] {
 		const missing = missingFields(step, form).map((f): [string, string] => [
-			signupControlId(f),
+			f,
 			f.startsWith('consents.')
 				? m.error_family_signup_consent_required()
 				: m.signup_family_required()
@@ -79,7 +88,9 @@
 		error = null;
 		const found = problems();
 		if (found.length) {
-			markFields(element, found).marked[0]?.focus();
+			const texts = found.map(([f, text]): [string, string] => [signupControlId(f), text]);
+			markFields(element, texts).marked[0]?.focus();
+			remember(found.map(([f]) => f));
 			return;
 		}
 		if (!last) return go(at + 1);
@@ -100,6 +111,7 @@
 		if (e instanceof ApiError && e.fields) {
 			const there = stepWith(steps, Object.keys(e.fields));
 			if (there >= 0 && there !== at) await go(there);
+			remember(Object.keys(e.fields));
 			const codes = Object.entries(e.fields).map(([f, code]) => [signupControlId(f), code]);
 			e = new ApiError(e.status, e.code, e.detail, Object.fromEntries(codes));
 		}

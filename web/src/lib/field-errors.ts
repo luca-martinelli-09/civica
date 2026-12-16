@@ -57,13 +57,22 @@ export function markFields(root: HTMLElement, errors: [string, string][]) {
 
 export function clearFieldErrors(form: HTMLElement) {
 	form.querySelectorAll('[data-field-error]').forEach((n) => n.remove());
-	form.querySelectorAll<HTMLElement>('[data-field-marked]').forEach((c) => {
-		const before = c.dataset.fieldMarked;
-		if (before) c.setAttribute('aria-describedby', before);
-		else c.removeAttribute('aria-describedby');
-		c.removeAttribute('aria-invalid');
-		delete c.dataset.fieldMarked;
-	});
+	form.querySelectorAll<HTMLElement>('[data-field-marked]').forEach(unmark);
+}
+
+/** Toglie l'errore di un solo controllo, trovato per `id`. */
+export function clearFieldError(id: string) {
+	document.getElementById(`${id}-errore`)?.remove();
+	const control = document.getElementById(id);
+	if (control?.dataset.fieldMarked !== undefined) unmark(control);
+}
+
+function unmark(control: HTMLElement) {
+	const before = control.dataset.fieldMarked;
+	if (before) control.setAttribute('aria-describedby', before);
+	else control.removeAttribute('aria-describedby');
+	control.removeAttribute('aria-invalid');
+	delete control.dataset.fieldMarked;
 }
 
 function findControl(form: HTMLElement, field: string): HTMLElement | null {

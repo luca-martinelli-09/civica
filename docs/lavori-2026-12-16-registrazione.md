@@ -63,6 +63,9 @@ di 200 caratteri ai testi, un rifiuto registrato dopo l'invio che vale più del 
 Corretti dopo: due registrazioni nello stesso istante con la stessa email nuova non danno più errore (la
 seconda usa la scheda della prima), e l'avviso per uno step vuoto nell'editor è nella lingua di chi lo usa.
 
+L'errore sotto un campo ora si toglie appena il campo cambia, senza premere «Avanti», anche se a scriverlo
+è «Calcola».
+
 ## Da sapere
 
 - Chi conosce nome ed email di un altro può inviare una registrazione al posto suo. Dati (solo nei campi

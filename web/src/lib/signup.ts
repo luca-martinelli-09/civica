@@ -94,6 +94,16 @@ export function missingFields(step: SignupStep, form: SignupForm): string[] {
 export const stepWith = (steps: SignupStep[], fields: string[]): number =>
 	steps.findIndex((s) => s.items.some((i) => itemFields(i).some((f) => fields.includes(f))));
 
+/** Il valore di un campo, per confrontarlo con quello di prima. */
+export function fieldValue(form: SignupForm, field: string): string | undefined {
+	const [group, key] = field.split(/\.(.*)/s);
+	const value =
+		group === 'custom' || group === 'consents'
+			? form[group][key]
+			: form.person[field as keyof SignupForm['person']];
+	return JSON.stringify(value);
+}
+
 /** L'`id` del controllo di un campo nella pagina. */
 export const signupControlId = (field: string): string =>
 	field.replace(/^custom\./, 'cf-').replace(/^consents\./, 'consent-');
