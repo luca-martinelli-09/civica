@@ -34126,6 +34126,103 @@
         ]
       }
     },
+    "/portal/family-signup": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "I dati della registrazione che chi accede può aggiungere alla sua scheda; `null` se non ce ne\nsono. Basta l'accesso; la lettura di dati particolari resta nell'audit.",
+        "operationId": "portal_family_signups.show",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PendingSignup"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Aggiunge alla propria scheda i dati della registrazione, solo dove è vuota, e registra i consensi.",
+        "operationId": "portal_family_signups.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PendingSignupAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Aggiunti"
+          },
+          "400": {
+            "description": "`family_signup.replaced`: è arrivata un'altra registrazione, da rivedere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Scarta i dati della registrazione: la scheda resta com'è.",
+        "operationId": "portal_family_signups.destroy",
+        "responses": {
+          "204": {
+            "description": "Scartati"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/issued-documents/{issued_document}/signatures": {
       "post": {
         "tags": [
@@ -36212,6 +36309,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/profile-gaps": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Le persone della famiglia con dati da completare, chi accede per primo. Basta l'accesso.",
+        "operationId": "portal_profile_gaps.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProfileGaps"
+                  }
                 }
               }
             }
@@ -38688,7 +38814,7 @@
         "tags": [
           "portal"
         ],
-        "summary": "Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password\n(o, a chi ha già un account, un link di accesso). I dati oltre a nome, cognome ed email si\nscrivono sulla scheda quando si sceglie la password. Risponde sempre 204, così non rivela chi ha\ngià un account. 404 se l'ente non la consente.",
+        "summary": "Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password\n(o, a chi ha già un account, un link di accesso). I dati oltre a nome, cognome ed email si\nscrivono sulla scheda quando si sceglie la password; chi ha già un account li ritrova nel portale\ne decide se aggiungerli. Risponde sempre 204, così non rivela chi ha\ngià un account. 404 se l'ente non la consente.",
         "operationId": "family_signups.store",
         "requestBody": {
           "content": {
@@ -65370,6 +65496,56 @@
           }
         }
       },
+      "PendingSignup": {
+        "type": "object",
+        "description": "Ciò che si aggiungerebbe alla scheda: solo dove è vuota.",
+        "required": [
+          "sent_at",
+          "person",
+          "fields",
+          "values",
+          "consents"
+        ],
+        "properties": {
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignupNotice"
+            },
+            "description": "Le informative accettate, ancora in vigore e senza un consenso già dato."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalField"
+            }
+          },
+          "person": {
+            "$ref": "#/components/schemas/SignupAdditions"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "values": {
+            "type": "object",
+            "description": "I valori di quei campi, per chiave."
+          }
+        }
+      },
+      "PendingSignupAcceptance": {
+        "type": "object",
+        "required": [
+          "sent_at"
+        ],
+        "properties": {
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "`sent_at` dei dati mostrati: se nel frattempo ne sono arrivati altri, non si scrive niente."
+          }
+        }
+      },
       "Period": {
         "type": "object",
         "required": [
@@ -67994,6 +68170,46 @@
           "mode": {
             "type": "string",
             "description": "`dry_run` (differenze) o `apply`."
+          }
+        }
+      },
+      "ProfileGaps": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "first_name",
+          "fields",
+          "custom",
+          "consents"
+        ],
+        "properties": {
+          "consents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I titoli delle informative obbligatorie senza un consenso, se chi accede lo può dare."
+          },
+          "custom": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I nomi dei campi personalizzati obbligatori vuoti."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignupField"
+            },
+            "description": "Dati anagrafici vuoti fra quelli obbligatori nella registrazione; dei figli non si chiedono\nemail e telefono."
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -71340,6 +71556,90 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "SignupAdditions": {
+        "type": "object",
+        "description": "I dati anagrafici che si aggiungerebbero alla scheda; `null` = niente da aggiungere.",
+        "properties": {
+          "birth_country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "birth_place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "citizenship": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo insieme all'indirizzo."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "province": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sex": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Sex"
+              }
+            ]
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_code": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

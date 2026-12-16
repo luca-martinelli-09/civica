@@ -875,7 +875,7 @@ Colonne `0004` su `account`: `totp_enabled_at timestamp` (verifica attiva), `tot
 
 Con la regola `both` l'iscrizione resta `pending_signature` finché manca la firma del secondo tutore, con promemoria. **14 anni**: `notice.self_consent_min_age` dice da quale età il minore accetta da sé (consenso digitale); il minore può avere un account proprio, il tutore resta per il resto. **18 anni**: le tutele si chiudono (`end_reason = majority`), alla persona si chiede di confermare i consensi dati dal tutore (nuove righe di `consent` con il suo account) e la piattaforma propone il cambio di categoria di socio dal periodo successivo; il pagante ai fini della detrazione resta chi ha pagato.
 
-**`family_signup_request`** · migrazione 0121 — Dati di chi si è registrato dal portale, in attesa che apra il link e scelga la password; poi si scrivono sulla scheda e la riga sparisce. Dopo 30 giorni la cancella il lavoro notturno.
+**`family_signup_request`** · migrazione 0121 — Dati di chi si è registrato dal portale, in attesa che apra il link e scelga la password; poi si scrivono sulla scheda e la riga sparisce. Di chi ha già un account attivo restano finché non li aggiunge o li scarta dal portale. Dopo 30 giorni la cancella il lavoro notturno.
 
 | Campo | Tipo | Descrizione |
 |---|---|---|

@@ -8724,6 +8724,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/family-signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I dati della registrazione che chi accede può aggiungere alla sua scheda; `null` se non ce ne
+         *     sono. Basta l'accesso; la lettura di dati particolari resta nell'audit.
+         */
+        get: operations["portal_family_signups.show"];
+        put?: never;
+        /** Aggiunge alla propria scheda i dati della registrazione, solo dove è vuota, e registra i consensi. */
+        post: operations["portal_family_signups.store"];
+        /** Scarta i dati della registrazione: la scheda resta com'è. */
+        delete: operations["portal_family_signups.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/issued-documents/{issued_document}/signatures": {
         parameters: {
             query?: never;
@@ -9255,6 +9277,23 @@ export interface paths {
         };
         /** Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti. */
         get: operations["portal_register.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/profile-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le persone della famiglia con dati da completare, chi accede per primo. Basta l'accesso. */
+        get: operations["portal_profile_gaps.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9948,7 +9987,8 @@ export interface paths {
         /**
          * Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password
          *     (o, a chi ha già un account, un link di accesso). I dati oltre a nome, cognome ed email si
-         *     scrivono sulla scheda quando si sceglie la password. Risponde sempre 204, così non rivela chi ha
+         *     scrivono sulla scheda quando si sceglie la password; chi ha già un account li ritrova nel portale
+         *     e decide se aggiungerli. Risponde sempre 204, così non rivela chi ha
          *     già un account. 404 se l'ente non la consente.
          */
         post: operations["family_signups.store"];
@@ -18664,6 +18704,24 @@ export interface components {
             /** @description `member` e/o `staff`. */
             reasons: string[];
         };
+        /** @description Ciò che si aggiungerebbe alla scheda: solo dove è vuota. */
+        PendingSignup: {
+            /** @description Le informative accettate, ancora in vigore e senza un consenso già dato. */
+            consents: components["schemas"]["SignupNotice"][];
+            fields: components["schemas"]["PortalField"][];
+            person: components["schemas"]["SignupAdditions"];
+            /** Format: date-time */
+            sent_at: string;
+            /** @description I valori di quei campi, per chiave. */
+            values: Record<string, never>;
+        };
+        PendingSignupAcceptance: {
+            /**
+             * Format: date-time
+             * @description `sent_at` dei dati mostrati: se nel frattempo ne sono arrivati altri, non si scrive niente.
+             */
+            sent_at: string;
+        };
         Period: {
             /** Format: date */
             ends_on: string;
@@ -19513,6 +19571,20 @@ export interface components {
             confirm?: string[];
             /** @description `dry_run` (differenze) o `apply`. */
             mode: string;
+        };
+        ProfileGaps: {
+            /** @description I titoli delle informative obbligatorie senza un consenso, se chi accede lo può dare. */
+            consents: string[];
+            /** @description I nomi dei campi personalizzati obbligatori vuoti. */
+            custom: string[];
+            /**
+             * @description Dati anagrafici vuoti fra quelli obbligatori nella registrazione; dei figli non si chiedono
+             *     email e telefono.
+             */
+            fields: components["schemas"]["SignupField"][];
+            first_name: string;
+            /** Format: uuid */
+            person_id: string;
         };
         ProfileInfo: {
             /**
@@ -20601,6 +20673,23 @@ export interface components {
             /** @description Dove accedere al nuovo back-office. */
             login_url: string;
             slug: string;
+        };
+        /** @description I dati anagrafici che si aggiungerebbero alla scheda; `null` = niente da aggiungere. */
+        SignupAdditions: {
+            birth_country?: string | null;
+            /** Format: date */
+            birth_date?: string | null;
+            birth_place?: string | null;
+            citizenship?: string | null;
+            city?: string | null;
+            /** @description Solo insieme all'indirizzo. */
+            country?: string | null;
+            phone?: string | null;
+            postal_code?: string | null;
+            province?: string | null;
+            sex?: null | components["schemas"]["Sex"];
+            street?: string | null;
+            tax_code?: string | null;
         };
         SignupConsentKind: {
             code: string;
@@ -42779,6 +42868,82 @@ export interface operations {
             };
         };
     };
+    "portal_family_signups.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["PendingSignup"];
+                };
+            };
+        };
+    };
+    "portal_family_signups.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PendingSignupAcceptance"];
+            };
+        };
+        responses: {
+            /** @description Aggiunti */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `family_signup.replaced`: è arrivata un'altra registrazione, da rivedere */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_family_signups.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scartati */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     "portal_issued_document_signatures.store": {
         parameters: {
             query?: never;
@@ -44118,6 +44283,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_profile_gaps.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileGaps"][];
                 };
             };
         };

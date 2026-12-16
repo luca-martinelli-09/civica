@@ -5198,7 +5198,7 @@
 	"signup_family_step": "Passo {step} di {total}",
 	"signup_family_required": "Questo dato è obbligatorio.",
 	"signup_family_required_hint": "* obbligatorio",
-	"signup_family_sent_data": "I dati inseriti si salvano quando apri il link e scegli la password.",
+	"signup_family_sent_data": "I dati inseriti si aggiungono alla tua scheda dopo che hai aperto il link dell'email.",
 	"error_family_signup_required_missing": "Questo dato è obbligatorio.",
 	"error_family_signup_consent_required": "Per registrarti serve questo consenso.",
 	"error_family_signup_adult_only": "Si registra un adulto: i figli si aggiungono dopo, dall'area riservata.",
@@ -5249,5 +5249,17 @@
 	"schedules_edit_hint": "Le lezioni future non ancora registrate si rifanno con i nuovi orari; quelle passate o registrate restano.",
 	"inventory_maintenance_edit": "Modifica la manutenzione",
 	"stocktake_edit": "Modifica il giro",
-	"safeguarding_code_edit": "Correggi il codice"
+	"safeguarding_code_edit": "Correggi il codice",
+	"portal_signup_title": "Hai inviato dei dati con la registrazione del {date}: vuoi aggiungerli alla tua scheda?",
+	"portal_signup_hint": "Si aggiungono solo dove la scheda è vuota. Se non li hai inviati tu, scartali.",
+	"portal_signup_consents": "Consensi che dai",
+	"portal_signup_add": "Aggiungi",
+	"portal_signup_discard": "Scarta",
+	"portal_signup_discard_title": "Scartare i dati della registrazione?",
+	"portal_signup_added": "Dati aggiunti alla tua scheda",
+	"error_family_signup_replaced": "Nel frattempo è arrivata un'altra registrazione: ricontrolla i dati.",
+	"portal_gaps_title": "Mancano alcuni dati",
+	"portal_gaps_consent": "consenso «{title}»",
+	"portal_gaps_complete": "Completa",
+	"portal_gaps_complete_of": "Completa i dati di {name}"
 }

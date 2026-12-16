@@ -91,14 +91,15 @@ use crate::http::handlers::{
     portal_bookings, portal_card_pdfs, portal_cards, portal_conduct, portal_conduct_acceptances,
     portal_consents, portal_contact_points, portal_custom_values, portal_document_files,
     portal_document_requests, portal_documents, portal_engagement_acknowledgements,
-    portal_engagements, portal_enrollments, portal_family, portal_fiscal_documents,
-    portal_issued_document_signatures, portal_issued_documents, portal_lesson_checkins,
-    portal_lessons, portal_loan_requests, portal_notices, portal_offer_notices, portal_offers,
-    portal_payment_options, portal_payments, portal_people, portal_person_documents,
-    portal_person_photos, portal_primary_contact_points, portal_profiles, portal_recoveries,
-    portal_register, portal_safeguarding_reports, portal_tax_summary, practice_types, practices,
-    price_lists, price_rule_catalog, price_rule_previews, price_rules, profile_applications,
-    profiles, project_images, project_statuses, project_tasks, projects, public_access_recoveries,
+    portal_engagements, portal_enrollments, portal_family, portal_family_signups,
+    portal_fiscal_documents, portal_issued_document_signatures, portal_issued_documents,
+    portal_lesson_checkins, portal_lessons, portal_loan_requests, portal_notices,
+    portal_offer_notices, portal_offers, portal_payment_options, portal_payments, portal_people,
+    portal_person_documents, portal_person_photos, portal_primary_contact_points,
+    portal_profile_gaps, portal_profiles, portal_recoveries, portal_register,
+    portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
+    price_rule_catalog, price_rule_previews, price_rules, profile_applications, profiles,
+    project_images, project_statuses, project_tasks, projects, public_access_recoveries,
     public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
     public_cards, public_checkin, public_documents, public_exports, public_offers, public_places,
     public_space_slots, public_tax_codes, public_transparency, public_unsubscribes,
@@ -674,6 +675,11 @@ fn routes_2() -> Api {
         .routes(routes!(payment_voids::store))
         .routes(routes!(donations::store))
         .routes(routes!(portal_family::index))
+        .routes(routes!(
+            portal_family_signups::show,
+            portal_family_signups::store,
+            portal_family_signups::destroy
+        ))
         .routes(routes!(children::store))
         .routes(routes!(co_guardians::store))
         .routes(routes!(portal_people::index))
@@ -691,6 +697,7 @@ fn routes_2() -> Api {
 fn routes_3() -> Api {
     Api::new()
         .routes(routes!(portal_tax_summary::show))
+        .routes(routes!(portal_profile_gaps::index))
         .routes(routes!(portal_profiles::show, portal_profiles::update))
         .routes(routes!(
             portal_custom_values::show,

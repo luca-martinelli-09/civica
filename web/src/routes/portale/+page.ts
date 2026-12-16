@@ -19,7 +19,9 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		engagements,
 		announcements,
 		offers,
-		spaces
+		spaces,
+		signup,
+		gaps
 	] = await Promise.all([
 		details(fetch),
 		api<Schemas['FamilyDocuments']>('/portal/documents', { fetch }),
@@ -31,7 +33,10 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		// il primo piano è un di più: se non risponde, la home resta, senza
 		api<Schemas['PortalAnnouncement'][]>('/portal/announcements', { fetch }).catch(() => []),
 		api<Schemas['PortalOffer'][]>('/portal/offers', { fetch }).catch(() => []),
-		api<Schemas['BookableSpace'][]>('/bookable-spaces?portal=true', { fetch }).catch(() => [])
+		api<Schemas['BookableSpace'][]>('/bookable-spaces?portal=true', { fetch }).catch(() => []),
+		// i dati da aggiungere o da completare sono un di più: se non rispondono, la home resta
+		api<Schemas['PendingSignup'] | null>('/portal/family-signup', { fetch }).catch(() => null),
+		api<Schemas['ProfileGaps'][]>('/portal/profile-gaps', { fetch }).catch(() => [])
 	]);
 	/** I documenti di un tipo, ognuno con la sua persona. */
 	const each = <T>(pick: (d: Schemas['FamilyPersonDocuments']) => T[]) =>
@@ -41,6 +46,8 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		});
 	return {
 		people,
+		signup,
+		gaps,
 		docs: each((d) => d.documents),
 		issued: each((d) => d.issued),
 		register,

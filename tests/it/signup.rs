@@ -448,13 +448,14 @@ async fn i_dati_si_controllano_subito(app: laravel::Application) {
     assert_eq!(signup(&ctx, other).await.status, 204);
     assert_eq!(waiting(&ctx).await, kept);
 
-    // entrata: i dati sono sulla scheda; con l'account attivo non si tiene più niente
+    // entrata: i dati sono sulla scheda; con l'account attivo si tengono solo quelli della stessa
+    // persona, che decide nel portale
     accept(&ctx, &last_link(&ctx, "giulia@example.org").await.unwrap()).await;
     assert!(waiting(&ctx).await.is_empty());
     let other = with(json!({"first_name": "Paolo", "city": "Bussolengo"}));
-    for body in [complete.clone(), other] {
+    for (body, kept) in [(other, 0), (complete.clone(), 1)] {
         assert_eq!(signup(&ctx, body).await.status, 204);
-        assert!(waiting(&ctx).await.is_empty());
+        assert_eq!(waiting(&ctx).await.len(), kept);
     }
     let paolo = ok(call(&ctx, &c, "GET", "/api/persons?q=Paolo", None).await);
     assert_eq!(paolo["items"], json!([]), "nessuna scheda nuova");
@@ -791,7 +792,8 @@ async fn il_codice_fiscale_ritrova_la_scheda_solo_con_la_sua_email(app: laravel:
     assert_eq!(two.len(), 2);
     assert_eq!((two[0].2, two[1].2), (false, true), "i dati al padre");
 
-    // la scheda ha già un account con un'altra email: arriva il link di accesso, non si tiene niente
+    // la scheda ha già un account con un'altra email: arriva il link di accesso, e i dati li propone
+    // il portale
     let body = json!({"first_name": "Ivo", "last_name": "Verdi", "email": "nuova@example.org",
         "tax_code": ivo});
     ok(call(
@@ -805,7 +807,7 @@ async fn il_codice_fiscale_ritrova_la_scheda_solo_con_la_sua_email(app: laravel:
     send("Ivo", "nuova@example.org", &ivo).await;
     assert_eq!(
         cards(&ctx, "nuova@example.org").await,
-        [(senza, Some(ivo.clone()), false)]
+        [(senza, Some(ivo.clone()), true)]
     );
     let link = last_link(&ctx, "ivo@example.org").await.unwrap();
     assert!(link.contains("/accesso?token="), "{link}");
@@ -832,4 +834,227 @@ async fn due_registrazioni_insieme_usano_la_stessa_scheda(app: laravel::Applicat
     assert_eq!(waiting(&ctx).await.len(), 1);
     let found = ok(call(&ctx, &c, "GET", "/api/persons?q=Ada", None).await);
     assert_eq!(found["items"].as_array().unwrap().len(), 1);
+}
+
+#[laravel::test]
+async fn chi_ha_gia_un_account_decide_nel_portale(app: laravel::Application) {
+    const PATH: &str = "/api/portal/family-signup";
+    let ctx = setup(&app).await;
+    let c = admin(&ctx).await;
+    turn_on(&ctx, &c).await;
+    fields(&ctx, &c).await;
+    let banda = entity(&ctx, &c).await;
+    let privacy = notice(&ctx, &c, &banda, "privacy", "1").await;
+    let images = notice(&ctx, &c, &banda, "images", "1").await;
+    let custom = |key: &str| json!({"type": "custom", "key": key, "required": false});
+    let consent = |kind: &str| json!({"type": "consent", "kind": kind, "required": false});
+    ok(save_flow(
+        &ctx,
+        &c,
+        flow(&[
+            field("tax_code", false),
+            field("phone", false),
+            field("address", false),
+            custom("taglia"),
+            custom("allergie"),
+            consent("privacy"),
+            consent("images"),
+        ]),
+    )
+    .await);
+    let laura = |more: Value| {
+        let mut body = json!({"first_name": "Laura", "last_name": "Bianchi",
+            "email": "laura@example.org", "consents": [privacy]});
+        body.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        body
+    };
+    let send = async |more: Value| {
+        let r = signup(&ctx, laura(more)).await;
+        assert_eq!(r.status, 204, "{}", r.body);
+    };
+
+    // la prima volta, senza altri dati che il telefono e un consenso
+    send(json!({"phone": "0451234567"})).await;
+    let me = accept(&ctx, &last_link(&ctx, "laura@example.org").await.unwrap()).await;
+    let shown = async || ok(call(&ctx, &me, "GET", PATH, None).await);
+    let confirm = async |sent_at: &Value| {
+        call(&ctx, &me, "POST", PATH, Some(json!({"sent_at": sent_at}))).await
+    };
+    assert_eq!(shown().await, Value::Null);
+    assert_eq!(public(&ctx, "GET", PATH, None).await.status, 401);
+
+    // di nuovo, con l'account attivo: arriva il link di accesso e la scheda non cambia da sola
+    let full = json!({"tax_code": "BNCLRA85C52L781I", "phone": "3331234567", "street": "Via Roma 1",
+        "city": "Sona", "custom": {"taglia": "L", "allergie": "noci"}, "consents": [privacy, images]});
+    send(full.clone()).await;
+    let link = last_link(&ctx, "laura@example.org").await.unwrap();
+    assert!(link.contains("/accesso?token="), "{link}");
+    let p = shown().await;
+    let added = &p["person"];
+    assert_eq!(added["tax_code"], "BNCLRA85C52L781I", "{p}");
+    assert_eq!(added["birth_date"], "1985-03-12", "dal codice fiscale");
+    assert_eq!(
+        (&added["city"], &added["country"]),
+        (&json!("Sona"), &json!("IT"))
+    );
+    assert_eq!(added["phone"], Value::Null, "sulla scheda c'è già");
+    assert_eq!(p["values"], json!({"taglia": "L", "allergie": "noci"}));
+    assert_eq!(p["fields"].as_array().unwrap().len(), 2);
+    let consents = p["consents"].as_array().unwrap();
+    assert_eq!(consents.len(), 1, "la privacy è già accettata");
+    assert_eq!(consents[0]["id"], json!(images));
+
+    // un'altra persona con la stessa email non sostituisce i dati; un altro account non li vede
+    let other = json!({"first_name": "Piero", "tax_code": null});
+    send(other).await;
+    assert_eq!(shown().await["sent_at"], p["sent_at"]);
+    assert_eq!(ok(call(&ctx, &c, "GET", PATH, None).await), Value::Null);
+
+    // si conferma solo ciò che si è visto
+    send(full.clone()).await;
+    let r = confirm(&p["sent_at"]).await;
+    assert_eq!(
+        (r.status.as_u16(), code(&r)),
+        (400, "family_signup.replaced")
+    );
+    let again = shown().await;
+    assert_eq!(
+        again["person"], p["person"],
+        "niente è stato scritto né tolto"
+    );
+    assert_eq!(confirm(&again["sent_at"]).await.status, 204);
+    assert_eq!(confirm(&again["sent_at"]).await.status, 404);
+    assert_eq!(shown().await, Value::Null);
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let card =
+        async || {
+            tenancy::run(tenant, async || {
+                sql::query(
+                "select p.tax_code, p.phone, p.city, p.custom, p.custom_special_enc is not null,
+                        (select count(*) from consent c where c.person_id = p.id)
+                 from person p where p.email = 'laura@example.org'",
+            )
+            .one::<(Option<String>, Option<String>, Option<String>, Value, bool, i64)>()
+            .await
+            })
+            .await
+            .unwrap()
+        };
+    let written = card().await;
+    assert_eq!(
+        written,
+        (
+            Some("BNCLRA85C52L781I".into()),
+            Some("+390451234567".into()),
+            Some("Sona".into()),
+            json!({"taglia": "L"}),
+            true,
+            2
+        )
+    );
+
+    // niente di nuovo: non si propone; scartati, i dati spariscono e la scheda resta
+    send(full).await;
+    assert_eq!(shown().await, Value::Null);
+    send(json!({"custom": {"taglia": "S"}})).await;
+    assert_eq!(shown().await, Value::Null, "la taglia c'è già");
+    ok(call(&ctx, &me, "DELETE", PATH, None).await);
+    assert!(waiting(&ctx).await.is_empty());
+    assert_eq!(card().await, written);
+
+    // il codice fiscale di un'altra scheda non si promette
+    let ida = json!({"first_name": "Laura", "last_name": "Bianchi", "email": "due@example.org",
+        "consents": [privacy]});
+    assert_eq!(signup(&ctx, ida.clone()).await.status, 204);
+    let two = accept(&ctx, &last_link(&ctx, "due@example.org").await.unwrap()).await;
+    let mut ida = ida;
+    ida["tax_code"] = json!("BNCLRA85C52L781I");
+    assert_eq!(signup(&ctx, ida).await.status, 204);
+    let p = ok(call(&ctx, &two, "GET", PATH, None).await);
+    assert_eq!(p["person"]["tax_code"], Value::Null, "{p}");
+    assert_eq!(p["person"]["sex"], "F");
+}
+
+#[laravel::test]
+async fn il_portale_dice_chi_ha_dati_da_completare(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = admin(&ctx).await;
+    turn_on(&ctx, &c).await;
+    fields(&ctx, &c).await;
+    let banda = entity(&ctx, &c).await;
+    ok(save_flow(
+        &ctx,
+        &c,
+        flow(&[
+            field("tax_code", true),
+            field("phone", true),
+            field("address", true),
+            field("citizenship", false),
+        ]),
+    )
+    .await);
+    let code = tax_code(&ctx, "Ugo", "Verdi", "1980-01-10").await;
+    let me = json!({"first_name": "Ugo", "last_name": "Verdi", "email": "ugo@example.org",
+        "tax_code": code, "phone": "3331234567", "street": "Via Roma 1", "postal_code": "37060",
+        "city": "Sona"});
+    assert_eq!(signup(&ctx, me).await.status, 204);
+    let ugo = accept(&ctx, &last_link(&ctx, "ugo@example.org").await.unwrap()).await;
+    let gaps = async || ok(call(&ctx, &ugo, "GET", "/api/portal/profile-gaps", None).await);
+    assert_eq!(gaps().await, json!([]), "ha tutto");
+
+    // un campo obbligatorio che la famiglia compila, uno interno che non la riguarda, un consenso
+    let catalog = ok(call(&ctx, &c, "GET", "/api/custom-fields", None).await);
+    for (key, portal, class) in [
+        ("interno", "hidden", "common"),
+        ("patente", "edit", "common"),
+        ("diete", "edit", "special"),
+    ] {
+        let body = json!({"group_id": catalog[0]["id"], "key": key, "label": key, "type": "text",
+            "required": true, "portal": portal, "privacy_class": class, "read_roles": ["admin"]});
+        ok(call(&ctx, &c, "POST", "/api/custom-fields", Some(body)).await);
+    }
+    let privacy = notice(&ctx, &c, &banda, "privacy", "1").await;
+    notice(&ctx, &c, &banda, "images", "1").await;
+    let mia = json!({"first_name": "Mia", "last_name": "Verdi", "birth_date": "2018-04-01"});
+    ok(call(&ctx, &ugo, "POST", "/api/portal/children", Some(mia)).await);
+    let g = gaps().await;
+    assert_eq!(g.as_array().unwrap().len(), 2, "{g}");
+    let me = g[0]["person_id"].as_str().unwrap();
+    assert_eq!(g[0]["first_name"], "Ugo");
+    assert_eq!(g[0]["fields"], json!([]));
+    assert_eq!(g[0]["custom"], json!(["patente", "diete"]));
+    assert_eq!(
+        g[0]["consents"],
+        json!(["Testo privacy"]),
+        "le immagini sono facoltative"
+    );
+    assert_eq!(g[1]["first_name"], "Mia");
+    assert_eq!(
+        g[1]["fields"],
+        json!(["tax_code", "address"]),
+        "niente telefono"
+    );
+
+    // compilati e accettati, chi accede sparisce dall'elenco
+    let values = json!({"values": {"patente": "B", "diete": "nessuna"}});
+    let path = format!("/api/portal/people/{me}/custom");
+    ok(call(&ctx, &ugo, "PUT", &path, Some(values)).await);
+    let path = format!("/api/portal/people/{me}/consents");
+    let yes = json!({"notice_id": privacy, "granted": true});
+    ok(call(&ctx, &ugo, "POST", &path, Some(yes)).await);
+    let g = gaps().await;
+    assert_eq!(g.as_array().unwrap().len(), 1, "{g}");
+
+    // chi non può cambiare i dati del figlio non ne vede le mancanze
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        sql::query("update guardianship set can_enroll = false")
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(gaps().await, json!([]));
 }

@@ -5198,7 +5198,7 @@
 	"signup_family_step": "Schritt {step} von {total}",
 	"signup_family_required": "Diese Angabe ist erforderlich.",
 	"signup_family_required_hint": "* erforderlich",
-	"signup_family_sent_data": "Deine Angaben werden gespeichert, sobald du den Link öffnest und das Passwort wählst.",
+	"signup_family_sent_data": "Ihre Angaben werden Ihrem Profil hinzugefügt, nachdem Sie den Link in der E-Mail geöffnet haben.",
 	"error_family_signup_required_missing": "Diese Angabe ist erforderlich.",
 	"error_family_signup_consent_required": "Für die Registrierung ist diese Einwilligung nötig.",
 	"error_family_signup_adult_only": "Registrieren muss sich eine erwachsene Person: Kinder werden danach im Portal hinzugefügt.",
@@ -5249,5 +5249,17 @@
 	"schedules_edit_hint": "Künftige, noch nicht erfasste Stunden werden mit den neuen Zeiten neu angelegt; vergangene oder erfasste bleiben.",
 	"inventory_maintenance_edit": "Wartung bearbeiten",
 	"stocktake_edit": "Rundgang bearbeiten",
-	"safeguarding_code_edit": "Kodex korrigieren"
+	"safeguarding_code_edit": "Kodex korrigieren",
+	"portal_signup_title": "Sie haben bei der Registrierung am {date} Angaben gesendet: Ihrem Profil hinzufügen?",
+	"portal_signup_hint": "Sie werden nur dort ergänzt, wo Ihr Profil leer ist. Falls Sie sie nicht gesendet haben, verwerfen Sie sie.",
+	"portal_signup_consents": "Einwilligungen, die Sie geben",
+	"portal_signup_add": "Hinzufügen",
+	"portal_signup_discard": "Verwerfen",
+	"portal_signup_discard_title": "Angaben der Registrierung verwerfen?",
+	"portal_signup_added": "Angaben zum Profil hinzugefügt",
+	"error_family_signup_replaced": "Inzwischen ist eine weitere Registrierung eingegangen: Prüfen Sie die Angaben erneut.",
+	"portal_gaps_title": "Einige Angaben fehlen",
+	"portal_gaps_consent": "Einwilligung «{title}»",
+	"portal_gaps_complete": "Ergänzen",
+	"portal_gaps_complete_of": "Angaben von {name} ergänzen"
 }

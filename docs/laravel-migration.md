@@ -1619,6 +1619,12 @@ Report in `docs/reports/work-2026-12-16-signup.md`. Migrazione `0121`.
   nome, cognome ed email. Il resto sta cifrato in `family_signup_request` e lo scrive
   `family_signups::apply` quando la persona sceglie la password, solo nei campi vuoti. Ogni parte ha il
   suo savepoint: un errore finisce nel log e non impedisce l'accesso.
+- **Account già attivo**: `POST /public/family-signup` tiene i dati anche per lui, se è la stessa persona,
+  ma `apply` non gira: `GET /portal/family-signup` mostra cosa si aggiungerebbe
+  (`family_signups::additions`), `POST` lo scrive e `DELETE` lo scarta. Il `POST` porta il `sent_at` dei
+  dati mostrati: se nel frattempo un'altra registrazione li ha sostituiti, risponde
+  `family_signup.replaced`.
+- **Dati da completare**: `GET /portal/profile-gaps`, una chiamata per tutta la famiglia. Nessuna migrazione.
 - **Di chi è la scheda**: `families::is_same_person`, usata da `person_for` fra le schede con la stessa
   email e da `may_keep` quando l'email ha già un invito in attesa. Decide il codice fiscale; se manca a
   uno dei due o è `to_verify`, il nome, purché la data di nascita non sia un'altra. Mai il codice senza

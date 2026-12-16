@@ -39,6 +39,26 @@ pub struct PortalField {
     pub editable: bool,
 }
 
+impl PortalField {
+    /// Il campo con le sue voci ([`options`]), da compilare.
+    pub(crate) fn new(f: &FieldDef, options: &HashMap<Uuid, Vec<OptionItem>>) -> Self {
+        Self {
+            id: f.id,
+            key: f.key.clone(),
+            label: f.label.clone(),
+            help: f.help.clone(),
+            field_type: f.field_type,
+            option_list_id: f.option_list_id,
+            required: f.required,
+            options: f
+                .option_list_id
+                .and_then(|l| options.get(&l).cloned())
+                .unwrap_or_default(),
+            editable: true,
+        }
+    }
+}
+
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct PortalFieldGroup {
     pub id: Uuid,
@@ -139,18 +159,8 @@ pub async fn show(
                 .iter()
                 .filter(|f| f.group_id == group_id)
                 .map(|f| PortalField {
-                    id: f.id,
-                    key: f.key.clone(),
-                    label: f.label.clone(),
-                    help: f.help.clone(),
-                    field_type: f.field_type,
-                    option_list_id: f.option_list_id,
-                    required: f.required,
-                    options: f
-                        .option_list_id
-                        .and_then(|l| options.get(&l).cloned())
-                        .unwrap_or_default(),
                     editable: can_edit && f.portal == PortalAccess::Edit,
+                    ..PortalField::new(f, &options)
                 })
                 .collect(),
         })

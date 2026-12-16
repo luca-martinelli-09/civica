@@ -33,12 +33,33 @@ informativa è stata ritirata nel frattempo si salta. I dati mai confermati si c
 | Stessa email e stesso nome, ma un altro codice fiscale | È un'altra persona: scheda nuova |
 | Codice fiscale di una scheda con un'altra email | Quella scheda non si tocca. Nasce una scheda nuova **senza** codice fiscale (è unico nell'ente), e la segreteria unisce il doppione |
 | Email di un invito in attesa | Si rimanda l'invito a quella persona. I dati si tengono solo se il codice fiscale coincide o, se uno dei due manca, nome e cognome |
-| Email di un account attivo, o scheda che ha già un account con un'altra email | Parte solo il link di accesso, nessun dato salvato |
+| Email di un account attivo, o scheda che ha già un account con un'altra email | Parte il link di accesso. Se la persona è la stessa, i dati restano in attesa e il portale chiede se aggiungerli; se è un'altra, non si salva niente |
 
 La pagina risponde sempre allo stesso modo, quindi non rivela chi è già registrato.
 
 **Decisione di Luca: un'email dà un solo accesso.** Il secondo genitore con la stessa email si aggiunge
 come familiare dal portale del primo, o si registra con una sua email. C'è scritto sotto il campo email.
+
+## Chi ha già un account
+
+Branch `registrazione-account-attivo`. Prima i dati di chi aveva già un account si scartavano senza dirlo.
+
+- **Riquadro in Panoramica**, al primo accesso con qualsiasi mezzo e finché non si decide: «Hai inviato
+  dei dati con la registrazione del…: vuoi aggiungerli alla tua scheda?», con l'elenco di ciò che si
+  aggiungerebbe (solo campi vuoti, campi personalizzati, consensi non ancora dati), Aggiungi e Scarta.
+- **Perché si chiede**: chi conosce nome ed email di un altro può registrarsi al posto suo. Se fra la
+  lettura e il clic arriva un'altra registrazione, non si scrive niente e si rivedono i dati nuovi.
+- Un codice fiscale che è già di un'altra scheda non compare nell'elenco, perché non si può scrivere.
+- Se non c'è niente da aggiungere il riquadro non compare; dopo 30 giorni i dati si cancellano.
+- La pagina di registrazione alla fine non nomina più la password: i dati si aggiungono dopo aver
+  aperto il link dell'email.
+
+## Dati da completare
+
+Nella Panoramica un avviso discreto dice a chi della famiglia manca qualcosa, con il collegamento per
+completare. Contano i dati obbligatori del flusso di registrazione (per i figli non email e telefono), i
+campi personalizzati obbligatori che la famiglia compila e i consensi obbligatori non dati. Solo per le
+persone di cui chi accede può cambiare i dati.
 
 ## Differenze dalla specifica
 

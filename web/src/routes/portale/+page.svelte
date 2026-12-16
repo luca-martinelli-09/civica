@@ -30,6 +30,8 @@
 	import FamilyAvatar from './family-avatar.svelte';
 	import FamilySwitch from './family-switch.svelte';
 	import { shown } from './family.svelte.js';
+	import PendingSignupCard from './pending-signup-card.svelte';
+	import ProfileGapsAlert from './profile-gaps-alert.svelte';
 	import { payRates, dues } from './rate.js';
 	import type { PageProps } from './$types';
 
@@ -96,6 +98,7 @@
 			mine
 		).slice(0, 4)
 	);
+	const gaps = $derived(data.gaps.filter((g) => ids.has(g.person_id)));
 	const owed = $derived(open.reduce((s, i) => s + i.left, 0));
 	// per la card della famiglia: quante attività ha in corso ognuno (tutta la famiglia, sempre)
 	const busy = (id: string) =>
@@ -161,6 +164,9 @@
 >
 	{#snippet toolbar()}<FamilySwitch family={data.family} />{/snippet}
 </PageHeader>
+
+{#if data.signup}<PendingSignupCard signup={data.signup} />{/if}
+{#if gaps.length}<ProfileGapsAlert {gaps} />{/if}
 
 {#if data.announcements.length || data.featured.length}
 	<section class="flex flex-col gap-3" aria-labelledby="in-primo-piano">

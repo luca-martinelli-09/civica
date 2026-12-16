@@ -19,7 +19,7 @@
 		columns === 2 ? 'md:grid-cols-[auto_1fr_auto_1fr]' : 'grid-cols-[minmax(7rem,auto)_1fr]'
 	]}
 >
-	{#each items as item (item.label)}
+	{#each items as item, i (i)}
 		<dt class="text-muted-foreground">{item.label}</dt>
 		<dd class="min-w-0 break-words">
 			{#if item.value == null || item.value === ''}

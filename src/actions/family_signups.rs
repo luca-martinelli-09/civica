@@ -1,11 +1,13 @@
 //! I dati della registrazione di una famiglia oltre a nome, cognome ed email: si controllano subito,
 //! si tengono cifrati e si scrivono sulla scheda solo quando la persona apre il link dell'invito e
-//! sceglie la password. Chi conosce nome ed email di un altro può comunque inviarli al posto suo: per
-//! questo la pagina dell'invito dice che i dati e i consensi inviati si salvano lì.
+//! sceglie la password ([`apply`]). Chi un account attivo ce l'ha già li ritrova nel portale e decide
+//! lui se aggiungerli ([`pending`], [`accept`]). Chi conosce nome ed email di un altro può comunque
+//! inviarli al posto suo: per questo la pagina dell'invito dice che i dati e i consensi inviati si
+//! salvano lì, e a chi è già entrato si chiede conferma.
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{Months, NaiveDate};
+use chrono::{DateTime, Months, NaiveDate, Utc};
 use laravel::db::{self, col};
 use laravel::model::update;
 use laravel::time::Timestamp;
@@ -16,14 +18,14 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::actions::consents::{ConsentInput, record_act};
 use crate::actions::custom_fields::{
-    PrivacyClass, check_value, defs, list_items, special_values, write,
+    FieldDef, PrivacyClass, check_value, defs, list_items, special_values, write,
 };
 use crate::actions::data::family_signups as data;
 use crate::actions::persons::{PersonInput, tax_code_taken, validate};
-use crate::actions::signup_flow::{Catalog, SignupField, SignupFlow, SignupItem};
+use crate::actions::signup_flow::{Catalog, SignupField, SignupFlow, SignupItem, SignupNotice};
 use crate::crypto;
 use crate::error::AppError;
-use crate::models::{Account, Consent, Notice, Person};
+use crate::models::{Account, Consent, Notice, Person, Sex};
 use crate::sql::savepoint;
 use crate::support::time::{from_utc, to_naive};
 use crate::tenancy::logged;
@@ -199,7 +201,30 @@ fn inputs(field: SignupField, p: &PersonInput) -> Vec<(&'static str, bool, bool)
     }
 }
 
-fn is_empty(value: &Value) -> bool {
+/// La scheda ha questo dato? Un indirizzo c'è se ha via, CAP e comune.
+pub(crate) fn has_field(person: &Person, field: SignupField) -> bool {
+    let card = PersonInput {
+        first_name: person.first_name.clone(),
+        last_name: person.last_name.clone(),
+        birth_date: person.birth_date,
+        sex: person.sex,
+        tax_code: person.tax_code.clone(),
+        birth_place: person.birth_place.clone(),
+        birth_country: person.birth_country.clone(),
+        citizenship: person.citizenship.clone(),
+        email: person.email.clone(),
+        phone: person.phone.clone(),
+        street: person.street.clone(),
+        postal_code: person.postal_code.clone(),
+        city: person.city.clone(),
+        ..Default::default()
+    };
+    inputs(field, &card)
+        .iter()
+        .all(|(_, filled, needed)| *filled || !needed)
+}
+
+pub(crate) fn is_empty(value: &Value) -> bool {
     match value {
         Value::Null => true,
         Value::String(s) => s.trim().is_empty(),
@@ -233,14 +258,10 @@ pub async fn apply(
     let Some((enc, sent_at)) = data::take(person).await? else {
         return Ok(());
     };
-    let read = async {
-        let plain = crypto::decrypt(&state.master_key, tenant, CONTEXT, &enc).await?;
-        serde_json::from_slice::<Signup>(&plain).map_err(|e| AppError::Internal(e.to_string()))
-    };
     let Some(signup) = logged(
         tenant,
         "registrazione: dati in attesa",
-        read.await.map(Some),
+        read(state, tenant, &enc).await.map(Some),
     ) else {
         return Ok(());
     };
@@ -264,9 +285,165 @@ pub async fn apply(
     Ok(())
 }
 
-/// Riempie solo i campi vuoti della scheda: ciò che la segreteria ha già scritto resta.
-async fn fill_person(id: Uuid, sent: PersonInput) -> Result<(), AppError> {
-    let person = Person::find_or_fail(id).await?;
+async fn read(state: &AppState, tenant: Uuid, enc: &[u8]) -> Result<Signup, AppError> {
+    let plain = crypto::decrypt(&state.master_key, tenant, CONTEXT, enc).await?;
+    serde_json::from_slice(&plain).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// I dati anagrafici che si aggiungerebbero alla scheda; `null` = niente da aggiungere.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct SignupAdditions {
+    pub birth_date: Option<NaiveDate>,
+    pub sex: Option<Sex>,
+    pub birth_place: Option<String>,
+    pub birth_country: Option<String>,
+    pub citizenship: Option<String>,
+    pub tax_code: Option<String>,
+    pub phone: Option<String>,
+    pub street: Option<String>,
+    pub postal_code: Option<String>,
+    pub city: Option<String>,
+    pub province: Option<String>,
+    /// Solo insieme all'indirizzo.
+    pub country: Option<String>,
+}
+
+impl SignupAdditions {
+    fn is_empty(&self) -> bool {
+        self.birth_date.is_none()
+            && self.sex.is_none()
+            && [
+                &self.birth_place,
+                &self.birth_country,
+                &self.citizenship,
+                &self.tax_code,
+                &self.phone,
+                &self.street,
+                &self.postal_code,
+                &self.city,
+                &self.province,
+            ]
+            .iter()
+            .all(|v| v.is_none())
+    }
+}
+
+/// Ciò che una registrazione in attesa aggiungerebbe alla scheda.
+pub struct Pending {
+    pub sent_at: DateTime<Utc>,
+    pub person: SignupAdditions,
+    pub custom: Vec<(FieldDef, Value)>,
+    pub consents: Vec<SignupNotice>,
+}
+
+/// La registrazione in attesa della persona, se aggiungerebbe qualcosa.
+pub async fn pending(
+    state: &AppState,
+    tenant: Uuid,
+    locale: &str,
+    person: Uuid,
+) -> Result<Option<Pending>, AppError> {
+    let Some((enc, sent_at)) = data::waiting(person).await? else {
+        return Ok(None);
+    };
+    let signup = read(state, tenant, &enc).await?;
+    let found = additions(state, tenant, locale, person, signup, sent_at).await?;
+    let empty = found.person.is_empty() && found.custom.is_empty() && found.consents.is_empty();
+    Ok((!empty).then_some(found))
+}
+
+async fn additions(
+    state: &AppState,
+    tenant: Uuid,
+    locale: &str,
+    id: Uuid,
+    sent: Signup,
+    sent_at: DateTime<Utc>,
+) -> Result<Pending, AppError> {
+    let card = Person::find_or_fail(id).await?;
+    let custom = new_custom(state, tenant, locale, &card, sent.custom).await?;
+    let mut consents = vec![];
+    for notice in data::notices(locale).await? {
+        if sent.consents.contains(&notice.id)
+            && can_record(id, notice.id, from_utc(sent_at)).await?
+            && !granted(id, notice.id).await?
+        {
+            consents.push(notice);
+        }
+    }
+    let new = merged(&card, sent.person);
+    let address = new.street != card.street
+        || new.postal_code != card.postal_code
+        || new.city != card.city
+        || new.province != card.province;
+    // un codice che è già di un'altra scheda non si scriverà (`fill_person`)
+    let tax_code = match new.tax_code.filter(|_| card.tax_code.is_none()) {
+        Some(code) => {
+            let taken = Person::query()
+                .filter(Person::tax_code.eq(code.clone()))
+                .exists()
+                .await?;
+            (!taken).then_some(code)
+        }
+        None => None,
+    };
+    Ok(Pending {
+        sent_at,
+        person: SignupAdditions {
+            birth_date: new
+                .birth_date
+                .filter(|_| card.birth_date.is_none())
+                .map(to_naive),
+            sex: new.sex.filter(|_| card.sex.is_none()),
+            birth_place: new.birth_place.filter(|_| card.birth_place.is_none()),
+            birth_country: new.birth_country.filter(|_| card.birth_country.is_none()),
+            citizenship: new.citizenship.filter(|_| card.citizenship.is_none()),
+            tax_code,
+            phone: new.phone.filter(|_| card.phone.is_none()),
+            street: new.street.filter(|_| address),
+            postal_code: new.postal_code.filter(|_| address),
+            city: new.city.filter(|_| address),
+            province: new.province.filter(|_| address),
+            country: new.country.filter(|_| address),
+        },
+        custom,
+        consents,
+    })
+}
+
+/// Aggiunge alla scheda i dati che la persona ha visto e confermato (`sent_at`): se nel frattempo è
+/// arrivata un'altra registrazione, anche di un estraneo, non si scrive niente.
+pub async fn accept(
+    state: &AppState,
+    tenant: Uuid,
+    locale: &str,
+    account: Uuid,
+    person: Uuid,
+    sent_at: Timestamp,
+) -> Result<(), AppError> {
+    let (enc, at) = data::take(person).await?.ok_or(AppError::NotFound)?;
+    if from_utc(at) != sent_at {
+        return Err(refused("family_signup.replaced", vec![]));
+    }
+    let signup = read(state, tenant, &enc).await?;
+    let anagraphic = signup.person.clone();
+    let new = additions(state, tenant, locale, person, signup, at).await?;
+    fill_person(person, anagraphic).await?;
+    write_custom(state, tenant, person, new.custom).await?;
+    for notice in new.consents {
+        consent(person, notice.id, account, sent_at).await?;
+    }
+    Ok(())
+}
+
+/// Toglie la registrazione in attesa senza scrivere niente.
+pub async fn discard(person: Uuid) -> Result<(), AppError> {
+    data::take(person).await?;
+    Ok(())
+}
+
+/// La scheda con i campi vuoti riempiti dai dati inviati: ciò che la segreteria ha già scritto resta.
+fn merged(person: &Person, sent: PersonInput) -> PersonInput {
     // nascita, sesso e codice fiscale devono dire la stessa cosa: se con quelli già scritti non
     // tornano, restano quelli
     let identity = validate(
@@ -318,19 +495,44 @@ async fn fill_person(id: Uuid, sent: PersonInput) -> Result<(), AppError> {
             person.country.clone(),
         )
     };
-    let new_code = person.tax_code.is_none() && tax_code.is_some();
+    PersonInput {
+        first_name: person.first_name.clone(),
+        last_name: person.last_name.clone(),
+        birth_date,
+        sex,
+        tax_code: person.tax_code.clone().or(tax_code),
+        birth_place: person.birth_place.clone().or(sent.birth_place),
+        birth_country: person.birth_country.clone().or(sent.birth_country),
+        citizenship: person.citizenship.clone().or(sent.citizenship),
+        email: person.email.clone(),
+        phone: person.phone.clone().or(sent.phone),
+        street,
+        postal_code,
+        city,
+        province,
+        country: Some(country),
+        preferred_locale: None,
+    }
+}
+
+/// Riempie i campi vuoti della scheda (`merged`).
+async fn fill_person(id: Uuid, sent: PersonInput) -> Result<(), AppError> {
+    let person = Person::find_or_fail(id).await?;
+    let new = merged(&person, sent);
+    let tax_code = new.tax_code.filter(|_| person.tax_code.is_none());
+    let new_code = tax_code.is_some();
     update!(Person::query().filter(Person::id.eq(id)) {
-        birth_date: birth_date,
-        sex: sex,
-        birth_place: person.birth_place.or(sent.birth_place),
-        birth_country: person.birth_country.or(sent.birth_country),
-        citizenship: person.citizenship.or(sent.citizenship),
-        phone: person.phone.or(sent.phone),
-        street: street,
-        postal_code: postal_code,
-        city: city,
-        province: province,
-        country: country,
+        birth_date: new.birth_date,
+        sex: new.sex,
+        birth_place: new.birth_place,
+        birth_country: new.birth_country,
+        citizenship: new.citizenship,
+        phone: new.phone,
+        street: new.street,
+        postal_code: new.postal_code,
+        city: new.city,
+        province: new.province,
+        country: new.country.unwrap_or(person.country),
     })
     .await?;
     if !new_code {
@@ -353,8 +555,6 @@ async fn fill_person(id: Uuid, sent: PersonInput) -> Result<(), AppError> {
     })
 }
 
-/// I campi personalizzati senza un valore, con le definizioni di adesso (nel frattempo l'ente può
-/// aver spento un campo o tolto una voce).
 async fn fill_custom(
     state: &AppState,
     tenant: Uuid,
@@ -362,56 +562,87 @@ async fn fill_custom(
     id: Uuid,
     sent: Map<String, Value>,
 ) -> Result<(), AppError> {
-    if sent.is_empty() {
-        return Ok(());
-    }
     let person = Person::find_or_fail(id).await?;
-    let written = special_values(state, tenant, &person).await?;
-    let (fields, lists) = (defs(locale).await?, list_items().await?);
-    let (mut common, mut special) = (Map::new(), Map::new());
-    for (key, value) in sent {
-        let Some(f) = fields.iter().find(|f| f.key == key && f.active) else {
-            continue;
-        };
-        if !check_value(f, &value, &lists) {
-            continue;
-        }
-        let is_special = f.privacy_class == PrivacyClass::Special;
-        let taken = if is_special {
-            written.contains_key(&key)
-        } else {
-            person.custom.get(&key).is_some()
-        };
-        if !taken {
-            let target = if is_special {
-                &mut special
-            } else {
-                &mut common
-            };
-            target.insert(key, value);
-        }
-    }
-    write(state, tenant, id, common, special).await
+    let new = new_custom(state, tenant, locale, &person, sent).await?;
+    write_custom(state, tenant, id, new).await
 }
 
-/// Il consenso dato con la registrazione, a nome dell'account; un'informativa ritirata nel
-/// frattempo si salta, e così una su cui la persona si è già espressa dopo (per esempio un rifiuto
-/// allo sportello).
+async fn write_custom(
+    state: &AppState,
+    tenant: Uuid,
+    id: Uuid,
+    new: Vec<(FieldDef, Value)>,
+) -> Result<(), AppError> {
+    let (special, common): (Vec<_>, Vec<_>) = new
+        .into_iter()
+        .partition(|(f, _)| f.privacy_class == PrivacyClass::Special);
+    let by_key = |list: Vec<(FieldDef, Value)>| list.into_iter().map(|(f, v)| (f.key, v)).collect();
+    write(state, tenant, id, by_key(common), by_key(special)).await
+}
+
+/// I campi personalizzati inviati che sulla scheda non hanno un valore, con le definizioni di adesso
+/// (nel frattempo l'ente può aver spento un campo o tolto una voce).
+async fn new_custom(
+    state: &AppState,
+    tenant: Uuid,
+    locale: &str,
+    person: &Person,
+    mut sent: Map<String, Value>,
+) -> Result<Vec<(FieldDef, Value)>, AppError> {
+    if sent.is_empty() {
+        return Ok(vec![]);
+    }
+    let written = special_values(state, tenant, person).await?;
+    let lists = list_items().await?;
+    Ok(defs(locale)
+        .await?
+        .into_iter()
+        .filter(|f| f.active)
+        .filter_map(|f| sent.remove(&f.key).map(|v| (f, v)))
+        .filter(|(f, v)| {
+            let taken = match f.privacy_class {
+                PrivacyClass::Special => written.contains_key(&f.key),
+                _ => person.custom.get(&f.key).is_some(),
+            };
+            !taken && check_value(f, v, &lists)
+        })
+        .collect())
+}
+
+/// Il consenso inviato si può ancora registrare? No se l'informativa è stata ritirata nel frattempo,
+/// né se la persona si è già espressa dopo (per esempio un rifiuto allo sportello).
+async fn can_record(person: Uuid, notice: Uuid, sent_at: Timestamp) -> Result<bool, AppError> {
+    let in_force = Notice::find(notice)
+        .await?
+        .is_some_and(|n| n.published_at.is_some() && n.retired_at.is_none());
+    let decided = Consent::query()
+        .filter(Consent::person_id.eq(person) & Consent::notice_id.eq(notice))
+        .filter(Consent::recorded_at.gt(sent_at))
+        .exists()
+        .await?;
+    Ok(in_force && !decided)
+}
+
+/// La persona ha già dato questo consenso e non l'ha revocato.
+async fn granted(person: Uuid, notice: Uuid) -> Result<bool, AppError> {
+    let acts = Consent::query()
+        .filter(Consent::person_id.eq(person) & Consent::notice_id.eq(notice))
+        .get()
+        .await?;
+    Ok(acts
+        .iter()
+        .max_by_key(|c| c.recorded_at)
+        .is_some_and(|c| c.granted))
+}
+
+/// Il consenso dato con la registrazione, a nome dell'account, se si può ancora registrare.
 async fn consent(
     person: Uuid,
     notice_id: Uuid,
     account: Uuid,
     sent_at: Timestamp,
 ) -> Result<(), AppError> {
-    let in_force = Notice::find(notice_id)
-        .await?
-        .is_some_and(|n| n.published_at.is_some() && n.retired_at.is_none());
-    let decided = Consent::query()
-        .filter(Consent::person_id.eq(person) & Consent::notice_id.eq(notice_id))
-        .filter(Consent::recorded_at.gt(sent_at))
-        .exists()
-        .await?;
-    if !in_force || decided {
+    if !can_record(person, notice_id, sent_at).await? {
         return Ok(());
     }
     let act = ConsentInput {

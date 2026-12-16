@@ -124,7 +124,7 @@
 		</PageSection>
 	{/each}
 
-	<ConsentsCard profile={p} />
+	<div id="consensi" class="scroll-mt-20"><ConsentsCard profile={p} /></div>
 
 	{#if self}
 		<AccessCard me={data.me} profile={p} />

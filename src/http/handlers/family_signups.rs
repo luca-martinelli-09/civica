@@ -1,7 +1,8 @@
 //! La registrazione delle famiglie dal portale: se l'ente lo consente, chi non ha un account si
 //! registra da solo e riceve il link per scegliere la password, lo stesso degli inviti, che prova
 //! anche che l'email è sua. Oltre a nome, cognome ed email i dati sono quelli del flusso dell'ente
-//! (`actions::signup_flow`) e si scrivono sulla scheda solo con quel link (`actions::family_signups`).
+//! (`actions::signup_flow`) e si scrivono sulla scheda solo con quel link (`actions::family_signups`);
+//! a chi un account ce l'ha già li propone il portale (`portal_family_signups`).
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
@@ -161,18 +162,8 @@ pub async fn show(tenant: Tenant) -> laravel::Result<Json<PublicSignup>> {
                 let f = catalog.field(&key)?;
                 PublicSignupItem::Custom {
                     definition: PortalField {
-                        id: f.id,
-                        key,
-                        label: f.label.clone(),
-                        help: f.help.clone(),
-                        field_type: f.field_type,
-                        option_list_id: f.option_list_id,
                         required,
-                        options: f
-                            .option_list_id
-                            .and_then(|l| options.get(&l).cloned())
-                            .unwrap_or_default(),
-                        editable: true,
+                        ..PortalField::new(f, &options)
                     },
                 }
             }
@@ -194,7 +185,8 @@ pub async fn show(tenant: Tenant) -> laravel::Result<Json<PublicSignup>> {
 
 /// Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password
 /// (o, a chi ha già un account, un link di accesso). I dati oltre a nome, cognome ed email si
-/// scrivono sulla scheda quando si sceglie la password. Risponde sempre 204, così non rivela chi ha
+/// scrivono sulla scheda quando si sceglie la password; chi ha già un account li ritrova nel portale
+/// e decide se aggiungerli. Risponde sempre 204, così non rivela chi ha
 /// già un account. 404 se l'ente non la consente.
 #[utoipa::path(post, path = "/public/family-signup", tag = "portal", request_body = FamilySignup,
     responses((status = 204), (status = 400, body = ErrorBody, description = "`person.name_required`, `person.email_invalid`, `person.phone_invalid`, `person.country_invalid`, `person.tax_code_invalid`, `person.tax_code_mismatch`; con i campi in `fields` (`custom.<chiave>`, `consents.<informativa>`): `family_signup.required_missing`, `family_signup.consent_required`, `family_signup.adult_only`, `family_signup.field_unexpected`, `custom.value_invalid`"),
@@ -220,34 +212,32 @@ pub async fn store(
     lock_email(tenant.id, &email).await?;
     let account = Account::query().filter(email_is(&email)).first().await?;
     let person = match account {
-        Some(a) if a.status == "active" => {
-            remind(&tenant, a.id, &origin).await?;
-            return Ok(NoContent);
-        }
         // account sospeso o chiuso: decide la segreteria
-        Some(a) if a.status != "invited" => return Ok(NoContent),
+        Some(a) if a.status != "active" && a.status != "invited" => return Ok(NoContent),
         Some(a) => a.person_id,
         None => person_for(&signup.person).await?,
     };
-    // la sua scheda può avere già un account attivo con un'altra email
-    if let Some(a) = account_of(person).await?
-        && a.status == "active"
-    {
-        remind(&tenant, a.id, &origin).await?;
-        return Ok(NoContent);
-    }
-    if may_keep(person, &signup.person).await? {
+    // la sua scheda può avere già un account con un'altra email
+    let account = account_of(person).await?;
+    if may_keep(person, account.as_ref(), &signup.person).await? {
         keep(&state, tenant.id, person, &signup).await?;
     }
-    invite_person(&tenant, person, &email, &origin).await?;
+    match account {
+        Some(a) if a.status == "active" => remind(&tenant, a.id, &origin).await?,
+        _ => {
+            invite_person(&tenant, person, &email, &origin).await?;
+        }
+    }
     Ok(NoContent)
 }
 
-/// I dati si tengono per chi non è ancora entrato ed è quella persona: con un'email di famiglia
-/// l'invito in attesa può essere di un altro, e i dati non sono i suoi.
-async fn may_keep(person: Uuid, sent: &PersonInput) -> laravel::Result<bool> {
-    let waiting = account_of(person)
-        .await?
-        .is_none_or(|a| a.status == "invited");
-    Ok(waiting && is_same_person(&Person::find_or_fail(person).await?, sent))
+/// I dati si tengono solo per quella persona: con un'email di famiglia l'account, o l'invito in
+/// attesa, può essere di un altro, e i dati non sono i suoi.
+async fn may_keep(
+    person: Uuid,
+    account: Option<&Account>,
+    sent: &PersonInput,
+) -> laravel::Result<bool> {
+    let open = account.is_none_or(|a| a.status == "active" || a.status == "invited");
+    Ok(open && is_same_person(&Person::find_or_fail(person).await?, sent))
 }

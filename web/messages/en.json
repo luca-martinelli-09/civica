@@ -5198,7 +5198,7 @@
 	"signup_family_step": "Step {step} of {total}",
 	"signup_family_required": "This is required.",
 	"signup_family_required_hint": "* required",
-	"signup_family_sent_data": "The details you entered are saved when you open the link and choose your password.",
+	"signup_family_sent_data": "The details you entered are added to your record after you open the link in the email.",
 	"error_family_signup_required_missing": "This is required.",
 	"error_family_signup_consent_required": "This consent is needed to sign up.",
 	"error_family_signup_adult_only": "An adult must sign up: children are added later, from the portal.",
@@ -5249,5 +5249,17 @@
 	"schedules_edit_hint": "Future lessons not yet recorded are redone with the new times; past or recorded ones stay.",
 	"inventory_maintenance_edit": "Edit maintenance",
 	"stocktake_edit": "Edit round",
-	"safeguarding_code_edit": "Correct the code"
+	"safeguarding_code_edit": "Correct the code",
+	"portal_signup_title": "You sent some details when you registered on {date}: add them to your record?",
+	"portal_signup_hint": "They are added only where your record is empty. If you did not send them, discard them.",
+	"portal_signup_consents": "Consents you give",
+	"portal_signup_add": "Add",
+	"portal_signup_discard": "Discard",
+	"portal_signup_discard_title": "Discard the registration details?",
+	"portal_signup_added": "Details added to your record",
+	"error_family_signup_replaced": "Another registration has arrived in the meantime: check the details again.",
+	"portal_gaps_title": "Some details are missing",
+	"portal_gaps_consent": "consent “{title}”",
+	"portal_gaps_complete": "Complete",
+	"portal_gaps_complete_of": "Complete {name}'s details"
 }

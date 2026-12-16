@@ -79,6 +79,17 @@ pub async fn keep(person: Uuid, payload: Vec<u8>) -> laravel::Result<()> {
     Ok(())
 }
 
+/// I dati in attesa della persona e quando li ha inviati; restano in attesa.
+pub async fn waiting(person: Uuid) -> laravel::Result<Option<(Vec<u8>, DateTime<Utc>)>> {
+    // SQL: `at time zone`, per leggere l'istante in UTC
+    crate::sql::query(
+        "select payload_enc, created_at at time zone 'UTC' from family_signup_request where person_id = $1",
+    )
+    .bind(person)
+    .optional()
+    .await
+}
+
 /// I dati in attesa della persona e quando li ha inviati; escono dall'attesa.
 pub async fn take(person: Uuid) -> laravel::Result<Option<(Vec<u8>, DateTime<Utc>)>> {
     // SQL: `delete … returning`
