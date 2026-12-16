@@ -4414,7 +4414,7 @@
 	"oauth_area_bookings_hint": "Spazi, prenotazioni, inventario e prestiti",
 	"oauth_area_accounting_hint": "Movimenti, incassi, rate, fatture, cassa",
 	"oauth_area_documents_hint": "Documenti, modelli, avvisi",
-	"oauth_area_exports_hint": "Esportazioni, query, importazioni",
+	"oauth_area_exports_hint": "Elenchi pronti, esportazioni, query, importazioni",
 	"oauth_area_settings_hint": "Account, ruoli, configurazione dell'ente",
 	"nav_sent_emails": "Email inviate",
 	"perm_email_log_manage": "Email inviate: vederle, ritentarle, annullarle e rinviarle",

@@ -4414,7 +4414,7 @@
 	"oauth_area_bookings_hint": "Räume, Buchungen, Inventar und Ausleihen",
 	"oauth_area_accounting_hint": "Bewegungen, Zahlungen, Raten, Rechnungen, Kasse",
 	"oauth_area_documents_hint": "Dokumente, Vorlagen, Mitteilungen",
-	"oauth_area_exports_hint": "Exporte, Abfragen, Importe",
+	"oauth_area_exports_hint": "Fertige Listen, Exporte, Abfragen, Importe",
 	"oauth_area_settings_hint": "Konten, Rollen, Einstellungen der Körperschaft",
 	"nav_sent_emails": "Gesendete E-Mails",
 	"perm_email_log_manage": "Gesendete E-Mails: ansehen, erneut versuchen, stornieren und erneut senden",
