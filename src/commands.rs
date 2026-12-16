@@ -161,6 +161,27 @@ pub async fn backup_all(
     Ok(0)
 }
 
+/// Converte in richieste OData le esportazioni salvate col codice di un elenco, in ogni ente; si può
+/// rilanciare. Per tornare indietro: `docs/migrazione-laravel.md`, «Esportazioni».
+#[command("exports:to-queries")]
+pub async fn exports_to_queries(console: &mut Console) -> laravel::Result<()> {
+    // SQL: tabella della piattaforma, connessione del proprietario
+    let tenants: Vec<(uuid::Uuid, String)> = crate::sql::owner()?
+        .query("select id, slug from platform.tenant order by slug")
+        .all()
+        .await?;
+    for (id, slug) in tenants {
+        let (done, left) = tenancy::run(id, crate::actions::exports::to_queries).await?;
+        if done + left.len() > 0 {
+            console.info(format!("{slug}: {done} convertite, {} no", left.len()));
+        }
+        for (name, why) in left {
+            console.line(format!("  {name}: {why}"));
+        }
+    }
+    Ok(())
+}
+
 /// Crea in ogni ente le liste predefinite che mancano (`actions::tenant_defaults`), nella sua
 /// lingua: per gli enti nati prima che si creassero alla registrazione. Si può rilanciare.
 #[command("tenants:defaults")]

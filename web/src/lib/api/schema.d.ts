@@ -4892,6 +4892,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/memberships/lapse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registra in blocco la decadenza (o un altro stato manuale che chiude il rapporto) dei soci
+         *     scelti, con la delibera del consiglio: come dalla scheda del socio, uno per uno. Tutto o
+         *     niente: un socio senza quello stato fra le regole annulla l'operazione.
+         *     Permesso `membership.status_set`.
+         */
+        post: operations["lapsing_memberships.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/memberships/lapsing": {
         parameters: {
             query?: never;
@@ -15650,6 +15672,19 @@ export interface components {
             person_id: string;
             person_name: string;
         };
+        Lapse: {
+            /** @description Stato manuale che chiude il rapporto (es. `lapsed`). */
+            code: string;
+            /** @description Delibera del consiglio. */
+            decision_ref: string;
+            /**
+             * Format: date
+             * @description Giorno della cessazione; assente = oggi.
+             */
+            ended_on?: string | null;
+            membership_ids: string[];
+            reason: string;
+        };
         LeaveInput: {
             /**
              * Format: date
@@ -15778,6 +15813,11 @@ export interface components {
             filters: string[];
             /** @description Nome in italiano; l'interfaccia lo traduce dal codice. */
             label: string;
+            /**
+             * @description La richiesta OData dell'elenco, senza i filtri da scegliere (un periodo obbligatorio è l'anno
+             *     in corso): si passa a `/queries/preview` e `/queries/file`, o si modifica.
+             */
+            q: string;
             required: string[];
         };
         ListPreview: {
@@ -15790,6 +15830,8 @@ export interface components {
              * @description Righe per pagina.
              */
             per_page: number;
+            /** @description La richiesta OData con le scelte fatte: si apre nel costruttore o si salva. */
+            q: string;
             /** @description Le righe della pagina, già cercate, ordinate e con le colonne scelte. */
             rows: string[][];
             /** @description Quante righe ha il file. */
@@ -19137,14 +19179,22 @@ export interface components {
             entity: string;
             filter?: Record<string, never> | null;
             orderby: Record<string, never>[];
-            /** @description Percorsi delle colonne (`lastName`, `offer/section/name`). */
-            select: string[][];
+            /** @description Testo cercato nelle colonne scelte e nei campi principali dell'insieme. */
+            search?: string | null;
+            /** @description Le colonne, in ordine; anche quelle calcolate, col loro nome (se no vanno in fondo). */
+            select: components["schemas"]["QueryColumn"][];
             /** Format: int32 */
             top?: number | null;
         };
         QueryCode: {
             label: string;
             value: string;
+        };
+        QueryColumn: {
+            /** @description L'intestazione scelta; senza, quella del catalogo. */
+            name?: string | null;
+            /** @description Percorso del campo (`lastName`, `offer/section/name`) o nome di una colonna calcolata. */
+            path: string[];
         };
         QueryEntity: {
             fields: components["schemas"]["QueryField"][];
@@ -19158,7 +19208,7 @@ export interface components {
             kind: components["schemas"]["QueryKind"];
             label: string;
             name: string;
-            /** @description I codici ammessi, se il campo ha un elenco chiuso. */
+            /** @description I valori fra cui scegliere, se il campo ha un elenco chiuso o indica una riga dell'ente. */
             values: components["schemas"]["QueryCode"][];
         };
         /** @enum {string} */
@@ -31713,7 +31763,7 @@ export interface operations {
                 volunteer_engagements?: boolean;
                 /** @description RASD: solo le righe già comunicate (sì) o ancora da comunicare (no). */
                 notified?: boolean;
-                /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
+                /** @description Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco. */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
                 columns?: string;
@@ -31790,7 +31840,7 @@ export interface operations {
                 volunteer_engagements?: boolean;
                 /** @description RASD: solo le righe già comunicate (sì) o ancora da comunicare (no). */
                 notified?: boolean;
-                /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
+                /** @description Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco. */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
                 columns?: string;
@@ -32535,6 +32585,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComingOfAge"][];
+                };
+            };
+        };
+    };
+    "lapsing_memberships.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Lapse"];
+            };
+        };
+        responses: {
+            /** @description Registrata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `membership.resolution_required`, `membership.invalid`: stato che non chiude il rapporto, sconosciuto o motivo mancante */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

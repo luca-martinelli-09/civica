@@ -6,7 +6,7 @@ use laravel::prelude::Inject;
 use serde_json::json;
 
 use crate::AppState;
-use crate::actions::odata::{self, MAX_ROWS};
+use crate::actions::odata;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::list_files::FileQuery;
@@ -24,7 +24,7 @@ pub async fn show(
     Query(p): Query<QueryText>,
     Query(f): Query<FileQuery>,
 ) -> laravel::Result<Response> {
-    let out = odata::run(&p.q, current.id, MAX_ROWS).await?;
+    let out = odata::run_all(&p.q, current.id).await?;
     crate::actions::data::queries::log_export(
         current.id,
         json!({"query": p.q, "rows": out.table.rows.len()}),

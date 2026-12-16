@@ -14,17 +14,21 @@
 	import { date as day, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { categoryName } from '#lib/membership.js';
+	import Choice from '#lib/components/app/choice.svelte';
 
 	/** Strumenti per il consiglio: ratifiche delle ammissioni al pagamento e morosità proposta. */
 	let {
 		toRatify,
 		lapsing,
+		ending,
 		comingOfAge,
 		types,
 		onopen
 	}: {
 		toRatify: Schemas['Member'][];
 		lapsing: Schemas['Member'][];
+		/** Gli stati manuali che chiudono il rapporto (la decadenza per prima). */
+		ending: { value: string; label: string; lapse: boolean }[];
 		comingOfAge: Schemas['ComingOfAge'][];
 		types: Schemas['MembershipType'][];
 		onopen: (id: string) => void;
@@ -62,6 +66,32 @@
 		}).then(() => {
 			selected = [];
 			ref = '';
+		});
+	// la decadenza dei selezionati fra gli scaduti: stato, delibera, motivo e data nella finestra
+	let lapseSelected = $state<string[]>([]);
+	let lapsingOpen = $state(false);
+	let lapse = $state({ code: '', reason: '', ref: '', on: today() });
+	function openLapse() {
+		lapse = {
+			code: (ending.find((e) => e.lapse) ?? ending[0])?.value ?? '',
+			reason: m.lapse_default_reason(),
+			ref: '',
+			on: today()
+		};
+		lapsingOpen = true;
+	}
+	const lapseSubmit = () =>
+		api('/memberships/lapse', {
+			method: 'POST',
+			body: {
+				membership_ids: lapseSelected,
+				code: lapse.code,
+				reason: lapse.reason,
+				decision_ref: lapse.ref,
+				ended_on: lapse.on
+			} satisfies Schemas['Lapse']
+		}).then(() => {
+			lapseSelected = [];
 		});
 	const ratifyColumns: Column<Schemas['Member']>[] = [
 		{ label: m.council_col_number(), cell: ratifyNumber, from: 'lg' },
@@ -161,8 +191,47 @@
 			name={(s) => `${s.last_name} ${s.first_name}`}
 			label={m.lapsing_title()}
 			columns={lapsingColumns}
+			bind:selected={lapseSelected}
 		/>
+		<SelectionBar
+			count={lapseSelected.length}
+			label={m.bulk_selected({ count: lapseSelected.length })}
+			onclear={() => (lapseSelected = [])}
+		>
+			<Button size="sm" disabled={ending.length === 0} onclick={openLapse}
+				>{m.lapse_submit()}</Button
+			>
+		</SelectionBar>
 	</PageSection>
+
+	<FormDialog
+		bind:open={lapsingOpen}
+		title={m.lapse_submit()}
+		description={m.bulk_selected({ count: lapseSelected.length })}
+		submitLabel={m.lapse_submit()}
+		onsubmit={lapseSubmit}
+	>
+		{#if ending.length > 1}
+			<Field.Field>
+				<Field.FieldLabel for="lapse-status">{m.members_status()}</Field.FieldLabel>
+				<Choice id="lapse-status" items={ending} bind:value={lapse.code} />
+			</Field.Field>
+		{/if}
+		<div class="grid gap-3 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="lapse-ref">{m.apps_ref()}</Field.FieldLabel>
+				<Input id="lapse-ref" required bind:value={lapse.ref} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="lapse-on">{m.lapse_ended_on()}</Field.FieldLabel>
+				<DatePicker id="lapse-on" bind:value={lapse.on} />
+			</Field.Field>
+		</div>
+		<Field.Field>
+			<Field.FieldLabel for="lapse-reason">{m.members_reason()}</Field.FieldLabel>
+			<Input id="lapse-reason" required bind:value={lapse.reason} />
+		</Field.Field>
+	</FormDialog>
 {/if}
 
 {#if comingOfAge.length > 0}

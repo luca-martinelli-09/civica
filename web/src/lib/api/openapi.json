@@ -17282,7 +17282,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).",
+            "description": "Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco.",
             "required": false,
             "schema": {
               "type": "string"
@@ -17573,7 +17573,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).",
+            "description": "Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco.",
             "required": false,
             "schema": {
               "type": "string"
@@ -18929,6 +18929,45 @@
                   "items": {
                     "$ref": "#/components/schemas/ComingOfAge"
                   }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/memberships/lapse": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Registra in blocco la decadenza (o un altro stato manuale che chiude il rapporto) dei soci\nscelti, con la delibera del consiglio: come dalla scheda del socio, uno per uno. Tutto o\nniente: un socio senza quello stato fra le regole annulla l'operazione.\nPermesso `membership.status_set`.",
+        "operationId": "lapsing_memberships.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lapse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Registrata"
+          },
+          "400": {
+            "description": "`membership.resolution_required`, `membership.invalid`: stato che non chiude il rapporto, sconosciuto o motivo mancante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -54391,6 +54430,43 @@
           }
         }
       },
+      "Lapse": {
+        "type": "object",
+        "required": [
+          "membership_ids",
+          "code",
+          "reason",
+          "decision_ref"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stato manuale che chiude il rapporto (es. `lapsed`)."
+          },
+          "decision_ref": {
+            "type": "string",
+            "description": "Delibera del consiglio."
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Giorno della cessazione; assente = oggi."
+          },
+          "membership_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "LeaveInput": {
         "type": "object",
         "required": [
@@ -54725,7 +54801,8 @@
           "code",
           "label",
           "filters",
-          "required"
+          "required",
+          "q"
         ],
         "properties": {
           "code": {
@@ -54740,6 +54817,10 @@
           "label": {
             "type": "string",
             "description": "Nome in italiano; l'interfaccia lo traduce dal codice."
+          },
+          "q": {
+            "type": "string",
+            "description": "La richiesta OData dell'elenco, senza i filtri da scegliere (un periodo obbligatorio è l'anno\nin corso): si passa a `/queries/preview` e `/queries/file`, o si modifica."
           },
           "required": {
             "type": "array",
@@ -54756,7 +54837,8 @@
           "headers",
           "rows",
           "per_page",
-          "total"
+          "total",
+          "q"
         ],
         "properties": {
           "all_headers": {
@@ -54778,6 +54860,10 @@
             "format": "int32",
             "description": "Righe per pagina.",
             "minimum": 0
+          },
+          "q": {
+            "type": "string",
+            "description": "La richiesta OData con le scelte fatte: si apre nel costruttore o si salva."
           },
           "rows": {
             "type": "array",
@@ -64866,15 +64952,19 @@
               "type": "object"
             }
           },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Testo cercato nelle colonne scelte e nei campi principali dell'insieme."
+          },
           "select": {
             "type": "array",
             "items": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
+              "$ref": "#/components/schemas/QueryColumn"
             },
-            "description": "Percorsi delle colonne (`lastName`, `offer/section/name`)."
+            "description": "Le colonne, in ordine; anche quelle calcolate, col loro nome (se no vanno in fondo)."
           },
           "top": {
             "type": [
@@ -64898,6 +64988,28 @@
           },
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "QueryColumn": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'intestazione scelta; senza, quella del catalogo."
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Percorso del campo (`lastName`, `offer/section/name`) o nome di una colonna calcolata."
           }
         }
       },
@@ -64958,7 +65070,7 @@
             "items": {
               "$ref": "#/components/schemas/QueryCode"
             },
-            "description": "I codici ammessi, se il campo ha un elenco chiuso."
+            "description": "I valori fra cui scegliere, se il campo ha un elenco chiuso o indica una riga dell'ente."
           }
         }
       },

@@ -2,11 +2,14 @@
 //! colonne, i filtri, le colonne calcolate sui collegamenti e l'ordine. La stessa richiesta la
 //! scrive il costruttore della pagina Esportazioni, una persona a mano o un assistente via MCP.
 //! Gira nella transazione dell'ente con la portata dell'account (RLS), controlla i permessi di ogni
-//! insieme toccato e non tocca mai i dati particolari, che il catalogo non ha.
+//! insieme toccato; i dati particolari dei campi personalizzati non ci sono, e il registro infortuni
+//! vuole il suo permesso.
 
 pub mod catalog;
-mod compile;
+pub(crate) mod compile;
+pub mod dynamic;
 pub mod parse;
+mod sets;
 
 use sqlx::Row;
 use uuid::Uuid;
@@ -24,12 +27,33 @@ pub struct Outcome {
     pub query: Query,
 }
 
+/// I campi decisi dall'ente, se la richiesta ne nomina.
+async fn fields(text: &str, account: Uuid) -> Result<Vec<dynamic::DynamicField>, AppError> {
+    if text.contains("custom/") || text.contains("answers/") {
+        dynamic::load(account).await
+    } else {
+        Ok(vec![])
+    }
+}
+
 /// Controlla una richiesta senza eseguirla: forma, campi e permessi dell'account.
 pub async fn check(text: &str, account: Uuid) -> Result<(Query, Vec<String>), AppError> {
     let query = parse(text)?;
-    let compiled = compile::compile(&query, 1)?;
+    let compiled = compile::compile(&query, &fields(text, account).await?, 1, 0)?;
     allowed(&compiled.permissions, account).await?;
     Ok((query, compiled.headers))
+}
+
+/// Tutte le righe della richiesta, per un file: oltre il tetto è un errore, mai un file tagliato.
+pub async fn run_all(text: &str, account: Uuid) -> Result<Outcome, AppError> {
+    let out = run(text, account, MAX_ROWS, 0).await?;
+    if out.total > out.table.rows.len() {
+        return Err(AppError::ExportInvalid(format!(
+            "{} righe, al massimo {MAX_ROWS}: restringi i filtri",
+            out.total
+        )));
+    }
+    Ok(out)
 }
 
 async fn allowed(permissions: &[&'static str], account: Uuid) -> Result<(), AppError> {
@@ -56,10 +80,11 @@ fn cell(text: Option<String>, kind: Kind) -> Cell {
     }
 }
 
-/// Esegue la richiesta per l'account (che deve avere i permessi di ogni insieme toccato).
-pub async fn run(text: &str, account: Uuid, limit: u32) -> Result<Outcome, AppError> {
+/// Esegue la richiesta per l'account (che deve avere i permessi di ogni insieme toccato): `limit`
+/// righe dopo le prime `offset`.
+pub async fn run(text: &str, account: Uuid, limit: u32, offset: u32) -> Result<Outcome, AppError> {
     let query = parse(text)?;
-    let c = compile::compile(&query, limit)?;
+    let c = compile::compile(&query, &fields(text, account).await?, limit, offset)?;
     allowed(&c.permissions, account).await?;
     // un tetto al tempo: le sottoquery su enti grandi non devono tenere la connessione
     // SQL: impostazioni di sessione: `current_setting`/`set_config` locali alla transazione
@@ -87,6 +112,12 @@ pub async fn run(text: &str, account: Uuid, limit: u32) -> Result<Outcome, AppEr
         .bind(previous)
         .select()
         .await?;
+    // oltre l'ultima pagina non c'è una riga che porti il totale
+    if rows.is_empty() && offset > 0 {
+        let mut first = Box::pin(run(text, account, 1, 0)).await?;
+        first.table.rows.clear();
+        return Ok(first);
+    }
     let total = rows
         .first()
         .and_then(|r| r.try_get::<i64, _>("total").ok())
@@ -108,7 +139,7 @@ pub async fn run(text: &str, account: Uuid, limit: u32) -> Result<Outcome, AppEr
                             c.codes[i]
                                 .iter()
                                 .find(|(code, _)| *code == t)
-                                .map_or(t, |(_, label)| (*label).into())
+                                .map_or(t, |(_, label)| label.clone())
                         });
                         cell(text, *k)
                     })

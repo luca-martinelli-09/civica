@@ -39,7 +39,7 @@ pub async fn show(
     Query(p): Query<QueryText>,
 ) -> laravel::Result<Json<QueryPreview>> {
     let limit = p.rows.unwrap_or(50).clamp(1, 1000);
-    let out = odata::run(&p.q, current.id, limit).await?;
+    let out = odata::run(&p.q, current.id, limit, 0).await?;
     Ok(Json(QueryPreview {
         query: out.query,
         total: out.total,

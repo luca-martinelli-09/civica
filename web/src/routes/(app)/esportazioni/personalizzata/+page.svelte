@@ -98,7 +98,15 @@
 		{ value: 'max', label: m.qx_func_max },
 		{ value: 'average', label: m.qx_func_average }
 	];
-	const label = (path: string) => own.find((f) => f.value === path)?.label ?? path;
+	const label = (path: string) =>
+		form.names[path] ?? own.find((f) => f.value === path)?.label ?? path;
+	// il nuovo nome di una colonna calcolata vale anche dove è scelta e ordinata
+	function rename(i: number, name: string) {
+		const [from, to] = [alias(form.compute[i].alias), alias(name)];
+		form.compute[i].alias = name;
+		form.select = form.select.map((k) => (k === from ? to : k));
+		form.orderby = form.orderby.map((o) => (o.key === from ? { ...o, key: to } : o));
+	}
 	const sortKeys = $derived([
 		...own.map((f) => ({ value: f.value, label: f.label })),
 		...form.compute
@@ -256,9 +264,7 @@
 					class="max-w-md"
 					placeholder={m.qx_add_column()}
 					aria-label={m.qx_add_column()}
-					items={own
-						.filter((f) => !form.select.includes(f.value))
-						.map((f) => ({ value: f.value, label: f.label }))}
+					items={sortKeys.filter((f) => !form.select.includes(f.value))}
 					value=""
 					onchange={(v) => v && (form.select = [...form.select, v])}
 				/>
@@ -276,6 +282,10 @@
 						{m.qx_add_condition()}
 					</Button>
 				{/snippet}
+				<Field.Field class="max-w-sm">
+					<Field.FieldLabel for="qx-search">{m.qx_search()}</Field.FieldLabel>
+					<Input id="qx-search" type="search" bind:value={form.search} />
+				</Field.Field>
 				{#if form.where.length}
 					<Conditions id="qx-where" fields={own} bind:list={form.where} add={false} />
 				{/if}
@@ -385,7 +395,8 @@
 							<Input
 								aria-label={m.qx_column_name()}
 								placeholder={m.qx_column_name()}
-								bind:value={form.compute[i].alias}
+								value={c.alias}
+								oninput={(e) => rename(i, e.currentTarget.value)}
 							/>
 							<Button
 								variant="ghost"

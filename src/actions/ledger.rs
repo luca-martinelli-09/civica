@@ -21,7 +21,7 @@ pub(crate) fn invalid(why: impl Into<String>) -> AppError {
 }
 
 /// Ogni movimento della prima nota, prima dei filtri. `$1` è la lingua.
-const MOVEMENTS: &str = "with mv as (
+pub(crate) const MOVEMENTS: &str = "with mv as (
     select 'payment' as source, p.id as source_id, p.legal_entity_id, p.received_on as day, p.method,
            p.amount_cents, false as transfer, p.cash_account_id as account_id, p.id as payment_id,
            coalesce(pp.first_name || ' ' || pp.last_name, po.name) as counterpart,
@@ -88,7 +88,8 @@ select m.source, m.source_id, m.legal_entity_id, ca.id as cash_account_id, ca.na
        m.amount_cents, m.transfer, m.counterpart, m.person_id, m.party_id, m.description,
        pn.nature, coalesce(m.section_name, pn.sections) as sections,
        cc.id as cost_center_id, cc.name as cost_center_name,
-       coalesce(tg.tags, '{}') as tags, coalesce(tg.tag_ids, '{}') as tag_ids, tg.report_lines
+       coalesce(tg.tags, '{}') as tags, coalesce(tg.tag_ids, '{}') as tag_ids, tg.report_lines,
+       pn.category_codes
 from mv m
 left join lateral (
     select a.id, a.name from cash_account a
@@ -242,7 +243,7 @@ pub(crate) fn one_of(value: Option<&str>, allowed: &[&str]) -> laravel::Result<(
 }
 
 /// Le origini dei movimenti, come `Movement.source`.
-const SOURCES: &[&str] = &[
+pub(crate) const SOURCES: &[&str] = &[
     "payment",
     "payment_fee",
     "refund",

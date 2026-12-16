@@ -48,7 +48,6 @@
 	import { cn } from '#lib/utils.js';
 	import Columns from './columns.svelte';
 	import { BOOL_KEYS, CENTS_KEYS, LIST_KEYS, type ListKey } from './keys.js';
-	import { PRESETS } from './presets.js';
 	import Templates from './templates.svelte';
 	import type { PageProps } from './$types';
 
@@ -295,13 +294,12 @@
 	}
 	async function save() {
 		if (!data.list) return;
-		const { columns, ...filters } = data.query;
 		const body = {
 			name: form.name,
-			dataset: data.list.code,
-			columns: columns ? columns.split('|') : (data.preview.table?.all_headers ?? []),
-			// lo schema descrive i filtri come oggetto libero
-			filters: filters as Record<string, never>,
+			// l'elenco con le scelte fatte è una richiesta, come quelle del costruttore
+			dataset: 'query',
+			columns: [],
+			filters: { q: data.preview.table?.q } as unknown as Record<string, never>,
 			format: form.format,
 			schedule_day: form.day || null,
 			recipients: form.recipients
@@ -318,6 +316,7 @@
 	}
 
 	function open(t: Schemas['ExportTemplate']) {
+		// un elenco col suo codice arriva solo da un archivio di prima delle richieste
 		if (t.dataset === 'query') {
 			const url = `${resolve('/(app)/esportazioni/personalizzata')}?modello=${t.id}`;
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
@@ -342,13 +341,15 @@
 	]);
 	const current = $derived(data.view || data.list?.code || '');
 
-	// l'esportazione personalizzata da zero o dalla richiesta di un elenco preimpostato; prima
-	// l'elenco aperto, poi gli altri nell'ordine del catalogo
+	// l'esportazione personalizzata da zero o dalla richiesta di un elenco: prima quello aperto, con
+	// le scelte fatte, poi gli altri nell'ordine del catalogo
 	const presets = $derived(
 		data.lists
-			.map((l) => l.code)
-			.filter((c) => PRESETS[c])
-			.sort((a, b) => Number(b === data.list?.code) - Number(a === data.list?.code))
+			.map((l) => ({
+				code: l.code,
+				q: (l.code === data.list?.code && data.preview.table?.q) || l.q
+			}))
+			.sort((a, b) => Number(b.code === data.list?.code) - Number(a.code === data.list?.code))
 	);
 	const custom = (q?: string) =>
 		`${resolve('/(app)/esportazioni/personalizzata')}${q ? `?${new URLSearchParams({ q })}` : ''}`;
@@ -381,11 +382,11 @@
 				<DropdownMenu.Separator />
 				<DropdownMenu.Group>
 					<DropdownMenu.GroupHeading>{m.qx_from_list()}</DropdownMenu.GroupHeading>
-					{#each presets as code (code)}
+					{#each presets as { code, q } (code)}
 						<DropdownMenu.Item>
 							{#snippet child({ props })}
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- custom() usa resolve() -->
-								<a {...props} href={custom(PRESETS[code])}>{listName(code)}</a>
+								<a {...props} href={custom(q)}>{listName(code)}</a>
 							{/snippet}
 						</DropdownMenu.Item>
 					{/each}
@@ -495,8 +496,15 @@
 						<Columns3Icon data-icon="inline-start" />
 						{m.exp_columns_and_sort()}
 					</Button>
+					{#if data.preview.table}
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- custom() usa resolve() -->
+						<Button size="sm" variant="outline" href={custom(data.preview.table.q)}>
+							<SlidersHorizontalIcon data-icon="inline-start" />
+							{m.qx_open()}
+						</Button>
+					{/if}
 					{#if data.exports}
-						<Button size="sm" variant="outline" onclick={startSave}>
+						<Button size="sm" variant="outline" disabled={!data.preview.table} onclick={startSave}>
 							<SaveIcon data-icon="inline-start" />
 							{opened ? m.exp_update() : m.exp_save()}
 						</Button>

@@ -1,21 +1,18 @@
-//! Il catalogo degli elenchi da scaricare (persone, soci, prima nota, detrazioni…), ognuno con i
-//! suoi filtri. Ogni elenco si costruisce come lo costruiva la sua pagina, poi qui si cerca un testo
-//! in tutte le colonne, si ordina per una colonna e si tengono le colonne scelte, nell'ordine
-//! scelto. Le colonne si riconoscono dall'intestazione. Lo usano le esportazioni dalla pagina degli
-//! elenchi e quelle salvate (`exports`).
-
-use std::cmp::Ordering;
+//! Il catalogo degli elenchi pronti (persone, soci, prima nota, detrazioni…). Un elenco è una
+//! richiesta OData già scritta (`odata`): l'insieme di partenza, le colonne con la loro intestazione,
+//! le condizioni fisse e l'ordine. I suoi filtri, la ricerca, l'ordine e le colonne scelte
+//! diventano pezzi della stessa richiesta, che il costruttore apre e modifica.
 
 use chrono::{Datelike, NaiveDate};
 use serde::Serialize;
-use sqlx::Row;
 use uuid::Uuid;
 
-use crate::auth::CurrentAccount;
+use crate::actions::odata::catalog::{Dynamic, entity};
+use crate::actions::odata::dynamic::{self, DynamicField};
 use crate::error::AppError;
 use crate::permissions::{INJURY_MANAGE, LEDGER_MANAGE, PAYMENT_RECORD, PERSON_READ};
 use crate::support::time::to_naive;
-use crate::tabular::{Cell, Table};
+use crate::tabular::Cell;
 
 /// I filtri di tutti gli elenchi: ognuno usa i suoi (`ListInfo.filters`).
 #[laravel::query]
@@ -60,7 +57,7 @@ pub struct ListParams {
     pub volunteer_engagements: Option<bool>,
     /// RASD: solo le righe già comunicate (sì) o ancora da comunicare (no).
     pub notified: Option<bool>,
-    /// Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).
+    /// Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco.
     pub q: Option<String>,
     /// Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte.
     pub columns: Option<String>,
@@ -81,50 +78,190 @@ pub(crate) struct List {
     /// per il RASD `notified` (sì/no).
     pub(crate) filters: &'static [&'static str],
     pub(crate) required: &'static [&'static str],
+    /// Nome del file, senza data.
+    pub(crate) file: &'static str,
+    /// Registro da conservare: il PDF esce in PDF/A-2b.
+    pub(crate) archival: bool,
+    /// L'insieme di partenza.
+    root: &'static str,
+    /// Le condizioni che ci sono sempre.
+    keep: &'static [&'static str],
+    /// Intestazione e percorso; con `=` davanti un'espressione, dove `{rows}` sono le righe
+    /// collegate (`rows`) che passano i filtri.
+    columns: &'static [(&'static str, &'static str)],
+    order: &'static str,
+    /// Il collegamento a più righe su cui cadono i filtri di ente e periodo, invece che sull'insieme.
+    rows: &'static str,
+    /// I campi decisi dall'ente, in fondo alle colonne.
+    dynamic: Option<Dynamic>,
 }
+
+const BASE: List = List {
+    code: "",
+    label: "",
+    permission: PERSON_READ,
+    filters: &[],
+    required: &[],
+    file: "",
+    archival: false,
+    root: "",
+    keep: &[],
+    columns: &[],
+    order: "",
+    rows: "",
+    dynamic: None,
+};
 
 pub(crate) const LISTS: &[List] = &[
     List {
         code: "people",
         label: "Persone",
-        permission: PERSON_READ,
-        filters: &[],
-        required: &[],
+        file: "persone",
+        root: "persons",
+        keep: &["archived eq false"],
+        columns: &[
+            ("Cognome", "lastName"),
+            ("Nome", "firstName"),
+            ("Codice fiscale", "taxCode"),
+            ("Data di nascita", "birthDate"),
+            ("Sesso", "sex"),
+            ("Luogo di nascita", "birthPlace"),
+            ("Cittadinanza", "citizenship"),
+            ("Email", "email"),
+            ("Telefono", "phone"),
+            ("Indirizzo", "street"),
+            ("CAP", "postalCode"),
+            ("Comune", "city"),
+            ("Provincia", "province"),
+            ("Paese", "country"),
+        ],
+        order: "lastName,firstName",
+        dynamic: Some(Dynamic::Person),
+        ..BASE
     },
     List {
         code: "parties",
         label: "Anagrafica (persone e organizzazioni)",
-        permission: PERSON_READ,
-        filters: &[],
-        required: &[],
+        file: "anagrafica",
+        root: "parties",
+        keep: &["archived eq false"],
+        columns: &[
+            ("Tipo", "kind"),
+            ("Nome", "name"),
+            ("Codice fiscale", "taxCode"),
+            ("Partita IVA", "vatNumber"),
+            ("Email", "email"),
+            ("Telefono", "phone"),
+            ("Indirizzo", "address"),
+            ("Nascita", "birthDate"),
+            ("Socio", "member"),
+            ("Inserito il", "createdOn"),
+        ],
+        order: "name",
+        ..BASE
     },
+    // soci persone ed enti: per un ente il nome sta in «Cognome»
     List {
         code: "members",
         label: "Soci attivi",
-        permission: PERSON_READ,
         filters: &["legal_entity"],
-        required: &[],
+        file: "soci",
+        root: "memberships",
+        keep: &["active eq true", "inTrash eq false"],
+        columns: &[
+            ("Tipo", "holderKind"),
+            ("Cognome", "holderLastName"),
+            ("Nome", "person/firstName"),
+            ("Codice fiscale", "holderTaxCode"),
+            ("Partita IVA", "organization/vatNumber"),
+            ("Nascita", "person/birthDate"),
+            ("Comune", "person/city"),
+            ("Email", "holderEmail"),
+            ("Rappresentante", "representative"),
+            ("Numero socio", "number"),
+            ("Categoria", "category"),
+            ("Ammesso il", "admittedOn"),
+            ("Ente", "legalEntity/name"),
+        ],
+        order: "holderLastName,person/firstName",
+        ..BASE
     },
     List {
         code: "members_book",
         label: "Libro soci",
-        permission: PERSON_READ,
         filters: &["legal_entity"],
         required: &["legal_entity"],
+        file: "libro-soci",
+        archival: true,
+        root: "memberships",
+        columns: &[
+            ("N.", "number"),
+            ("Cognome o ente", "holderLastName"),
+            ("Nome", "person/firstName"),
+            ("Codice fiscale", "holderFiscalId"),
+            ("Nascita", "person/birthDate"),
+            ("Ammissione", "admission"),
+            ("Delibera", "admissionRef"),
+            ("Categoria", "category"),
+            ("Cessazione", "endedOn"),
+            ("Causale", "endReason"),
+            ("Rappresentante dell'ente", "representative"),
+        ],
+        order: "number",
+        ..BASE
     },
+    // chi ha il posto: attivi, in prova o sospesi, quelli che l'assicurazione copre
     List {
         code: "enrolled",
         label: "Iscritti",
-        permission: PERSON_READ,
         filters: &["section", "season"],
-        required: &[],
+        file: "iscritti",
+        root: "enrollments",
+        keep: &["attending eq true", "person/inTrash eq false"],
+        columns: &[
+            ("Cognome", "person/lastName"),
+            ("Nome", "person/firstName"),
+            ("Codice fiscale", "person/taxCode"),
+            ("Nascita", "person/birthDate"),
+            ("Comune", "person/city"),
+            ("Email", "person/email"),
+            ("Attività", "offer/name"),
+            ("Sezione", "offer/section/name"),
+            ("Stagione", "offer/season/code"),
+            ("Stato", "status"),
+            ("Iscritto il", "enrolledOn"),
+        ],
+        order: "offer/section/name,offer/name,person/lastName,person/firstName",
+        ..BASE
     },
     List {
         code: "cards",
         label: "Tessere per ente di affiliazione",
-        permission: PERSON_READ,
         filters: &["affiliation_body", "season"],
         required: &["affiliation_body"],
+        file: "tessere",
+        root: "cards",
+        keep: &["person/inTrash eq false"],
+        columns: &[
+            ("Cognome", "person/lastName"),
+            ("Nome", "person/firstName"),
+            ("Codice fiscale", "person/taxCode"),
+            ("Sesso", "person/sex"),
+            ("Data di nascita", "person/birthDate"),
+            ("Luogo di nascita", "person/birthPlace"),
+            ("Cittadinanza", "person/citizenship"),
+            ("Indirizzo", "person/street"),
+            ("CAP", "person/postalCode"),
+            ("Comune", "person/city"),
+            ("Provincia", "person/province"),
+            ("Email", "person/email"),
+            ("Numero tessera", "number"),
+            ("Tipo tessera", "type"),
+            ("Dal", "validFrom"),
+            ("Al", "validTo"),
+        ],
+        order: "person/lastName,person/firstName",
+        ..BASE
     },
     List {
         code: "movements",
@@ -145,14 +282,46 @@ pub(crate) const LISTS: &[List] = &[
             "matched",
             "has_document",
         ],
-        required: &[],
+        file: "prima-nota",
+        root: "movements",
+        columns: &[
+            ("Data", "day"),
+            ("Conto", "account"),
+            ("Metodo", "method"),
+            ("Entrate", "inflow"),
+            ("Uscite", "outflow"),
+            ("Giroconto", "transfer"),
+            ("Controparte", "counterpart"),
+            ("Descrizione", "description"),
+            ("Natura dell'entrata", "nature"),
+            ("Sezione", "sections"),
+            ("Centro di costo", "costCenterName"),
+            ("Tag", "tagNames"),
+            ("Voce modello D", "reportLines"),
+            ("Origine", "source"),
+        ],
+        order: "day",
+        ..BASE
     },
     List {
         code: "deductions",
         label: "Detrazioni",
-        permission: PERSON_READ,
         filters: &["year", "legal_entity"],
-        required: &[],
+        file: "detrazioni",
+        root: "taxDeductions",
+        columns: &[
+            ("Pagante", "payer"),
+            ("Codice fiscale pagante", "payerTaxCode"),
+            ("Beneficiario", "beneficiary"),
+            ("Codice fiscale beneficiario", "beneficiaryTaxCode"),
+            ("Detrazione", "rule"),
+            ("Riferimento", "legalRef"),
+            ("Pagato", "paid"),
+            ("Detraibile", "deductible"),
+            ("Ricevute", "receipts"),
+        ],
+        order: "payer,beneficiary,ruleCode",
+        ..BASE
     },
     List {
         code: "section_revenue",
@@ -160,6 +329,16 @@ pub(crate) const LISTS: &[List] = &[
         permission: PAYMENT_RECORD,
         filters: &["legal_entity", "period"],
         required: &["legal_entity", "period"],
+        file: "incassi-per-sezione",
+        root: "revenueSections",
+        columns: &[
+            ("Sezione", "name"),
+            ("Codice", "code"),
+            ("Incassato", "={rows}/aggregate(amount with sum)"),
+        ],
+        order: "noSection desc,code",
+        rows: "revenues",
+        ..BASE
     },
     List {
         code: "fiscal_documents",
@@ -167,6 +346,26 @@ pub(crate) const LISTS: &[List] = &[
         permission: PAYMENT_RECORD,
         filters: &["legal_entity", "period"],
         required: &["period"],
+        file: "documenti-fiscali",
+        root: "fiscalDocuments",
+        columns: &[
+            ("Entità", "legalEntity/name"),
+            ("Tipo", "kind"),
+            ("Serie", "series"),
+            ("Numero", "number"),
+            ("Data", "issuedOn"),
+            ("Intestatario", "recipient"),
+            ("Codice fiscale", "taxCode"),
+            ("Partita IVA", "vatNumber"),
+            ("Descrizione", "description"),
+            ("Pagamento", "method"),
+            ("Imponibile", "taxable"),
+            ("IVA", "vat"),
+            ("Totale", "total"),
+            ("Riferito a", "relatedTo"),
+        ],
+        order: "legalEntity/name,year,kind,series,progressive",
+        ..BASE
     },
     List {
         code: "fiscal_series",
@@ -174,18 +373,52 @@ pub(crate) const LISTS: &[List] = &[
         permission: PAYMENT_RECORD,
         filters: &["legal_entity", "period"],
         required: &["period"],
+        file: "serie-documenti-fiscali",
+        root: "fiscalSeries",
+        columns: &[
+            ("Entità", "legalEntity/name"),
+            ("Tipo", "kind"),
+            ("Serie", "series"),
+            ("Anno", "year"),
+            ("Dal numero", "={rows}/aggregate(progressive with min)"),
+            ("Al numero", "={rows}/aggregate(progressive with max)"),
+            ("Documenti", "={rows}/$count"),
+            ("Totale", "={rows}/aggregate(total with sum)"),
+            ("Primo numero dell'anno", "startsAt"),
+            ("Numeri mancanti", "missing"),
+            ("Date non in ordine", "outOfOrder"),
+        ],
+        order: "legalEntity/name,year,kind,series",
+        rows: "documents",
+        ..BASE
     },
     List {
         code: "relationships",
         label: "Rapporti",
-        permission: PERSON_READ,
         filters: &[
             "relationship_type",
             "section",
             "period",
             "volunteer_engagements",
         ],
-        required: &[],
+        file: "rapporti",
+        root: "relationships",
+        keep: &["person/inTrash eq false"],
+        columns: &[
+            ("Cognome", "person/lastName"),
+            ("Nome", "person/firstName"),
+            ("Codice fiscale", "person/taxCode"),
+            ("Nascita", "person/birthDate"),
+            ("Residenza", "person/residence"),
+            ("Rapporto", "kind"),
+            ("Sezione", "sectionName"),
+            ("Dal", "validFrom"),
+            ("Al", "validTo"),
+            ("Note", "note"),
+        ],
+        order: "person/lastName,person/firstName,validFrom",
+        dynamic: Some(Dynamic::Relationship),
+        ..BASE
     },
     List {
         code: "bookings",
@@ -193,36 +426,118 @@ pub(crate) const LISTS: &[List] = &[
         permission: PAYMENT_RECORD,
         filters: &["space", "period"],
         required: &["space", "period"],
+        file: "prenotazioni",
+        root: "bookings",
+        keep: &["standing eq true"],
+        columns: &[
+            ("Data", "date"),
+            ("Inizio", "startTime"),
+            ("Fine", "endTime"),
+            ("Chi prenota", "personName"),
+            ("Persone", "partySize"),
+            ("Tariffe", "rates"),
+            ("Stato", "status"),
+            ("Importo", "amount"),
+        ],
+        order: "date,startTime",
+        ..BASE
     },
     List {
         code: "rasd_cards",
         label: "RASD: tesserati",
-        permission: PERSON_READ,
         filters: &["season", "notified"],
-        required: &[],
+        file: "rasd-tesserati",
+        root: "cards",
+        keep: &["person/inTrash eq false"],
+        columns: &[
+            ("Codice fiscale", "person/taxCode"),
+            ("Cognome", "person/lastName"),
+            ("Nome", "person/firstName"),
+            ("Data di nascita", "person/birthDate"),
+            ("Organismo", "affiliationBody/name"),
+            ("Tipo tessera", "type"),
+            ("Codice tessera", "number"),
+            ("Data emissione", "validFrom"),
+            ("Data scadenza", "validTo"),
+            ("Comunicato il", "rasdNotifiedOn"),
+        ],
+        order: "person/lastName,person/firstName,validFrom desc",
+        ..BASE
     },
+    // senza i dati sportivi non è un'attività da comunicare
     List {
         code: "rasd_activities",
         label: "RASD: attività",
-        permission: PERSON_READ,
         filters: &["season", "notified"],
-        required: &[],
+        file: "rasd-attivita",
+        root: "offers",
+        keep: &["rasd eq true", "status ne 'draft'"],
+        columns: &[
+            ("Organismo", "rasdBody"),
+            ("Tipo attività", "rasdKind"),
+            ("Denominazione", "name"),
+            ("Livello", "rasdLevel"),
+            ("Data inizio", "periodFrom"),
+            ("Data fine", "periodTo"),
+            ("Discipline", "rasdDisciplines"),
+            ("Società organizzatrice", "section/legalEntity/name"),
+            ("Luogo", "rasdPlace"),
+            ("Numero partecipanti", "participants"),
+            ("Comunicato il", "rasdNotifiedOn"),
+        ],
+        order: "periodFrom desc,name",
+        ..BASE
     },
     List {
         code: "rasd_workers",
         label: "RASD: collaboratori",
-        permission: PERSON_READ,
         filters: &["season", "notified"],
-        required: &[],
+        file: "rasd-collaboratori",
+        root: "engagements",
+        keep: &["person/inTrash eq false"],
+        columns: &[
+            ("Codice fiscale", "person/taxCode"),
+            ("Cognome", "person/lastName"),
+            ("Nome", "person/firstName"),
+            ("Inquadramento", "classification"),
+            ("Mansione", "role"),
+            ("Sezione", "sectionName"),
+            ("Data inizio", "validFrom"),
+            ("Data fine", "validTo"),
+            ("Compenso", "ratePer"),
+            ("Importo", "rateAmount"),
+            ("Comunicato il", "rasdNotifiedOn"),
+        ],
+        order: "person/lastName,person/firstName,validFrom desc",
+        ..BASE
     },
     List {
         code: "injuries",
         label: "Registro infortuni",
         permission: INJURY_MANAGE,
         filters: &["period"],
-        required: &[],
+        file: "registro-infortuni",
+        root: "injuries",
+        columns: &[
+            ("Data", "occurredOn"),
+            ("Ora", "occurredTime"),
+            ("Persona", "personName"),
+            ("Attività", "activity"),
+            ("Luogo", "place"),
+            ("Descrizione", "description"),
+            ("Polizza", "policy"),
+            ("Denuncia", "claimStatus"),
+            ("Numero pratica", "claimNumber"),
+            ("Denunciato il", "claimedOn"),
+            ("Note", "note"),
+        ],
+        order: "occurredOn desc,occurredTime desc",
+        ..BASE
     },
 ];
+
+/// Le origini e le direzioni dei movimenti ammesse nei filtri.
+const DIRECTIONS: &[&str] = &["in", "out", "transfer"];
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::ExportInvalid(why.into())
@@ -236,17 +551,18 @@ pub(crate) fn info(code: &str) -> Result<&'static List, AppError> {
         .ok_or_else(|| invalid("elenco"))
 }
 
-/// L'elenco costruito con i suoi filtri, senza ricerca, ordine e scelta delle colonne. `current`
-/// manca quando lo prepara il worker: allora le persone escono senza campi personalizzati.
-pub(crate) async fn build(
-    current: Option<&CurrentAccount>,
-    locale: &str,
-    code: &str,
+/// Un elenco con i filtri scelti: la richiesta OData e tutte le intestazioni fra cui scegliere.
+pub(crate) struct Request {
+    pub q: String,
+    pub headers: Vec<String>,
+}
+
+/// La richiesta di un elenco per l'account (i campi personalizzati sono quelli che può leggere).
+pub(crate) async fn request(
+    list: &List,
+    account: Uuid,
     p: &ListParams,
-) -> Result<Table, AppError> {
-    let list = info(code)?;
-    // l'elenco dice al web quali filtri chiedere; ogni lista li ricontrolla anche dove li usa
-    let required = |r: &str| invalid(format!("filtro obbligatorio: {r}"));
+) -> Result<Request, AppError> {
     for r in list.required {
         let missing = match *r {
             "legal_entity" => p.legal_entity_id.is_none(),
@@ -256,295 +572,320 @@ pub(crate) async fn build(
             _ => false,
         };
         if missing {
-            return Err(required(r));
+            return Err(invalid(format!("filtro obbligatorio: {r}")));
         }
     }
-    let last_year = crate::tenancy::today().await?.year() - 1;
-    let (from, to) = (p.from.map(to_naive), p.to.map(to_naive));
-    match code {
-        "people" => {
-            crate::actions::person_io::people_table(current, locale, Some("*"), None, None).await
+    let fields = match (list.dynamic, p.space_id) {
+        (Some(_), _) => dynamic::load(account).await?,
+        _ => vec![],
+    };
+    let form = match p.space_id {
+        Some(space) if list.code == "bookings" => Some(booking_form(space).await?),
+        _ => None,
+    };
+    compose(
+        list,
+        &fields,
+        form.as_ref(),
+        p,
+        crate::tenancy::today().await?,
+    )
+}
+
+/// La richiesta di partenza di ogni elenco, senza filtri scelti: il periodo obbligatorio è l'anno in
+/// corso, le detrazioni sono dell'anno scorso.
+pub(crate) fn ready(
+    list: &List,
+    fields: &[DynamicField],
+    today: NaiveDate,
+) -> Result<String, AppError> {
+    let day =
+        |m, d| NaiveDate::from_ymd_opt(today.year(), m, d).map(crate::support::time::from_naive);
+    let p = if list.required.contains(&"period") {
+        ListParams {
+            from: day(1, 1),
+            to: day(12, 31),
+            ..Default::default()
         }
-        "parties" => parties_table().await,
-        "members" | "enrolled" => scoped(code, p).await,
-        "members_book" => {
-            crate::actions::memberships::members_book_table(
-                locale,
-                p.legal_entity_id.ok_or_else(|| required("legal_entity"))?,
-                None,
-            )
-            .await
-        }
-        "cards" => {
-            crate::actions::affiliations::cards_table(
-                locale,
-                p.affiliation_body_id
-                    .ok_or_else(|| required("affiliation_body"))?,
-                p.season_id,
-            )
-            .await
-        }
-        "movements" => {
-            let q = crate::actions::ledger::MovementQuery {
-                from: p.from,
-                to: p.to,
-                legal_entity_id: p.legal_entity_id,
-                cash_account_id: p.cash_account_id,
-                tag_id: p.tag_id,
-                cost_center_id: p.cost_center_id,
-                source: p.source.clone(),
-                direction: p.direction.clone(),
-                method: p.method.clone(),
-                party_id: p.party_id,
-                category: p.category.clone(),
-                amount_min: p.amount_min,
-                amount_max: p.amount_max,
-                matched: p.matched,
-                has_document: p.has_document,
-                q: p.q.clone(),
-                // l'ordine della pagina della prima nota; un'intestazione la ordina `shape`
-                sort: p.sort.clone().filter(|s| {
-                    !crate::actions::ledger::MOVEMENT_HEADERS.contains(&s.trim_start_matches('-'))
-                }),
-                ..Default::default()
-            };
-            crate::actions::ledger::movements_table(locale, &q).await
-        }
-        "deductions" => {
-            crate::actions::fiscal::tax_summary_table(
-                locale,
-                p.year.unwrap_or(last_year),
-                p.legal_entity_id,
-            )
-            .await
-        }
-        "section_revenue" => {
-            crate::actions::section_revenue::revenue_table(
-                locale,
-                p.legal_entity_id.ok_or_else(|| required("legal_entity"))?,
-                from.ok_or_else(|| required("period"))?,
-                to.ok_or_else(|| required("period"))?,
-            )
-            .await
-        }
-        "fiscal_documents" | "fiscal_series" => {
-            let from = from.ok_or_else(|| required("period"))?;
-            let to = to.ok_or_else(|| required("period"))?;
-            if code == "fiscal_series" {
-                crate::actions::fiscal_register::series_table(p.legal_entity_id, from, to).await
-            } else {
-                crate::actions::fiscal_register::documents_table(p.legal_entity_id, from, to).await
+    } else {
+        ListParams::default()
+    };
+    Ok(compose(list, fields, None, &p, today)?.q)
+}
+
+async fn booking_form(space: Uuid) -> Result<crate::forms::ParticipationForm, AppError> {
+    let space = crate::models::Space::find(space)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    serde_json::from_value(space.booking_form).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Un testo fra apici.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "''"))
+}
+
+/// Una colonna dell'elenco: intestazione, espressione, e se è calcolata.
+struct Column {
+    header: String,
+    expr: String,
+    computed: bool,
+}
+
+fn compose(
+    list: &List,
+    fields: &[DynamicField],
+    form: Option<&crate::forms::ParticipationForm>,
+    p: &ListParams,
+    today: NaiveDate,
+) -> Result<Request, AppError> {
+    // con i partecipanti, una riga per partecipante: la prenotazione sta nel collegamento
+    let attendees = form.is_some_and(|f| f.attendees);
+    let (root, up) = if attendees {
+        ("bookingParticipants", "booking/")
+    } else {
+        (list.root, "")
+    };
+    let (mut filter, linked) = conditions(list, p, today)?;
+    let rows = if linked.is_empty() {
+        list.rows.to_owned()
+    } else {
+        format!("{}/$filter({})", list.rows, linked.join(" and "))
+    };
+    if !list.rows.is_empty() {
+        let any: Vec<String> = linked.iter().map(|c| format!("x/{c}")).collect();
+        filter.push(if any.is_empty() {
+            format!("{}/any()", list.rows)
+        } else {
+            format!("{}/any(x: {})", list.rows, any.join(" and "))
+        });
+    }
+    let mut columns: Vec<Column> = list
+        .columns
+        .iter()
+        .map(|(header, path)| Column {
+            header: (*header).to_owned(),
+            expr: match path.strip_prefix('=') {
+                Some(e) => e.replace("{rows}", &rows),
+                None => format!("{up}{path}"),
+            },
+            computed: path.starts_with('='),
+        })
+        .collect();
+    let mut add = |header: &str, expr: String| {
+        columns.push(Column {
+            header: header.to_owned(),
+            expr,
+            computed: false,
+        });
+    };
+    for f in fields.iter().filter(|f| list.dynamic == Some(f.of)) {
+        add(&f.label, f.name.clone());
+    }
+    if let Some(form) = form {
+        for (scope, up) in [("order", up), ("attendee", "")] {
+            if scope == "attendee" {
+                if !attendees {
+                    break;
+                }
+                add("Partecipante", "name".into());
+            }
+            for f in form.fields.iter().filter(|f| f.scope == scope) {
+                add(&f.label, format!("{up}answers/{}", f.key));
             }
         }
-        "relationships" => {
-            let f = crate::actions::relationships::RelationshipFilter {
-                type_id: p.relationship_type_id,
-                section_id: p.section_id,
-                from,
-                to,
-                volunteer_engagements: p.volunteer_engagements.unwrap_or(false),
-            };
-            crate::actions::relationships::relationships_table(current, locale, &f).await
-        }
-        "bookings" => {
-            // il periodo va dall'inizio del primo giorno alla fine dell'ultimo, ora italiana
-            let rome = |day: NaiveDate| {
-                day.and_time(chrono::NaiveTime::MIN)
-                    .and_local_timezone(chrono_tz::Europe::Rome)
-                    .earliest()
-                    .map(|t| t.to_utc())
-                    .ok_or_else(|| invalid("periodo"))
-            };
-            let to = to
-                .ok_or_else(|| required("period"))?
-                .succ_opt()
-                .ok_or_else(|| invalid("periodo"))?;
-            crate::actions::bookings::bookings_table(
-                locale,
-                p.space_id.ok_or_else(|| required("space"))?,
-                rome(from.ok_or_else(|| required("period"))?)?,
-                rome(to)?,
-            )
-            .await
-        }
-        "rasd_cards" | "rasd_activities" | "rasd_workers" => {
-            use crate::actions::rasd::{RasdFilter, RasdKind};
-            let kind = match code {
-                "rasd_cards" => RasdKind::Cards,
-                "rasd_activities" => RasdKind::Activities,
-                _ => RasdKind::Workers,
-            };
-            let filter = RasdFilter {
-                season_id: p.season_id,
-                notified: p.notified,
-            };
-            crate::actions::rasd::table(locale, kind, filter).await
-        }
-        "injuries" => crate::actions::injuries::injuries_table(locale, from, to).await,
-        _ => Err(invalid("elenco")),
     }
-}
-
-/// Colonne di soci attivi e iscritti: codice, intestazione, data o testo.
-type Column = (&'static str, &'static str, bool);
-
-// soci persone ed enti: per un ente il nome sta in «Cognome» (le esportazioni salvate scelgono le
-// colonne per intestazione), più partita IVA e rappresentante
-const MEMBER_COLUMNS: &[Column] = &[
-    ("kind", "Tipo", false),
-    ("last_name", "Cognome", false),
-    ("first_name", "Nome", false),
-    ("tax_code", "Codice fiscale", false),
-    ("vat_number", "Partita IVA", false),
-    ("birth_date", "Nascita", true),
-    ("city", "Comune", false),
-    ("email", "Email", false),
-    ("representative", "Rappresentante", false),
-    ("member_number", "Numero socio", false),
-    ("category", "Categoria", false),
-    ("admitted_on", "Ammesso il", true),
-    ("entity", "Ente", false),
-];
-
-const ENROLLED_COLUMNS: &[Column] = &[
-    ("last_name", "Cognome", false),
-    ("first_name", "Nome", false),
-    ("tax_code", "Codice fiscale", false),
-    ("birth_date", "Nascita", true),
-    ("city", "Comune", false),
-    ("email", "Email", false),
-    ("offer", "Attività", false),
-    ("section", "Sezione", false),
-    ("season", "Stagione", false),
-    ("status", "Stato", false),
-    ("enrolled_on", "Iscritto il", true),
-];
-
-const PERSON: &str = "p.last_name, p.first_name, p.tax_code, p.birth_date, p.city, p.email";
-
-/// Soci attivi (per ente) e iscritti con il posto (per sezione e stagione): attivi, in prova o
-/// sospesi, quelli che l'assicurazione copre.
-async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
-    let (columns, sql) = if code == "members" {
-        (
-            MEMBER_COLUMNS,
-                "select case when m.organization_id is null then 'Persona' else 'Ente' end as kind,
-                        coalesce(p.last_name, o.name) as last_name, p.first_name,
-                        coalesce(p.tax_code, o.tax_code) as tax_code, o.vat_number, p.birth_date, p.city,
-                        coalesce(p.email, o.email) as email,
-                        nullif(concat_ws(' ', r.first_name, r.last_name), '') as representative,
-                        m.member_number::text as member_number, m.category, m.admitted_on, e.name as entity
-                 from membership m
-                 left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
-                 left join organization o on o.tenant_id = m.tenant_id and o.id = m.organization_id
-                 left join person r on r.tenant_id = m.tenant_id and r.id = m.representative_person_id
-                 join legal_entity e on e.tenant_id = m.tenant_id and e.id = m.legal_entity_id
-                 where m.ended_on is null and (m.person_id is null or p.deleted_at is null)
-                   and (m.organization_id is null or o.deleted_at is null)
-                   and ($1::uuid is null or m.legal_entity_id = $1) and $2::uuid is null
-                 order by coalesce(p.last_name, o.name), p.first_name"
-                .to_owned(),
-        )
+    let chosen: Vec<&Column> = p
+        .columns
+        .as_deref()
+        .unwrap_or_default()
+        .split('|')
+        .filter_map(|c| columns.iter().find(|h| h.header == c.trim()))
+        .collect();
+    let chosen = if chosen.is_empty() {
+        columns.iter().collect()
     } else {
-        (
-            ENROLLED_COLUMNS,
-            format!(
-                "select {PERSON}, coalesce(f.name_i18n ->> 'it', f.code) as offer,
-                        coalesce(s.name_i18n ->> 'it', s.code) as section, se.code as season, en.status,
-                        ((en.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date as enrolled_on
-                 from enrollment en
-                 join person p on p.tenant_id = en.tenant_id and p.id = en.person_id
-                 join offer f on f.tenant_id = en.tenant_id and f.id = en.offer_id
-                 join section s on s.tenant_id = f.tenant_id and s.id = f.section_id
-                 left join season se on se.tenant_id = f.tenant_id and se.id = f.season_id
-                 where en.status = any($3) and p.deleted_at is null
-                   and ($1::uuid is null or f.section_id = $1) and ($2::uuid is null or f.season_id = $2)
-                 order by section, offer, p.last_name, p.first_name"
-            ),
-        )
+        chosen
     };
-    let (first, second) = if code == "members" {
-        (p.legal_entity_id, None)
-    } else {
-        (p.section_id, p.season_id)
-    };
-    // SQL: colonne scelte per elenco, lette per nome (anche le date del contratto)
-    let mut query = crate::sql::query_built(&sql).bind(first).bind(second);
-    if code != "members" {
-        query = query.bind(crate::models::Enrollment::ATTENDING.to_vec());
-    }
-    let rows = query.select().await?;
-    Ok(Table {
-        name: if code == "members" {
-            "soci".into()
-        } else {
-            "iscritti".into()
-        },
-        headers: columns.iter().map(|(_, h, _)| (*h).to_owned()).collect(),
-        rows: rows.iter().map(|r| cells(columns, r)).collect(),
-        archival: false,
-    })
-}
-
-const PARTY_COLUMNS: &[Column] = &[
-    ("kind", "Tipo", false),
-    ("name", "Nome", false),
-    ("tax_code", "Codice fiscale", false),
-    ("vat_number", "Partita IVA", false),
-    ("email", "Email", false),
-    ("phone", "Telefono", false),
-    ("address", "Indirizzo", false),
-    ("birth_date", "Nascita", true),
-    ("member", "Socio", false),
-    ("created_on", "Inserito il", true),
-];
-
-/// L'anagrafica unica: persone e organizzazioni dell'ente, archiviate escluse, con i dati comuni
-/// del soggetto e quelli propri della persona o dell'organizzazione. Le persone fuori dalla
-/// portata dell'operatore le nasconde la RLS.
-async fn parties_table() -> Result<Table, AppError> {
-    // SQL: il soggetto con persona e organizzazione accanto, e se è socio (rapporto aperto)
-    let rows = crate::sql::query(
-        "select case s.kind when 'person' then 'Persona' else 'Organizzazione' end as kind,
-                s.display_name as name, s.tax_code, o.vat_number, s.email, s.phone,
-                coalesce(o.address, nullif(concat_ws(', ', p.street, nullif(concat_ws(' ', p.postal_code, p.city), '')), '')) as address,
-                p.birth_date,
-                case when exists (select 1 from membership m where m.party_id = s.id and m.ended_on is null)
-                     then 'sì' else 'no' end as member,
-                ((s.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date as created_on
-         from party s
-         left join person p on p.tenant_id = s.tenant_id and p.id = s.id
-         left join organization o on o.tenant_id = s.tenant_id and o.id = s.id
-         where s.deleted_at is null and s.archived_at is null
-         order by s.display_name, s.id",
-    )
-    .select()
-    .await?;
-    Ok(Table {
-        name: "anagrafica".into(),
-        headers: PARTY_COLUMNS
-            .iter()
-            .map(|(_, h, _)| (*h).to_owned())
-            .collect(),
-        rows: rows.iter().map(|r| cells(PARTY_COLUMNS, r)).collect(),
-        archival: false,
-    })
-}
-
-fn cells(columns: &[Column], r: &sqlx::postgres::PgRow) -> Vec<Cell> {
-    columns
+    let select: Vec<String> = chosen
         .iter()
-        .map(|(k, _, date)| {
-            if *date {
-                r.try_get::<Option<NaiveDate>, _>(*k)
-                    .ok()
-                    .flatten()
-                    .map_or(Cell::Empty, Cell::Date)
+        .map(|c| {
+            let own = |e: &'static crate::actions::odata::catalog::Entity| {
+                e.fields
+                    .iter()
+                    .any(|f| f.name == c.expr && f.label == c.header)
+            };
+            if c.computed {
+                quoted(&c.header)
+            } else if entity(root).is_some_and(own) {
+                c.expr.clone()
             } else {
-                r.try_get::<Option<String>, _>(*k).ok().flatten().into()
+                format!("{} as {}", c.expr, quoted(&c.header))
             }
         })
-        .collect()
+        .collect();
+    let compute: Vec<String> = chosen
+        .iter()
+        .filter(|c| c.computed)
+        .map(|c| format!("{} as {}", c.expr, quoted(&c.header)))
+        .collect();
+    let mut order: Vec<String> = list.order.split(',').map(|o| format!("{up}{o}")).collect();
+    if let Some(sort) = p.sort.as_deref().filter(|s| !s.is_empty()) {
+        let (desc, key) = match sort.strip_prefix('-') {
+            Some(k) => (" desc", k),
+            None => ("", sort),
+        };
+        let expr = match (columns.iter().find(|c| c.header == key), list.code, key) {
+            (Some(c), _, _) if c.computed && chosen.iter().any(|k| k.header == c.header) => {
+                quoted(&c.header)
+            }
+            (Some(c), _, _) => c.expr.clone(),
+            // l'ordine della pagina della prima nota; l'importo in valore assoluto, come il filtro
+            (None, "movements", "date") => "day".into(),
+            (None, "movements", "subject") => "counterpart".into(),
+            (None, "movements", "description") => "description".into(),
+            (None, "movements", "account") => "account".into(),
+            (None, "movements", "amount") => "absoluteAmount".into(),
+            _ => return Err(invalid(format!("ordine: {key}"))),
+        };
+        order.retain(|o| o.trim_end_matches(" desc") != expr);
+        order.insert(0, format!("{expr}{desc}"));
+    }
+    let mut q = format!("{root}?$select={}", select.join(","));
+    if !compute.is_empty() {
+        q.push_str(&format!("&$compute={}", compute.join(",")));
+    }
+    if !filter.is_empty() {
+        let filter: Vec<String> = filter
+            .into_iter()
+            .map(|f| if attendees { format!("{up}{f}") } else { f })
+            .collect();
+        q.push_str(&format!("&$filter={}", filter.join(" and ")));
+    }
+    if let Some(text) = p.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        q.push_str(&format!("&$search={}", quoted(text)));
+    }
+    q.push_str(&format!("&$orderby={}", order.join(",")));
+    Ok(Request {
+        q,
+        headers: columns.into_iter().map(|c| c.header).collect(),
+    })
+}
+
+/// Le condizioni dell'elenco e dei filtri scelti: sull'insieme, e sulle righe collegate (`rows`).
+fn conditions(
+    list: &List,
+    p: &ListParams,
+    today: NaiveDate,
+) -> Result<(Vec<String>, Vec<String>), AppError> {
+    let mut own: Vec<String> = list.keep.iter().map(|k| (*k).to_owned()).collect();
+    let mut linked = vec![];
+    let (from, to) = (p.from.map(to_naive), p.to.map(to_naive));
+    // dal giorno e al giorno, sul campo dato
+    let period = |field: &str| {
+        let from = from.map(|d| format!("{field} ge {d}"));
+        from.into_iter()
+            .chain(to.map(|d| format!("{field} le {d}")))
+    };
+    let is = |path: &str, id: Uuid| format!("{path}/id eq '{id}'");
+    if let Some(id) = p
+        .legal_entity_id
+        .filter(|_| list.filters.contains(&"legal_entity"))
+    {
+        let on = if list.rows == "revenues" {
+            &mut linked
+        } else {
+            &mut own
+        };
+        on.push(is("legalEntity", id));
+    }
+    match list.code {
+        "enrolled" => {
+            own.extend(p.section_id.map(|id| is("offer/section", id)));
+            own.extend(p.season_id.map(|id| is("offer/season", id)));
+        }
+        "cards" => {
+            own.extend(p.affiliation_body_id.map(|id| is("affiliationBody", id)));
+            own.extend(p.season_id.map(|id| is("season", id)));
+        }
+        "movements" => {
+            crate::actions::ledger::one_of(p.direction.as_deref(), DIRECTIONS)?;
+            crate::actions::ledger::one_of(p.source.as_deref(), crate::actions::ledger::SOURCES)?;
+            let code = |path: &str, v: &Option<String>| {
+                v.as_deref()
+                    .filter(|v| !v.is_empty())
+                    .map(|v| format!("{path} eq {}", quoted(v)))
+            };
+            let cents = |c: i64| format!("{}.{:02}", c / 100, c % 100);
+            own.extend(period("day"));
+            own.extend(p.cash_account_id.map(|id| is("cashAccount", id)));
+            own.extend(p.tag_id.map(|id| format!("tags/any(x: x/id eq '{id}')")));
+            own.extend(p.cost_center_id.map(|id| is("costCenter", id)));
+            own.extend(code("source", &p.source));
+            own.extend(code("direction", &p.direction));
+            own.extend(code("method", &p.method));
+            own.extend(p.party_id.map(|id| format!("partyId eq '{id}'")));
+            own.extend(code("x/code", &p.category).map(|c| format!("categories/any(x: {c})")));
+            // il filtro è in valore assoluto: un minimo negativo non toglie nulla
+            let amount = |op: &str, c: i64| format!("absoluteAmount {op} {}", cents(c.max(0)));
+            own.extend(p.amount_min.map(|c| amount("ge", c)));
+            own.extend(p.amount_max.map(|c| amount("le", c)));
+            own.extend(p.matched.map(|b| format!("matched eq {b}")));
+            own.extend(p.has_document.map(|b| format!("hasDocument eq {b}")));
+        }
+        "deductions" => {
+            own.push(format!("year eq {}", p.year.unwrap_or(today.year() - 1)));
+            // il tetto di una detrazione vale su tutti gli enti insieme
+            let scope = if p.legal_entity_id.is_some() {
+                "entity"
+            } else {
+                "all"
+            };
+            own.push(format!("scope eq '{scope}'"));
+        }
+        "section_revenue" => linked.extend(period("receivedOn")),
+        "fiscal_documents" => own.extend(period("issuedOn")),
+        "fiscal_series" => linked.extend(period("issuedOn")),
+        "relationships" => {
+            let staff = p.volunteer_engagements.unwrap_or(false);
+            let mut kind: Vec<String> = vec![];
+            kind.extend(p.relationship_type_id.map(|id| is("type", id)));
+            kind.extend(p.section_id.map(|id| is("section", id)));
+            match (staff, kind.is_empty()) {
+                (false, _) => {
+                    own.extend(kind);
+                    own.push("volunteerEngagement eq false".into());
+                }
+                (true, true) => {}
+                // tipo e sezione riguardano i rapporti: gli incarichi da volontario restano tutti
+                (true, false) => own.push(format!(
+                    "({} or volunteerEngagement eq true)",
+                    kind.join(" and ")
+                )),
+            }
+            if from.is_none() && to.is_none() {
+                own.push("active eq true".into());
+            } else {
+                own.push(format!("validFrom le {}", to.unwrap_or(today)));
+                own.push(format!("not (validTo lt {})", from.unwrap_or(today)));
+            }
+        }
+        "bookings" => {
+            own.extend(p.space_id.map(|id| is("space", id)));
+            own.extend(to.map(|d| format!("date le {d}")));
+            own.extend(from.map(|d| format!("lastDate ge {d}")));
+        }
+        "rasd_cards" | "rasd_activities" | "rasd_workers" => {
+            own.extend(
+                p.season_id
+                    .map(|id| format!("seasonsCovered/any(x: x/id eq '{id}')")),
+            );
+            own.extend(p.notified.map(|b| format!("rasdNotified eq {b}")));
+        }
+        "injuries" => own.extend(period("occurredOn")),
+        _ => {}
+    }
+    Ok((own, linked))
 }
 
 /// Il testo di una cella, come lo legge chi guarda: date all'italiana, importi in euro.
@@ -560,139 +901,145 @@ pub fn text(cell: &Cell) -> String {
     }
 }
 
-/// Un numero scritto all'italiana (`1.234,50`), per ordinare gli importi scritti come testo.
-fn number(text: &str) -> Option<f64> {
-    let t = text.trim().trim_end_matches('€').trim();
-    if t.is_empty()
-        || !t
-            .chars()
-            .all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '-'))
-    {
-        return None;
-    }
-    t.replace('.', "").replace(',', ".").parse().ok()
-}
-
-/// Ordine fra due celle della stessa colonna; le vuote vanno sempre in fondo.
-fn compare(a: &Cell, b: &Cell, desc: bool) -> Ordering {
-    let order = match (a, b) {
-        (Cell::Empty, Cell::Empty) => return Ordering::Equal,
-        (Cell::Empty, _) => return Ordering::Greater,
-        (_, Cell::Empty) => return Ordering::Less,
-        (Cell::Date(x), Cell::Date(y)) => x.cmp(y),
-        (Cell::Money(x), Cell::Money(y)) => x.cmp(y),
-        (x, y) => {
-            let (x, y) = (text(x), text(y));
-            match (number(&x), number(&y)) {
-                (Some(m), Some(n)) => m.partial_cmp(&n).unwrap_or(Ordering::Equal),
-                _ => x.to_lowercase().cmp(&y.to_lowercase()),
-            }
-        }
-    };
-    if desc { order.reverse() } else { order }
-}
-
-/// Ricerca, ordine e colonne scelte applicati all'elenco costruito.
-pub(crate) fn shape(mut t: Table, p: &ListParams) -> Table {
-    if let Some(q) =
-        p.q.as_deref()
-            .map(|q| q.trim().to_lowercase())
-            .filter(|q| !q.is_empty())
-    {
-        t.rows
-            .retain(|r| r.iter().any(|c| text(c).to_lowercase().contains(&q)));
-    }
-    if let Some(sort) = p.sort.as_deref().filter(|s| !s.is_empty()) {
-        let (desc, header) = match sort.strip_prefix('-') {
-            Some(h) => (true, h),
-            None => (false, sort),
-        };
-        if let Some(i) = t.headers.iter().position(|h| h == header) {
-            t.rows.sort_by(|a, b| {
-                compare(
-                    a.get(i).unwrap_or(&Cell::Empty),
-                    b.get(i).unwrap_or(&Cell::Empty),
-                    desc,
-                )
-            });
-        }
-    }
-    let chosen: Vec<usize> = p
-        .columns
-        .as_deref()
-        .unwrap_or_default()
-        .split('|')
-        .filter_map(|c| t.headers.iter().position(|h| h == c.trim()))
-        .collect();
-    if !chosen.is_empty() {
-        t.headers = chosen.iter().map(|&i| t.headers[i].clone()).collect();
-        t.rows = t
-            .rows
-            .into_iter()
-            .map(|r| {
-                chosen
-                    .iter()
-                    .map(|&i| r.get(i).cloned().unwrap_or(Cell::Empty))
-                    .collect()
-            })
-            .collect();
-    }
-    t
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actions::odata::{compile, parse};
 
-    fn table() -> Table {
-        Table {
-            name: "prova".into(),
-            headers: vec!["Nome".into(), "Importo".into(), "Data".into()],
-            rows: vec![
-                vec![
-                    Cell::Text("bea".into()),
-                    Cell::Text("1.200,00".into()),
-                    Cell::Empty,
-                ],
-                vec![
-                    Cell::Text("Ada".into()),
-                    Cell::Text("90,50".into()),
-                    Cell::Date(NaiveDate::from_ymd_opt(2026, 3, 1).unwrap()),
-                ],
-                vec![
-                    Cell::Text("Carlo".into()),
-                    Cell::Empty,
-                    Cell::Date(NaiveDate::from_ymd_opt(2025, 3, 1).unwrap()),
-                ],
-            ],
-            archival: false,
-        }
+    fn day(text: &str) -> NaiveDate {
+        text.parse().unwrap()
     }
 
-    fn params(q: &str, sort: &str, columns: &str) -> ListParams {
+    fn params() -> ListParams {
+        let id = Some(Uuid::nil());
+        let date = |t| Some(crate::support::time::from_naive(day(t)));
         ListParams {
-            q: Some(q.into()),
-            sort: Some(sort.into()),
-            columns: Some(columns.into()),
+            legal_entity_id: id,
+            section_id: id,
+            season_id: id,
+            space_id: id,
+            affiliation_body_id: id,
+            cash_account_id: id,
+            tag_id: id,
+            cost_center_id: id,
+            source: Some("payment".into()),
+            direction: Some("in".into()),
+            method: Some("cash".into()),
+            party_id: id,
+            category: Some("quote".into()),
+            amount_min: Some(1005),
+            amount_max: Some(200000),
+            matched: Some(true),
+            has_document: Some(false),
+            from: date("2026-01-01"),
+            to: date("2026-06-30"),
+            year: Some(2025),
+            relationship_type_id: id,
+            volunteer_engagements: Some(true),
+            notified: Some(false),
+            q: Some("l'Aquila".into()),
             ..Default::default()
         }
     }
 
+    /// Ogni elenco, appena aperto e con tutti i suoi filtri, è una richiesta che si compila, coi
+    /// permessi che dichiara e le sue intestazioni; ogni colonna si può scegliere e ordinare.
     #[test]
-    fn importi_scritti_come_testo_in_ordine_di_valore() {
-        let t = shape(table(), &params("", "-Importo", "Nome"));
-        let names: Vec<String> = t.rows.iter().map(|r| text(&r[0])).collect();
-        assert_eq!(names, ["bea", "Ada", "Carlo"], "le vuote in fondo");
-        assert_eq!(t.headers, ["Nome"]);
+    fn ogni_elenco_e_una_richiesta() {
+        let today = day("2026-12-16");
+        for l in LISTS {
+            let headers: Vec<&str> = l.columns.iter().map(|c| c.0).collect();
+            let check = |q: &str| {
+                let c = compile::compile(&parse(q).expect(q), &[], 1, 0)
+                    .unwrap_or_else(|e| panic!("{}: {e}\n{q}", l.code));
+                assert!(
+                    c.permissions.contains(&l.permission),
+                    "{}: {:?}",
+                    l.code,
+                    c.permissions
+                );
+                c
+            };
+            let c = check(&ready(l, &[], today).unwrap());
+            assert_eq!(c.headers, headers, "{}", l.code);
+            assert_eq!(
+                c.permissions,
+                [l.permission],
+                "{}: un permesso solo",
+                l.code
+            );
+            let full = compose(l, &[], None, &params(), today).unwrap();
+            assert_eq!(check(&full.q).headers, headers, "{}", l.code);
+            for h in &headers {
+                let p = ListParams {
+                    columns: Some((*h).into()),
+                    sort: Some(format!("-{h}")),
+                    ..params()
+                };
+                let one = compose(l, &[], None, &p, today).unwrap();
+                assert_eq!(check(&one.q).headers, [*h], "{}", l.code);
+            }
+        }
     }
 
     #[test]
-    fn date_in_ordine_e_ricerca_in_tutte_le_colonne() {
-        let t = shape(table(), &params("", "Data", "Data|Nome|sconosciuta"));
-        assert_eq!(t.headers, ["Data", "Nome"]);
-        assert_eq!(text(&t.rows[0][1]), "Carlo");
-        let found = shape(table(), &params("01/03/2026", "", ""));
-        assert_eq!(found.rows.len(), 1);
-        assert_eq!(found.headers.len(), 3, "senza scelta restano tutte");
+    fn richieste_che_si_leggono() {
+        let today = day("2026-12-16");
+        let of = |code: &str, p: &ListParams| compose(info(code).unwrap(), &[], None, p, today);
+        let q = |code, p: ListParams| of(code, &p).unwrap().q;
+        assert_eq!(
+            q(
+                "people",
+                ListParams {
+                    columns: Some("Email|Nome".into()),
+                    sort: Some("-Email".into()),
+                    ..Default::default()
+                }
+            ),
+            "persons?$select=email,firstName&$filter=archived eq false&$orderby=email desc,lastName,firstName"
+        );
+        assert_eq!(
+            ready(info("section_revenue").unwrap(), &[], today).unwrap(),
+            "revenueSections?$select=name,code,'Incassato'&$compute=revenues/$filter(receivedOn ge 2026-01-01 and receivedOn le 2026-12-31)/aggregate(amount with sum) as 'Incassato'&$filter=revenues/any(x: x/receivedOn ge 2026-01-01 and x/receivedOn le 2026-12-31)&$orderby=noSection desc,code"
+        );
+        let wrong = ListParams {
+            sort: Some("bogus".into()),
+            ..Default::default()
+        };
+        assert!(of("people", &wrong).is_err());
+    }
+
+    /// Con i partecipanti, una riga per partecipante e le risposte di tutti e due i tipi.
+    #[test]
+    fn prenotazioni_coi_partecipanti() {
+        let field = |key: &str, label: &str, scope: &str| serde_json::json!({"key": key, "label": label, "type": "text", "scope": scope});
+        let form = serde_json::from_value(serde_json::json!({
+            "attendees": true, "fields": [field("gruppo", "Gruppo", "order"), field("taglia", "Taglia", "attendee")]
+        }))
+        .unwrap();
+        let r = compose(
+            info("bookings").unwrap(),
+            &[],
+            Some(&form),
+            &params(),
+            day("2026-12-16"),
+        )
+        .unwrap();
+        assert_eq!(r.headers[8..], ["Gruppo", "Partecipante", "Taglia"]);
+        assert!(
+            r.q.starts_with("bookingParticipants?$select=booking/date as 'Data'"),
+            "{}",
+            r.q
+        );
+        assert!(
+            r.q.contains("booking/answers/gruppo as 'Gruppo',name,answers/taglia as 'Taglia'"),
+            "{}",
+            r.q
+        );
+        assert!(
+            r.q.contains("$filter=booking/standing eq true and booking/space/id eq"),
+            "{}",
+            r.q
+        );
     }
 }

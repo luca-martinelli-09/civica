@@ -1,11 +1,11 @@
-//! Esportazioni in un posto solo: il catalogo degli elenchi da scaricare, l'anteprima con i
-//! filtri, la ricerca, l'ordine e le colonne scelte, e il file. Il catalogo e la costruzione degli
-//! elenchi sono in `actions::lists`.
+//! Gli elenchi pronti delle esportazioni: ognuno è una richiesta OData già scritta
+//! (`actions::lists`), con i filtri da proporre.
 
 use laravel::http::Json;
 use serde::Serialize;
 
-use crate::actions::lists::LISTS;
+use crate::actions::lists::{LISTS, ready};
+use crate::actions::odata::dynamic;
 use crate::auth::CurrentAccount;
 use crate::permissions::held;
 
@@ -16,6 +16,9 @@ pub struct ListInfo {
     pub label: String,
     pub filters: Vec<String>,
     pub required: Vec<String>,
+    /// La richiesta OData dell'elenco, senza i filtri da scegliere (un periodo obbligatorio è l'anno
+    /// in corso): si passa a `/queries/preview` e `/queries/file`, o si modifica.
+    pub q: String,
 }
 
 /// Gli elenchi che l'account può esportare.
@@ -27,16 +30,24 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<ListInfo
     }
     let asked: Vec<&str> = LISTS.iter().map(|l| l.permission).collect();
     let held = held(current.id, &asked).await?;
-    Ok(Json(
-        LISTS
-            .iter()
-            .filter(|l| held.iter().any(|p| p == l.permission))
-            .map(|l| ListInfo {
-                code: l.code.into(),
-                label: l.label.into(),
-                filters: l.filters.iter().map(|f| (*f).into()).collect(),
-                required: l.required.iter().map(|f| (*f).into()).collect(),
-            })
-            .collect(),
-    ))
+    let allowed: Vec<_> = LISTS
+        .iter()
+        .filter(|l| held.iter().any(|p| p == l.permission))
+        .collect();
+    if allowed.is_empty() {
+        return Ok(Json(vec![]));
+    }
+    let fields = dynamic::load(current.id).await?;
+    let today = crate::tenancy::today().await?;
+    let mut out = vec![];
+    for l in allowed {
+        out.push(ListInfo {
+            code: l.code.into(),
+            label: l.label.into(),
+            filters: l.filters.iter().map(|f| (*f).into()).collect(),
+            required: l.required.iter().map(|f| (*f).into()).collect(),
+            q: ready(l, &fields, today)?,
+        });
+    }
+    Ok(Json(out))
 }
