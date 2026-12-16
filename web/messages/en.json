@@ -5130,5 +5130,6 @@
 	"error_family_signup_consent_required": "This consent is needed to sign up.",
 	"error_family_signup_adult_only": "An adult must sign up: children are added later, from the portal.",
 	"error_family_signup_field_unexpected": "The sign-up page has changed: reload it and try again.",
+	"family_signup_step_empty": "The step “{name}” is empty: add an item or delete it.",
 	"error_signup_flow_invalid": "The sign-up page is not valid."
 }

@@ -5130,5 +5130,6 @@
 	"error_family_signup_consent_required": "Per registrarti serve questo consenso.",
 	"error_family_signup_adult_only": "Si registra un adulto: i figli si aggiungono dopo, dall'area riservata.",
 	"error_family_signup_field_unexpected": "La pagina di registrazione è cambiata: ricaricala e riprova.",
+	"family_signup_step_empty": "Lo step «{name}» è vuoto: aggiungi una voce o eliminalo.",
 	"error_signup_flow_invalid": "La pagina di registrazione non va bene."
 }

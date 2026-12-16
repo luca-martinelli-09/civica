@@ -5130,5 +5130,6 @@
 	"error_family_signup_consent_required": "Für die Registrierung ist diese Einwilligung nötig.",
 	"error_family_signup_adult_only": "Registrieren muss sich eine erwachsene Person: Kinder werden danach im Portal hinzugefügt.",
 	"error_family_signup_field_unexpected": "Die Registrierungsseite hat sich geändert: lade sie neu und versuche es noch einmal.",
+	"family_signup_step_empty": "Der Schritt „{name}“ ist leer: Fügen Sie einen Eintrag hinzu oder löschen Sie ihn.",
 	"error_signup_flow_invalid": "Die Registrierungsseite ist nicht gültig."
 }

@@ -4,7 +4,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { resolve } from '$app/paths';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
@@ -73,6 +73,12 @@
 			body: { flow } satisfies Schemas['SignupFlowInput']
 		});
 
+	async function saveSteps() {
+		const empty = steps.find((s) => !s.items.length);
+		if (empty) throw new UserError(m.family_signup_step_empty({ name: empty.title }));
+		await save({ steps });
+	}
+
 	function addStep() {
 		steps.push({ id: `s${Date.now().toString(36)}`, title: '', text: null, items: [] });
 	}
@@ -100,7 +106,7 @@
 	title={m.family_signup_editor_title()}
 	description={m.family_signup_editor_hint()}
 	value={steps}
-	onsubmit={() => save({ steps })}
+	onsubmit={saveSteps}
 >
 	{#snippet header()}
 		{#if data.site.family_signup}
