@@ -1180,6 +1180,8 @@ Dentro lo stesso ente un account gestisce più persone.
 
 ### 13.4 Gerarchia di clienti: le reti
 
+> Tolta dal prodotto il 16/12/2026: era stata realizzata ma non serviva. Il paragrafo e i rimandi alla Rete restano come analisi.
+
 Oltre al singolo ente, un livello **Rete** permette a un comitato provinciale di un EPS, a una federazione territoriale o a un'associazione nazionale di APS (es. ANBIMA, UNPLI, ARCI) di:
 - vedere dati aggregati e anonimi degli enti aderenti, solo con il loro consenso;
 - distribuire modelli di configurazione (listini tipo, modelli di statuto, informative);

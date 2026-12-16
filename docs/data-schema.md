@@ -254,7 +254,7 @@ Tabelle: `option_list`, `option_item`, `custom_field_group`, `custom_field_def`,
 | Documenti, comunicazioni, report (B13–B15) | `document_template`, `issued_document`, `document_ack`, `request_type`, `request`, `message_template`, `message` multicanale, `push_subscription`, `segment`, `announcement`, `saved_view`, `export_template` | §5.2, §5.14 |
 | Automazioni e webhook (B18, analisi §19) | `domain_event`, `webhook_subscription`, `webhook_delivery` | §5.15 |
 | Provider di pagamento (analisi §10.4) | `payment_method_setting`, `integration_setting`; `payment.provider` da `check (provider in ('stripe'))` a valore validato contro il registro dei provider del backend, più `manual` per gli incassi della segreteria; `platform.stripe_account` → `platform.provider_account` | §5.1, §5.2, §5.7 |
-| Piattaforma SaaS (§13) | `platform.plan`, `platform.subscription`, `platform.operator`, `platform.tenant_key`, `platform.feature_flag`, `platform.network`, `platform.network_member`, `platform.integration_default` | §5.1 |
+| Piattaforma SaaS (§13) | `platform.plan`, `platform.subscription`, `platform.operator`, `platform.tenant_key`, `platform.feature_flag`, `platform.integration_default` | §5.1 |
 
 Dati che **non** richiedono tabelle nuove: scheda sanitaria, dati scolastici, taglie e simili (campi personalizzati B3 con classificazione privacy); trasparenza (vista su cariche, compensi e contributi pubblici); tessera digitale (dati del socio e del periodo con codice di verifica); kit consegnato con l'iscrizione (`asset_loan` di tipo dotazione, §5.10).
 
@@ -459,8 +459,6 @@ un account che l'ente stesso crea per chi lo assiste (con il ruolo che serve, da
 | `active` | `boolean` | Chiave in uso per le nuove cifrature |
 
 **`platform.feature_flag`** · `nuova` — Funzioni attive per piano o per ente: `key text`, `tenant_id uuid` (null = tutti), `plan_code text`, `enabled boolean`.
-
-**`platform.network`**, **`platform.network_member`** · `nuova` — Livello Rete (§13.4): rete (`name`, `kind`), enti aderenti (`tenant_id`, `share_aggregates boolean`, `since date`).
 
 **`platform.provider_account`** · `0001*` — Account presso i provider di pagamento.
 

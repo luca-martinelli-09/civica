@@ -67,7 +67,6 @@ mod members;
 mod merges;
 mod minor_bookings;
 mod movements;
-mod networks;
 mod notifications;
 mod offer_types;
 mod offers;

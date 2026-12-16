@@ -49,8 +49,7 @@ export const modules: { key: string; routes: string[]; label: () => string }[] =
 			'/(app)/impostazioni/webhook',
 			'/(app)/impostazioni/api',
 			'/(app)/impostazioni/configurazione',
-			'/(app)/impostazioni/import',
-			'/(app)/impostazioni/rete'
+			'/(app)/impostazioni/import'
 		],
 		label: () =>
 			[
@@ -59,8 +58,7 @@ export const modules: { key: string; routes: string[]; label: () => string }[] =
 				m.nav_webhooks(),
 				m.nav_api_keys(),
 				m.nav_config(),
-				m.nav_import(),
-				m.nav_network()
+				m.nav_import()
 			].join(', ')
 	}
 ];
@@ -168,8 +166,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 			{ route: '/(app)/impostazioni/domini', label: m.nav_domains, advanced: true },
 			{ route: '/(app)/impostazioni/widget', label: m.nav_widgets, advanced: true },
 			{ route: '/(app)/impostazioni/webhook', label: m.nav_webhooks, advanced: true },
-			{ route: '/(app)/impostazioni/api', label: m.nav_api_keys, advanced: true },
-			{ route: '/(app)/impostazioni/rete', label: m.nav_network, advanced: true }
+			{ route: '/(app)/impostazioni/api', label: m.nav_api_keys, advanced: true }
 		]
 	}
 ];

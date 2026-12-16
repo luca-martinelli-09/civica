@@ -382,8 +382,6 @@ pub enum AppError {
     ImportInvalid(String),
     #[error("l'import non si può più annullare: {0}")]
     ImportUndoBlocked(String),
-    #[error("rete non valida: {0}")]
-    NetworkInvalid(String),
     #[error("lingua non disponibile")]
     LocaleUnsupported,
     #[error("troppe richieste con questa chiave")]
@@ -507,7 +505,6 @@ impl AppError {
             | Self::RecoveryInvalid(d)
             | Self::ImportInvalid(d)
             | Self::ImportUndoBlocked(d)
-            | Self::NetworkInvalid(d)
             | Self::SuspensionInvalid(d)
             | Self::RequirementFailed(d)
             | Self::ChoicesInvalid(d)
@@ -713,7 +710,6 @@ impl AppError {
             Self::RecoveryObjected => "recovery.objected",
             Self::ImportInvalid(_) => "import.invalid",
             Self::ImportUndoBlocked(_) => "import.undo_blocked",
-            Self::NetworkInvalid(_) => "network.invalid",
             Self::LocaleUnsupported => "locale.unsupported",
             Self::RateLimited => "api_key.rate_limited",
             Self::EraseNotConfirmed => "person.erase_not_confirmed",
@@ -936,7 +932,6 @@ impl AppError {
             | Self::SignupInvalid(_)
             | Self::RecoveryInvalid(_)
             | Self::ImportInvalid(_)
-            | Self::NetworkInvalid(_)
             | Self::LocaleUnsupported
             | Self::EraseNotConfirmed
             | Self::SuspensionInvalid(_)

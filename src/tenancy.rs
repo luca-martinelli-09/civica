@@ -186,7 +186,7 @@ async fn in_request(
 }
 
 /// Esegue `work` nell'ente, in una transazione sua che si conferma se `work` riesce: job, task
-/// pianificati, comandi, test, e dentro una richiesta il lavoro su un altro ente (reti). Usa
+/// pianificati, comandi, test, e dentro una richiesta il lavoro su un altro ente. Usa
 /// sempre un'altra connessione, quindi non tocca la transazione della richiesta in corso.
 pub async fn run<T, E: From<laravel::Error>>(
     tenant: Uuid,

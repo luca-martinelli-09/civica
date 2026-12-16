@@ -454,7 +454,7 @@ Note delle aree dell'accesso, della piattaforma e del gancio dell'ente (2/12/202
   con test), così dopo 5 codici sbagliati risponde `auth.too_many_attempts`;
 - restano senza modello, o in SQL dove servono, le colonne `text[]` (dal 6/12/2026 `jsonb`):
   `oauth_client.redirect_uris`,
-  `api_key.scopes`, `platform.network_member.shares`, `platform.tenant` (`hidden_modules`);
+  `api_key.scopes`, `platform.tenant` (`hidden_modules`);
 - `now()` del database resta in tutte le scadenze e finestre (token, sessioni degli operatori,
   sfide, tentativi, `used_at`/`revoked_at`/`last_login_at` scritti con `db::raw!("now()")`).
 
@@ -1681,3 +1681,11 @@ Report in `docs/reports/work-2026-12-16-edit-delete.md`.
   (`site_theme::paper_color`, scurito per la carta bianca), nei documenti nuovi e nelle email; se il
   tema ha ancora il colore di serie resta l'inchiostro. I documenti già emessi tengono il colore che
   avevano. Nessuna migrazione: «segue l'ente» è il valore predefinito della colonna.
+
+## Via la funzionalità «Rete» (16/12/2026)
+
+Tolta su richiesta di Luca: la rete di enti (capofila, inviti, aggregati concessi) non serviva. Via le
+rotte `/network`, `/network/invitations` e `/network-memberships`, il permesso `network.manage`, il
+codice `network.invalid`, la pagina Impostazioni › Rete e le tabelle `platform.network` e
+`platform.network_member` (migrazioni `0001` e `0011` corrette sul posto). Un database già creato si
+allinea con `ops/dev-db-network.sql`.
