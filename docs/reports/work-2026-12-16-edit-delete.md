@@ -31,17 +31,16 @@ Ramo `modifica-ed-elimina`, da `integrazione`. Le voci e cosa le blocca sono nel
 - clippy e fmt puliti, contratto OpenAPI uguale al file del web, svelte-check ed eslint 0 errori,
   traduzioni complete.
 - Browser, solo sull'ente `esempio-sport` di un database a parte: una quarantina di prove fra modifiche,
-  eliminazioni e blocchi. Schermate in `storage/screenshots/2026-12-16-modifica-elimina/` del worktree.
+  eliminazioni e blocchi. Schermate in `storage/screenshots/2026-12-16-modifica-elimina/` .
 - Provate anche le pagine rimaste fuori al primo giro: relazioni fra organizzazioni, webhook, controlli,
   esportazioni salvate, informative, tipi di consenso, di socio, di documento e di attività, elenchi,
   singoli campi, pratiche. Un'esportazione salvata si modifica con «Apri» e poi «Aggiorna».
 - Webhook (con il registro delle consegne), tipi di socio e relazioni fra organizzazioni hanno ora i
   test di modifica e di eliminazione riuscita.
 
-## Da fare
+## Dopo l'unione
 
-- `ops/dev-db-edit-delete.sql` dà i permessi nuovi al database di sviluppo: serve un backup e l'ok di
-  Luca. Senza, falliscono l'eliminazione di spazi, preventivi, modelli e codici di condotta, e la
-  modifica di festività e chiusure. Serve anche su `gestionale_test`, già migrato, per i test.
+- Ramo unito a `integrazione` il 16/12/2026 con l'ok di Luca. Permessi nuovi dati a `gestionale` e
+  `gestionale_test` dopo il backup `storage/backup-dev/gestionale-2026-12-16-prima-modifica-elimina.dump`.
 - I centri di costo si modificano e si eliminano solo dall'API: nel web non c'è una pagina, nemmeno
   per crearli. Resta così: una pagina sarebbe una funzione nuova.

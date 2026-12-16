@@ -1655,5 +1655,5 @@ Report in `docs/reports/work-2026-12-16-edit-delete.md`.
   calendario.
 - **Binding**: il parametro del percorso deve avere il nome del modello; `{group}` e
   `{standing_group_member}` si leggono con `Params<Uuid>` e `find_or_fail`.
-- **Permessi del database**: migrazione `0011` corretta sul posto; `ops/dev-db-edit-delete.sql` allinea
-  i database già migrati.
+- **Permessi del database**: migrazione `0011` corretta sul posto; `gestionale` e `gestionale_test`
+  allineati il 16/12/2026 con `ops/dev-db-edit-delete.sql`, poi tolto (`git show 4942d7f:ops/dev-db-edit-delete.sql`).
