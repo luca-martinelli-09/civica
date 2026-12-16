@@ -3473,6 +3473,7 @@
 	"theme_light": "Hell",
 	"theme_dark": "Dunkel",
 	"theme_system": "Wie das System",
+	"theme_device_hint": "Gilt auf diesem Gerät.",
 	"saved": "Änderungen gespeichert",
 	"done": "Erledigt",
 	"saving": "Wird gespeichert…",

@@ -9,6 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { leaveDevice } from '#lib/register-queue.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import AppearanceCard from '../appearance-card.svelte';
 	import EngagementsCard from '../engagements-card.svelte';
 	import LoansCard from '../loans-card.svelte';
 	import PreferencesCard from '../preferences-card.svelte';
@@ -16,7 +17,7 @@
 	import SafeguardingCard from '../safeguarding-card.svelte';
 	import type { PageProps } from './$types';
 
-	/** Il profilo: i miei dati, le richieste, i prestiti, gli incarichi, le preferenze, l'uscita
+	/** Il profilo: i miei dati, le richieste, i prestiti, gli incarichi, le preferenze, l'aspetto, l'uscita
 	 * (la famiglia ha la sua pagina). */
 	let { data }: PageProps = $props();
 
@@ -56,6 +57,8 @@
 <SafeguardingCard />
 
 <PreferencesCard />
+
+<AppearanceCard />
 
 <Button variant="outline" class="w-full sm:w-auto sm:self-start" onclick={logout}>
 	<LogOutIcon data-icon="inline-start" />

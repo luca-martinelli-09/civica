@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -6,6 +7,7 @@
 	import PaymentReturn from '#lib/components/app/payment-return.svelte';
 	import { applyAccountLanguage } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { followSystem } from '#lib/theme.js';
 	import { cn } from '#lib/utils.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { formView } from '#lib/form-view.svelte.js';
@@ -15,6 +17,7 @@
 
 	let { data, children }: LayoutProps = $props();
 	$effect(() => applyAccountLanguage(data.me));
+	onMount(followSystem);
 
 	const path = $derived(page.url.pathname.replace(/(.)\/$/, '$1'));
 	const self = $derived(data.family.find((p) => p.relation === 'self'));

@@ -3473,6 +3473,7 @@
 	"theme_light": "Chiaro",
 	"theme_dark": "Scuro",
 	"theme_system": "Come il sistema",
+	"theme_device_hint": "Vale su questo dispositivo.",
 	"saved": "Modifiche salvate",
 	"done": "Fatto",
 	"saving": "Salvataggio…",

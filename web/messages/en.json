@@ -3473,6 +3473,7 @@
 	"theme_light": "Light",
 	"theme_dark": "Dark",
 	"theme_system": "System",
+	"theme_device_hint": "Applies to this device.",
 	"saved": "Changes saved",
 	"done": "Done",
 	"saving": "Saving…",
