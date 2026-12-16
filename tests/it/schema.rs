@@ -71,6 +71,7 @@ const REACH: &[(&str, &str)] = &[
     ("engagement", "person_id"),
     ("enrollment", "person_id"),
     ("expense_claim", "person_id"),
+    ("family_signup_request", "person_id"),
     ("guardian_signature", "person_id"),
     ("injury", "person_id"),
     ("issued_document", "person_id"),

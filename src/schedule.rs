@@ -174,7 +174,9 @@ async fn credit() -> laravel::Result<()> {
 }
 
 async fn trash() -> laravel::Result<()> {
-    done(crate::actions::trash::purge().await)
+    done(crate::actions::trash::purge().await)?;
+    // con il cestino: anche questi dati si tengono 30 giorni
+    done(crate::actions::family_signups::expire().await)
 }
 
 async fn orphans() -> laravel::Result<()> {

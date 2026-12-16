@@ -416,3 +416,7 @@ operator-invite-body =
 
     Bei der ersten Anmeldung aktivieren Sie die Bestätigung in zwei Schritten mit einer Authentifizierungs-App.
     Wenn Sie nicht wissen, worum es geht, ignorieren Sie diese E-Mail.
+
+family-signup-step-who = Wer du bist
+family-signup-step-data = Deine Daten
+family-signup-step-consents = Einwilligungen

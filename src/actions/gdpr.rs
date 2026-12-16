@@ -25,6 +25,7 @@ pub(crate) const SKIP_COLUMNS: &[&str] = &[
     "headers_enc",
     "handoff_hash",
     "key_enc",
+    "payload_enc",
 ];
 
 /// L'esportazione resta nel registro.
@@ -72,6 +73,7 @@ const ERASE: &[(&str, &str)] = &[
     ("person_note", "person_id"),
     ("injury", "person_id"),
     ("announcement_recipient", "person_id"),
+    ("family_signup_request", "person_id"),
     ("message", "person_id"),
     ("unsubscribe_token", "person_id"),
     ("notification_preference", "person_id"),

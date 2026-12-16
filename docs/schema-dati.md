@@ -339,6 +339,7 @@ Regole del cestino:
 | `locales` | `text[]` | Lingue attive |
 | `plan` | `text` | Piano di abbonamento (✱ diventerà riferimento a `platform.plan`) |
 | `settings` ✱ | `jsonb` | Impostazioni generali: giorni di conservazione del cestino (30), giorni per annullare una fusione o un import (30 e 14), soglia dell'avviso "un solo amministratore" (2), **altre lingue dei documenti legali** (`legal_extra_locales`, elenco ordinato, es. `[de, lld]`: ricevute, informative e modelli plurilingui, con l'italiano sempre presente e per primo). I tempi di conservazione stanno dentro i limiti di `platform.retention_limit`; i valori predefiniti vengono dal profilo |
+| `family_signup`, `family_signup_flow` | `boolean`, `jsonb` | Registrazione delle famiglie dal portale: accesa o no, e gli step scelti dall'ente (`0121`; `null` = quelli predefiniti, `actions/signup_flow.rs`) |
 | `created_at` | `timestamp` | |
 
 **`platform.tenant_domain`** · `0005` — Domini dell'ente (analisi §13.13). Il record TXT di verifica è `_verifica.<host>` con valore `gestionale-verifica=<codice>`; un dominio attivo di un altro ente non si può aggiungere, uno non attivo sì con un nuovo codice. Solo i domini propri: i sottodomini della piattaforma vengono dallo slug. Il token di passaggio fra domini sta in `auth_token` con `purpose = 'handoff'` (60 secondi).
@@ -873,6 +874,14 @@ Colonne `0004` su `account`: `totp_enabled_at timestamp` (verifica attiva), `tot
 | `ip`, `user_agent` | `inet`, `text` | Prova dell'accettazione online |
 
 Con la regola `both` l'iscrizione resta `pending_signature` finché manca la firma del secondo tutore, con promemoria. **14 anni**: `notice.self_consent_min_age` dice da quale età il minore accetta da sé (consenso digitale); il minore può avere un account proprio, il tutore resta per il resto. **18 anni**: le tutele si chiudono (`end_reason = majority`), alla persona si chiede di confermare i consensi dati dal tutore (nuove righe di `consent` con il suo account) e la piattaforma propone il cambio di categoria di socio dal periodo successivo; il pagante ai fini della detrazione resta chi ha pagato.
+
+**`family_signup_request`** · migrazione 0121 — Dati di chi si è registrato dal portale, in attesa che apra il link e scelga la password; poi si scrivono sulla scheda e la riga sparisce. Dopo 30 giorni la cancella il lavoro notturno.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `person_id` | `uuid` | La persona; una riga sola ciascuna, una registrazione nuova sostituisce |
+| `payload_enc` | `bytea` | Anagrafica, campi personalizzati e informative accettate, cifrati (possono esserci dati particolari) |
+| `created_at` | `timestamp` | |
 
 **`relation_type`**, **`person_relation`** · migrazione 0014 (documento collegato non ancora: arriva con gli allegati) — Altre relazioni configurabili (delega al ritiro, familiare, referente).
 

@@ -416,3 +416,7 @@ operator-invite-body =
 
     At your first sign-in you will turn on two-step verification with an authenticator app.
     If you don't know what this is about, ignore this email.
+
+family-signup-step-who = About you
+family-signup-step-data = Your details
+family-signup-step-consents = Consents

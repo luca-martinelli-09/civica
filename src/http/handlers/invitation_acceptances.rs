@@ -3,8 +3,10 @@
 use crate::http::Valid;
 use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
+use laravel::prelude::Inject;
 use serde_json::json;
 
+use crate::AppState;
 use crate::actions::accounts::{Purpose, check_password, consume, hash_password_blocking};
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -16,7 +18,8 @@ use crate::tenancy::Tenant;
     responses((status = 204, description = "Account attivo, cookie di sessione impostato"),
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`, `auth.password_too_short`")))]
 pub async fn store(
-    _tenant: Tenant,
+    state: Inject<AppState>,
+    tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
@@ -30,6 +33,9 @@ pub async fn store(
         return Err(AppError::TokenInvalid.into());
     }
     events::emit("account.activated", "account", account_id, json!({})).await?;
+    // i dati scritti nella registrazione, tenuti da parte fino a qui
+    crate::actions::family_signups::apply(&state, tenant.id, &tenant.default_locale, account_id)
+        .await?;
     crate::auth::log_in(&auth, account_id).await?;
     Ok((jar, StatusCode::NO_CONTENT))
 }

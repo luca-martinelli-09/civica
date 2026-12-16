@@ -36041,11 +36041,40 @@
       }
     },
     "/public/family-signup": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Gli step della registrazione di una famiglia, senza accesso. 404 se l'ente non la consente.",
+        "operationId": "family_signups.show",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicSignup"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: l'ente non accetta registrazioni",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "portal"
         ],
-        "summary": "Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password\n(o, a chi ha già un account, un link di accesso). Risponde sempre 204, così non rivela chi ha\ngià un account. 404 se l'ente non la consente.",
+        "summary": "Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password\n(o, a chi ha già un account, un link di accesso). I dati oltre a nome, cognome ed email si\nscrivono sulla scheda quando si sceglie la password. Risponde sempre 204, così non rivela chi ha\ngià un account. 404 se l'ente non la consente.",
         "operationId": "family_signups.store",
         "requestBody": {
           "content": {
@@ -36062,7 +36091,7 @@
             "description": ""
           },
           "400": {
-            "description": "`person.name_required`, `person.email_invalid`",
+            "description": "`person.name_required`, `person.email_invalid`, `person.phone_invalid`, `person.country_invalid`, `person.tax_code_invalid`, `person.tax_code_mismatch`; con i campi in `fields` (`custom.<chiave>`, `consents.<informativa>`): `family_signup.required_missing`, `family_signup.consent_required`, `family_signup.adult_only`, `family_signup.field_unexpected`, `custom.value_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -36120,6 +36149,50 @@
             "description": "Calendario",
             "content": {
               "text/calendar": {}
+            }
+          }
+        }
+      }
+    },
+    "/public/places": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Come `GET /places`, per chi si registra. 404 se l'ente non accetta registrazioni.",
+        "operationId": "public_places.index",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
             }
           }
         }
@@ -36258,6 +36331,57 @@
                   "items": {
                     "$ref": "#/components/schemas/Slot"
                   }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/tax-code": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Come `POST /tax-code`, per chi si registra. 404 se l'ente non accetta registrazioni.",
+        "operationId": "public_tax_codes.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputedTaxCode"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`tax_code.data_missing`, `tax_code.place_unknown`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -40785,6 +40909,40 @@
       }
     },
     "/tenant/family-signup": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "La registrazione delle famiglie: se è accesa, il flusso e le voci che si possono aggiungere.\nPermesso `structure.manage`.",
+        "operationId": "family_signup_settings.show",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilySignupSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "portal"
@@ -40804,6 +40962,55 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/tenant/family-signup/flow": {
+      "put": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Salva gli step della registrazione, o torna a quelli predefiniti. Nome, cognome ed email ci sono\nsempre e sono obbligatori; ogni dato compare una volta. Permesso `structure.manage`.",
+        "operationId": "family_signup_flows.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupFlowInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`signup_flow.invalid`, col motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "403": {
             "description": "",
@@ -51091,6 +51298,56 @@
           "email"
         ],
         "properties": {
+          "birth_country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Codici ISO 3166 a due lettere."
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "birth_place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "citizenship": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Le informative accettate."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "custom": {
+            "type": "object",
+            "description": "I campi personalizzati del flusso, per chiave."
+          },
           "email": {
             "type": "string"
           },
@@ -51099,6 +51356,47 @@
           },
           "last_name": {
             "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con o senza prefisso internazionale: senza, si intende italiano."
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "province": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sex": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Sex"
+              }
+            ]
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_code": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -51110,6 +51408,43 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "FamilySignupSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "flow",
+          "customized",
+          "custom_fields",
+          "consent_kinds"
+        ],
+        "properties": {
+          "consent_kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignupConsentKind"
+            },
+            "description": "I tipi di consenso non archiviati, da aggiungere al flusso."
+          },
+          "custom_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignupCustomField"
+            },
+            "description": "I campi personalizzati attivi delle persone, da aggiungere al flusso."
+          },
+          "customized": {
+            "type": "boolean",
+            "description": "Il flusso è dell'ente; falso = predefinito."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "flow": {
+            "$ref": "#/components/schemas/SignupFlow",
+            "description": "Il flusso dell'ente, o quello predefinito."
           }
         }
       },
@@ -64478,6 +64813,148 @@
           }
         }
       },
+      "PublicSignup": {
+        "type": "object",
+        "description": "Ciò che chi si registra vede, step per step.",
+        "required": [
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSignupStep"
+            }
+          }
+        }
+      },
+      "PublicSignupItem": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "required",
+              "type"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "#/components/schemas/SignupField"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "field"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "definition",
+              "type"
+            ],
+            "properties": {
+              "definition": {
+                "$ref": "#/components/schemas/PortalField",
+                "description": "Il campo con le voci da scegliere; `required` è quello del flusso."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "custom"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "required",
+              "notices",
+              "type"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "notices": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SignupNotice"
+                },
+                "description": "Le informative in vigore, una per entità: ognuna si accetta a parte."
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "consent"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "body",
+              "type"
+            ],
+            "properties": {
+              "body": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "PublicSignupStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSignupItem"
+            }
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Query": {
         "type": "object",
         "description": "Una richiesta letta, già controllata nella forma ma non ancora nei campi.",
@@ -67170,6 +67647,107 @@
           }
         }
       },
+      "SignupConsentKind": {
+        "type": "object",
+        "required": [
+          "code",
+          "required",
+          "in_force"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "in_force": {
+            "type": "boolean",
+            "description": "C'è almeno un'informativa in vigore: senza, il consenso non compare."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assente per un tipo di sempre non rinominato: si usa la traduzione."
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SignupCustomField": {
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "type",
+          "required",
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "Il nome del gruppo."
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          }
+        }
+      },
+      "SignupField": {
+        "type": "string",
+        "enum": [
+          "first_name",
+          "last_name",
+          "email",
+          "phone",
+          "sex",
+          "birth_date",
+          "birth_place",
+          "birth_country",
+          "tax_code",
+          "citizenship",
+          "address"
+        ]
+      },
+      "SignupFlow": {
+        "type": "object",
+        "required": [
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignupStep"
+            }
+          }
+        }
+      },
+      "SignupFlowInput": {
+        "type": "object",
+        "properties": {
+          "flow": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignupFlow",
+                "description": "`null` = torna al flusso predefinito."
+              }
+            ]
+          }
+        }
+      },
       "SignupInput": {
         "type": "object",
         "required": [
@@ -67222,6 +67800,159 @@
           "tax_code": {
             "type": "string",
             "description": "Codice fiscale dell'entità giuridica (11 cifre)."
+          }
+        }
+      },
+      "SignupItem": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Un dato anagrafico.",
+            "required": [
+              "field",
+              "type"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "#/components/schemas/SignupField"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "field"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Un campo personalizzato delle persone.",
+            "required": [
+              "key",
+              "type"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "custom"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Le informative in vigore di un tipo di consenso.",
+            "required": [
+              "kind",
+              "type"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "consent"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Un testo informativo, semplice, con gli a capo.",
+            "required": [
+              "body",
+              "type"
+            ],
+            "properties": {
+              "body": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "SignupNotice": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "version",
+          "entity_name"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "entity_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "SignupStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Lo sceglie il client: riconosce lo step quando si riordina."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignupItem"
+            }
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Testo semplice, con gli a capo."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

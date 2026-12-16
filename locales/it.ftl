@@ -416,3 +416,7 @@ operator-invite-body =
 
     Al primo accesso attiverai la verifica in due passaggi con un'app di autenticazione.
     Se non sai di cosa si tratta, ignora questa email.
+
+family-signup-step-who = Chi sei
+family-signup-step-data = I tuoi dati
+family-signup-step-consents = Consensi

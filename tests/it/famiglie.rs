@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 /// L'ultimo link segreto mandato a questa email, se c'è.
-async fn last_link(ctx: &Ctx, email: &str) -> Option<String> {
+pub(crate) async fn last_link(ctx: &Ctx, email: &str) -> Option<String> {
     let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let payload = tenancy::run(tenant, async || {
         let payload: Option<Value> = sql::query(
@@ -30,7 +30,7 @@ async fn last_link(ctx: &Ctx, email: &str) -> Option<String> {
 }
 
 /// Sceglie la password dal link dell'invito e restituisce il cookie della sessione.
-async fn accept(ctx: &Ctx, link: &str) -> String {
+pub(crate) async fn accept(ctx: &Ctx, link: &str) -> String {
     let token = link.split("token=").nth(1).unwrap();
     send(
         &ctx.app,
@@ -76,6 +76,18 @@ async fn la_famiglia_si_registra_da_sola(app: laravel::Application) {
     )
     .await;
     assert_eq!(r.status, 204, "{}", r.body);
+    // gli step con gli altri dati sono in `registrazione`
+    let field = |name: &str| json!({"type": "field", "field": name, "required": true});
+    let only_who = json!({"steps": [{"id": "a", "title": "Chi sei",
+        "items": [field("first_name"), field("last_name"), field("email")]}]});
+    ok(call(
+        &ctx,
+        &admin,
+        "PUT",
+        "/api/tenant/family-signup/flow",
+        Some(json!({"flow": only_who})),
+    )
+    .await);
     assert_eq!(
         send(&ctx.app, "GET", &ctx.a, "/api/site", None, None)
             .await

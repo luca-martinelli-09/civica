@@ -24,6 +24,7 @@ const LIMITS: &[(&str, i32, i32)] = &[
     ("/api/public/checkin/sync", 60, 600),
     ("/api/public/booking-payments", 30, 600),
     ("/api/public/family-signup", 10, 3600),
+    ("/api/public/tax-code", 30, 600),
     ("/api/auth/password-reset", 10, 600),
     ("/api/auth/magic-link", 10, 600),
     // accessi: il limite per email c'è già, questo ferma chi prova tante email dallo stesso indirizzo
@@ -39,6 +40,9 @@ const LIMITS: &[(&str, i32, i32)] = &[
     // i figli dal portale: oltre al tetto per account, chi crea account in serie
     ("/api/portal/children", 20, 3600),
 ];
+
+/// Le letture senza accesso con un limite: i comuni suggeriti mentre si scrive.
+const READ_LIMITS: &[(&str, i32, i32)] = &[("/api/public/places", 120, 600)];
 
 /// Limite per indirizzo IP sui moduli pubblici; senza indirizzo (test in processo) non si conta.
 pub async fn limit(mut req: Request, next: Next) -> Response {
@@ -59,9 +63,12 @@ pub async fn limit(mut req: Request, next: Next) -> Response {
 fn limit_for(method: &Method, path: &str) -> Option<&'static (&'static str, i32, i32)> {
     // il router di Laravel ignora le barre finali: `/api/auth/login/` è lo stesso login
     let path = path.trim_end_matches('/');
-    let exact = (method == Method::POST)
-        .then(|| LIMITS.iter().find(|(p, _, _)| path == *p))
-        .flatten();
+    let limits = match *method {
+        Method::POST => LIMITS,
+        Method::GET => READ_LIMITS,
+        _ => &[],
+    };
+    let exact = limits.iter().find(|(p, _, _)| path == *p);
     // i webhook in entrata: un lettore all'ingresso chiama spesso, ma non migliaia di volte
     exact.or_else(|| {
         path.starts_with("/api/hooks/")
@@ -157,6 +164,10 @@ mod tests {
         for (path, _, _) in LIMITS.iter().filter(|l| !l.0.starts_with("/api/oauth/")) {
             let route = path.strip_prefix("/api").unwrap();
             assert!(api["paths"][route]["post"].is_object(), "{path}");
+        }
+        for (path, _, _) in READ_LIMITS {
+            let route = path.strip_prefix("/api").unwrap();
+            assert!(api["paths"][route]["get"].is_object(), "{path}");
         }
     }
 }

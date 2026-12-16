@@ -13,6 +13,14 @@ pub enum AppError {
     Unauthenticated,
     #[error("credenziali non valide")]
     InvalidCredentials,
+    /// La registrazione di una famiglia, con i campi sbagliati (`family_signup.…`).
+    #[error("registrazione non valida: {code}")]
+    FamilySignup {
+        code: &'static str,
+        fields: Vec<String>,
+    },
+    #[error("flusso di registrazione non valido: {0}")]
+    SignupFlowInvalid(String),
     #[error("troppi tentativi")]
     TooManyAttempts,
     #[error("permesso mancante: {0}")]
@@ -467,6 +475,7 @@ impl AppError {
             | Self::CheckBlocked(d)
             | Self::ConfigInvalid(d)
             | Self::OfferInvalid(d)
+            | Self::SignupFlowInvalid(d)
             | Self::PriceInvalid(d)
             | Self::PaymentInvalid(d)
             | Self::InvoiceInvalid(d)
@@ -628,6 +637,8 @@ impl AppError {
             Self::SignaturesMissing => "membership.signatures_missing",
             Self::EntityMembersNotAdmitted => "membership.entities_not_admitted",
             Self::RepresentativeRequired => "membership.representative_required",
+            Self::FamilySignup { code, .. } => code,
+            Self::SignupFlowInvalid(_) => "signup_flow.invalid",
             Self::OfferInvalid(_) => "offer.invalid",
             Self::ChoiceInUse => "offer.choice_in_use",
             Self::OfferClosed => "offer.closed",
@@ -861,6 +872,8 @@ impl AppError {
             | Self::EntityMembersNotAdmitted
             | Self::RepresentativeRequired
             | Self::OfferInvalid(_)
+            | Self::FamilySignup { .. }
+            | Self::SignupFlowInvalid(_)
             | Self::EnrollmentWindowClosed
             | Self::RequirementFailed(_)
             | Self::ChoicesInvalid(_)
@@ -1027,9 +1040,14 @@ impl IntoResponse for AppError {
 /// Un errore di dominio: col campo, se ne ha uno, in `fields`.
 fn domain_body(e: &AppError) -> Response {
     let code = e.code().to_owned();
-    let fields = e
-        .field()
-        .map(|f| BTreeMap::from([(f.to_owned(), code.clone())]));
+    let fields = match e {
+        AppError::FamilySignup { fields, .. } => {
+            Some(fields.iter().map(|f| (f.clone(), code.clone())).collect())
+        }
+        _ => e
+            .field()
+            .map(|f| BTreeMap::from([(f.to_owned(), code.clone())])),
+    };
     respond(
         e.status(),
         ErrorCode {

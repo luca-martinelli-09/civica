@@ -9550,11 +9550,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Gli step della registrazione di una famiglia, senza accesso. 404 se l'ente non la consente. */
+        get: operations["family_signups.show"];
         put?: never;
         /**
          * Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password
-         *     (o, a chi ha già un account, un link di accesso). Risponde sempre 204, così non rivela chi ha
+         *     (o, a chi ha già un account, un link di accesso). I dati oltre a nome, cognome ed email si
+         *     scrivono sulla scheda quando si sceglie la password. Risponde sempre 204, così non rivela chi ha
          *     già un account. 404 se l'ente non la consente.
          */
         post: operations["family_signups.store"];
@@ -9604,6 +9606,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Come `GET /places`, per chi si registra. 404 se l'ente non accetta registrazioni. */
+        get: operations["public_places.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/spaces/{space}/days": {
         parameters: {
             query?: never;
@@ -9635,6 +9654,23 @@ export interface paths {
         get: operations["public_space_slots.index"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/tax-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Come `POST /tax-code`, per chi si registra. 404 se l'ente non accetta registrazioni. */
+        post: operations["public_tax_codes.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10963,9 +10999,33 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * La registrazione delle famiglie: se è accesa, il flusso e le voci che si possono aggiungere.
+         *     Permesso `structure.manage`.
+         */
+        get: operations["family_signup_settings.show"];
         /** Accende o spegne la registrazione delle famiglie dal portale. Permesso `structure.manage`. */
         put: operations["family_signup_settings.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tenant/family-signup/flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Salva gli step della registrazione, o torna a quelli predefiniti. Nome, cognome ed email ci sono
+         *     sempre e sono obbligatori; ogni dato compare una volta. Permesso `structure.manage`.
+         */
+        put: operations["family_signup_flows.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14504,12 +14564,42 @@ export interface components {
             person_id: string;
         };
         FamilySignup: {
+            /** @description Codici ISO 3166 a due lettere. */
+            birth_country?: string | null;
+            /** Format: date */
+            birth_date?: string | null;
+            birth_place?: string | null;
+            citizenship?: string | null;
+            city?: string | null;
+            /** @description Le informative accettate. */
+            consents?: string[];
+            country?: string | null;
+            /** @description I campi personalizzati del flusso, per chiave. */
+            custom?: Record<string, never>;
             email: string;
             first_name: string;
             last_name: string;
+            /** @description Con o senza prefisso internazionale: senza, si intende italiano. */
+            phone?: string | null;
+            postal_code?: string | null;
+            province?: string | null;
+            sex?: null | components["schemas"]["Sex"];
+            street?: string | null;
+            tax_code?: string | null;
         };
         FamilySignupSetting: {
             enabled: boolean;
+        };
+        FamilySignupSettings: {
+            /** @description I tipi di consenso non archiviati, da aggiungere al flusso. */
+            consent_kinds: components["schemas"]["SignupConsentKind"][];
+            /** @description I campi personalizzati attivi delle persone, da aggiungere al flusso. */
+            custom_fields: components["schemas"]["SignupCustomField"][];
+            /** @description Il flusso è dell'ente; falso = predefinito. */
+            customized: boolean;
+            enabled: boolean;
+            /** @description Il flusso dell'ente, o quello predefinito. */
+            flow: components["schemas"]["SignupFlow"];
         };
         FeeInput: {
             /**
@@ -19012,6 +19102,39 @@ export interface components {
             contact_email?: string | null;
             name: string;
         };
+        /** @description Ciò che chi si registra vede, step per step. */
+        PublicSignup: {
+            steps: components["schemas"]["PublicSignupStep"][];
+        };
+        PublicSignupItem: {
+            field: components["schemas"]["SignupField"];
+            required: boolean;
+            /** @enum {string} */
+            type: "field";
+        } | {
+            /** @description Il campo con le voci da scegliere; `required` è quello del flusso. */
+            definition: components["schemas"]["PortalField"];
+            /** @enum {string} */
+            type: "custom";
+        } | {
+            kind: string;
+            /** @description Le informative in vigore, una per entità: ognuna si accetta a parte. */
+            notices: components["schemas"]["SignupNotice"][];
+            required: boolean;
+            /** @enum {string} */
+            type: "consent";
+        } | {
+            body: string;
+            title?: string | null;
+            /** @enum {string} */
+            type: "text";
+        };
+        PublicSignupStep: {
+            id: string;
+            items: components["schemas"]["PublicSignupItem"][];
+            text?: string | null;
+            title: string;
+        };
         /** @description Una richiesta letta, già controllata nella forma ma non ancora nei campi. */
         Query: {
             /** @description Colonne calcolate, con il loro nome. */
@@ -19902,6 +20025,30 @@ export interface components {
             login_url: string;
             slug: string;
         };
+        SignupConsentKind: {
+            code: string;
+            /** @description C'è almeno un'informativa in vigore: senza, il consenso non compare. */
+            in_force: boolean;
+            /** @description Assente per un tipo di sempre non rinominato: si usa la traduzione. */
+            name?: string | null;
+            required: boolean;
+        };
+        SignupCustomField: {
+            /** @description Il nome del gruppo. */
+            group: string;
+            key: string;
+            label: string;
+            required: boolean;
+            type: components["schemas"]["FieldType"];
+        };
+        /** @enum {string} */
+        SignupField: "first_name" | "last_name" | "email" | "phone" | "sex" | "birth_date" | "birth_place" | "birth_country" | "tax_code" | "citizenship" | "address";
+        SignupFlow: {
+            steps: components["schemas"]["SignupStep"][];
+        };
+        SignupFlowInput: {
+            flow?: null | components["schemas"]["SignupFlow"];
+        };
         SignupInput: {
             /** @description Accetta l'accordo sul trattamento dei dati nella versione `DPA_VERSION`. */
             accept_dpa: boolean;
@@ -19919,6 +20066,43 @@ export interface components {
             slug: string;
             /** @description Codice fiscale dell'entità giuridica (11 cifre). */
             tax_code: string;
+        };
+        SignupItem: {
+            field: components["schemas"]["SignupField"];
+            required?: boolean;
+            /** @enum {string} */
+            type: "field";
+        } | {
+            key: string;
+            required?: boolean;
+            /** @enum {string} */
+            type: "custom";
+        } | {
+            kind: string;
+            required?: boolean;
+            /** @enum {string} */
+            type: "consent";
+        } | {
+            body: string;
+            title?: string | null;
+            /** @enum {string} */
+            type: "text";
+        };
+        SignupNotice: {
+            body: string;
+            entity_name: string;
+            /** Format: uuid */
+            id: string;
+            title: string;
+            version: string;
+        };
+        SignupStep: {
+            /** @description Lo sceglie il client: riconosce lo step quando si riordina. */
+            id: string;
+            items: components["schemas"]["SignupItem"][];
+            /** @description Testo semplice, con gli a capo. */
+            text?: string | null;
+            title: string;
         };
         /** @description Ente del dominio, per le pagine pubbliche e la pagina d'arrivo. */
         Site: {
@@ -43017,6 +43201,34 @@ export interface operations {
             };
         };
     };
+    "family_signups.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSignup"];
+                };
+            };
+            /** @description `not_found`: l'ente non accetta registrazioni */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "family_signups.store": {
         parameters: {
             query?: never;
@@ -43036,7 +43248,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `person.name_required`, `person.email_invalid` */
+            /** @description `person.name_required`, `person.email_invalid`, `person.phone_invalid`, `person.country_invalid`, `person.tax_code_invalid`, `person.tax_code_mismatch`; con i campi in `fields` (`custom.<chiave>`, `consents.<informativa>`): `family_signup.required_missing`, `family_signup.consent_required`, `family_signup.adult_only`, `family_signup.field_unexpected`, `custom.value_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -43091,6 +43303,35 @@ export interface operations {
                 };
                 content: {
                     "text/calendar": unknown;
+                };
+            };
+        };
+    };
+    "public_places.index": {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -43155,6 +43396,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Slot"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "public_tax_codes.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxCodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputedTaxCode"];
+                };
+            };
+            /** @description `tax_code.data_missing`, `tax_code.place_unknown` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {
@@ -46007,6 +46288,33 @@ export interface operations {
             };
         };
     };
+    "family_signup_settings.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilySignupSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "family_signup_settings.update": {
         parameters: {
             query?: never;
@@ -46025,6 +46333,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "family_signup_flows.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupFlowInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `signup_flow.invalid`, col motivo */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             403: {
                 headers: {

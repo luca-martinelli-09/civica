@@ -15,7 +15,7 @@ use crate::tax_code;
 /// Dati della scheda, uguali in creazione e modifica. Testi vuoti = campo vuoto.
 #[laravel::input]
 #[validate(anyone)]
-#[derive(Clone, Default, utoipa::ToSchema)]
+#[derive(Clone, Default, serde::Serialize, utoipa::ToSchema)]
 pub struct PersonInput {
     #[validate(required.message("person.name_required"))]
     pub first_name: String,

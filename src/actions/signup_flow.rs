@@ -1,0 +1,370 @@
+//! Il flusso della registrazione delle famiglie: gli step con le loro voci (dati anagrafici, campi
+//! personalizzati, consensi, testi), quello predefinito e i controlli di quello scelto dall'ente.
+
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::actions::consent_kinds::ConsentKind;
+use crate::actions::custom_fields::FieldDef;
+use crate::actions::data::family_signups as data;
+use crate::error::AppError;
+use crate::i18n::t;
+
+const MAX_STEPS: usize = 8;
+const MAX_ITEMS: usize = 30;
+const MAX_TITLE: usize = 80;
+const MAX_TEXT: usize = 4000;
+
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SignupFlow {
+    pub steps: Vec<SignupStep>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SignupStep {
+    /// Lo sceglie il client: riconosce lo step quando si riordina.
+    pub id: String,
+    pub title: String,
+    /// Testo semplice, con gli a capo.
+    #[serde(default)]
+    pub text: Option<String>,
+    pub items: Vec<SignupItem>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SignupItem {
+    /// Un dato anagrafico.
+    Field {
+        field: SignupField,
+        #[serde(default)]
+        required: bool,
+    },
+    /// Un campo personalizzato delle persone.
+    Custom {
+        key: String,
+        #[serde(default)]
+        required: bool,
+    },
+    /// Le informative in vigore di un tipo di consenso.
+    Consent {
+        kind: String,
+        #[serde(default)]
+        required: bool,
+    },
+    /// Un testo informativo, semplice, con gli a capo.
+    Text {
+        #[serde(default)]
+        title: Option<String>,
+        body: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SignupField {
+    FirstName,
+    LastName,
+    Email,
+    Phone,
+    Sex,
+    BirthDate,
+    BirthPlace,
+    BirthCountry,
+    TaxCode,
+    Citizenship,
+    /// Via, CAP, comune, provincia e paese.
+    Address,
+}
+
+impl SignupField {
+    /// Nome, cognome ed email: sempre nel flusso e sempre obbligatori.
+    pub const ESSENTIAL: [Self; 3] = [Self::FirstName, Self::LastName, Self::Email];
+}
+
+/// Ciò che l'ente può mettere nel flusso.
+pub struct Catalog {
+    /// I campi personalizzati attivi delle persone, col nome del gruppo.
+    pub fields: Vec<(String, FieldDef)>,
+    /// I tipi di consenso non archiviati.
+    pub kinds: Vec<ConsentKind>,
+    /// Le informative in vigore, una per entità e tipo.
+    pub notices: Vec<SignupNotice>,
+}
+
+#[derive(Clone, Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct SignupNotice {
+    pub id: Uuid,
+    #[serde(skip)]
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    pub version: String,
+    pub entity_name: String,
+}
+
+impl Catalog {
+    pub async fn load(locale: &str) -> Result<Self, AppError> {
+        let defs = crate::actions::custom_fields::defs(locale).await?;
+        let groups = crate::actions::data::custom_fields::groups(locale, "person").await?;
+        Ok(Self {
+            fields: groups
+                .into_iter()
+                .flat_map(|(id, _, _, name, _)| {
+                    defs.iter()
+                        .filter(move |f| f.active && f.group_id == id)
+                        .map(move |f| (name.clone(), f.clone()))
+                })
+                .collect(),
+            kinds: crate::actions::consent_kinds::all(locale)
+                .await?
+                .into_iter()
+                .filter(|k| !k.archived)
+                .collect(),
+            notices: data::notices(locale).await?,
+        })
+    }
+
+    pub fn field(&self, key: &str) -> Option<&FieldDef> {
+        self.fields.iter().map(|(_, f)| f).find(|f| f.key == key)
+    }
+
+    pub fn notices_of(&self, kind: &str) -> impl Iterator<Item = &SignupNotice> {
+        self.notices.iter().filter(move |n| n.kind == kind)
+    }
+
+    fn has_kind(&self, kind: &str) -> bool {
+        self.kinds.iter().any(|k| k.code == kind)
+    }
+}
+
+/// Il flusso finché l'ente non ne sceglie uno.
+pub fn default_flow(locale: &str, catalog: &Catalog) -> SignupFlow {
+    use SignupField as F;
+    let step = |id: &str, items: Vec<SignupItem>| SignupStep {
+        id: id.into(),
+        title: t(locale, &format!("family-signup-step-{id}"), &[]),
+        text: None,
+        items,
+    };
+    let field = |required: bool| move |field: F| SignupItem::Field { field, required };
+    let custom = catalog.fields.iter().filter(|(_, f)| f.required);
+    let consents = catalog.kinds.iter().filter(|k| k.required);
+    SignupFlow {
+        steps: vec![
+            step(
+                "who",
+                [F::FirstName, F::LastName, F::TaxCode, F::Email]
+                    .map(field(true))
+                    .into(),
+            ),
+            step(
+                "data",
+                [
+                    F::Sex,
+                    F::BirthDate,
+                    F::BirthPlace,
+                    F::BirthCountry,
+                    F::Phone,
+                ]
+                .map(field(false))
+                .into_iter()
+                .chain(custom.map(|(_, f)| SignupItem::Custom {
+                    key: f.key.clone(),
+                    required: true,
+                }))
+                .collect(),
+            ),
+            step(
+                "consents",
+                consents
+                    .map(|k| SignupItem::Consent {
+                        kind: k.code.clone(),
+                        required: true,
+                    })
+                    .collect(),
+            ),
+        ],
+    }
+}
+
+/// Il flusso dell'ente, o quello predefinito, e se è quello dell'ente. I campi spenti e i tipi
+/// archiviati dopo il salvataggio non ci sono più.
+pub async fn current(
+    tenant: Uuid,
+    locale: &str,
+    catalog: &Catalog,
+) -> Result<(SignupFlow, bool), AppError> {
+    let Some(saved) = data::flow(tenant).await? else {
+        return Ok((default_flow(locale, catalog), false));
+    };
+    let flow: SignupFlow =
+        serde_json::from_value(saved).map_err(|e| AppError::Internal(e.to_string()))?;
+    let alive = |item: &SignupItem| match item {
+        SignupItem::Custom { key, .. } => catalog.field(key).is_some(),
+        SignupItem::Consent { kind, .. } => catalog.has_kind(kind),
+        _ => true,
+    };
+    Ok((filtered(flow, alive), true))
+}
+
+/// Il flusso come lo vede chi si registra: senza i consensi che non hanno un'informativa in vigore
+/// né gli step rimasti vuoti; un consenso obbligatorio per l'ente lo è anche qui.
+pub fn public(flow: SignupFlow, catalog: &Catalog) -> SignupFlow {
+    let flow = filtered(flow, |item| match item {
+        SignupItem::Consent { kind, .. } => catalog.notices_of(kind).next().is_some(),
+        _ => true,
+    });
+    let strict = |item| match item {
+        SignupItem::Consent { kind, required } => SignupItem::Consent {
+            required: required || catalog.kinds.iter().any(|k| k.code == kind && k.required),
+            kind,
+        },
+        other => other,
+    };
+    SignupFlow {
+        steps: flow
+            .steps
+            .into_iter()
+            .filter(|s| !s.items.is_empty())
+            .map(|s| SignupStep {
+                items: s.items.into_iter().map(strict).collect(),
+                ..s
+            })
+            .collect(),
+    }
+}
+
+fn filtered(flow: SignupFlow, keep: impl Fn(&SignupItem) -> bool) -> SignupFlow {
+    SignupFlow {
+        steps: flow
+            .steps
+            .into_iter()
+            .map(|s| SignupStep {
+                items: s.items.into_iter().filter(&keep).collect(),
+                ..s
+            })
+            .collect(),
+    }
+}
+
+/// Il flusso inviato dall'editor, controllato e ripulito.
+pub fn check(sent: Value, catalog: &Catalog) -> Result<SignupFlow, AppError> {
+    let invalid = |why: String| AppError::SignupFlowInvalid(why);
+    let flow: SignupFlow = serde_json::from_value(sent).map_err(|e| invalid(e.to_string()))?;
+    if !(1..=MAX_STEPS).contains(&flow.steps.len()) {
+        return Err(invalid(format!("da 1 a {MAX_STEPS} step")));
+    }
+    let steps = flow
+        .steps
+        .into_iter()
+        .map(|s| check_step(s, catalog))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut ids = HashSet::new();
+    if let Some(s) = steps.iter().find(|s| !ids.insert(s.id.as_str())) {
+        return Err(invalid(format!("due step con lo stesso id «{}»", s.id)));
+    }
+    let mut seen = HashSet::new();
+    let doubled = steps
+        .iter()
+        .flat_map(|s| &s.items)
+        .filter_map(name_of)
+        .find(|n| !seen.insert(n.clone()));
+    if let Some(name) = doubled {
+        return Err(invalid(format!("«{name}» c'è due volte")));
+    }
+    for essential in SignupField::ESSENTIAL {
+        let there = steps.iter().flat_map(|s| &s.items).any(
+            |i| matches!(i, SignupItem::Field { field, required: true } if *field == essential),
+        );
+        if !there {
+            return Err(invalid(format!("manca «{}»", code(essential))));
+        }
+    }
+    Ok(SignupFlow { steps })
+}
+
+fn check_step(step: SignupStep, catalog: &Catalog) -> Result<SignupStep, AppError> {
+    let invalid = |why: String| AppError::SignupFlowInvalid(why);
+    let title = step.title.trim().to_owned();
+    let long = |s: &str, max: usize| s.chars().count() > max;
+    if title.is_empty() || long(&title, MAX_TITLE) {
+        return Err(invalid(format!(
+            "il titolo di ogni step, al massimo {MAX_TITLE} caratteri"
+        )));
+    }
+    if step.id.is_empty() || long(&step.id, 40) {
+        return Err(invalid(format!("«{title}»: id dello step")));
+    }
+    if !(1..=MAX_ITEMS).contains(&step.items.len()) {
+        return Err(invalid(format!("«{title}»: da 1 a {MAX_ITEMS} voci")));
+    }
+    let text = clean(step.text);
+    if text.as_deref().is_some_and(|s| long(s, MAX_TEXT)) {
+        return Err(invalid(format!(
+            "«{title}»: testo oltre {MAX_TEXT} caratteri"
+        )));
+    }
+    let items = step
+        .items
+        .into_iter()
+        .map(|item| match item {
+            SignupItem::Field { field, required } => Ok(SignupItem::Field {
+                field,
+                required: required || SignupField::ESSENTIAL.contains(&field),
+            }),
+            SignupItem::Custom { ref key, .. } if catalog.field(key).is_none() => {
+                Err(invalid(format!("campo «{key}» inesistente o spento")))
+            }
+            SignupItem::Consent { ref kind, .. } if !catalog.has_kind(kind) => Err(invalid(
+                format!("tipo di consenso «{kind}» inesistente o archiviato"),
+            )),
+            SignupItem::Text { title: t, body } => {
+                let (t, body) = (clean(t), body.trim().to_owned());
+                if body.is_empty() || long(&body, MAX_TEXT) {
+                    Err(invalid(format!(
+                        "«{title}»: un testo informativo vuoto o oltre {MAX_TEXT} caratteri"
+                    )))
+                } else if t.as_deref().is_some_and(|t| long(t, MAX_TITLE)) {
+                    Err(invalid(format!(
+                        "«{title}»: titolo di un testo oltre {MAX_TITLE} caratteri"
+                    )))
+                } else {
+                    Ok(SignupItem::Text { title: t, body })
+                }
+            }
+            item => Ok(item),
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(SignupStep {
+        id: step.id,
+        title,
+        text,
+        items,
+    })
+}
+
+fn clean(text: Option<String>) -> Option<String> {
+    text.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+/// Il nome del dato anagrafico nel contratto (`first_name`).
+fn code(field: SignupField) -> String {
+    match serde_json::to_value(field) {
+        Ok(Value::String(name)) => name,
+        _ => String::new(),
+    }
+}
+
+/// Ciò che può stare nel flusso una volta sola; i testi no.
+fn name_of(item: &SignupItem) -> Option<String> {
+    match item {
+        SignupItem::Field { field, .. } => Some(code(*field)),
+        SignupItem::Custom { key, .. } => Some(format!("custom.{key}")),
+        SignupItem::Consent { kind, .. } => Some(format!("consent.{kind}")),
+        SignupItem::Text { .. } => None,
+    }
+}

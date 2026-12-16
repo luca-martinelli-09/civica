@@ -37,19 +37,19 @@ use crate::http::handlers::{
     enrollment_withdrawals, enrollments, estimate_emails, estimate_invoices, estimate_pdfs,
     estimate_statuses, estimates, expense_attachments, expense_claim_decisions, expense_claims,
     expenses, export_run_files, export_runs, export_template_files, export_templates, exports,
-    fake_checkouts, fake_webhooks, family_signup_settings, family_signups, fiscal_credit_notes,
-    fiscal_document_archives, fiscal_document_emails, fiscal_document_reissues, fiscal_documents,
-    fiscal_series, five_per_thousand_statements, fundraising_statements, governance_catalog,
-    governance_warnings, guardianship_endings, guardianships, handoff_checks, handoff_redemptions,
-    handoffs, holidays, home, home_layout, import_mappings, import_reversals, import_runs, imports,
-    inbound_hook_calls, inbound_hooks, inherited_offer_types, injuries, injury_files,
-    installment_plans, insurance_policies, inventory_scans, inventory_session_closures,
-    inventory_session_reports, inventory_sessions, invitation_acceptances, invoice_counters,
-    invoice_draft_issuances, invoice_draft_pdfs, invoice_drafts, invoice_xmls, invoices,
-    issued_document_pdfs, issued_document_signatures, lapsing_memberships, legal_entities,
-    lesson_checkin_codes, list_files, list_previews, lists, loan_request_decisions, loan_requests,
-    login_failures, magic_link_confirmations, magic_links, me, members,
-    membership_application_decisions, membership_application_payments,
+    fake_checkouts, fake_webhooks, family_signup_flows, family_signup_settings, family_signups,
+    fiscal_credit_notes, fiscal_document_archives, fiscal_document_emails,
+    fiscal_document_reissues, fiscal_documents, fiscal_series, five_per_thousand_statements,
+    fundraising_statements, governance_catalog, governance_warnings, guardianship_endings,
+    guardianships, handoff_checks, handoff_redemptions, handoffs, holidays, home, home_layout,
+    import_mappings, import_reversals, import_runs, imports, inbound_hook_calls, inbound_hooks,
+    inherited_offer_types, injuries, injury_files, installment_plans, insurance_policies,
+    inventory_scans, inventory_session_closures, inventory_session_reports, inventory_sessions,
+    invitation_acceptances, invoice_counters, invoice_draft_issuances, invoice_draft_pdfs,
+    invoice_drafts, invoice_xmls, invoices, issued_document_pdfs, issued_document_signatures,
+    lapsing_memberships, legal_entities, lesson_checkin_codes, list_files, list_previews, lists,
+    loan_request_decisions, loan_requests, login_failures, magic_link_confirmations, magic_links,
+    me, members, membership_application_decisions, membership_application_payments,
     membership_application_signatures, membership_applications, membership_book,
     membership_categories, membership_fees, membership_numbers,
     membership_period_charge_candidates, membership_period_charges, membership_periods,
@@ -99,23 +99,24 @@ use crate::http::handlers::{
     price_lists, price_rule_catalog, price_rule_previews, price_rules, profile_applications,
     profiles, project_images, project_statuses, project_tasks, projects, public_access_recoveries,
     public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
-    public_cards, public_checkin, public_documents, public_exports, public_offers,
-    public_space_slots, public_transparency, public_unsubscribes, public_widget_origins,
-    public_widgets, query_catalog, query_files, query_previews, rasd_records, receipt_counters,
-    recovery_grants, relation_types, relationship_types, reminder_previews, report_lines,
-    resolved_terms, revenue_categories, revenue_natures, revenue_overview, role_assignment_endings,
-    role_assignments, roles, safeguarding, safeguarding_channels, safeguarding_officers,
-    safeguarding_report_statuses, safeguarding_reports, search, seasons, section_revenue,
-    section_revenue_exports, seen_notifications, sent_email_cancellations, sent_email_resends,
-    sent_email_retries, sent_emails, sessions, signups, site, space_booking_exports,
-    space_booking_settings, space_checkin_lists, space_closures, space_days, space_occupations,
-    space_slots, spaces, sso_dev, sso_logins, sso_providers, staff_hours, staff_roles,
-    staff_thresholds, standing_group_member_changes, standing_group_member_endings,
-    standing_group_members, standing_groups, stripe_accounts, stripe_returns, structure, tags,
-    task_files, task_moves, task_statuses, tax_codes, tax_rules, tax_summaries,
-    tax_summary_exports, teaching, template_texts, tenant_exports, tenant_language, tenant_modules,
-    terms, timeline, tls_ask, trashed_organizations, trashed_persons, two_factor,
-    two_factor_activations, two_factor_deactivations, two_factor_recovery_codes, two_factor_setups,
+    public_cards, public_checkin, public_documents, public_exports, public_offers, public_places,
+    public_space_slots, public_tax_codes, public_transparency, public_unsubscribes,
+    public_widget_origins, public_widgets, query_catalog, query_files, query_previews,
+    rasd_records, receipt_counters, recovery_grants, relation_types, relationship_types,
+    reminder_previews, report_lines, resolved_terms, revenue_categories, revenue_natures,
+    revenue_overview, role_assignment_endings, role_assignments, roles, safeguarding,
+    safeguarding_channels, safeguarding_officers, safeguarding_report_statuses,
+    safeguarding_reports, search, seasons, section_revenue, section_revenue_exports,
+    seen_notifications, sent_email_cancellations, sent_email_resends, sent_email_retries,
+    sent_emails, sessions, signups, site, space_booking_exports, space_booking_settings,
+    space_checkin_lists, space_closures, space_days, space_occupations, space_slots, spaces,
+    sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
+    standing_group_member_changes, standing_group_member_endings, standing_group_members,
+    standing_groups, stripe_accounts, stripe_returns, structure, tags, task_files, task_moves,
+    task_statuses, tax_codes, tax_rules, tax_summaries, tax_summary_exports, teaching,
+    template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_organizations, trashed_persons, two_factor, two_factor_activations,
+    two_factor_deactivations, two_factor_recovery_codes, two_factor_setups,
     two_factor_verifications, unit_types, units, volunteer_coverage, webhook_tests, webhooks,
     widget_origins, widgets,
 };
@@ -411,7 +412,7 @@ fn event_routes() -> Api {
         .routes(routes!(public_bookings::claim))
         .routes(routes!(public_booking_slots::index))
         .routes(routes!(public_bookings::reschedule))
-        .routes(routes!(family_signups::store))
+        .routes(routes!(family_signups::show, family_signups::store))
         .routes(routes!(
             space_checkin_lists::index,
             space_checkin_lists::update
@@ -488,6 +489,8 @@ fn routes_1() -> Api {
         .routes(routes!(party_activity::index))
         .routes(routes!(party_invoices::index))
         .routes(routes!(places::index))
+        .routes(routes!(public_places::index))
+        .routes(routes!(public_tax_codes::store))
         .routes(routes!(tax_codes::store))
         .routes(routes!(duplicates::index))
         .routes(routes!(not_duplicates::store))
@@ -513,7 +516,11 @@ fn routes_1() -> Api {
         .routes(routes!(person_data_exports::show))
         .routes(routes!(person_anonymizations::store))
         .routes(routes!(tenant_language::show, tenant_language::update))
-        .routes(routes!(family_signup_settings::update))
+        .routes(routes!(
+            family_signup_settings::show,
+            family_signup_settings::update
+        ))
+        .routes(routes!(family_signup_flows::update))
         .routes(routes!(tenant_modules::update))
         .routes(routes!(trashed_persons::index))
         .routes(routes!(person_restorations::store))

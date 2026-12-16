@@ -34,14 +34,21 @@ pub(crate) fn adult(
 
 /// La persona con questa email, nome e cognome; se manca nasce. Così chi la segreteria ha già in
 /// anagrafica ritrova la sua scheda, e un'email di famiglia condivisa non confonde le persone.
-pub(crate) async fn person_for(p: PersonInput) -> Result<Uuid, AppError> {
+///
+/// Chi dà anche il codice fiscale è la persona con questa email e quel codice, comunque si scriva il
+/// nome; nome e cognome valgono solo se la scheda non ha un codice. Mai il codice da solo: chi
+/// conosce quello di un altro collegherebbe la propria email alla sua scheda. Sulla scheda nuova il
+/// codice non si scrive: lo fa chi chiama, quando si fida.
+pub(crate) async fn person_for(p: PersonInput, tax_code: Option<&str>) -> Result<Uuid, AppError> {
     let (email, first, last) = (p.email.as_deref(), &p.first_name, &p.last_name);
     let found = Person::query()
         .filter(db::raw!(
-            "lower(email) = lower({email}) and lower(first_name) = lower({first})
-             and lower(last_name) = lower({last})"
+            "lower(email) = lower({email}) and (tax_code = {tax_code}
+             or ((tax_code is null or {tax_code}::text is null)
+                 and lower(first_name) = lower({first}) and lower(last_name) = lower({last})))"
         ))
         .filter(Person::deleted_at.is_null() & Person::merged_into_person_id.is_null())
+        .order_by(db::raw!("coalesce(tax_code <> {tax_code}, true)"))
         .order_by(Person::created_at)
         .value(Person::id)
         .await?;

@@ -1,7 +1,12 @@
-//! Le query di `http::handlers::family_signups`.
+//! Le query della registrazione delle famiglie: l'impostazione e il flusso dell'ente, le informative
+//! in vigore, i dati in attesa.
 
 use laravel::db::{self, col, values};
+use serde_json::Value;
 use uuid::Uuid;
+
+use crate::actions::signup_flow::SignupNotice;
+use crate::sql::Fetch as _;
 
 /// Accende o spegne la registrazione delle famiglie dell'ente.
 pub async fn set_enabled(tenant: Uuid, enabled: bool) -> laravel::Result<()> {
@@ -10,4 +15,73 @@ pub async fn set_enabled(tenant: Uuid, enabled: bool) -> laravel::Result<()> {
         .update(values! { family_signup: enabled })
         .await?;
     Ok(())
+}
+
+/// Il flusso salvato dall'ente; `None` = quello predefinito.
+pub async fn flow(tenant: Uuid) -> laravel::Result<Option<Value>> {
+    let flow: Option<Option<Value>> = db::table("platform.tenant")
+        .select(["family_signup_flow"])
+        .filter(col("id").eq(tenant))
+        .first()
+        .await?;
+    Ok(flow.flatten())
+}
+
+pub async fn set_flow(tenant: Uuid, flow: Option<Value>) -> laravel::Result<()> {
+    db::table("platform.tenant")
+        .filter(col("id").eq(tenant))
+        .update(values! { family_signup_flow: flow })
+        .await?;
+    Ok(())
+}
+
+/// L'informativa in vigore di ogni entità e tipo, nella lingua dell'ente se c'è.
+pub async fn notices(locale: &str) -> laravel::Result<Vec<SignupNotice>> {
+    // SQL: `distinct on` per l'informativa di ogni entità e tipo
+    crate::sql::query(
+        "select * from (
+             select distinct on (n.legal_entity_id, n.kind)
+                    n.id, n.kind, n.title, n.body, n.version, e.name as entity_name
+             from notice n join legal_entity e on e.tenant_id = n.tenant_id and e.id = n.legal_entity_id
+             where n.published_at is not null and n.retired_at is null
+             order by n.legal_entity_id, n.kind, (n.locale = $1) desc, (n.locale = 'it') desc, n.locale) v
+         order by entity_name, id",
+    )
+    .bind(locale)
+    .all()
+    .await
+}
+
+pub async fn keep(person: Uuid, payload: Vec<u8>) -> laravel::Result<()> {
+    // SQL: upsert sulla persona, che rifà anche la data
+    crate::sql::query(
+        "insert into family_signup_request (person_id, payload_enc) values ($1, $2)
+         on conflict (tenant_id, person_id) do update
+             set payload_enc = excluded.payload_enc, created_at = excluded.created_at",
+    )
+    .bind(person)
+    .bind(payload)
+    .exec()
+    .await?;
+    Ok(())
+}
+
+/// I dati in attesa della persona, che escono dall'attesa.
+pub async fn take(person: Uuid) -> laravel::Result<Option<Vec<u8>>> {
+    // SQL: `delete … returning`
+    crate::sql::query(
+        "delete from family_signup_request where person_id = $1 returning payload_enc",
+    )
+    .bind(person)
+    .scalar_optional()
+    .await
+}
+
+pub async fn expire(days: i32) -> laravel::Result<u64> {
+    db::table("family_signup_request")
+        .filter(db::raw!(
+            "created_at < now() - make_interval(days => {days}::int)"
+        ))
+        .delete()
+        .await
 }

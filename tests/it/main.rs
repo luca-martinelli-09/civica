@@ -84,6 +84,7 @@ mod profili;
 mod progetti;
 mod rapporti;
 mod recupero_accesso;
+mod registrazione;
 mod registro;
 mod regole_iscrizione;
 mod relazioni;

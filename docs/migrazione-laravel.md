@@ -1572,3 +1572,18 @@ Report in `docs/verifica-2026-12-16.md`. Nessuna migrazione.
 - **Compilazioni vecchie**: `ops/dev.sh` toglie all'avvio quelle del programma ferme da più di 2 giorni.
 - **Script di allineamento**: quelli già applicati a `gestionale` (`ops/dev-db-*`, `anagrafica-unica`,
   `banda-sona`, `annulla`), citati sopra, sono tolti; si ritrovano con `git show 49e40c4:ops/…`.
+
+## Registrazione a step (16/12/2026)
+
+Report in `docs/lavori-2026-12-16-registrazione.md`. Migrazione `0121`.
+
+- **Flusso**: `actions/signup_flow.rs` ha i tipi, il flusso predefinito e i controlli. È un `jsonb`
+  di enum con `type`, che `#[laravel::input]` non annida: l'input prende un `Value` e
+  `signup_flow::check` lo legge, come i campi dei modelli di documento.
+- **Dati in attesa**: `POST /public/family-signup` controlla tutto subito, ma scrive sulla scheda solo
+  nome, cognome ed email. Il resto sta cifrato in `family_signup_request` e lo scrive
+  `family_signups::apply` quando la persona sceglie la password, solo nei campi vuoti. Ogni parte ha il
+  suo savepoint: un errore finisce nel log e non impedisce l'accesso.
+- **Rotte senza accesso**: `/public/places` e `/public/tax-code` hanno un limite per IP e rispondono
+  404 se la registrazione è spenta. `guard.rs` ora limita anche delle letture (`READ_LIMITS`).
+- **Test**: `tests/it/registrazione.rs`, `web/src/lib/signup.test.ts`.
