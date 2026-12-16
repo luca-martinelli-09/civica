@@ -411,3 +411,33 @@ async fn raccolta_fondi(app: laravel::Application) {
     assert_eq!(voce(&d, "in.C2").0, 40_000);
     assert_eq!(voce(&d, "out.C2").0, 5_000);
 }
+
+#[laravel::test]
+async fn ogni_esercizio_elencato_si_apre(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let (c, entity, _) = ente(&ctx).await;
+    // gli incassi importati possono avere date molto vecchie, anche sbagliate
+    for day in ["1960-05-01", "2000-05-01"] {
+        incasso(&ctx, &entity, day, "cash", &[("membership_fee", 1_000)]).await;
+    }
+    let years = ok(call(&ctx, &c, "GET", "/api/cash-statements", None).await);
+    let years: Vec<_> = years
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|y| y["year"].as_i64().unwrap())
+        .collect();
+    assert_eq!(years, [2000, 1960]);
+    for year in years {
+        let path = format!("/api/legal-entities/{entity}/cash-statements/{year}");
+        let s = ok(call(&ctx, &c, "GET", &path, None).await);
+        assert_eq!(voce(&s, "in.A1"), (1_000, 0));
+        let fees = format!("{path}/movements?line=in.A1");
+        let fees = ok(call(&ctx, &c, "GET", &fees, None).await);
+        assert_eq!(fees.as_array().unwrap().len(), 1);
+    }
+    for year in [-1, 9999] {
+        let path = format!("/api/legal-entities/{entity}/cash-statements/{year}");
+        assert_eq!(call(&ctx, &c, "GET", &path, None).await.status, 400);
+    }
+}

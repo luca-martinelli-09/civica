@@ -79,7 +79,8 @@ pub(crate) async fn entity(id: Uuid) -> laravel::Result<LegalEntity> {
 /// L'esercizio che comincia nell'anno: dal primo giorno all'ultimo.
 pub(crate) fn period(year: i16, start_month: i16) -> Result<(NaiveDate, NaiveDate), AppError> {
     let first = |y: i32| NaiveDate::from_ymd_opt(y, start_month as u32, 1);
-    (2000..=2100)
+    // ogni anno che una data della prima nota può avere: `years` li elenca tutti, anche quelli sbagliati
+    (0..=9998)
         .contains(&year)
         .then(|| first(year.into()).zip(first(i32::from(year) + 1)))
         .flatten()
