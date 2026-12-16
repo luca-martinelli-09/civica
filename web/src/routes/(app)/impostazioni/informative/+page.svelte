@@ -123,7 +123,13 @@
 	{/if}
 {/snippet}
 {#snippet menu(n: N)}
-	{#if actions(n).length}<RowMenu name={n.title} actions={actions(n)} />{/if}
+	<RowMenu
+		name={n.title}
+		actions={actions(n)}
+		remove={n.published_at
+			? undefined
+			: { run: () => api(`/notices/${n.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <svelte:head><title>{m.notices_title()} · {m.app_name()}</title></svelte:head>

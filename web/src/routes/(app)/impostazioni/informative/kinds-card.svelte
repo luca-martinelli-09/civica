@@ -64,6 +64,9 @@
 	<RowMenu
 		name={kindName(kinds, k.code)}
 		actions={[{ label: m.edit(), onselect: () => edit(k) }]}
+		remove={k.builtin
+			? undefined
+			: { run: () => api(`/consent-kinds/${k.code}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 

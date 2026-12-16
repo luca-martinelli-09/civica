@@ -66,6 +66,7 @@
 			{ label: m.edit(), href: edit(c.id) },
 			{ label: m.checks_people_action(), onselect: () => people(c) }
 		]}
+		remove={{ run: () => api(`/consistency-checks/${c.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 

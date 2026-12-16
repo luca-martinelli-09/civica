@@ -52,8 +52,10 @@
 
 	// codice di condotta
 	let codeOpen = $state(false);
+	let editingCode = $state<string | null>(null);
 	let code = $state({ title: '', body: '', renew: 12 as number | null });
-	function newVersion(e: Schemas['EntitySafeguarding']) {
+	function newVersion(e: Schemas['EntitySafeguarding'], correct = false) {
+		editingCode = correct ? (e.code?.id ?? null) : null;
 		entity = e.legal_entity_id;
 		code = {
 			title: e.code?.title ?? m.safeguarding_code_default_title(),
@@ -63,8 +65,8 @@
 		codeOpen = true;
 	}
 	const publish = () =>
-		api(`/legal-entities/${entity}/conduct-codes`, {
-			method: 'POST',
+		api(editingCode ? `/conduct-codes/${editingCode}` : `/legal-entities/${entity}/conduct-codes`, {
+			method: editingCode ? 'PUT' : 'POST',
 			body: {
 				title: code.title,
 				body: code.body,
@@ -152,6 +154,16 @@
 						<Button size="sm" variant="outline" onclick={() => newVersion(e)}>
 							{e.code ? m.safeguarding_new_version() : m.safeguarding_publish()}
 						</Button>
+						{#if e.code}
+							{@const current = e.code}
+							<RowMenu
+								name={current.title}
+								actions={[
+									{ label: m.safeguarding_code_edit(), onselect: () => newVersion(e, true) }
+								]}
+								remove={{ run: () => api(`/conduct-codes/${current.id}`, { method: 'DELETE' }) }}
+							/>
+						{/if}
 					</Card.Action>
 				</Card.Header>
 				<Card.Content class="text-sm">

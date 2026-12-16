@@ -136,7 +136,11 @@
 	<Badge variant="secondary">{m.tpl_version({ version: t.version })}</Badge>
 {/snippet}
 {#snippet menu(t: T)}
-	<RowMenu name={t.name} actions={[{ label: m.tpl_edit(), href: editHref(t.code) }]} />
+	<RowMenu
+		name={t.name}
+		actions={[{ label: m.tpl_edit(), href: editHref(t.code) }]}
+		remove={{ run: () => api(`/document-templates/${t.code}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 {#snippet emailNameCell(n: E)}
 	<span class="flex flex-col">
@@ -159,6 +163,13 @@
 				? { label: m.tpl_edit(), href: editHref(n.code) }
 				: { label: m.tpl_email_customize(), onselect: () => customize(n.code) }
 		]}
+		remove={n.version
+			? {
+					run: () => api(`/document-templates/${n.code}`, { method: 'DELETE' }),
+					label: m.tpl_email_reset(),
+					hint: m.tpl_email_reset_hint()
+				}
+			: undefined}
 	/>
 {/snippet}
 

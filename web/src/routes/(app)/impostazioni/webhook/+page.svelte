@@ -91,6 +91,7 @@
 			{ label: m.wh_test(), onselect: () => test(w.id) },
 			{ label: m.edit(), href: resolve('/(app)/impostazioni/webhook/[id]', { id: w.id }) }
 		]}
+		remove={{ run: () => api(`/webhooks/${w.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 {#snippet whenCell(d: Del)}<span class="tabular-nums">{when(d.scheduled_at)}</span>{/snippet}

@@ -71,6 +71,7 @@
 			{ label: m.exp_download_now(), href: `/api/export-templates/${t.id}/file` },
 			{ label: m.exp_background(), onselect: () => background(t.id) }
 		]}
+		remove={{ run: () => api(`/export-templates/${t.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 {#snippet runCell(r: R)}
