@@ -810,3 +810,26 @@ async fn il_codice_fiscale_ritrova_la_scheda_solo_con_la_sua_email(app: laravel:
     let link = last_link(&ctx, "ivo@example.org").await.unwrap();
     assert!(link.contains("/accesso?token="), "{link}");
 }
+
+#[laravel::test]
+async fn due_registrazioni_insieme_usano_la_stessa_scheda(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = admin(&ctx).await;
+    turn_on(&ctx, &c).await;
+    ok(save_flow(&ctx, &c, json!({"steps": [who()]})).await);
+    // su compiti distinti: le transazioni si contendono davvero l'email
+    let mut set = tokio::task::JoinSet::new();
+    for email in ["insieme@example.org", "Insieme@Example.org"].repeat(4) {
+        let (app, slug) = (ctx.app.clone(), ctx.a.clone());
+        set.spawn(async move {
+            let body = json!({"first_name": "Ada", "last_name": "Neri", "email": email});
+            let path = "/api/public/family-signup";
+            send(&app, "POST", &slug, path, None, Some(body)).await
+        });
+    }
+    let outcomes = set.join_all().await;
+    assert!(outcomes.iter().all(|r| r.status == 204));
+    assert_eq!(waiting(&ctx).await.len(), 1);
+    let found = ok(call(&ctx, &c, "GET", "/api/persons?q=Ada", None).await);
+    assert_eq!(found["items"].as_array().unwrap().len(), 1);
+}

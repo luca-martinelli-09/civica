@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::actions::accounts::{account_of, invite_person, remind};
 use crate::actions::custom_fields::list_items;
+use crate::actions::data::family_signups::lock_email;
 use crate::actions::families::{adult, email_is, is_same_person, person_for};
 use crate::actions::family_signups::{Signup, check, keep};
 use crate::actions::persons::PersonInput;
@@ -216,6 +217,7 @@ pub async fn store(
     )?;
     let email = input.email.clone().unwrap_or_default();
     let origin = origin(&headers, state.secure_cookies);
+    lock_email(tenant.id, &email).await?;
     let account = Account::query().filter(email_is(&email)).first().await?;
     let person = match account {
         Some(a) if a.status == "active" => {

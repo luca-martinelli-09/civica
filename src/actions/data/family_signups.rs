@@ -53,6 +53,18 @@ pub async fn notices(locale: &str) -> laravel::Result<Vec<SignupNotice>> {
     .await
 }
 
+/// Due registrazioni insieme con la stessa email nuova: la seconda aspetta la fine della prima, e ne
+/// trova la scheda.
+pub async fn lock_email(tenant: Uuid, email: &str) -> laravel::Result<()> {
+    // SQL: lucchetto consultivo del database
+    crate::sql::query("select pg_advisory_xact_lock(hashtext($1::text || lower($2)))")
+        .bind(tenant)
+        .bind(email)
+        .exec()
+        .await?;
+    Ok(())
+}
+
 pub async fn keep(person: Uuid, payload: Vec<u8>) -> laravel::Result<()> {
     // SQL: upsert sulla persona, che rifà anche la data
     crate::sql::query(
