@@ -99,8 +99,8 @@ async fn unpaid(id: Uuid) -> laravel::Result<models::ExpenseClaim> {
     Ok(found)
 }
 
-/// Modifica un rimborso non ancora pagato, con i dati della richiesta; la decisione resta.
-/// Permesso `staff.manage`.
+/// Modifica un rimborso non ancora pagato, con i dati della richiesta; se era già deciso torna
+/// da approvare (`submitted`). Permesso `staff.manage`.
 #[utoipa::path(put, path = "/expense-claims/{expense_claim}", tag = "staff", params(("expense_claim" = Uuid, Path)),
     request_body = ClaimInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
@@ -120,6 +120,10 @@ pub async fn update(
         description: c.description.trim(),
         amount_cents: c.amount_cents,
         incurred_on: c.incurred_on,
+        status: "submitted",
+        decided_by_account_id: None::<Uuid>,
+        decided_at: None::<laravel::time::Timestamp>,
+        rejection_reason: None::<String>,
     })
     .await?;
     Ok(NoContent)

@@ -762,6 +762,42 @@ async fn soglie_registro_dei_volontari_e_rimborsi(app: laravel::Application) {
         .status,
         204
     );
+    // approvato e poi modificato, torna da approvare, senza la decisione di prima
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            &claim_url,
+            Some(claim_body("Trasferta alla gara di Verona", 4550))
+        )
+        .await
+        .status,
+        204
+    );
+    let claims = ok(call(&ctx, &c, "GET", "/api/expense-claims", None).await);
+    let edited = claims
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == claim.as_str())
+        .unwrap();
+    assert_eq!(
+        (edited["status"].as_str(), &edited["rejection_reason"]),
+        (Some("submitted"), &json!(null))
+    );
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("{claim_url}/decision"),
+            Some(json!({"approve": true}))
+        )
+        .await
+        .status,
+        204
+    );
     let account = id(ok(call(
         &ctx,
         &l,

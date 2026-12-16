@@ -11467,7 +11467,7 @@
         "tags": [
           "staff"
         ],
-        "summary": "Modifica un rimborso non ancora pagato, con i dati della richiesta; la decisione resta.\nPermesso `staff.manage`.",
+        "summary": "Modifica un rimborso non ancora pagato, con i dati della richiesta; se era già deciso torna\nda approvare (`submitted`). Permesso `staff.manage`.",
         "operationId": "expense_claims.update",
         "parameters": [
           {

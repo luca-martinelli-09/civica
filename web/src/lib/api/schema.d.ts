@@ -3097,8 +3097,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Modifica un rimborso non ancora pagato, con i dati della richiesta; la decisione resta.
-         *     Permesso `staff.manage`.
+         * Modifica un rimborso non ancora pagato, con i dati della richiesta; se era già deciso torna
+         *     da approvare (`submitted`). Permesso `staff.manage`.
          */
         put: operations["expense_claims.update"];
         post?: never;
