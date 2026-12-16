@@ -260,6 +260,9 @@ async fn moduli_tolti_dal_menu(app: laravel::Application) {
     };
     assert_eq!(put(json!(["cash", "inventory"])).await.status, 204);
     assert_eq!(me().await, json!(["cash", "inventory"]));
+    // il RASD serve solo agli enti sportivi: una APS lo spegne
+    assert_eq!(put(json!(["rasd"])).await.status, 204);
+    assert_eq!(me().await, json!(["rasd"]));
     let unknown = put(json!(["contabilita-segreta"])).await;
     assert_eq!(unknown.body["error"]["code"], "structure.module_unknown");
     // le detrazioni stanno nella scheda persona e fra le esportazioni: non c'è più una voce da spegnere

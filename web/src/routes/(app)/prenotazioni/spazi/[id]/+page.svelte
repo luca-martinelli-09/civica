@@ -122,6 +122,7 @@
 	let periods = $state<Schemas['SpacePeriod'][]>(s.periods ?? []);
 	let holidays = $state(s.closed_on_holidays ?? false);
 	let perPerson = $state(s.codes_per_person ?? false);
+	let featured = $state(s.featured ?? false);
 
 	// le date singole sono periodi di apertura di un giorno col codice `data-…`, nella stessa fascia
 	// per ogni giorno della settimana: tutto il giorno (`all_day`) o con l'orario
@@ -278,7 +279,8 @@
 				periods:
 					mode === 'dates' ? [...periods.filter((p) => !isDate(p)), ...datePeriods()] : periods,
 				closed_on_holidays: holidays,
-				codes_per_person: perPerson
+				codes_per_person: perPerson,
+				featured
 			} satisfies Schemas['BookingSettings']
 		});
 </script>
@@ -328,6 +330,7 @@
 		periods,
 		holidays,
 		perPerson,
+		featured,
 		dates,
 		mode
 	]}
@@ -369,6 +372,12 @@
 				<Field.FieldDescription id="bk-tags-hint">{m.space_tags_hint()}</Field.FieldDescription>
 			</Field.Field>
 		</div>
+		<SwitchField
+			id="bk-featured"
+			label={m.featured_switch()}
+			description={m.featured_switch_space_hint()}
+			bind:checked={featured}
+		/>
 	</FormSection>
 
 	<FormSection

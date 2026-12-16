@@ -37,7 +37,13 @@ pub(crate) const PROFILES: [Profile; 4] = [
         name: "Banda con scuola di musica",
         description: "Gruppo musicale e scuola, strumenti e divise, lezioni individuali con recuperi, prove.",
         yaml: include_str!("../../profiles/banda.yaml"),
-        hidden_modules: &["safeguarding", "section_revenue", "cash", "integrations"],
+        hidden_modules: &[
+            "rasd",
+            "safeguarding",
+            "section_revenue",
+            "cash",
+            "integrations",
+        ],
     },
     Profile {
         code: "aps",
@@ -45,7 +51,13 @@ pub(crate) const PROFILES: [Profile; 4] = [
         name: "Associazione di promozione sociale",
         description: "Soci e volontari con le loro disponibilità, eventi a biglietto, turni.",
         yaml: include_str!("../../profiles/aps.yaml"),
-        hidden_modules: &["safeguarding", "section_revenue", "cash", "integrations"],
+        hidden_modules: &[
+            "rasd",
+            "safeguarding",
+            "section_revenue",
+            "cash",
+            "integrations",
+        ],
     },
     Profile {
         code: "oratorio",

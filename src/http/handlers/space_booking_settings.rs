@@ -71,6 +71,7 @@ pub async fn show(
         periods,
         closed_on_holidays: s.closed_on_holidays,
         codes_per_person: s.codes_per_person,
+        featured: Some(s.featured),
     }))
 }
 

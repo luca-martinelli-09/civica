@@ -69,9 +69,37 @@ export interface paths {
         /** Lo storico degli avvisi. Permesso `communication.send`. */
         get: operations["announcements.index"];
         put?: never;
-        /** Invia un avviso: un'email per indirizzo, dalla coda. Permesso `communication.send`. */
+        /**
+         * Invia un avviso (un'email per indirizzo, dalla coda) o, con `send_email` falso, lo pubblica solo
+         *     nell'area riservata. Permesso `communication.send`.
+         */
         post: operations["announcements.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements/{announcement}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un avviso. Permesso `communication.send`. */
+        get: operations["announcements.show"];
+        /**
+         * Modifica un avviso: tutto se è solo nell'area riservata, periodo e primo piano se è già partito
+         *     per email. Permesso `communication.send`.
+         */
+        put: operations["announcements.update"];
+        post?: never;
+        /**
+         * Elimina un avviso solo per l'area riservata; quelli per email restano nello storico. Permesso
+         *     `communication.send`.
+         */
+        delete: operations["announcements.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11558,6 +11586,8 @@ export interface components {
             previous_cents: number;
         };
         Announcement: {
+            /** Format: uuid */
+            audience_id?: string | null;
             /** @description `all`, `section`, `offer`, `group`. */
             audience_kind: string;
             /** @description La sezione, l'attività o il gruppo, finché c'è. */
@@ -11570,12 +11600,27 @@ export interface components {
              * @description Le email partite.
              */
             emails: number;
+            featured: boolean;
             /** Format: uuid */
             id: string;
             /** Format: int32 */
             people: number;
+            /** @description `false`: solo nell'area riservata. */
+            send_email: boolean;
             sent_by?: string | null;
             title: string;
+            /**
+             * Format: date-time
+             * @description L'ultima modifica, se ce n'è stata una.
+             */
+            updated_at?: string | null;
+            /**
+             * Format: date
+             * @description Il periodo in cui si vede nell'area riservata (per un avviso via email: in primo piano).
+             */
+            visible_from?: string | null;
+            /** Format: date */
+            visible_until?: string | null;
         };
         /** @description Un indirizzo che riceve l'avviso: suo, o di un tutore. */
         AnnouncementAddress: {
@@ -11595,7 +11640,21 @@ export interface components {
             /** @description `all`, `section`, `offer`, `group`. */
             audience_kind: string;
             body: string;
+            /** @description In primo piano nella home del portale. */
+            featured?: boolean;
+            /** @description `false`: nessuna email, compare solo nell'area riservata. */
+            send_email?: boolean;
             title: string;
+            /**
+             * Format: date
+             * @description Primo giorno in cui si vede (per un avviso via email: in primo piano); assente = da subito.
+             */
+            visible_from?: string | null;
+            /**
+             * Format: date
+             * @description Ultimo giorno, compreso; assente = senza fine.
+             */
+            visible_until?: string | null;
         };
         AnonymizeInput: {
             /** @description Nome e cognome della persona, riscritti per conferma. */
@@ -12208,6 +12267,8 @@ export interface components {
             access: string;
             code: string;
             description?: string | null;
+            /** @description In primo piano nella home del portale. */
+            featured: boolean;
             form: components["schemas"]["ParticipationForm"];
             /** Format: uuid */
             id: string;
@@ -12491,6 +12552,8 @@ export interface components {
             /** @description Condizione in più sulla persona per cui si prenota. */
             condition?: Record<string, never> | null;
             description?: string | null;
+            /** @description In primo piano nella home del portale; assente = non cambia. */
+            featured?: boolean | null;
             /** @description Campi da compilare quando si prenota, per prenotazione o per partecipante. */
             form?: components["schemas"]["ParticipationForm"];
             /**
@@ -16839,6 +16902,8 @@ export interface components {
             ends_on?: string | null;
             /** @description Finestre `[ { from, to, condition } ]`, istanti ISO 8601. */
             enrollment_windows: Record<string, never>[];
+            /** @description In primo piano nella home del portale. */
+            featured: boolean;
             /** @description Firme dei tutori per un minore: `one`, `one_with_declaration`, `both`; assente = dal tipo. */
             guardian_signature_rule?: string | null;
             /** Format: uuid */
@@ -16885,6 +16950,8 @@ export interface components {
             /** Format: date */
             ends_on?: string | null;
             enrollment_windows?: Record<string, never>[];
+            /** @description In primo piano nella home del portale; assente = non cambia (nuova: no). */
+            featured?: boolean | null;
             guardian_signature_rule?: string | null;
             name: string;
             /** Format: uuid */
@@ -18448,9 +18515,17 @@ export interface components {
             body: string;
             /** Format: date-time */
             created_at: string;
+            /** @description In primo piano oggi: va nella home. */
+            featured: boolean;
             /** Format: uuid */
             id: string;
+            /** @description Arrivato anche per email; `false`: solo qui, nel suo periodo. */
+            send_email: boolean;
             title: string;
+            /** Format: date */
+            visible_from?: string | null;
+            /** Format: date */
+            visible_until?: string | null;
         };
         PortalBooking: {
             booking: components["schemas"]["Booking"];
@@ -18585,6 +18660,8 @@ export interface components {
             description?: string | null;
             /** Format: date */
             ends_on?: string | null;
+            /** @description In primo piano nella home del portale. */
+            featured: boolean;
             /** Format: uuid */
             id: string;
             name: string;
@@ -21295,6 +21372,116 @@ export interface operations {
             };
             /** @description `announcement.invalid` (con `detail`) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "announcements.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "announcements.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `announcement.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "announcements.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `announcement.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

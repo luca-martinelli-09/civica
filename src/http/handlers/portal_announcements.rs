@@ -1,4 +1,5 @@
-//! Gli avvisi arrivati a chi accede e ai minori di cui è tutore.
+//! Gli avvisi per chi accede e per i minori di cui è tutore: arrivati per email o solo nell'area
+//! riservata.
 
 use laravel::http::Json;
 use serde::Serialize;
@@ -6,7 +7,7 @@ use uuid::Uuid;
 
 use crate::actions::announcements::received;
 use crate::auth::CurrentAccount;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 
 /// Un avviso come lo vede la famiglia.
 #[derive(Serialize, utoipa::ToSchema)]
@@ -17,6 +18,12 @@ pub struct PortalAnnouncement {
     /// La sezione, l'attività o il gruppo a cui era rivolto; assente per tutti.
     pub audience_name: Option<String>,
     pub created_at: DateTime<Utc>,
+    /// Arrivato anche per email; `false`: solo qui, nel suo periodo.
+    pub send_email: bool,
+    pub visible_from: Option<NaiveDate>,
+    pub visible_until: Option<NaiveDate>,
+    /// In primo piano oggi: va nella home.
+    pub featured: bool,
 }
 
 /// Gli ultimi avvisi della famiglia. Basta l'accesso.
@@ -37,6 +44,10 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PortalAn
                 body: a.body,
                 audience_name: a.audience_name,
                 created_at: a.created_at,
+                send_email: a.send_email,
+                visible_from: a.visible_from,
+                visible_until: a.visible_until,
+                featured: a.featured,
             })
             .collect(),
     ))

@@ -250,6 +250,11 @@ fn ledger_routes() -> Api {
         .routes(routes!(home::show))
         .routes(routes!(home_layout::update))
         .routes(routes!(announcements::index, announcements::store))
+        .routes(routes!(
+            announcements::show,
+            announcements::update,
+            announcements::destroy
+        ))
         .routes(routes!(announcement_previews::store))
         .routes(routes!(portal_announcements::index))
         .routes(routes!(injuries::index, injuries::store))

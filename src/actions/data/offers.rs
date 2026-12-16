@@ -35,6 +35,8 @@ pub struct Offer {
     pub ends_on: Option<NaiveDate>,
     /// `draft`, `published`, `closed`, `archived`.
     pub status: String,
+    /// In primo piano nella home del portale.
+    pub featured: bool,
     /// Iscrizioni che occupano un posto.
     pub taken: i64,
     pub waitlisted: i64,
@@ -44,7 +46,7 @@ fn offer_select() -> String {
     format!(
         "select o.id, o.code, {} as name, o.offer_type_id, {} as type_name, o.section_id, o.season_id,
                 o.capacity, o.waitlist_enabled, o.waitlist_offer_hours, o.requires_approval, o.guardian_signature_rule, o.payment_methods, o.enrollment_windows, o.starts_on, o.ends_on,
-                o.status,
+                o.status, o.featured,
                 (select count(*) from enrollment e where e.tenant_id = o.tenant_id and e.offer_id = o.id
                    and e.status in {ALIVE}) as taken,
                 (select count(*) from enrollment e where e.tenant_id = o.tenant_id and e.offer_id = o.id

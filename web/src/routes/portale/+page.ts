@@ -1,5 +1,6 @@
 import { api, type Schemas, unlessForbidden } from '#lib/api.js';
 import { familyLessons } from './appointments.js';
+import { catalog } from './attivita/catalog.js';
 import { details } from './rate.js';
 import type { PageLoad } from './$types';
 
@@ -9,14 +10,28 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 	const now = new Date();
 	const days = (n: number) => new Date(now.getTime() + n * 86_400_000);
 	const range = new URLSearchParams({ from: now.toISOString(), to: days(60).toISOString() });
-	const [people, documents, register, bookings, conduct, engagements] = await Promise.all([
+	const [
+		people,
+		documents,
+		register,
+		bookings,
+		conduct,
+		engagements,
+		announcements,
+		offers,
+		spaces
+	] = await Promise.all([
 		details(fetch),
 		api<Schemas['FamilyDocuments']>('/portal/documents', { fetch }),
 		familyLessons(now, days(14), fetch),
 		api<Schemas['Booking'][]>(`/portal/bookings?${range}`, { fetch }),
 		// incarichi e codice di condotta sono un di più: se non rispondono, la home resta
 		api<Schemas['PortalConduct'][]>('/portal/conduct', { fetch }).catch(unlessForbidden([])),
-		api<Schemas['Engagement'][]>('/portal/engagements', { fetch }).catch(unlessForbidden([]))
+		api<Schemas['Engagement'][]>('/portal/engagements', { fetch }).catch(unlessForbidden([])),
+		// il primo piano è un di più: se non risponde, la home resta, senza
+		api<Schemas['PortalAnnouncement'][]>('/portal/announcements', { fetch }).catch(() => []),
+		api<Schemas['PortalOffer'][]>('/portal/offers', { fetch }).catch(() => []),
+		api<Schemas['BookableSpace'][]>('/bookable-spaces?portal=true', { fetch }).catch(() => [])
 	]);
 	/** I documenti di un tipo, ognuno con la sua persona. */
 	const each = <T>(pick: (d: Schemas['FamilyPersonDocuments']) => T[]) =>
@@ -31,6 +46,11 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		register,
 		bookings,
 		conduct,
-		engagements
+		engagements,
+		announcements: announcements.filter((a) => a.featured),
+		featured: catalog(
+			offers.filter((o) => o.featured),
+			spaces.filter((s) => s.featured)
+		)
 	};
 };

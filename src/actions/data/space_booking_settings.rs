@@ -65,6 +65,9 @@ pub struct BookingSettings {
     /// Ogni persona della prenotazione ha il suo codice per l'ingresso.
     #[serde(default)]
     pub codes_per_person: bool,
+    /// In primo piano nella home del portale; assente = non cambia.
+    #[serde(default)]
+    pub featured: Option<bool>,
 }
 
 fn draft() -> String {
@@ -99,6 +102,7 @@ pub struct SettingsRow {
     pub price_list: Option<String>,
     pub closed_on_holidays: bool,
     pub codes_per_person: bool,
+    pub featured: bool,
 }
 
 /// Le colonne di prenotazione dello spazio, se c'è.
@@ -107,7 +111,7 @@ pub async fn settings(space: Uuid) -> laravel::Result<Option<SettingsRow>> {
     crate::sql::query(
         "select booking_status, kind, description, location, tags, party_min, party_max, opening_hours, booking_rules, booking_form, booking_access,
                 booking_condition, shared_capacity, (select l.code from price_list l where l.id = space.price_list_id) as price_list,
-                closed_on_holidays, codes_per_person
+                closed_on_holidays, codes_per_person, featured
          from space where id = $1",
     )
     .bind(space)
@@ -135,7 +139,8 @@ pub async fn update(
         "update space set booking_status = $2, party_min = $3, party_max = $4, opening_hours = $5, booking_rules = $6,
                           booking_form = $7, booking_access = $8, booking_condition = $9, shared_capacity = $10,
                           price_list_id = $11, closed_on_holidays = $12, kind = $13, description = $14,
-                          location = $15, tags = $16, codes_per_person = $17
+                          location = $15, tags = $16, codes_per_person = $17,
+                          featured = coalesce($18, featured)
          where id = $1",
     )
     .bind(space)
@@ -155,6 +160,7 @@ pub async fn update(
     .bind(s.location.as_deref().map(str::trim).filter(|d| !d.is_empty()))
     .bind(serde_json::json!(clean_tags(&s.tags)))
     .bind(s.codes_per_person)
+    .bind(s.featured)
     .exec()
     .await
     .map_err(|e| match crate::sql::db_error(&e) {

@@ -495,6 +495,8 @@ pub struct BookableSpace {
     /// Le tariffe a scelta del tariffario dello spazio; vuoto = una tariffa automatica.
     #[sqlx(skip)]
     pub prices: Vec<crate::actions::price_lists::PriceChoice>,
+    /// In primo piano nella home del portale.
+    pub featured: bool,
 }
 
 /// Gli spazi prenotabili, coi turni di fila ammessi; `public` solo quelli aperti a tutti. I
@@ -518,7 +520,7 @@ pub(crate) async fn bookable_spaces(
     // l'entità dell'unità, per non rileggerle spazio per spazio
     let rows: Vec<Row> = crate::sql::query(
         "select s.id, s.code, coalesce(s.name_i18n ->> $1, s.name_i18n ->> 'it') as name, s.party_min, s.party_max,
-                s.booking_form as form, s.booking_access as access, s.shared_capacity, s.kind, s.description, s.location, s.tags,
+                s.booking_form as form, s.booking_access as access, s.shared_capacity, s.kind, s.description, s.location, s.tags, s.featured,
                 s.booking_rules as own_rules, p.booking_rules as parent_rules, u.legal_entity_id as entity,
                 s.price_list_id is not null as has_list
          from space s

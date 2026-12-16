@@ -48,6 +48,9 @@ pub struct Offer {
     /// I metodi con cui si paga, fra quelli dell'entità; vuoto = tutti.
     #[default]
     pub payment_methods: Value,
+    /// In primo piano nella home del portale.
+    #[default]
+    pub featured: bool,
 }
 
 impl Offer {
