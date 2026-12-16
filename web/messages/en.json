@@ -5207,7 +5207,7 @@
 	"error_signup_flow_invalid": "The sign-up page is not valid.",
 	"error_in_use": "Other data still uses it: it can't be deleted.",
 	"error_season_in_use": "The season has activities, memberships or other linked data. Close it instead of deleting it.",
-	"error_space_in_use": "The space has bookings, schedules, check-ins or other spaces inside it. Deactivate it instead of deleting it.",
+	"error_space_in_use": "The space has bookings, schedules, closures, check-ins or other spaces inside it. Deactivate it instead of deleting it.",
 	"error_unit_in_use": "It has activities, people or other linked data. Deactivate it instead of deleting it.",
 	"error_unit_type_in_use": "The type is still assigned: change it where it is used first.",
 	"error_offer_type_in_use": "There are activities or rules with this type: change or delete them first.",

@@ -22,7 +22,7 @@ Metodo: le rotte di `src/routes/api.rs` che hanno `store` ma non `update` o `des
 | Tipi di relazione | M E | relazioni di persone o organizzazioni |
 | Tipi di documento | E | documenti caricati, regole che lo nominano; non quelli di sistema |
 | Tipi di socio | E | soci, domande, periodi, prezzi |
-| Entità giuridiche | E | qualunque dato dell'entità |
+| Entità giuridiche | E | qualunque dato dell'entità, anche i conti PayPal e Stripe |
 | Giorni di chiusura | M | – |
 | Elenchi di opzioni | E | campi, gruppi, categorie di beni |
 | Campi personalizzati | E | valori già scritti, regole che lo nominano |
@@ -42,7 +42,7 @@ Metodo: le rotte di `src/routes/api.rs` che hanno `store` ma non `update` o `des
 | Rapporti di una persona | M E | – (se ne va anche il consenso dei tutori a quel rapporto) |
 | Organi | E | cariche, anche passate |
 | Cariche | M E | – (si tolgono anche i ruoli del gestionale che dava) |
-| Etichette | E | elementi etichettati |
+| Tag dei movimenti | E | elementi etichettati |
 | Centri di costo | M E | movimenti, rendiconti |
 | Conti di cassa e banca | E | movimenti |
 | Preventivi | E | non più aperto, o già inviato |
@@ -50,9 +50,9 @@ Metodo: le rotte di `src/routes/api.rs` che hanno `store` ma non `update` o `des
 | Progetti | E | cose da fare |
 | Attività (offerte) | E | iscrizioni, lezioni, infortuni, ruoli assegnati, uso come extra |
 | Orari di un'attività | M | – |
-| Beni | E | prestiti, giri di inventario |
+| Beni | E | prestiti, manutenzioni, giri di inventario |
 | Manutenzioni di un bene | M E | – |
-| Giri di inventario | E | giro chiuso |
+| Giri di inventario | M E | giro chiuso |
 | Chiusure di uno spazio | M | – |
 
 ## Esclusi: hanno già il loro annullamento, o la legge non lo permette

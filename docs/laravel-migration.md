@@ -1643,3 +1643,17 @@ Report in `docs/reports/work-2026-12-16-signup.md`. Migrazione `0121`.
 `POST /memberships/lapse`: i soci scelti fra gli scaduti oltre la tolleranza escono dal libro con la
 delibera, il motivo e la data. Solo stati manuali che chiudono il rapporto; la scrittura è
 `membership_statuses::set_manual`, la stessa della scheda del socio. Nessuna migrazione.
+
+## Modifica ed eliminazione ovunque (16/12/2026)
+
+Report in `docs/reports/work-2026-12-16-edit-delete.md`.
+
+- **Eliminare**: `actions/removals.rs`. `remove` traduce il vincolo violato in `AppError::InUse(codice)`
+  (409); `refuse_if_linked` guarda prima i legami che il database cancellerebbe a cascata;
+  `named_in_conditions` cerca i codici nominati nelle condizioni jsonb.
+- **Calendari**: `register::generate` è la generazione delle lezioni, usata anche dalla modifica di un
+  calendario.
+- **Binding**: il parametro del percorso deve avere il nome del modello; `{group}` e
+  `{standing_group_member}` si leggono con `Params<Uuid>` e `find_or_fail`.
+- **Permessi del database**: migrazione `0011` corretta sul posto; `ops/dev-db-edit-delete.sql` allinea
+  i database già migrati.

@@ -5207,7 +5207,7 @@
 	"error_signup_flow_invalid": "Die Registrierungsseite ist nicht gültig.",
 	"error_in_use": "Andere Daten verwenden es noch: Löschen ist nicht möglich.",
 	"error_season_in_use": "Die Saison hat Angebote, Mitgliedschaften oder andere verknüpfte Daten. Schließe sie, statt sie zu löschen.",
-	"error_space_in_use": "Der Raum hat Buchungen, Kalender, Einlässe oder weitere Räume darin. Deaktiviere ihn, statt ihn zu löschen.",
+	"error_space_in_use": "Der Raum hat Buchungen, Kalender, Schließungen, Einlässe oder weitere Räume darin. Deaktiviere ihn, statt ihn zu löschen.",
 	"error_unit_in_use": "Es gibt verknüpfte Angebote, Personen oder andere Daten. Deaktiviere sie, statt sie zu löschen.",
 	"error_unit_type_in_use": "Der Typ ist noch zugewiesen: ändere ihn zuerst dort, wo er verwendet wird.",
 	"error_offer_type_in_use": "Es gibt Angebote oder Regeln mit diesem Typ: ändere oder lösche sie zuerst.",

@@ -5207,7 +5207,7 @@
 	"error_signup_flow_invalid": "La pagina di registrazione non va bene.",
 	"error_in_use": "Altri dati la usano ancora: non si può eliminare.",
 	"error_season_in_use": "La stagione ha attività, tessere o altri dati collegati. Invece di eliminarla, chiudila.",
-	"error_space_in_use": "Lo spazio ha prenotazioni, calendari, ingressi o altri spazi al suo interno. Invece di eliminarlo, disattivalo.",
+	"error_space_in_use": "Lo spazio ha prenotazioni, calendari, chiusure, ingressi o altri spazi al suo interno. Invece di eliminarlo, disattivalo.",
 	"error_unit_in_use": "Ha attività, persone o altri dati collegati. Invece di eliminarla, disattivala.",
 	"error_unit_type_in_use": "Il tipo è ancora assegnato: cambialo prima dove è usato.",
 	"error_offer_type_in_use": "Ci sono attività o regole con questo tipo: cambiale o eliminale prima.",
