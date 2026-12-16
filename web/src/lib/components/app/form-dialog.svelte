@@ -24,6 +24,7 @@
 		cancelLabel = m.cancel(),
 		destructive = false,
 		wide = false,
+		disabled = false,
 		onsubmit,
 		children
 	}: {
@@ -38,6 +39,8 @@
 		destructive?: boolean;
 		/** Finestra larga, per un modulo con l'anteprima accanto. */
 		wide?: boolean;
+		/** Non c'è ancora niente da confermare. */
+		disabled?: boolean;
 		onsubmit: () => Promise<unknown>;
 		children?: Snippet;
 	} = $props();
@@ -100,7 +103,11 @@
 			{@render children?.()}
 			<Dialog.Footer>
 				<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
-				<Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={pending}>
+				<Button
+					type="submit"
+					variant={destructive ? 'destructive' : 'default'}
+					disabled={pending || disabled}
+				>
 					{#if pending}<Spinner data-icon="inline-start" />{/if}
 					{pending ? m.saving() : submitLabel}
 				</Button>
