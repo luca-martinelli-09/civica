@@ -47,6 +47,12 @@ async fn i_quattro_profili_fanno_il_giro_completo(app: laravel::Application) {
             hidden.iter().any(|m| m == "integrations"),
             "{profile}: {hidden:?}"
         );
+        // il RASD resta acceso solo per chi fa attività sportiva
+        assert_eq!(
+            hidden.iter().any(|m| m == "rasd"),
+            matches!(profile, "banda" | "aps"),
+            "{profile}: {hidden:?}"
+        );
         match profile {
             "sport" => assert_eq!(built.offer_type.as_deref(), Some("corso")),
             "banda" => assert_eq!(built.offer_type.as_deref(), Some("corso-collettivo")),

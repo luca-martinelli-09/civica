@@ -10,6 +10,8 @@ export const modules: { key: string; routes: string[]; label: () => string }[] =
 		routes: ['/(app)/soci', '/(app)/organi', '/(app)/tessere', '/(app)/impostazioni/tesseramento'],
 		label: () => [m.nav_members(), m.nav_governance(), m.nav_cards()].join(', ')
 	},
+	// il Registro delle attività sportive dilettantistiche serve solo agli enti sportivi
+	{ key: 'rasd', routes: ['/(app)/rasd'], label: m.nav_rasd },
 	{ key: 'groups', routes: ['/(app)/gruppi'], label: m.nav_groups },
 	{ key: 'register', routes: ['/(app)/registro'], label: m.nav_register },
 	{
