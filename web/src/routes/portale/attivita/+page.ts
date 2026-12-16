@@ -5,7 +5,7 @@ import type { PageLoad } from './$types';
 export const load: PageLoad = async ({ fetch }) => {
 	const [offers, spaces] = await Promise.all([
 		api<Schemas['PortalOffer'][]>('/portal/offers', { fetch }),
-		api<Schemas['BookableSpace'][]>('/bookable-spaces', { fetch })
+		api<Schemas['BookableSpace'][]>('/bookable-spaces?portal=true', { fetch })
 	]);
 	return { offers, spaces };
 };

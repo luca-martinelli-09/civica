@@ -2900,6 +2900,28 @@ async fn nascosto_posti_per_tariffa_e_un_codice_a_testa(app: laravel::Applicatio
             .any(|s| s["id"] == space.as_str()),
         "la segreteria lo vede"
     );
+    let portal = ok(call(&ctx, &c, "GET", "/api/bookable-spaces?portal=true", None).await);
+    assert!(
+        portal
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["id"] != space.as_str()),
+        "dal portale non lo vede neanche la segreteria"
+    );
+    let linked = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/bookable-spaces?portal=true&space=concerto",
+        None,
+    )
+    .await);
+    assert_eq!(
+        linked.as_array().unwrap().len(),
+        1,
+        "dal portale col link diretto"
+    );
 
     // posti per tariffa: due VIP per turno, oltre ai 100 posti
     let tomorrow = app::tenancy::today_offline() + chrono::Duration::days(1);

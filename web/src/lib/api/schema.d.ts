@@ -1056,7 +1056,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gli spazi che si possono prenotare; la segreteria vede anche i nascosti. Basta l'accesso. */
+        /**
+         * Gli spazi che si possono prenotare; la segreteria vede anche i nascosti, tranne che dal portale
+         *     (`portal`), dove si vede quello che vedono le famiglie. Basta l'accesso.
+         */
         get: operations["bookable_spaces.index"];
         put?: never;
         post?: never;
@@ -23326,6 +23329,8 @@ export interface operations {
             query?: {
                 /** @description Solo lo spazio con questo codice: col link diretto si vede anche se è nascosto. */
                 space?: string | null;
+                /** @description Come le vede il portale: i nascosti solo col link diretto, anche per la segreteria. */
+                portal?: boolean;
             };
             header?: never;
             path?: never;
@@ -42485,6 +42490,8 @@ export interface operations {
             query?: {
                 /** @description Solo lo spazio con questo codice: col link diretto si vede anche se è nascosto. */
                 space?: string | null;
+                /** @description Come le vede il portale: i nascosti solo col link diretto, anche per la segreteria. */
+                portal?: boolean;
             };
             header?: never;
             path?: never;

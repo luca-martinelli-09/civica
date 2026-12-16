@@ -12,7 +12,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (!only) redirect(308, resolve('/portale/attivita'));
 	return {
 		spaces: await api<Schemas['BookableSpace'][]>(
-			`/bookable-spaces?${new URLSearchParams({ space: only })}`,
+			`/bookable-spaces?${new URLSearchParams({ space: only, portal: 'true' })}`,
 			{ fetch }
 		)
 	};

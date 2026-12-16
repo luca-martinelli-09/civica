@@ -3480,7 +3480,7 @@
         "tags": [
           "bookings"
         ],
-        "summary": "Gli spazi che si possono prenotare; la segreteria vede anche i nascosti. Basta l'accesso.",
+        "summary": "Gli spazi che si possono prenotare; la segreteria vede anche i nascosti, tranne che dal portale\n(`portal`), dove si vede quello che vedono le famiglie. Basta l'accesso.",
         "operationId": "bookable_spaces.index",
         "parameters": [
           {
@@ -3493,6 +3493,15 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "portal",
+            "in": "query",
+            "description": "Come le vede il portale: i nascosti solo col link diretto, anche per la segreteria.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -35273,6 +35282,15 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "portal",
+            "in": "query",
+            "description": "Come le vede il portale: i nascosti solo col link diretto, anche per la segreteria.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
