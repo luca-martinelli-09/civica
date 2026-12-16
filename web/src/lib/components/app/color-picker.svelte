@@ -9,6 +9,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { contrast } from '#lib/site-theme.js';
 	import { cn } from '#lib/utils.js';
 
 	/** Scelta di un colore `#rrggbb`: il fiore di Blossom, con i valori esatti sotto. I campi sono
@@ -35,6 +36,10 @@
 	// il fiore avvisa anche quando lo si aggiorna da qui: in quel caso vale il valore scritto
 	let typing = false;
 
+	// con il nero puro uno dei due arriva sempre almeno a 4,5:1
+	const ink = $derived(
+		contrast(value, '#ffffff') >= contrast(value, '#000000') ? '#ffffff' : '#000000'
+	);
 	const channels = $derived([1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16)));
 
 	function set(hex: string) {
@@ -94,9 +99,9 @@
 			<Button
 				{...props}
 				variant="outline"
-				class={cn('w-fit justify-start gap-2 px-2 font-mono font-normal', className)}
+				class={cn('w-fit font-mono', className)}
+				style="background: {value}; color: {ink}"
 			>
-				<span class="size-5 rounded-full border" style:background={value} aria-hidden="true"></span>
 				{value}
 			</Button>
 		{/snippet}
