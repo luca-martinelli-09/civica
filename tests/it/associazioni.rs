@@ -196,6 +196,256 @@ async fn avviso_una_email_per_indirizzo_e_storico(app: laravel::Application) {
     assert_eq!(r.status, 403, "{}", r.body);
 }
 
+/// Il giorno di oggi in Italia, spostato di `days`.
+fn day(days: i64) -> String {
+    (tenancy::today_offline() + chrono::Duration::days(days)).to_string()
+}
+
+#[laravel::test]
+async fn avviso_solo_nell_area_riservata(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let s = school(&ctx, "pia.portale@example.org").await;
+    let pia = account_for(&ctx, &s.c, &s.mom, "pia.portale@example.org").await;
+    let seen = async || {
+        ok(call(&ctx, &pia, "GET", "/api/portal/announcements", None).await)
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let saved = |path: String, body: Value| {
+        let (ctx, c) = (&ctx, &s.c);
+        async move { call(ctx, c, "PUT", &path, Some(body)).await }
+    };
+    // un corso ancora senza iscritti: si pubblica lo stesso
+    let show = ok(call(&ctx, &s.c, "GET", &format!("/api/offers/{}", s.offer), None).await);
+    let other = id(&ok(call(
+        &ctx,
+        &s.c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "scacchi", "name": "Scacchi", "offer_type_id": show["offer"]["offer_type_id"],
+                    "section_id": s.unit, "status": "published"})),
+    )
+    .await));
+    let mut notice = json!({"title": "Saggio", "body": "Sabato alle 18.", "audience_kind": "offer",
+        "audience_id": other, "send_email": false, "featured": true,
+        "visible_from": day(0), "visible_until": day(0)});
+    let made = id(&ok(call(
+        &ctx,
+        &s.c,
+        "POST",
+        "/api/announcements",
+        Some(notice.clone()),
+    )
+    .await));
+    let path = format!("/api/announcements/{made}");
+    let row = ok(call(&ctx, &s.c, "GET", &path, None).await);
+    assert_eq!(
+        (
+            row["people"].as_i64(),
+            row["emails"].as_i64(),
+            &row["updated_at"]
+        ),
+        (Some(0), Some(0), &Value::Null),
+        "{row}"
+    );
+    let stored: (i64, i64) = tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        sql::query(
+            "select (select count(*) from message where template = 'announcement'),
+                    (select count(*) from announcement_recipient)",
+        )
+        .one()
+        .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(stored, (0, 0), "niente email né destinatari");
+
+    // Ada non è nel pubblico; iscritta dopo la pubblicazione, la famiglia lo vede
+    assert!(seen().await.is_empty());
+    ok(call(
+        &ctx,
+        &s.c,
+        "POST",
+        &format!("/api/offers/{other}/enrollments"),
+        Some(json!({"person_id": s.ada})),
+    )
+    .await);
+    let now = seen().await;
+    assert_eq!(now.len(), 1);
+    assert_eq!(
+        (
+            &now[0]["featured"],
+            &now[0]["send_email"],
+            &now[0]["visible_until"]
+        ),
+        (&json!(true), &json!(false), &json!(day(0)))
+    );
+
+    // fuori dal periodo non c'è; senza date c'è sempre
+    for (from, until, count) in [
+        (json!(day(1)), Value::Null, 0),
+        (Value::Null, json!(day(-1)), 0),
+        (Value::Null, Value::Null, 1),
+    ] {
+        notice["visible_from"] = from;
+        notice["visible_until"] = until;
+        ok(saved(path.clone(), notice.clone()).await);
+        assert_eq!(seen().await.len(), count, "{notice}");
+    }
+    // si cambia tutto, anche il pubblico
+    notice["title"] = json!("Saggio rinviato");
+    notice["audience_kind"] = json!("all");
+    notice["audience_id"] = Value::Null;
+    ok(saved(path.clone(), notice.clone()).await);
+    let row = ok(call(&ctx, &s.c, "GET", &path, None).await);
+    assert_eq!(row["title"], "Saggio rinviato");
+    assert!(row["people"].as_i64().unwrap() >= 1 && row["updated_at"].is_string());
+
+    for (key, value) in [
+        ("visible_until", json!(day(-5))),
+        ("send_email", json!(true)),
+        ("title", json!("  ")),
+        ("audience_id", json!(other)),
+    ] {
+        let mut bad = notice.clone();
+        bad["visible_from"] = json!(day(0));
+        bad[key] = value;
+        let r = saved(path.clone(), bad).await;
+        assert_eq!(r.status, 400, "{key}: {}", r.body);
+    }
+    // un pubblico che non esiste non si pubblica
+    let mut bad = notice.clone();
+    bad["audience_kind"] = json!("group");
+    bad["audience_id"] = json!(Uuid::new_v4());
+    let r = call(&ctx, &s.c, "POST", "/api/announcements", Some(bad)).await;
+    assert_eq!(
+        r.body["error"]["code"], "announcement.invalid",
+        "{}",
+        r.body
+    );
+
+    // una famiglia non li gestisce
+    for method in ["GET", "DELETE"] {
+        assert_eq!(call(&ctx, &pia, method, &path, None).await.status, 403);
+    }
+    assert_eq!(
+        call(&ctx, &pia, "PUT", &path, Some(notice.clone()))
+            .await
+            .status,
+        403
+    );
+    ok(call(&ctx, &s.c, "DELETE", &path, None).await);
+    assert!(seen().await.is_empty());
+    for r in [
+        call(&ctx, &s.c, "GET", &path, None).await,
+        call(&ctx, &s.c, "DELETE", &path, None).await,
+        saved(path.clone(), notice).await,
+    ] {
+        assert_eq!(r.status, 404, "{}", r.body);
+    }
+}
+
+#[laravel::test]
+async fn avviso_per_email_cambia_solo_periodo_e_primo_piano(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let s = school(&ctx, "pia.primo@example.org").await;
+    let pia = account_for(&ctx, &s.c, &s.mom, "pia.primo@example.org").await;
+    // `send_email` assente: per email, come prima
+    let mut notice = json!({"title": "Gita", "body": "Si parte alle 8.", "audience_kind": "offer",
+        "audience_id": s.offer});
+    let made = id(&ok(call(
+        &ctx,
+        &s.c,
+        "POST",
+        "/api/announcements",
+        Some(notice.clone()),
+    )
+    .await));
+    let path = format!("/api/announcements/{made}");
+    for (until, featured) in [(day(0), true), (day(-1), false)] {
+        notice["featured"] = json!(true);
+        notice["visible_until"] = json!(until);
+        ok(call(&ctx, &s.c, "PUT", &path, Some(notice.clone())).await);
+        // resta sempre nel portale; in primo piano solo nel periodo
+        let seen = ok(call(&ctx, &pia, "GET", "/api/portal/announcements", None).await);
+        assert_eq!(seen[0]["featured"], json!(featured), "{seen}");
+    }
+    for (key, value) in [
+        ("title", json!("Gita rinviata")),
+        ("body", json!("Si parte alle 9.")),
+        ("audience_id", json!(s.unit)),
+        ("send_email", json!(false)),
+    ] {
+        let mut bad = notice.clone();
+        bad[key] = value;
+        let r = call(&ctx, &s.c, "PUT", &path, Some(bad)).await;
+        assert_eq!(
+            r.body["error"]["code"], "announcement.invalid",
+            "{key}: {}",
+            r.body
+        );
+        assert!(r.body["error"]["detail"].is_string(), "{}", r.body);
+    }
+    let r = call(&ctx, &s.c, "DELETE", &path, None).await;
+    assert_eq!(r.status, 400, "{}", r.body);
+    let history = ok(call(&ctx, &s.c, "GET", "/api/announcements", None).await);
+    assert_eq!(
+        (history[0]["emails"].as_i64(), &history[0]["title"]),
+        (Some(1), &json!("Gita"))
+    );
+}
+
+#[laravel::test]
+async fn attivita_e_spazi_in_primo_piano(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let s = school(&ctx, "pia.vetrina@example.org").await;
+    let pia = account_for(&ctx, &s.c, &s.mom, "pia.vetrina@example.org").await;
+    let kind = ok(call(&ctx, &s.c, "GET", &format!("/api/offers/{}", s.offer), None).await)["offer"]["offer_type_id"].clone();
+    let space = id(&ok(call(
+        &ctx,
+        &s.c,
+        "POST",
+        "/api/spaces",
+        Some(json!({"name": "Concerto", "code": "concerto", "section_id": s.unit, "active": true})),
+    )
+    .await));
+    let offer = json!({"code": "pallavolo", "name": "Pallavolo", "offer_type_id": kind, "section_id": s.unit,
+        "status": "published"});
+    let settings = json!({"status": "published", "kind": "event", "rates": []});
+    // il campo assente (client vecchi, MCP) lascia com'è; `false` lo toglie
+    for (sent, shown) in [
+        (None, false),
+        (Some(true), true),
+        (None, true),
+        (Some(false), false),
+    ] {
+        for (path, body) in [
+            (format!("/api/offers/{}", s.offer), &offer),
+            (format!("/api/spaces/{space}/booking-settings"), &settings),
+        ] {
+            let mut body = body.clone();
+            if let Some(featured) = sent {
+                body["featured"] = json!(featured);
+            }
+            ok(call(&ctx, &s.c, "PUT", &path, Some(body)).await);
+        }
+        for path in ["/api/portal/offers", "/api/bookable-spaces?portal=true"] {
+            let list = ok(call(&ctx, &pia, "GET", path, None).await);
+            assert_eq!(list[0]["featured"], json!(shown), "{path} {sent:?}: {list}");
+        }
+        let read = ok(call(
+            &ctx,
+            &s.c,
+            "GET",
+            &format!("/api/spaces/{space}/booking-settings"),
+            None,
+        )
+        .await);
+        assert_eq!(read["featured"], json!(shown));
+    }
+}
+
 #[laravel::test]
 async fn registro_infortuni_con_allegati(app: laravel::Application) {
     let ctx = setup(&app).await;

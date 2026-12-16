@@ -241,7 +241,7 @@
         "tags": [
           "communications"
         ],
-        "summary": "Invia un avviso: un'email per indirizzo, dalla coda. Permesso `communication.send`.",
+        "summary": "Invia un avviso (un'email per indirizzo, dalla coda) o, con `send_email` falso, lo pubblica solo\nnell'area riservata. Permesso `communication.send`.",
         "operationId": "announcements.store",
         "requestBody": {
           "content": {
@@ -266,6 +266,159 @@
           },
           "400": {
             "description": "`announcement.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/announcements/{announcement}": {
+      "get": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Un avviso. Permesso `communication.send`.",
+        "operationId": "announcements.show",
+        "parameters": [
+          {
+            "name": "announcement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Announcement"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Modifica un avviso: tutto se è solo nell'area riservata, periodo e primo piano se è già partito\nper email. Permesso `communication.send`.",
+        "operationId": "announcements.update",
+        "parameters": [
+          {
+            "name": "announcement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`announcement.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Elimina un avviso solo per l'area riservata; quelli per email restano nello storico. Permesso\n`communication.send`.",
+        "operationId": "announcements.destroy",
+        "parameters": [
+          {
+            "name": "announcement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "400": {
+            "description": "`announcement.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -42623,9 +42776,18 @@
           "audience_kind",
           "people",
           "emails",
-          "created_at"
+          "created_at",
+          "send_email",
+          "featured"
         ],
         "properties": {
+          "audience_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "audience_kind": {
             "type": "string",
             "description": "`all`, `section`, `offer`, `group`."
@@ -42649,6 +42811,9 @@
             "format": "int32",
             "description": "Le email partite."
           },
+          "featured": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -42656,6 +42821,10 @@
           "people": {
             "type": "integer",
             "format": "int32"
+          },
+          "send_email": {
+            "type": "boolean",
+            "description": "`false`: solo nell'area riservata."
           },
           "sent_by": {
             "type": [
@@ -42665,6 +42834,29 @@
           },
           "title": {
             "type": "string"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "L'ultima modifica, se ce n'è stata una."
+          },
+          "visible_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Il periodo in cui si vede nell'area riservata (per un avviso via email: in primo piano)."
+          },
+          "visible_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -42717,8 +42909,32 @@
           "body": {
             "type": "string"
           },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano nella home del portale."
+          },
+          "send_email": {
+            "type": "boolean",
+            "description": "`false`: nessuna email, compare solo nell'area riservata."
+          },
           "title": {
             "type": "string"
+          },
+          "visible_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Primo giorno in cui si vede (per un avviso via email: in primo piano); assente = da subito."
+          },
+          "visible_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Ultimo giorno, compreso; assente = senza fine."
           }
         }
       },
@@ -44526,7 +44742,8 @@
           "max_slots",
           "payment_methods",
           "waitlist",
-          "prices"
+          "prices",
+          "featured"
         ],
         "properties": {
           "access": {
@@ -44541,6 +44758,10 @@
               "string",
               "null"
             ]
+          },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano nella home del portale."
           },
           "form": {
             "$ref": "#/components/schemas/ParticipationForm"
@@ -45164,6 +45385,13 @@
               "string",
               "null"
             ]
+          },
+          "featured": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "In primo piano nella home del portale; assente = non cambia."
           },
           "form": {
             "$ref": "#/components/schemas/ParticipationForm",
@@ -57815,6 +58043,7 @@
           "payment_methods",
           "enrollment_windows",
           "status",
+          "featured",
           "taken",
           "waitlisted"
         ],
@@ -57846,6 +58075,10 @@
               "type": "object"
             },
             "description": "Finestre `[ { from, to, condition } ]`, istanti ISO 8601."
+          },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano nella home del portale."
           },
           "guardian_signature_rule": {
             "type": [
@@ -57986,6 +58219,13 @@
             "items": {
               "type": "object"
             }
+          },
+          "featured": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "In primo piano nella home del portale; assente = non cambia (nuova: no)."
           },
           "guardian_signature_rule": {
             "type": [
@@ -62622,7 +62862,9 @@
           "id",
           "title",
           "body",
-          "created_at"
+          "created_at",
+          "send_email",
+          "featured"
         ],
         "properties": {
           "audience_name": {
@@ -62639,12 +62881,34 @@
             "type": "string",
             "format": "date-time"
           },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano oggi: va nella home."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
+          "send_email": {
+            "type": "boolean",
+            "description": "Arrivato anche per email; `false`: solo qui, nel suo periodo."
+          },
           "title": {
             "type": "string"
+          },
+          "visible_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "visible_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -63089,7 +63353,8 @@
           "name",
           "base_cents",
           "prices",
-          "options"
+          "options",
+          "featured"
         ],
         "properties": {
           "base_cents": {
@@ -63109,6 +63374,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano nella home del portale."
           },
           "id": {
             "type": "string",

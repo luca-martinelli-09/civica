@@ -54,7 +54,8 @@
 			starts_on: '',
 			ends_on: '',
 			guardian_signature_rule: '',
-			payment_methods: [] as string[]
+			payment_methods: [] as string[],
+			featured: false
 		};
 	}
 
@@ -75,7 +76,8 @@
 					starts_on: offer.starts_on ?? '',
 					ends_on: offer.ends_on ?? '',
 					guardian_signature_rule: offer.guardian_signature_rule ?? '',
-					payment_methods: offer.payment_methods
+					payment_methods: offer.payment_methods,
+					featured: offer.featured
 				}
 			: {
 					...blank(),
@@ -231,6 +233,13 @@
 			id="offer-approval"
 			label={m.offers_approval()}
 			bind:checked={form.requires_approval}
+			class="md:col-span-2"
+		/>
+		<SwitchField
+			id="offer-featured"
+			label={m.featured_switch()}
+			description={m.featured_switch_hint()}
+			bind:checked={form.featured}
 			class="md:col-span-2"
 		/>
 		<MethodChoice id="offer-methods" bind:value={form.payment_methods} class="md:col-span-2" />

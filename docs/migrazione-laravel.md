@@ -1555,6 +1555,9 @@ di ogni data.
   salva il registro: una lezione da registrare ora si salva anche senza modifiche. Migrazione `0118`.
 - **Avvisi**: `actions/announcements.rs`, solo email, una per indirizzo, categoria facoltativa
   `news`, permesso `communication.send`. Migrazione `0119`.
+  Dalla `0120` anche solo nell'area riservata (`send_email` falso: niente email né destinatari, il
+  pubblico si valuta in `received`) e in primo piano, come attività e spazi (`featured`, assente
+  negli input = non cambia): `docs/lavori-2026-12-16-avvisi-portale.md`.
 - **Test**: `tests/it/rendiconti.rs`, `tests/it/associazioni.rs`.
 
 ## Verifica completa (16/12/2026)

@@ -93,6 +93,8 @@ pub struct PortalOffer {
     /// Le voci obbligatorie senza categoria, una per addebito, per il riepilogo dei costi.
     pub prices: Vec<PortalPrice>,
     pub options: Vec<crate::actions::offers::OfferOption>,
+    /// In primo piano nella home del portale.
+    pub featured: bool,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -101,7 +103,7 @@ pub struct PortalPrice {
     pub amount_cents: i64,
 }
 
-/// Offerta, nome, descrizione, inizio, fine, prezzo di partenza.
+/// Offerta, nome, descrizione, inizio, fine, prezzo di partenza, in primo piano.
 type OfferRow = (
     Uuid,
     String,
@@ -109,6 +111,7 @@ type OfferRow = (
     Option<chrono::NaiveDate>,
     Option<chrono::NaiveDate>,
     i64,
+    bool,
 );
 
 /// Offerte aperte alle iscrizioni online, con le opzioni: per il portale, le pagine pubbliche e i
@@ -120,7 +123,8 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
             "select o.id, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it'),
                     coalesce(o.description_i18n ->> $1, o.description_i18n ->> 'it'), o.starts_on, o.ends_on,
                     coalesce((select sum(amount_cents) from offer_price p
-                              where p.offer_id = o.id and p.mandatory and p.participant_category is null), 0)::bigint
+                              where p.offer_id = o.id and p.mandatory and p.participant_category is null), 0)::bigint,
+                    o.featured
              from offer o
              where o.status = 'published' and o.deleted_at is null
                and not exists (select 1 from season s where s.id = o.season_id and s.status = 'closed')
@@ -145,7 +149,7 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
         .get()
         .await?;
     let mut out = vec![];
-    for (id, name, description, starts_on, ends_on, base_cents) in rows {
+    for (id, name, description, starts_on, ends_on, base_cents, featured) in rows {
         let options = options.remove(&id).unwrap_or_default();
         let (mine, rest): (Vec<_>, Vec<_>) = prices.into_iter().partition(|p| p.offer_id == id);
         prices = rest;
@@ -165,6 +169,7 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
             base_cents,
             prices,
             options,
+            featured,
         });
     }
     Ok(out)

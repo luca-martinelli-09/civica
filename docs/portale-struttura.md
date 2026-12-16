@@ -66,6 +66,8 @@ Documenti mostrano solo quella persona, l'iscrizione e la prenotazione la propon
 ### Panoramica
 
 1. «Ciao Luca» e una riga di spiegazione.
+   Sotto, solo se c'è qualcosa, **In primo piano**: gli avvisi (tre righe e «Leggi tutto»), poi le
+   attività e gli spazi o eventi che la segreteria ha messo in primo piano, come card del catalogo.
 2. **Tre numeri**: prenotazioni attive, iscrizioni in corso, totale da pagare; ognuno apre la
    pagina che lo spiega.
 3. **Da fare**: rate scadute o del prossimo mese (descrizione, persona, scadenza, importo,
@@ -84,7 +86,7 @@ in fila.
 
 `/portale/attivita`: filtri a pillola («Tutte», «Corsi» e i tipi di spazio presenti, `?tipo=`) e
 la ricerca; le voci come card su tre colonne: una fascia colorata con l'icona del tipo (le
-attività non hanno foto), tipo, nome, due righe di descrizione, date o luogo, «da 60 €» e
+attività non hanno foto), tipo (e «In primo piano»: queste vanno prima), nome, due righe di descrizione, date o luogo, «da 60 €» e
 «Iscriviti» o «Prenota».
 
 ### Iscrizione a un'attività
