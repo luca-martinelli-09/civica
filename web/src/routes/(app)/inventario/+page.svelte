@@ -16,7 +16,7 @@
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 	import { resolve } from '$app/paths';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import { page } from '$app/state';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -189,7 +189,11 @@
 {#snippet rowMenu(a: Schemas['AssetRow'])}
 	<RowMenu
 		name={a.name}
-		actions={[{ label: m.row_open(), href: resolve('/(app)/inventario/[id]', { id: a.id }) }]}
+		actions={[
+			{ label: m.row_open(), href: resolve('/(app)/inventario/[id]', { id: a.id }) },
+			{ label: m.edit(), href: resolve('/(app)/inventario/[id]/modifica', { id: a.id }) }
+		]}
+		remove={{ run: () => api(`/assets/${a.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 

@@ -109,6 +109,7 @@
 			} satisfies Schemas['LoanDamage']
 		});
 	let maintOpen = $state(false);
+	let editing = $state<string | null>(null);
 	let maint = $state({
 		done_on: '',
 		provider: '',
@@ -116,9 +117,20 @@
 		outcome: '',
 		next: ''
 	});
+	function editMaintenance(x: Schemas['Maintenance']) {
+		editing = x.id;
+		maint = {
+			done_on: x.done_on,
+			provider: x.provider ?? '',
+			euros: x.cost_cents == null ? null : x.cost_cents / 100,
+			outcome: x.outcome ?? '',
+			next: x.next_due ?? ''
+		};
+		maintOpen = true;
+	}
 	const saveMaintenance = () =>
-		api(`/assets/${a.id}/maintenance`, {
-			method: 'POST',
+		api(editing ? `/asset-maintenance/${editing}` : `/assets/${a.id}/maintenance`, {
+			method: editing ? 'PUT' : 'POST',
 			body: {
 				done_on: maint.done_on,
 				provider: maint.provider || null,
@@ -200,6 +212,13 @@
 {#snippet maintNext(x: Schemas['Maintenance'])}{x.next_due ? date(x.next_due) : ''}{/snippet}
 {#snippet maintCost(x: Schemas['Maintenance'])}
 	<span class="tabular-nums">{x.cost_cents != null ? money(x.cost_cents) : ''}</span>
+{/snippet}
+{#snippet maintMenu(x: Schemas['Maintenance'])}
+	<RowMenu
+		name={date(x.done_on)}
+		actions={[{ label: m.edit(), onselect: () => editMaintenance(x) }]}
+		remove={{ run: () => api(`/asset-maintenance/${x.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 {#snippet loanMenu(l: Schemas['LoanHistory'])}
 	{#if l.accessories_missing.length}
@@ -323,6 +342,7 @@
 					size="sm"
 					variant="outline"
 					onclick={() => (
+						(editing = null),
 						(maint = {
 							done_on: todayIso(),
 							provider: '',
@@ -341,6 +361,7 @@
 				key={(x) => x.id}
 				label={m.inventory_maintenance()}
 				columns={maintColumns}
+				menu={maintMenu}
 				empty={{ title: m.inventory_maintenance_none() }}
 			/>
 		</PageSection>
@@ -380,7 +401,11 @@
 	</div>
 </div>
 
-<FormDialog bind:open={maintOpen} title={m.inventory_maintenance_add()} onsubmit={saveMaintenance}>
+<FormDialog
+	bind:open={maintOpen}
+	title={editing ? m.inventory_maintenance_edit() : m.inventory_maintenance_add()}
+	onsubmit={saveMaintenance}
+>
 	<Field.FieldGroup>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>

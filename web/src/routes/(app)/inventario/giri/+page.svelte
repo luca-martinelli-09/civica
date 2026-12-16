@@ -19,7 +19,15 @@
 	let { data }: PageProps = $props();
 	let open = $state(false);
 	let location = $state('');
+	let editing = $state<Schemas['Session'] | null>(null);
 	const start = async () => {
+		if (editing) {
+			await api(`/inventory-sessions/${editing.id}`, {
+				method: 'PUT',
+				body: { location, note: editing.note ?? null } satisfies Schemas['SessionInput']
+			});
+			return;
+		}
 		const { id } = await api<Schemas['Saved']>('/inventory-sessions', {
 			method: 'POST',
 			body: { location, note: null } satisfies Schemas['SessionInput']
@@ -58,7 +66,7 @@
 	description={m.stocktake_description()}
 	crumbs={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
 >
-	<Button onclick={() => ((location = data.locations[0] ?? ''), (open = true))}>
+	<Button onclick={() => ((editing = null), (location = data.locations[0] ?? ''), (open = true))}>
 		<PlusIcon data-icon="inline-start" />
 		{m.stocktake_start()}
 	</Button>
@@ -85,11 +93,24 @@
 {#snippet rowMenu(s: Schemas['Session'])}
 	<RowMenu
 		name={s.location}
-		actions={[{ label: m.row_open(), href: resolve('/(app)/inventario/giri/[id]', { id: s.id }) }]}
+		actions={[
+			{ label: m.row_open(), href: resolve('/(app)/inventario/giri/[id]', { id: s.id }) },
+			...(s.closed_at
+				? []
+				: [
+						{
+							label: m.edit(),
+							onselect: () => ((editing = s), (location = s.location), (open = true))
+						}
+					])
+		]}
+		remove={s.closed_at
+			? undefined
+			: { run: () => api(`/inventory-sessions/${s.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 
-<FormDialog bind:open title={m.stocktake_start()} onsubmit={start}>
+<FormDialog bind:open title={editing ? m.stocktake_edit() : m.stocktake_start()} onsubmit={start}>
 	<Field.Field>
 		<Field.FieldLabel for="st-loc">{m.inventory_location()}</Field.FieldLabel>
 		<Input id="st-loc" list="st-locations" required bind:value={location} />

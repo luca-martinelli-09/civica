@@ -17,7 +17,7 @@
 	import { date, dateTime, time, today } from '#lib/format.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { DAYS, dayName, daysOf, weekly } from '#lib/weekdays.js';
+	import { codesOf, DAYS, dayName, daysOf, weekly } from '#lib/weekdays.js';
 
 	/** Calendari dell'offerta: ogni settimana negli stessi giorni, con aula e insegnante. */
 	let {
@@ -33,6 +33,7 @@
 	} = $props();
 
 	let open = $state(false);
+	let editing = $state<Schemas['Schedule'] | null>(null);
 	let form = $state({ day: '', time: '17:00', minutes: 60, days: [] as string[], space: '' });
 	let staff = $state<Schemas['PersonRow'] | null>(null);
 	let outcome = $state<Schemas['Generated'] | null>(null);
@@ -45,7 +46,24 @@
 		return m.schedules_line({ when, time: time(s.dtstart), minutes: s.duration_minutes });
 	}
 
+	function edit(s: Schemas['Schedule']) {
+		editing = s;
+		form = {
+			day: s.dtstart.slice(0, 10),
+			time: s.dtstart.slice(11, 16),
+			minutes: s.duration_minutes,
+			days: codesOf(s.rrule),
+			space: s.space_id ?? ''
+		};
+		// la ricerca mostra solo il nome
+		staff = s.staff_person_id
+			? ({ id: s.staff_person_id, first_name: s.staff_name, last_name: '' } as Schemas['PersonRow'])
+			: null;
+		open = true;
+	}
+
 	function add() {
+		editing = null;
 		form = {
 			day: startsOn ?? today(),
 			time: '17:00',
@@ -57,17 +75,25 @@
 		open = true;
 	}
 
-	function save() {
-		return api(`/offers/${offer}/schedules`, {
-			method: 'POST',
-			body: {
-				dtstart: `${form.day}T${form.time}:00`,
-				duration_minutes: form.minutes,
-				rrule: weekly(form.days),
-				space_id: form.space || null,
-				staff_person_id: staff?.id ?? null
-			} satisfies Schemas['ScheduleInput']
-		});
+	async function save() {
+		const saved = await api<Schemas['Generated']>(
+			editing ? `/offer-schedules/${editing.id}` : `/offers/${offer}/schedules`,
+			{
+				method: editing ? 'PUT' : 'POST',
+				body: {
+					dtstart: `${form.day}T${form.time}:00`,
+					duration_minutes: form.minutes,
+					// una regola più ricca dei soli giorni resta, se i giorni non cambiano
+					rrule:
+						editing && form.days.join() === codesOf(editing.rrule).join()
+							? editing.rrule
+							: weekly(form.days),
+					space_id: form.space || null,
+					staff_person_id: staff?.id ?? null
+				} satisfies Schemas['ScheduleInput']
+			}
+		);
+		outcome = editing ? saved : null;
 	}
 
 	async function run(action: () => Promise<unknown>) {
@@ -107,6 +133,7 @@
 {#snippet menu(s: Schemas['Schedule'])}
 	<RowMenu
 		name={describe(s)}
+		actions={[{ label: m.edit(), onselect: () => edit(s) }]}
 		remove={{
 			run: () => remove(s.id),
 			label: m.schedules_remove_label(),
@@ -156,7 +183,12 @@
 	</div>
 </PageSection>
 
-<FormDialog bind:open title={m.schedules_new()} onsubmit={save}>
+<FormDialog
+	bind:open
+	title={editing ? m.schedules_edit() : m.schedules_new()}
+	description={editing ? m.schedules_edit_hint() : undefined}
+	onsubmit={save}
+>
 	<Field.FieldGroup>
 		<div class="grid gap-4 sm:grid-cols-3">
 			<Field.Field>

@@ -18,7 +18,7 @@
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { offerStatus } from './status.js';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -157,7 +157,11 @@
 {#snippet menu(o: Offer)}
 	<RowMenu
 		name={o.name}
-		actions={[{ label: m.row_open(), href: resolve('/(app)/offerte/[id]', { id: o.id }) }]}
+		actions={[
+			{ label: m.row_open(), href: resolve('/(app)/offerte/[id]', { id: o.id }) },
+			{ label: m.edit(), href: resolve('/(app)/offerte/[id]/modifica', { id: o.id }) }
+		]}
+		remove={{ run: () => api(`/offers/${o.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 {#snippet create()}

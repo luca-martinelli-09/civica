@@ -7,6 +7,7 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -89,6 +90,18 @@
 				>
 					<Card.Header>
 						<ProjectAvatar project={p} class="mb-2" />
+						<Card.Action class="relative z-10">
+							<RowMenu
+								name={p.name}
+								actions={[
+									{
+										label: m.edit(),
+										href: resolve('/(app)/progetti/[id]/impostazioni', { id: p.id })
+									}
+								]}
+								remove={{ run: () => api(`/projects/${p.id}`, { method: 'DELETE' }) }}
+							/>
+						</Card.Action>
 						<Card.Title>
 							<a
 								class="outline-none after:absolute after:inset-0"
