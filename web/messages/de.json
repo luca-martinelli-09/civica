@@ -3739,6 +3739,7 @@
 	"ledger_edit_entry": "Buchung bearbeiten",
 	"ledger_fix_staff": "Honorare und Spesenerstattungen werden unter Mitarbeitende korrigiert.",
 	"ledger_open_person": "Datenblatt öffnen",
+	"pay_open_in_ledger": "Im Kassabuch öffnen",
 	"ledger_detail": "Buchungsdetails",
 	"ledger_counterpart": "Gegenpartei",
 	"ledger_receipt_download": "Beleg herunterladen",

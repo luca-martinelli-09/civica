@@ -3739,6 +3739,7 @@
 	"ledger_edit_entry": "Modifica il movimento",
 	"ledger_fix_staff": "Compensi e rimborsi spese si correggono da Collaboratori.",
 	"ledger_open_person": "Apri la scheda",
+	"pay_open_in_ledger": "Apri in prima nota",
 	"ledger_detail": "Dettaglio del movimento",
 	"ledger_counterpart": "Controparte",
 	"ledger_receipt_download": "Scarica il giustificativo",

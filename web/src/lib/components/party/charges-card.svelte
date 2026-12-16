@@ -24,11 +24,13 @@
 	import MoneyTable, { type MoneyRow } from '#lib/components/accounting/money-table.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
+	import MovementEditDialog from '#lib/components/accounting/movement-edit-dialog.svelte';
+	import { toast } from '#lib/toast.svelte.js';
 	import BulkDialog, { type BulkItem } from '#lib/components/accounting/bulk-dialog.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { day, methodLabel, paymentState, type State } from '#lib/movements.js';
 	import { downloadCsv, euros } from '#lib/csv.js';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, errorText, type Schemas } from '#lib/api.js';
 	import ChargeCancelDialog from './charge-cancel-dialog.svelte';
 	import DonationDialog from './donation-dialog.svelte';
 	import PaymentDialog, { type CheckoutLink, type OpenInstallment } from './payment-dialog.svelte';
@@ -77,6 +79,31 @@
 	const creditTotal = $derived(credit.reduce((s, c) => s + c.balance_cents, 0));
 
 	let actions = $state<PaymentActions>();
+
+	// correggere un incasso (data, importo, metodo, conto, chi paga, nota) come in prima nota
+	let editing = $state<Schemas['Movement'] | null>(null);
+	let editOpen = $state(false);
+	let editAccounts = $state<Schemas['CashAccount'][]>([]);
+	const editable = (p: Schemas['PersonPayment']) =>
+		p.status === 'succeeded' && !p.void_reason && p.method !== 'credit';
+	async function startEdit(p: Schemas['PersonPayment']) {
+		try {
+			const [movements, accounts] = await Promise.all([
+				api<Schemas['MovementPage']>(`/movements?source=payment&source_id=${p.id}`).then(
+					(r) => r.items
+				),
+				api<Schemas['CashAccounts']>('/cash-accounts')
+			]);
+			if (movements.length === 0) return;
+			editAccounts = accounts.accounts.filter((a) => a.active);
+			editing = movements[0];
+			editOpen = true;
+		} catch (err) {
+			toast(errorText(err));
+		}
+	}
+	const ledgerHref = (p: Schemas['PersonPayment']) =>
+		resolve('/(app)/contabilita/movimento/[source]/[id]', { source: 'payment', id: p.id });
 
 	// rate ancora da pagare, dalla più vecchia
 	const open = $derived(
@@ -605,7 +632,9 @@
 					{#if p.receipt_number}· {p.receipt_number}{/if}
 				</span>
 				<span class="tabular-nums">{money(p.share)}</span>
-				{#if actions}<PaymentMenu payment={p} {actions} label={paymentLabel(p)} />{/if}
+				{#if actions}<PaymentMenu payment={p} {actions} label={paymentLabel(p)}
+						>{@render fixItems(p)}</PaymentMenu
+					>{/if}
 			</li>
 		{/each}
 	</ul>
@@ -622,7 +651,21 @@
 {#snippet left(row: MoneyRow<Row>)}<span class="font-medium">{money(row.item.left)}</span>{/snippet}
 
 {#snippet paymentMenu(row: MoneyRow<Schemas['PersonPayment']>)}
-	{#if actions}<PaymentMenu payment={row.item} {actions} label={paymentLabel(row.item)} />{/if}
+	{#if actions}<PaymentMenu payment={row.item} {actions} label={paymentLabel(row.item)}
+			>{@render fixItems(row.item)}</PaymentMenu
+		>{/if}
+{/snippet}
+
+<!-- in cima al menu ⋯ dell'incasso: correggerlo qui, o aprirlo in prima nota -->
+{#snippet fixItems(p: Schemas['PersonPayment'])}
+	{#if editable(p)}
+		<DropdownMenu.Item onSelect={() => startEdit(p)}>{m.ledger_edit()}</DropdownMenu.Item>
+	{/if}
+	<DropdownMenu.Item>
+		{#snippet child({ props })}
+			<a {...props} href={ledgerHref(p)}>{m.pay_open_in_ledger()}</a>
+		{/snippet}
+	</DropdownMenu.Item>
 {/snippet}
 
 <!-- i totali in cima, poi addebiti e incassi in due card: le azioni del denaro nell'intestazione degli addebiti -->
@@ -808,6 +851,7 @@
 </SelectionBar>
 
 <PaymentActions bind:this={actions} />
+<MovementEditDialog bind:open={editOpen} movement={editing} accounts={editAccounts} />
 {#if bulk}
 	<BulkDialog
 		bind:open={bulkOpen}

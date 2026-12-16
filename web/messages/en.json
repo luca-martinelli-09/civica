@@ -3739,6 +3739,7 @@
 	"ledger_edit_entry": "Edit entry",
 	"ledger_fix_staff": "Fees and expense claims are corrected from Staff.",
 	"ledger_open_person": "Open the record",
+	"pay_open_in_ledger": "Open in the ledger",
 	"ledger_detail": "Entry details",
 	"ledger_counterpart": "Counterparty",
 	"ledger_receipt_download": "Download the receipt",
