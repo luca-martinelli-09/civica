@@ -4085,6 +4085,8 @@
 	"bank_unmatch_title": "Scollegare la riga dal suo movimento?",
 	"bank_unmatch_hint": "La riga torna da abbinare; il movimento (incasso, spesa, movimento a mano o giroconto) resta com'è in prima nota.",
 	"qx_title": "Esportazione personalizzata",
+	"qx_from_scratch": "Da zero",
+	"qx_from_list": "Da un elenco preimpostato",
 	"qx_description": "Scegli da dove partire, le colonne e i filtri, e incrocia i dati collegati: iscrizioni, tessere, rate, incassi. La stessa richiesta si può scrivere in OData.",
 	"qx_mode": "Modo di scrivere la richiesta",
 	"qx_builder": "Costruttore",

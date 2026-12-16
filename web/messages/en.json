@@ -4085,6 +4085,8 @@
 	"bank_unmatch_title": "Unlink the line from its movement?",
 	"bank_unmatch_hint": "The line is open again; the movement (payment, expense, manual entry or transfer) stays as it is in the ledger.",
 	"qx_title": "Custom export",
+	"qx_from_scratch": "From scratch",
+	"qx_from_list": "From a preset list",
 	"qx_description": "Choose where to start, the columns and the filters, and combine related data: enrollments, cards, installments, payments. The same request can be written in OData.",
 	"qx_mode": "How to write the request",
 	"qx_builder": "Builder",

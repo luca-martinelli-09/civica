@@ -4085,6 +4085,8 @@
 	"bank_unmatch_title": "Zeile von ihrer Buchung lösen?",
 	"bank_unmatch_hint": "Die Zeile ist wieder offen; die Buchung (Zahlung, Ausgabe, manuelle Buchung oder Umbuchung) bleibt im Kassenbuch, wie sie ist.",
 	"qx_title": "Individueller Export",
+	"qx_from_scratch": "Neu beginnen",
+	"qx_from_list": "Aus einer vorgefertigten Liste",
 	"qx_description": "Wählen Sie den Ausgangspunkt, die Spalten und die Filter und verbinden Sie verknüpfte Daten: Anmeldungen, Ausweise, Raten, Zahlungen. Dieselbe Abfrage lässt sich in OData schreiben.",
 	"qx_mode": "Art der Abfrage",
 	"qx_builder": "Baukasten",

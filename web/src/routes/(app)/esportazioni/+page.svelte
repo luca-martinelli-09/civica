@@ -21,6 +21,7 @@
 	import LayersIcon from '@lucide/svelte/icons/layers';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import ReceiptIcon from '@lucide/svelte/icons/receipt';
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
@@ -47,6 +48,7 @@
 	import { cn } from '#lib/utils.js';
 	import Columns from './columns.svelte';
 	import { BOOL_KEYS, CENTS_KEYS, LIST_KEYS, type ListKey } from './keys.js';
+	import { PRESETS } from './presets.js';
 	import Templates from './templates.svelte';
 	import type { PageProps } from './$types';
 
@@ -339,15 +341,58 @@
 		...(data.exports ? [{ value: 'backup', label: m.exp_backup(), icon: DatabaseBackupIcon }] : [])
 	]);
 	const current = $derived(data.view || data.list?.code || '');
+
+	// l'esportazione personalizzata da zero o dalla richiesta di un elenco preimpostato; prima
+	// l'elenco aperto, poi gli altri nell'ordine del catalogo
+	const presets = $derived(
+		data.lists
+			.map((l) => l.code)
+			.filter((c) => PRESETS[c])
+			.sort((a, b) => Number(b === data.list?.code) - Number(a === data.list?.code))
+	);
+	const custom = (q?: string) =>
+		`${resolve('/(app)/esportazioni/personalizzata')}${q ? `?${new URLSearchParams({ q })}` : ''}`;
 </script>
 
 <svelte:head><title>{m.exp_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.exp_title()} description={m.exp_description()}>
-	<Button variant="outline" href={resolve('/(app)/esportazioni/personalizzata')}>
-		<SlidersHorizontalIcon data-icon="inline-start" />
-		{m.qx_title()}
-	</Button>
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} variant="outline">
+					<SlidersHorizontalIcon data-icon="inline-start" />
+					{m.qx_title()}
+					<ChevronDownIcon data-icon="inline-end" />
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end" class="min-w-56">
+			<DropdownMenu.Item>
+				{#snippet child({ props })}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- custom() usa resolve() -->
+					<a {...props} href={custom()}>
+						<PlusIcon />
+						{m.qx_from_scratch()}
+					</a>
+				{/snippet}
+			</DropdownMenu.Item>
+			{#if presets.length}
+				<DropdownMenu.Separator />
+				<DropdownMenu.Group>
+					<DropdownMenu.GroupHeading>{m.qx_from_list()}</DropdownMenu.GroupHeading>
+					{#each presets as code (code)}
+						<DropdownMenu.Item>
+							{#snippet child({ props })}
+								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- custom() usa resolve() -->
+								<a {...props} href={custom(PRESETS[code])}>{listName(code)}</a>
+							{/snippet}
+						</DropdownMenu.Item>
+					{/each}
+				</DropdownMenu.Group>
+			{/if}
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
 	{#if !data.view && data.list}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger disabled={!data.preview.table}>
