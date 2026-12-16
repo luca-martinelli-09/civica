@@ -766,7 +766,7 @@ Branch `feat/contatti-e-progetti` (da 6eb3897); spec in
 
 Branch `feat/standard-laravel-rust` (da main f67ed36). Spec in
 `docs/superpowers/specs/2026-12-06-standard-laravel-rust-design.md`, inventario di partenza in
-`docs/audit-standard-laravel-rust.md` (con lo stato a fine lavoro).
+`docs/reports/audit-standard-laravel-rust.md` (con lo stato a fine lavoro).
 
 - **Schema**: ogni migrazione è un `.rs` con lo schema builder, nessun `.sql`. Resta SQL, dentro lo
   stesso `.rs` come `tx.query(..).statement()` con un commento, solo ciò che il builder non sa fare
@@ -1589,12 +1589,12 @@ di ogni data.
   `news`, permesso `communication.send`. Migrazione `0119`.
   Dalla `0120` anche solo nell'area riservata (`send_email` falso: niente email né destinatari, il
   pubblico si valuta in `received`) e in primo piano, come attività e spazi (`featured`, assente
-  negli input = non cambia): `docs/lavori-2026-12-16-avvisi-portale.md`.
+  negli input = non cambia): `docs/reports/lavori-2026-12-16-avvisi-portale.md`.
 - **Test**: `tests/it/rendiconti.rs`, `tests/it/associazioni.rs`.
 
 ## Verifica completa (16/12/2026)
 
-Report in `docs/verifica-2026-12-16.md`. Nessuna migrazione.
+Report in `docs/reports/verifica-2026-12-16.md`. Nessuna migrazione.
 
 - **Famiglia in una chiamata**: `GET /portal/people`, `/portal/documents`, `/portal/lessons` e
   `/portal/bookings` danno i dati di tutte le persone che l'account vede; le rotte per singola
@@ -1610,7 +1610,7 @@ Report in `docs/verifica-2026-12-16.md`. Nessuna migrazione.
 
 ## Registrazione a step (16/12/2026)
 
-Report in `docs/lavori-2026-12-16-registrazione.md`. Migrazione `0121`.
+Report in `docs/reports/lavori-2026-12-16-registrazione.md`. Migrazione `0121`.
 
 - **Flusso**: `actions/signup_flow.rs` ha i tipi, il flusso predefinito e i controlli. È un `jsonb`
   di enum con `type`, che `#[laravel::input]` non annida: l'input prende un `Value` e

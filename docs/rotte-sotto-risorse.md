@@ -1,6 +1,6 @@
 # Rotte: verbi diventati sotto-risorse (13/12/2026)
 
-Punto 13 della [revisione del backend](revisione-backend-2026-12-13.md), branch `revisione-backend-2`.
+Punto 13 della [revisione del backend](reports/revisione-backend-2026-12-13.md), branch `revisione-backend-2`.
 Ogni operazione fuori da `index`/`show`/`store`/`update`/`destroy` è diventata un modulo di risorsa
 in `src/http/handlers/` (es. `bookings::confirm` → `booking_confirmations::store`), come chiede lo
 standard di Laravel Rust. Cambiano l'`operationId` e, dove l'ultimo segmento era un verbo, il percorso;

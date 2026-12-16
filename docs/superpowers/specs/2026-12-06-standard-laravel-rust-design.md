@@ -1,7 +1,7 @@
 # Tutto allo standard di Laravel Rust (tranne la sicurezza del database)
 
 Data: 6/12/2026. Stato: da approvare (decisioni dell'utente incluse).
-Inventario di partenza: `docs/audit-standard-laravel-rust.md`.
+Inventario di partenza: `docs/reports/audit-standard-laravel-rust.md`.
 
 ## Perché
 

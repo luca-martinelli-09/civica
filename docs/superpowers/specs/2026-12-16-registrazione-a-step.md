@@ -177,4 +177,4 @@ consensi a nome di un altro conoscendone nome ed email, e il consenso resta lega
   (`pg_dump` col superutente nel container), come nei lavori precedenti.
 - Schermate (enti `esempio-*`): ogni step della registrazione su computer e telefono, editor in
   Impostazioni, in `storage/screenshots/registrazione/` (o simile) e un resoconto
-  `docs/lavori-2026-12-16-registrazione.md`.
+  `docs/reports/lavori-2026-12-16-registrazione.md`.

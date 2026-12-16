@@ -31,6 +31,7 @@ prima di toccare un'area, e tenerlo aggiornato.
   cancella dal disco condiviso (`storage/app/private/enti`) ciò che la sua tabella `media` non elenca.
 - `database/seeders/` — i seeder di sviluppo: `dev` (enti `ente-a`/`ente-b`) ed `examples` (enti
   `esempio-*`).
+- `docs/reports/` — i resoconti datati (`lavori-…`, `revisione-…`, `verifica-…`); in `docs/` restano i documenti da tenere aggiornati.
 - `tests/it/` — test d'integrazione (`#[laravel::test]`), uno per area.
 - `web/` — le pagine (SvelteKit + shadcn-svelte); i tipi dell'API vengono da `web/src/lib/api/openapi.json`.
 
