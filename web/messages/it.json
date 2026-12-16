@@ -2842,6 +2842,8 @@
 	"exp_columns_and_sort": "Colonne e ordine",
 	"exp_columns_hint": "Togli le colonne che non servono e mettile nell'ordine del file. L'ordine delle righe vale per anteprima e file.",
 	"exp_empty": "Nessuna riga con questi filtri.",
+	"exp_required_title": "Scegli i filtri dell'elenco",
+	"exp_required_hint": "Per vedere e scaricare questo elenco scegli: {filters}.",
 	"exp_preview_more": "Anteprima delle prime {shown} righe su {total}.",
 	"exp_save": "Salva come esportazione",
 	"exp_update": "Aggiorna l'esportazione salvata",

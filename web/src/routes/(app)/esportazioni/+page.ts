@@ -1,3 +1,5 @@
+import { redirect } from '@sveltejs/kit';
+import { today } from '#lib/format.js';
 import { toCents } from '#lib/revenue.js';
 import { api, ApiError, type Schemas, unlessForbidden } from '#lib/api.js';
 import { pageParams } from '#lib/filters.js';
@@ -29,60 +31,87 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	}
 	const page = url.searchParams.get('pagina') ?? '1';
 	const needs = (filter: string) => list?.filters.includes(filter) ?? false;
-	const [
-		spaces,
-		bodies,
-		accounts,
-		tags,
-		centers,
-		relationshipTypes,
-		categories,
-		subjects,
-		preview
-	] = await Promise.all([
-		needs('space') ? optional<Schemas['Space'][]>('/spaces', []) : [],
-		needs('affiliation_body')
-			? optional<Schemas['AffiliationBody'][]>('/affiliation-bodies', [])
-			: [],
-		needs('cash_account') ? optional<Schemas['BankAccount'][]>('/bank/accounts', []) : [],
-		needs('tag') ? optional<Schemas['Tag'][]>('/tags', []) : [],
-		needs('cost_center') ? optional<Schemas['CostCenter'][]>('/cost-centers', []) : [],
-		needs('relationship_type')
-			? optional<Schemas['RelationshipType'][]>('/relationship-types', [])
-			: [],
-		needs('category') ? optional<Schemas['RevenueCategory'][]>('/revenue-categories', []) : [],
-		// il nome del soggetto scelto, per il chip del filtro
-		needs('party') && query.party_id
-			? api<Schemas['MovementPage']>(`/movements?party_id=${query.party_id}&per_page=1`, {
-					fetch
-				})
-					.then((p) => p.subjects)
-					.catch(unlessForbidden([]))
-			: [],
-		list && !url.searchParams.get('vista')
-			? api<Schemas['ListPreview']>(
-					`/lists/${code}/preview?${new URLSearchParams({ ...query, page, per_page: '25' })}`,
-					{
+	const [spaces, bodies, accounts, tags, centers, relationshipTypes, categories, subjects] =
+		await Promise.all([
+			needs('space') ? optional<Schemas['Space'][]>('/spaces', []) : [],
+			needs('affiliation_body')
+				? optional<Schemas['AffiliationBody'][]>('/affiliation-bodies', [])
+				: [],
+			needs('cash_account') ? optional<Schemas['BankAccount'][]>('/bank/accounts', []) : [],
+			needs('tag') ? optional<Schemas['Tag'][]>('/tags', []) : [],
+			needs('cost_center') ? optional<Schemas['CostCenter'][]>('/cost-centers', []) : [],
+			needs('relationship_type')
+				? optional<Schemas['RelationshipType'][]>('/relationship-types', [])
+				: [],
+			needs('category') ? optional<Schemas['RevenueCategory'][]>('/revenue-categories', []) : [],
+			// il nome del soggetto scelto, per il chip del filtro
+			needs('party') && query.party_id
+				? api<Schemas['MovementPage']>(`/movements?party_id=${query.party_id}&per_page=1`, {
 						fetch
-					}
+					})
+						.then((p) => p.subjects)
+						.catch(unlessForbidden([]))
+				: []
+		]);
+
+	// i filtri obbligatori (ente, periodo, spazio…): quelli con un solo valore possibile, e il
+	// periodo come anno in corso, si scelgono da soli; gli altri si chiedono prima dell'anteprima
+	const view = url.searchParams.get('vista') ?? '';
+	const only = (rows: { id?: string | null }[]) => (rows.length === 1 ? rows[0].id : null);
+	const year = today().slice(0, 4);
+	const defaults: Record<string, () => Partial<Record<ListKey, string | null | undefined>>> = {
+		legal_entity: () => ({ legal_entity_id: only(structure.legal_entities) }),
+		affiliation_body: () => ({ affiliation_body_id: only(bodies) }),
+		space: () => ({ space_id: only(spaces) }),
+		period: () => ({ from: `${year}-01-01`, to: `${year}-12-31` })
+	};
+	const filled = new URLSearchParams(url.searchParams);
+	let chosen = false;
+	const missing: string[] = [];
+	for (const r of list && !view ? list.required : []) {
+		const keys = r === 'period' ? (['from', 'to'] as const) : ([`${r}_id`] as ListKey[]);
+		if (keys.every((k) => params[k])) continue;
+		const values = defaults[r]?.() ?? {};
+		if (keys.every((k) => params[k] || values[k])) {
+			for (const k of keys) if (!params[k]) filled.set(k, values[k]!);
+			chosen = true;
+		} else missing.push(r);
+	}
+	if (chosen) {
+		filled.set('elenco', code);
+		filled.delete('pagina');
+		redirect(307, `${url.pathname}?${filled}`);
+	}
+
+	const preview =
+		list && !view && !missing.length
+			? await api<Schemas['ListPreview']>(
+					`/lists/${code}/preview?${new URLSearchParams({ ...query, page, per_page: '25' })}`,
+					{ fetch }
 				)
 					.then((p) => ({ table: p, error: null }))
 					.catch((e) => ({
 						table: null,
-						error: e instanceof ApiError ? e.message : m.error_internal()
+						// il motivo dato dall'API (es. «filtro obbligatorio: …») dice cosa sistemare
+						error:
+							e instanceof ApiError
+								? e.detail && e.code === 'export.invalid'
+									? `${e.message} ${e.detail}`
+									: e.message
+								: m.error_internal()
 					}))
-			: { table: null, error: null }
-	]);
+			: { table: null, error: null };
 	return {
 		lists,
 		list,
 		params,
 		query,
 		preview,
+		missing,
 		exports,
 		structure,
 		options: { spaces, bodies, accounts, tags, centers, relationshipTypes, categories, subjects },
 		template: url.searchParams.get('modello') ?? '',
-		view: url.searchParams.get('vista') ?? ''
+		view
 	};
 };

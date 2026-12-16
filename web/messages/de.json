@@ -2842,6 +2842,8 @@
 	"exp_columns_and_sort": "Spalten und Reihenfolge",
 	"exp_columns_hint": "Entferne nicht benötigte Spalten und bringe sie in die Reihenfolge der Datei. Die Sortierung gilt für Vorschau und Datei.",
 	"exp_empty": "Keine Zeilen mit diesen Filtern.",
+	"exp_required_title": "Filter der Liste wählen",
+	"exp_required_hint": "Um diese Liste zu sehen und herunterzuladen, wähle: {filters}.",
 	"exp_preview_more": "Vorschau der ersten {shown} von {total} Zeilen.",
 	"exp_save": "Als Export speichern",
 	"exp_update": "Gespeicherten Export aktualisieren",

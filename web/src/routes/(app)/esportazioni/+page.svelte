@@ -115,7 +115,7 @@
 	const opts = (rows: { id?: string | null; name: string }[]) =>
 		rows.filter((r) => r.id).map((r) => ({ value: r.id!, label: r.name }));
 	const year = new Date().getFullYear();
-	const fields = $derived.by((): FilterField[] => {
+	const catalog = $derived.by((): Record<string, FilterField> => {
 		const s = data.structure;
 		const o = data.options;
 		const all: Record<string, FilterField> = {
@@ -260,8 +260,18 @@
 				kind: 'bool'
 			}
 		};
-		return (data.list?.filters ?? []).flatMap((f) => (all[f] ? [all[f]] : []));
+		return all;
 	});
+	// gli obbligatori non si tolgono dalla barra, si cambiano
+	const fields = $derived(
+		(data.list?.filters ?? []).flatMap((f) =>
+			catalog[f] ? [{ ...catalog[f], fixed: data.list?.required.includes(f) }] : []
+		)
+	);
+	// i filtri obbligatori ancora da scegliere, con i nomi della barra dei filtri
+	const missing = $derived(
+		data.missing.map((f) => catalog[f]?.label.toLowerCase() ?? f).join(', ')
+	);
 
 	const fileUrl = (format: string) =>
 		`/api/lists/${data.list?.code}/file?${new URLSearchParams({ ...data.query, format })}`;
@@ -458,6 +468,14 @@
 							onchange={change}
 						/>
 					</PageSection>
+				{/if}
+				{#if data.missing.length}
+					<EmptyState
+						icon={SlidersHorizontalIcon}
+						title={m.exp_required_title()}
+						description={m.exp_required_hint({ filters: missing })}
+						compact
+					/>
 				{/if}
 				{#if data.preview.error}<ErrorAlert message={data.preview.error} />{/if}
 				{#if data.preview.table}

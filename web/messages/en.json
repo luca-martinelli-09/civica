@@ -2842,6 +2842,8 @@
 	"exp_columns_and_sort": "Columns and order",
 	"exp_columns_hint": "Remove the columns you don't need and put them in the file's order. The row order applies to preview and file.",
 	"exp_empty": "No rows with these filters.",
+	"exp_required_title": "Choose the list filters",
+	"exp_required_hint": "To see and download this list, choose: {filters}.",
 	"exp_preview_more": "Preview of the first {shown} rows out of {total}.",
 	"exp_save": "Save as export",
 	"exp_update": "Update the saved export",
