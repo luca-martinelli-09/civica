@@ -25,9 +25,6 @@ use crate::auth::token_hash;
 use crate::error::AppError;
 use crate::sql::{Fetch as _, Jsonb};
 
-/// I permessi di `/v1` delle chiavi di prima dei livelli per area; le nuove hanno `scopes` vuoto.
-pub const SCOPES: &[&str] = &["enrollments.read", "offers.read"];
-
 /// I livelli di una chiave: quelli salvati; una chiave di prima, con i soli `scopes` di `/v1`,
 /// ha Lettura in Iscrizioni e attività.
 pub fn key_levels(map: &LevelMap, scopes: &[String]) -> Levels {

@@ -700,6 +700,13 @@ pub(crate) fn file(
     let mut res = bytes.into_response();
     res.headers_mut()
         .insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    // un modello dell'ente aperto da solo nel browser non esegue script col dominio e la sessione
+    if mime.starts_with("text/html") {
+        res.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox"),
+        );
+    }
     if let Some(d) = disposition {
         res.headers_mut().insert(
             header::CONTENT_DISPOSITION,
@@ -892,4 +899,19 @@ pub(crate) async fn issued_page(current: &CurrentAccount, id: Uuid) -> laravel::
         format,
         name: format!("{}-{verification}", template.code),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn una_pagina_html_non_esegue_script() {
+        let policy = |mime| {
+            let res = file(vec![], mime, None).unwrap();
+            res.headers().get(header::CONTENT_SECURITY_POLICY).cloned()
+        };
+        assert_eq!(policy("text/html; charset=utf-8").unwrap(), "sandbox");
+        assert!(policy("application/pdf").is_none());
+    }
 }
