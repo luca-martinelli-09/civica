@@ -13,15 +13,12 @@
 	let {
 		fileName,
 		path,
-		canUpload = true,
-		variant = 'ghost'
+		canUpload = true
 	}: {
 		fileName: string | null | undefined;
 		/** Indirizzo API del file (senza `/api`), per leggere e caricare. */
 		path: string;
 		canUpload?: boolean;
-		/** `outline` nel portale, come gli altri pulsanti delle righe dei documenti. */
-		variant?: 'ghost' | 'outline';
 	} = $props();
 
 	let input = $state<HTMLInputElement | null>(null);
@@ -50,10 +47,10 @@
 	}
 </script>
 
-<span class={['flex flex-wrap items-center', variant === 'outline' ? 'gap-2' : 'gap-1']}>
+<span class="flex flex-wrap items-center gap-1">
 	{#if fileName}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- file dell'API, non una pagina -->
-		<Button {variant} size="sm" href="/api{path}" target="_blank" rel="noopener">
+		<Button variant="ghost" size="sm" href="/api{path}" target="_blank" rel="noopener">
 			<FileTextIcon data-icon="inline-start" />
 			<span class="max-w-40 truncate">{fileName}</span>
 		</Button>
@@ -61,7 +58,7 @@
 	{#if canUpload}
 		<input bind:this={input} type="file" accept={ACCEPT} class="hidden" onchange={picked} />
 		<Button
-			{variant}
+			variant="ghost"
 			size="sm"
 			disabled={busy}
 			aria-label={fileName ? m.docs_file_replace() : m.docs_file_attach()}

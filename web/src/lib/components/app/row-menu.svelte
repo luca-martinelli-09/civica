@@ -3,6 +3,8 @@
 	export type RowAction = {
 		label: string;
 		href?: string;
+		/** Il collegamento scarica un file invece di aprire una pagina. */
+		download?: boolean;
 		onselect?: () => unknown;
 		disabled?: boolean;
 	};
@@ -50,7 +52,7 @@
 					<DropdownMenu.Item disabled={a.disabled}>
 						{#snippet child({ props })}
 							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- chi chiama passa un indirizzo da resolve() -->
-							<a {...props} href={a.href}>{a.label}</a>
+							<a {...props} href={a.href} download={a.download}>{a.label}</a>
 						{/snippet}
 					</DropdownMenu.Item>
 				{:else}

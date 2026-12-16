@@ -206,9 +206,11 @@ attività ha in corso) che apre la sua scheda, con sotto il collegamento ai suoi
 
 ### Documenti e Comunicazioni
 
-`/portale/documenti`: una card per persona con i documenti (tipo, scadenza, «Valido», «In
-scadenza», «Scaduto», «Da verificare») e «Gestisci», che apre la sezione Documenti della sua
-scheda, dove si registrano. `/portale/comunicazioni`: le comunicazioni ricevute, dalla più recente,
+`/portale/documenti`: una card per persona (`person-documents.svelte`), la stessa della sua scheda:
+prima i documenti emessi dalla segreteria, poi quelli a scadenza, con «Registra un documento» accanto
+al titolo del gruppo. Le righe sono tutte uguali (`document-row.svelte`): nome e dettagli, uno stato
+solo, il più urgente (scaduto, in scadenza, da verificare, valido), un'azione visibile («Apri», o
+«Firma» / «Allega file» se manca qualcosa) e il menu ⋯ con «Scarica» e «Sostituisci file». `/portale/comunicazioni`: le comunicazioni ricevute, dalla più recente,
 con le nuove evidenziate; aprirla le segna come viste, come il campanello.
 
 ### Profilo

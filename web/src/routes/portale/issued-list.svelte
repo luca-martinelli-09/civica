@@ -9,10 +9,11 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import DocumentRow from './document-row.svelte';
 
 	/**
 	 * I documenti che la segreteria ha emesso a una persona della famiglia (attestati e simili):
-	 * si scarica il PDF e, se il documento chiede la firma di un tutore, chi accede firma qui.
+	 * si apre o si scarica il PDF e, se il documento chiede la firma di un tutore, chi accede firma qui.
 	 */
 	let {
 		person,
@@ -43,48 +44,39 @@
 		});
 </script>
 
-<ul class="-my-2 flex flex-col divide-y">
+<ul class="flex flex-col divide-y">
 	{#each docs as d (d.id)}
-		<li class="flex items-start gap-3 py-3">
-			<span
-				class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-				aria-hidden="true"><FileDownIcon class="size-4" /></span
-			>
-			<!-- i pulsanti a destra o, se non ci stanno, sotto, allineati al testo -->
-			<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
-				<span class="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-					<span class="truncate font-medium">{d.template_name}</span>
-					<span class="text-sm text-muted-foreground">
-						{m.portal_issued_meta({ date: date(d.issued_at), code: d.verification_code })}
-					</span>
-					{#if d.signatures.rule}
-						<span class="flex">
-							<Chip tone={d.signatures.complete ? 'success' : 'warning'}>
-								{d.signatures.complete ? m.issued_signed() : m.issued_unsigned()}
-							</Chip>
-						</span>
-					{/if}
-				</span>
-				<span class="flex items-center gap-2">
-					{#if canSign(d)}
-						<Button size="sm" onclick={() => ((signing = d), (declaration = false), (open = true))}>
-							<PenLineIcon data-icon="inline-start" />
-							{m.portal_issued_sign()}
-						</Button>
-					{/if}
+		{@const pdf = `/api/issued-documents/${d.id}/pdf`}
+		<DocumentRow
+			name={d.template_name}
+			meta={m.portal_issued_meta({ date: date(d.issued_at), code: d.verification_code })}
+			status={d.signatures.rule ? status : undefined}
+			actions={[{ label: m.req_download(), href: pdf, download: true }]}
+		>
+			{#snippet action()}
+				{#if canSign(d)}
+					<Button size="sm" onclick={() => ((signing = d), (declaration = false), (open = true))}>
+						<PenLineIcon data-icon="inline-start" />
+						{m.portal_issued_sign()}
+					</Button>
+				{:else}
 					<Button
 						size="sm"
 						variant="outline"
-						href="/api/issued-documents/{d.id}/pdf"
-						aria-label={m.issued_download({ name: d.template_name })}
-						download
+						href={pdf}
+						target="_blank"
+						aria-label={m.money_open_offer({ name: d.template_name })}
 					>
-						<FileDownIcon data-icon="inline-start" />
-						{m.portal_issued_pdf()}
+						{m.portal_open()}
 					</Button>
-				</span>
-			</span>
-		</li>
+				{/if}
+			{/snippet}
+		</DocumentRow>
+		{#snippet status()}
+			<Chip tone={d.signatures.complete ? 'success' : 'warning'}>
+				{d.signatures.complete ? m.issued_signed() : m.issued_unsigned()}
+			</Chip>
+		{/snippet}
 	{/each}
 </ul>
 
