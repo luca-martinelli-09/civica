@@ -38,6 +38,18 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		statuses: [...new Map(rules.flat().map((r) => [r.code, r.label])).entries()].map(
 			([value, label]) => ({ value, label })
 		),
+		// gli stati manuali che chiudono il rapporto: la decadenza in blocco dei morosi
+		ending: [
+			...new Map(
+				rules
+					.flat()
+					.filter((r) => r.is_manual && r.ends_membership)
+					.map((r) => [
+						r.code,
+						{ value: r.code, label: r.label, lapse: r.end_reason_code === 'lapse' }
+					])
+			).values()
+		],
 		applications,
 		toRatify,
 		lapsing,

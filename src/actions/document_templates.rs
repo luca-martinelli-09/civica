@@ -745,6 +745,22 @@ pub(crate) fn template_version(t: DocumentTemplate, issued: u64) -> TemplateVers
     }
 }
 
+/// L'ultima versione del modello `code` e i dati con cui si compone per la persona.
+async fn latest_with_data(
+    current: &CurrentAccount,
+    code: &str,
+    person: Uuid,
+    extra: Option<Value>,
+    verification: &str,
+) -> Result<(DocumentTemplate, Value), AppError> {
+    let version = crate::layouts::latest(code).await?;
+    let mut data = context(current, &version.kind, Some(person), verification).await?;
+    if let (Some(Value::Object(add)), Some(target)) = (extra, data.as_object_mut()) {
+        target.extend(add);
+    }
+    Ok((version, data))
+}
+
 /// Compone e salva un documento emesso per una persona dall'ultima versione del modello `code`;
 /// `extra` aggiunge i dati di chi lo emette (es. l'incarico nella lettera d'incarico).
 pub(crate) async fn store(
@@ -754,13 +770,8 @@ pub(crate) async fn store(
     extra: Option<Value>,
     origin: Option<&str>,
 ) -> Result<Uuid, AppError> {
-    let version = crate::layouts::latest(code).await?;
-    let (template_id, kind) = (version.id, version.kind.as_str());
     let verification = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
-    let mut data = context(current, kind, Some(person), &verification).await?;
-    if let (Some(Value::Object(add)), Some(target)) = (extra, data.as_object_mut()) {
-        target.extend(add);
-    }
+    let (version, mut data) = latest_with_data(current, code, person, extra, &verification).await?;
     if let Some(origin) = origin {
         crate::actions::receipts::add_verification(&mut data, origin, &verification)?;
     }
@@ -772,7 +783,7 @@ pub(crate) async fn store(
     };
     compose(source, &data, None).await?;
     Ok(create!(models::IssuedDocument {
-        document_template_id: template_id,
+        document_template_id: version.id,
         person_id: person,
         data,
         verification_code: verification,
@@ -803,4 +814,73 @@ pub(crate) async fn issue_with(
 ) -> Result<Uuid, AppError> {
     ensure_defaults().await?;
     store(current, code, person, Some(extra), None).await
+}
+
+/// La pagina HTML che `issue_with` emetterebbe, senza salvare niente.
+pub(crate) async fn preview_with(
+    current: &CurrentAccount,
+    code: &str,
+    person: Uuid,
+    extra: Value,
+) -> Result<String, AppError> {
+    ensure_defaults().await?;
+    let (version, data) = latest_with_data(current, code, person, Some(extra), "ANTEPRIMA").await?;
+    let source = Layout {
+        code,
+        html: &version.html,
+        paper: version.paper.as_deref(),
+        parent: version.parent_code.as_deref(),
+    };
+    Ok(compose(source, &data, None).await?.0)
+}
+
+/// Un documento emesso, ricomposto dalla sua versione del modello e dai suoi dati.
+pub(crate) struct IssuedPage {
+    pub html: String,
+    pub format: Paper,
+    /// Codice del modello e codice di verifica.
+    pub name: String,
+}
+
+/// Il documento emesso `id`, per chi può vederlo: la segreteria (`person.read`), o la persona a cui
+/// è intestato e la sua famiglia; per gli altri non c'è.
+pub(crate) async fn issued_page(current: &CurrentAccount, id: Uuid) -> laravel::Result<IssuedPage> {
+    if !crate::permissions::has(current.id, crate::permissions::PERSON_READ).await? {
+        let family: Vec<Uuid> = crate::actions::portal::family(current.person_id)
+            .await?
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        let ours = models::IssuedDocument::query()
+            .filter(models::IssuedDocument::id.eq(id))
+            .filter(models::IssuedDocument::person_id.is_in(&family))
+            .exists()
+            .await?;
+        if !ours {
+            return Err(AppError::NotFound.into());
+        }
+    }
+    let doc = models::IssuedDocument::query()
+        .with(models::IssuedDocument::document_template)
+        .filter(models::IssuedDocument::id.eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let template = &*doc.document_template;
+    // i template com'erano quando il documento è stato emesso
+    let source = Layout {
+        code: &template.code,
+        html: &template.html,
+        paper: template.paper.as_deref(),
+        parent: template.parent_code.as_deref(),
+    };
+    let (html, format) = compose(source, &doc.data, Some(to_utc(doc.issued_at))).await?;
+    let verification = doc.data["document"]["verification_code"]
+        .as_str()
+        .unwrap_or_default();
+    Ok(IssuedPage {
+        html,
+        format,
+        name: format!("{}-{verification}", template.code),
+    })
 }

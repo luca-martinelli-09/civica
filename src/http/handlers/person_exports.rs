@@ -40,7 +40,7 @@ pub async fn show(
     current.authorize(PersonPolicy::view_any, ()).await?;
     let locale = current.tenant.default_locale.clone();
     let table = people_table(
-        Some(&current),
+        &current,
         &locale,
         query.columns.as_deref(),
         query.q.as_deref(),

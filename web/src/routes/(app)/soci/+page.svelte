@@ -263,6 +263,7 @@
 	<CouncilCard
 		toRatify={data.toRatify}
 		lapsing={data.lapsing}
+		ending={data.ending}
 		comingOfAge={data.comingOfAge}
 		types={data.types}
 		onopen={(id) => goto(memberHref(id))}

@@ -69,9 +69,37 @@ export interface paths {
         /** Lo storico degli avvisi. Permesso `communication.send`. */
         get: operations["announcements.index"];
         put?: never;
-        /** Invia un avviso: un'email per indirizzo, dalla coda. Permesso `communication.send`. */
+        /**
+         * Invia un avviso (un'email per indirizzo, dalla coda) o, con `send_email` falso, lo pubblica solo
+         *     nell'area riservata. Permesso `communication.send`.
+         */
         post: operations["announcements.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements/{announcement}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un avviso. Permesso `communication.send`. */
+        get: operations["announcements.show"];
+        /**
+         * Modifica un avviso: tutto se è solo nell'area riservata, periodo e primo piano se è già partito
+         *     per email. Permesso `communication.send`.
+         */
+        put: operations["announcements.update"];
+        post?: never;
+        /**
+         * Elimina un avviso solo per l'area riservata; quelli per email restano nello storico. Permesso
+         *     `communication.send`.
+         */
+        delete: operations["announcements.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2595,6 +2623,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/engagements/{engagement}/letter/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * La lettera d'incarico come uscirà emettendola adesso, da controllare prima. Pagina HTML, non
+         *     salva niente. Permesso `staff.manage`.
+         */
+        post: operations["engagement_letter_previews.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enrollments": {
         parameters: {
             query?: never;
@@ -4085,6 +4133,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/issued-documents/{issued_document}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un documento emesso come pagina HTML, uguale al suo PDF.
+         *     Permesso `person.read`, o la persona intestataria e la sua famiglia.
+         */
+        get: operations["issued_document_previews.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/issued-documents/{issued_document}/signatures": {
         parameters: {
             query?: never;
@@ -4818,6 +4886,28 @@ export interface paths {
         get: operations["coming_of_age.index"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memberships/lapse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registra in blocco la decadenza (o un altro stato manuale che chiude il rapporto) dei soci
+         *     scelti, con la delibera del consiglio: come dalla scheda del socio, uno per uno. Tutto o
+         *     niente: un socio senza quello stato fra le regole annulla l'operazione.
+         *     Permesso `membership.status_set`.
+         */
+        post: operations["lapsing_memberships.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11618,6 +11708,8 @@ export interface components {
             previous_cents: number;
         };
         Announcement: {
+            /** Format: uuid */
+            audience_id?: string | null;
             /** @description `all`, `section`, `offer`, `group`. */
             audience_kind: string;
             /** @description La sezione, l'attività o il gruppo, finché c'è. */
@@ -11630,12 +11722,27 @@ export interface components {
              * @description Le email partite.
              */
             emails: number;
+            featured: boolean;
             /** Format: uuid */
             id: string;
             /** Format: int32 */
             people: number;
+            /** @description `false`: solo nell'area riservata. */
+            send_email: boolean;
             sent_by?: string | null;
             title: string;
+            /**
+             * Format: date-time
+             * @description L'ultima modifica, se ce n'è stata una.
+             */
+            updated_at?: string | null;
+            /**
+             * Format: date
+             * @description Il periodo in cui si vede nell'area riservata (per un avviso via email: in primo piano).
+             */
+            visible_from?: string | null;
+            /** Format: date */
+            visible_until?: string | null;
         };
         /** @description Un indirizzo che riceve l'avviso: suo, o di un tutore. */
         AnnouncementAddress: {
@@ -11655,7 +11762,21 @@ export interface components {
             /** @description `all`, `section`, `offer`, `group`. */
             audience_kind: string;
             body: string;
+            /** @description In primo piano nella home del portale. */
+            featured?: boolean;
+            /** @description `false`: nessuna email, compare solo nell'area riservata. */
+            send_email?: boolean;
             title: string;
+            /**
+             * Format: date
+             * @description Primo giorno in cui si vede (per un avviso via email: in primo piano); assente = da subito.
+             */
+            visible_from?: string | null;
+            /**
+             * Format: date
+             * @description Ultimo giorno, compreso; assente = senza fine.
+             */
+            visible_until?: string | null;
         };
         AnonymizeInput: {
             /** @description Nome e cognome della persona, riscritti per conferma. */
@@ -12268,6 +12389,8 @@ export interface components {
             access: string;
             code: string;
             description?: string | null;
+            /** @description In primo piano nella home del portale. */
+            featured: boolean;
             form: components["schemas"]["ParticipationForm"];
             /** Format: uuid */
             id: string;
@@ -12551,6 +12674,8 @@ export interface components {
             /** @description Condizione in più sulla persona per cui si prenota. */
             condition?: Record<string, never> | null;
             description?: string | null;
+            /** @description In primo piano nella home del portale; assente = non cambia. */
+            featured?: boolean | null;
             /** @description Campi da compilare quando si prenota, per prenotazione o per partecipante. */
             form?: components["schemas"]["ParticipationForm"];
             /**
@@ -15637,6 +15762,19 @@ export interface components {
             person_id: string;
             person_name: string;
         };
+        Lapse: {
+            /** @description Stato manuale che chiude il rapporto (es. `lapsed`). */
+            code: string;
+            /** @description Delibera del consiglio. */
+            decision_ref: string;
+            /**
+             * Format: date
+             * @description Giorno della cessazione; assente = oggi.
+             */
+            ended_on?: string | null;
+            membership_ids: string[];
+            reason: string;
+        };
         LeaveInput: {
             /**
              * Format: date
@@ -15765,6 +15903,11 @@ export interface components {
             filters: string[];
             /** @description Nome in italiano; l'interfaccia lo traduce dal codice. */
             label: string;
+            /**
+             * @description La richiesta OData dell'elenco, senza i filtri da scegliere (un periodo obbligatorio è l'anno
+             *     in corso): si passa a `/queries/preview` e `/queries/file`, o si modifica.
+             */
+            q: string;
             required: string[];
         };
         ListPreview: {
@@ -15777,6 +15920,8 @@ export interface components {
              * @description Righe per pagina.
              */
             per_page: number;
+            /** @description La richiesta OData con le scelte fatte: si apre nel costruttore o si salva. */
+            q: string;
             /** @description Le righe della pagina, già cercate, ordinate e con le colonne scelte. */
             rows: string[][];
             /** @description Quante righe ha il file. */
@@ -16922,6 +17067,8 @@ export interface components {
             ends_on?: string | null;
             /** @description Finestre `[ { from, to, condition } ]`, istanti ISO 8601. */
             enrollment_windows: Record<string, never>[];
+            /** @description In primo piano nella home del portale. */
+            featured: boolean;
             /** @description Firme dei tutori per un minore: `one`, `one_with_declaration`, `both`; assente = dal tipo. */
             guardian_signature_rule?: string | null;
             /** Format: uuid */
@@ -16968,6 +17115,8 @@ export interface components {
             /** Format: date */
             ends_on?: string | null;
             enrollment_windows?: Record<string, never>[];
+            /** @description In primo piano nella home del portale; assente = non cambia (nuova: no). */
+            featured?: boolean | null;
             guardian_signature_rule?: string | null;
             name: string;
             /** Format: uuid */
@@ -18531,9 +18680,17 @@ export interface components {
             body: string;
             /** Format: date-time */
             created_at: string;
+            /** @description In primo piano oggi: va nella home. */
+            featured: boolean;
             /** Format: uuid */
             id: string;
+            /** @description Arrivato anche per email; `false`: solo qui, nel suo periodo. */
+            send_email: boolean;
             title: string;
+            /** Format: date */
+            visible_from?: string | null;
+            /** Format: date */
+            visible_until?: string | null;
         };
         PortalBooking: {
             booking: components["schemas"]["Booking"];
@@ -18668,6 +18825,8 @@ export interface components {
             description?: string | null;
             /** Format: date */
             ends_on?: string | null;
+            /** @description In primo piano nella home del portale. */
+            featured: boolean;
             /** Format: uuid */
             id: string;
             name: string;
@@ -19143,14 +19302,22 @@ export interface components {
             entity: string;
             filter?: Record<string, never> | null;
             orderby: Record<string, never>[];
-            /** @description Percorsi delle colonne (`lastName`, `offer/section/name`). */
-            select: string[][];
+            /** @description Testo cercato nelle colonne scelte e nei campi principali dell'insieme. */
+            search?: string | null;
+            /** @description Le colonne, in ordine; anche quelle calcolate, col loro nome (se no vanno in fondo). */
+            select: components["schemas"]["QueryColumn"][];
             /** Format: int32 */
             top?: number | null;
         };
         QueryCode: {
             label: string;
             value: string;
+        };
+        QueryColumn: {
+            /** @description L'intestazione scelta; senza, quella del catalogo. */
+            name?: string | null;
+            /** @description Percorso del campo (`lastName`, `offer/section/name`) o nome di una colonna calcolata. */
+            path: string[];
         };
         QueryEntity: {
             fields: components["schemas"]["QueryField"][];
@@ -19164,7 +19331,7 @@ export interface components {
             kind: components["schemas"]["QueryKind"];
             label: string;
             name: string;
-            /** @description I codici ammessi, se il campo ha un elenco chiuso. */
+            /** @description I valori fra cui scegliere, se il campo ha un elenco chiuso o indica una riga dell'ente. */
             values: components["schemas"]["QueryCode"][];
         };
         /** @enum {string} */
@@ -21464,6 +21631,116 @@ export interface operations {
             };
             /** @description `announcement.invalid` (con `detail`) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "announcements.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "announcements.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `announcement.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "announcements.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `announcement.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26985,6 +27262,36 @@ export interface operations {
             };
         };
     };
+    "engagement_letter_previews.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pagina HTML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "enrollments.index": {
         parameters: {
             query?: {
@@ -30500,6 +30807,37 @@ export interface operations {
             };
         };
     };
+    "issued_document_previews.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issued_document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pagina HTML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "issued_document_signatures.store": {
         parameters: {
             query?: never;
@@ -31609,7 +31947,7 @@ export interface operations {
                 volunteer_engagements?: boolean;
                 /** @description RASD: solo le righe già comunicate (sì) o ancora da comunicare (no). */
                 notified?: boolean;
-                /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
+                /** @description Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco. */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
                 columns?: string;
@@ -31686,7 +32024,7 @@ export interface operations {
                 volunteer_engagements?: boolean;
                 /** @description RASD: solo le righe già comunicate (sì) o ancora da comunicare (no). */
                 notified?: boolean;
-                /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
+                /** @description Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco. */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
                 columns?: string;
@@ -32431,6 +32769,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComingOfAge"][];
+                };
+            };
+        };
+    };
+    "lapsing_memberships.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Lapse"];
+            };
+        };
+        responses: {
+            /** @description Registrata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `membership.resolution_required`, `membership.invalid`: stato che non chiude il rapporto, sconosciuto o motivo mancante */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

@@ -30,23 +30,24 @@ use crate::http::handlers::{
     document_template_versions, document_templates, document_types, document_verifications,
     documents, domain_verifications, domains, donations, due_installments, dunning_policies,
     duplicates, email_bounces, email_change_confirmations, email_notice_customizations,
-    email_notices, engagement_compensations, engagement_letters, engagements,
-    enrollment_acceptances, enrollment_activity, enrollment_approvals, enrollment_assignments,
-    enrollment_attendance, enrollment_choices, enrollment_facets, enrollment_signatures,
-    enrollment_suspensions, enrollment_transfers, enrollment_withdrawal_previews,
-    enrollment_withdrawals, enrollments, estimate_emails, estimate_invoices, estimate_pdfs,
-    estimate_statuses, estimates, expense_attachments, expense_claim_decisions, expense_claims,
-    expenses, export_run_files, export_runs, export_template_files, export_templates, exports,
-    fake_checkouts, fake_webhooks, family_signup_flows, family_signup_settings, family_signups,
-    fiscal_credit_notes, fiscal_document_archives, fiscal_document_emails,
-    fiscal_document_reissues, fiscal_documents, fiscal_series, five_per_thousand_statements,
-    fundraising_statements, governance_catalog, governance_warnings, guardianship_endings,
-    guardianships, handoff_checks, handoff_redemptions, handoffs, holidays, home, home_layout,
-    import_mappings, import_reversals, import_runs, imports, inbound_hook_calls, inbound_hooks,
-    inherited_offer_types, injuries, injury_files, installment_plans, insurance_policies,
-    inventory_scans, inventory_session_closures, inventory_session_reports, inventory_sessions,
-    invitation_acceptances, invoice_counters, invoice_draft_issuances, invoice_draft_pdfs,
-    invoice_drafts, invoice_xmls, invoices, issued_document_pdfs, issued_document_signatures,
+    email_notices, engagement_compensations, engagement_letter_previews, engagement_letters,
+    engagements, enrollment_acceptances, enrollment_activity, enrollment_approvals,
+    enrollment_assignments, enrollment_attendance, enrollment_choices, enrollment_facets,
+    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    enrollment_withdrawal_previews, enrollment_withdrawals, enrollments, estimate_emails,
+    estimate_invoices, estimate_pdfs, estimate_statuses, estimates, expense_attachments,
+    expense_claim_decisions, expense_claims, expenses, export_run_files, export_runs,
+    export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
+    family_signup_flows, family_signup_settings, family_signups, fiscal_credit_notes,
+    fiscal_document_archives, fiscal_document_emails, fiscal_document_reissues, fiscal_documents,
+    fiscal_series, five_per_thousand_statements, fundraising_statements, governance_catalog,
+    governance_warnings, guardianship_endings, guardianships, handoff_checks, handoff_redemptions,
+    handoffs, holidays, home, home_layout, import_mappings, import_reversals, import_runs, imports,
+    inbound_hook_calls, inbound_hooks, inherited_offer_types, injuries, injury_files,
+    installment_plans, insurance_policies, inventory_scans, inventory_session_closures,
+    inventory_session_reports, inventory_sessions, invitation_acceptances, invoice_counters,
+    invoice_draft_issuances, invoice_draft_pdfs, invoice_drafts, invoice_xmls, invoices,
+    issued_document_pdfs, issued_document_previews, issued_document_signatures,
     lapsing_memberships, legal_entities, lesson_checkin_codes, list_files, list_previews, lists,
     loan_request_decisions, loan_requests, login_failures, magic_link_confirmations, magic_links,
     me, members, membership_application_decisions, membership_application_payments,
@@ -167,6 +168,7 @@ fn staff_routes() -> Api {
         .routes(routes!(engagements::index, engagements::store))
         .routes(routes!(engagements::update))
         .routes(routes!(engagement_letters::store))
+        .routes(routes!(engagement_letter_previews::store))
         .routes(routes!(portal_engagements::index))
         .routes(routes!(portal_engagement_acknowledgements::store))
         .routes(routes!(compensation_previews::show))
@@ -251,6 +253,11 @@ fn ledger_routes() -> Api {
         .routes(routes!(home::show))
         .routes(routes!(home_layout::update))
         .routes(routes!(announcements::index, announcements::store))
+        .routes(routes!(
+            announcements::show,
+            announcements::update,
+            announcements::destroy
+        ))
         .routes(routes!(announcement_previews::store))
         .routes(routes!(portal_announcements::index))
         .routes(routes!(injuries::index, injuries::store))
@@ -578,6 +585,7 @@ fn routes_2() -> Api {
         .routes(routes!(membership_ratifications::index))
         .routes(routes!(members::index))
         .routes(routes!(lapsing_memberships::index))
+        .routes(routes!(lapsing_memberships::store))
         .routes(routes!(membership_ratifications::store))
         .routes(routes!(membership_book::show))
         .routes(routes!(coming_of_age::index))
@@ -895,6 +903,7 @@ fn routes_5() -> Api {
         .routes(routes!(email_notices::index))
         .routes(routes!(email_notice_customizations::store))
         .routes(routes!(issued_document_pdfs::show))
+        .routes(routes!(issued_document_previews::show))
         .routes(routes!(option_lists::index, option_lists::store))
         .routes(routes!(option_lists::update))
         .routes(routes!(custom_fields::index, custom_fields::store))

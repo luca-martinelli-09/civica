@@ -60,6 +60,8 @@ pub struct OfferInput {
     #[schema(value_type = Option<NaiveDate>)]
     pub ends_on: Option<laravel::time::civil::Date>,
     pub status: String,
+    /// In primo piano nella home del portale; assente = non cambia (nuova: no).
+    pub featured: Option<bool>,
 }
 
 fn empty() -> Value {
@@ -138,6 +140,7 @@ pub async fn store(
             .filter(|r| !r.is_empty()),
         waitlist_offer_hours: o.waitlist_offer_hours,
         payment_methods: serde_json::json!(o.payment_methods),
+        featured: o.featured.unwrap_or(false),
     })
     .await
     .map_err(db_error)?;
@@ -156,6 +159,7 @@ pub async fn update(
     current.authorize(OfferPolicy::manage, ()).await?;
     let code = check_offer(&current, &mut o).await?;
     let (locale, name) = (&current.tenant.default_locale, o.name.trim());
+    let featured = o.featured;
     // il nome nella lingua si fonde con le altre lingue nella stessa istruzione
     let done = models::Offer::query()
         .filter(models::Offer::id.eq(id) & models::Offer::is_kept())
@@ -175,6 +179,7 @@ pub async fn update(
             guardian_signature_rule: o.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()),
             waitlist_offer_hours: o.waitlist_offer_hours,
             payment_methods: serde_json::json!(o.payment_methods),
+            featured: db::raw!("coalesce({featured}::boolean, featured)"),
         })
         .await
         .map_err(db_error)?;

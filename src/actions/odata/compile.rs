@@ -2,8 +2,9 @@
 //! ognuno col suo tipo. I collegamenti uno-a-uno diventano `left join`, gli uno-a-molti
 //! sottoquery correlate (`exists`, `count`, `sum`…).
 
-use super::catalog::{ENTITIES, Entity, Kind, TODAY, entity};
-use super::parse::{Expr, Lit, Query};
+use super::catalog::{Entity, Kind, OPEN, TODAY, entities, entity};
+use super::dynamic::DynamicField;
+use super::parse::{Column, Expr, Lit, Query};
 use crate::error::AppError;
 
 pub struct Compiled {
@@ -12,12 +13,12 @@ pub struct Compiled {
     pub headers: Vec<String>,
     pub kinds: Vec<Kind>,
     /// Codici ed etichette delle colonne a elenco chiuso (vuoto per le altre).
-    pub codes: Vec<&'static [(&'static str, &'static str)]>,
+    pub codes: Vec<Codes>,
     /// I permessi degli insiemi toccati.
     pub permissions: Vec<&'static str>,
 }
 
-type Codes = &'static [(&'static str, &'static str)];
+pub type Codes = Vec<(String, String)>;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Ty {
@@ -35,7 +36,9 @@ struct Scope {
     joined: Vec<(Vec<String>, String, &'static Entity)>,
 }
 
-struct Ctx {
+struct Ctx<'d> {
+    /// I campi decisi dall'ente, già letti.
+    dynamic: &'d [DynamicField],
     scopes: Vec<Scope>,
     /// Lo scope dei percorsi senza variabile.
     current: usize,
@@ -70,7 +73,7 @@ fn same(a: Kind, b: Kind) -> bool {
     a == b || (numeric(a) && numeric(b))
 }
 
-impl Ctx {
+impl Ctx<'_> {
     fn alias(&mut self) -> String {
         self.next += 1;
         format!("t{}", self.next)
@@ -82,7 +85,7 @@ impl Ctx {
     }
 
     fn uses(&mut self, e: &'static Entity) {
-        if !self.permissions.contains(&e.permission) {
+        if e.permission != OPEN && !self.permissions.contains(&e.permission) {
             self.permissions.push(e.permission);
         }
     }
@@ -109,7 +112,7 @@ impl Ctx {
                 let c = self.alias();
                 self.scopes[s].joins.push(format!(
                     "left join {} {c} on {c}.tenant_id = {alias}.tenant_id and {}",
-                    target.table,
+                    target.from(),
                     fill(nav.on, &alias, &c)
                 ));
                 self.scopes[s].joined.push((key, c.clone(), target));
@@ -134,11 +137,34 @@ impl Ctx {
 
     fn field(&mut self, path: &[String]) -> Result<(String, Kind, String, Codes), AppError> {
         let (s, path) = self.start(path);
-        let Some((last, navs)) = path.split_last() else {
-            return bad("la variabile della lambda vuole un campo, es. e/status");
+        // un campo deciso dall'ente ha due passi: `custom/taglia`
+        let steps = match path {
+            [.., group, _] if group == "custom" || group == "answers" => 2,
+            _ => 1,
         };
+        if path.len() < steps || path.is_empty() {
+            return bad("la variabile della lambda vuole un campo, es. e/status");
+        }
+        let (navs, name) = path.split_at(path.len() - steps);
         let (alias, ent) = self.walk(s, navs)?;
-        let Some(f) = ent.fields.iter().find(|f| f.name == last) else {
+        let last = &name.join("/");
+        let found = match ent.fields.iter().find(|f| f.name == last) {
+            Some(f) => Some((
+                f.label.to_owned(),
+                f.kind,
+                f.sql,
+                f.values
+                    .iter()
+                    .map(|(v, l)| ((*v).to_owned(), (*l).to_owned()))
+                    .collect(),
+            )),
+            None => self
+                .dynamic
+                .iter()
+                .find(|f| ent.dynamic == Some(f.of) && f.name == *last)
+                .map(|f| (f.label.clone(), f.kind, f.sql.as_str(), f.values.clone())),
+        };
+        let Some((name, kind, sql, values)) = found else {
             if ent.navs.iter().any(|n| n.name == last) {
                 return bad(format!(
                     "{last} è un collegamento: scegli un suo campo, es. {last}/…"
@@ -157,8 +183,8 @@ impl Ctx {
             label.push(nav.label);
             e = entity(nav.target).expect("catalogo");
         }
-        label.push(f.label);
-        Ok((fill(f.sql, &alias, ""), f.kind, label.join(" · "), f.values))
+        label.push(&name);
+        Ok((fill(sql, &alias, ""), kind, label.join(" · "), values))
     }
 
     /// Il collegamento uno-a-molti in fondo a `nav`: nuovo scope per la sottoquery, e la sua
@@ -198,7 +224,7 @@ impl Ctx {
         let s = self.scopes.pop().expect("scope aperto");
         format!(
             "from {} {} {} where {on}{}",
-            s.entity.table,
+            s.entity.from(),
             s.alias,
             s.joins.join(" "),
             cond.map(|c| format!(" and ({c})")).unwrap_or_default()
@@ -412,10 +438,47 @@ impl Ctx {
     }
 }
 
-/// L'SQL della richiesta, con al più `limit` righe e il totale in fondo a ogni riga.
-pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
+/// Una colonna della richiesta.
+struct Col {
+    sql: String,
+    kind: Kind,
+    header: String,
+    codes: Codes,
+}
+
+/// Una cella come la legge chi guarda (date all'italiana, importi con la virgola, etichette al
+/// posto dei codici), per `$search`.
+fn shown(ctx: &mut Ctx, sql: &str, kind: Kind, codes: &Codes) -> String {
+    match kind {
+        Kind::Date => format!("to_char({sql}, 'DD/MM/YYYY')"),
+        Kind::Money => format!("replace(round({sql}, 2)::text, '.', ',')"),
+        Kind::Bool => format!("case when {sql} then 'sì' when not {sql} then 'no' end"),
+        Kind::Number => format!("({sql})::text"),
+        Kind::Text if codes.is_empty() => format!("({sql})"),
+        Kind::Text => {
+            let mut whens = String::new();
+            for (code, label) in codes {
+                let (code, label) = (
+                    ctx.bind(code.clone(), "text"),
+                    ctx.bind(label.clone(), "text"),
+                );
+                whens.push_str(&format!(" when {code} then {label}"));
+            }
+            format!("(case {sql}{whens} else {sql} end)")
+        }
+    }
+}
+
+/// L'SQL della richiesta, con al più `limit` righe dopo le prime `offset` e il totale in fondo a
+/// ogni riga. `dynamic` sono i campi decisi dall'ente che la richiesta può nominare.
+pub fn compile(
+    q: &Query,
+    dynamic: &[DynamicField],
+    limit: u32,
+    offset: u32,
+) -> Result<Compiled, AppError> {
     let Some(root) = entity(&q.entity).filter(|e| e.root) else {
-        let names: Vec<&str> = ENTITIES.iter().filter(|e| e.root).map(|e| e.name).collect();
+        let names: Vec<&str> = entities().filter(|e| e.root).map(|e| e.name).collect();
         return bad(format!(
             "insieme sconosciuto: {} (si parte da {})",
             q.entity,
@@ -423,6 +486,7 @@ pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
         ));
     };
     let mut ctx = Ctx {
+        dynamic,
         scopes: vec![Scope {
             entity: root,
             alias: "t0".into(),
@@ -436,45 +500,95 @@ pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
         permissions: vec![],
     };
     ctx.uses(root);
-    let (mut cols, mut headers, mut kinds, mut codes) = (vec![], vec![], vec![], vec![]);
-    let select: Vec<Vec<String>> = if q.select.is_empty() {
-        root.fields
-            .iter()
-            .map(|f| vec![f.name.to_owned()])
-            .collect()
+    let select: Vec<Column> = if q.select.is_empty() {
+        let own = root.fields.iter().filter(|f| f.name != "id");
+        own.map(|f| Column {
+            path: vec![f.name.to_owned()],
+            name: None,
+        })
+        .collect()
     } else {
         q.select.clone()
     };
-    for path in &select {
-        let (sql, kind, label, values) = ctx.field(path)?;
-        cols.push(sql);
-        headers.push(label);
-        kinds.push(kind);
-        codes.push(values);
+    // una colonna calcolata sta dove `$select` la nomina, se no in fondo
+    let computed = |path: &[String]| match path {
+        [name] => q.compute.iter().position(|c| c.alias == *name),
+        _ => None,
+    };
+    let mut cols: Vec<Col> = vec![];
+    for c in &select {
+        let (sql, kind, label, codes) = match computed(&c.path) {
+            Some(i) => {
+                let (sql, kind) = ctx.kind(&q.compute[i].expr)?;
+                (sql, kind, q.compute[i].alias.clone(), vec![])
+            }
+            None => ctx.field(&c.path)?,
+        };
+        cols.push(Col {
+            sql,
+            kind,
+            header: c.name.clone().unwrap_or(label),
+            codes,
+        });
     }
     for c in &q.compute {
+        if select.iter().any(|s| s.path == [c.alias.as_str()]) {
+            continue;
+        }
         let (sql, kind) = ctx.kind(&c.expr)?;
-        cols.push(sql);
-        headers.push(c.alias.clone());
-        kinds.push(kind);
-        codes.push(&[]);
+        cols.push(Col {
+            sql,
+            kind,
+            header: c.alias.clone(),
+            codes: vec![],
+        });
     }
-    let filter = match &q.filter {
+    let mut filter = match &q.filter {
         Some(f) => format!(" and ({})", ctx.bool(f)?),
         None => String::new(),
     };
+    if let Some(text) = &q.search {
+        let mut cells = vec![];
+        for c in &cols {
+            cells.push(shown(&mut ctx, &c.sql, c.kind, &c.codes));
+        }
+        for path in root.search {
+            let path: Vec<String> = path.split('/').map(str::to_owned).collect();
+            let (sql, kind, _, codes) = ctx.field(&path)?;
+            cells.push(shown(&mut ctx, &sql, kind, &codes));
+        }
+        let text = ctx.bind(text.trim().to_owned(), "text");
+        filter.push_str(&format!(
+            " and strpos(lower(concat_ws(chr(10), {})), lower({text})) > 0",
+            cells.join(", ")
+        ));
+    }
     let mut order = vec![];
     for o in &q.orderby {
         // si ordina anche per il nome di una colonna calcolata
-        let i = match &o.expr {
-            Expr::Path { path } if path.len() == 1 => {
-                q.compute.iter().position(|c| c.alias == path[0])
-            }
+        let named = match &o.expr {
+            Expr::Path { path } => computed(path),
+            Expr::Lit {
+                value: Lit::Text(name),
+            } => computed(std::slice::from_ref(name)),
             _ => None,
         };
-        let sql = match i {
-            Some(i) => cols[select.len() + i].clone(),
-            None => ctx.kind(&o.expr)?.0,
+        let sql = match (named, &o.expr) {
+            (Some(i), _) => ctx.kind(&q.compute[i].expr)?.0,
+            (None, Expr::Path { path }) => {
+                let (sql, _, _, codes) = ctx.field(path)?;
+                // un elenco chiuso si ordina come è scritto nel catalogo, non per codice
+                if codes.is_empty() {
+                    sql
+                } else {
+                    let mut items = vec![];
+                    for (code, _) in &codes {
+                        items.push(ctx.bind(code.clone(), "text"));
+                    }
+                    format!("array_position(array[{}], {sql})", items.join(", "))
+                }
+            }
+            (None, e) => ctx.kind(e)?.0,
         };
         order.push(format!(
             "{sql} {} nulls last",
@@ -482,16 +596,16 @@ pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
         ));
     }
     order.push("t0.id".into());
-    let limit = q.top.map_or(limit, |t| t.min(limit));
+    let limit = q.top.map_or(limit, |t| t.saturating_sub(offset).min(limit));
     let scope = ctx.scopes.pop().expect("scope principale");
     let sql = format!(
-        "select {}, count(*) over () as total from {} t0 {} where {}{filter} order by {} limit {limit}",
+        "select {}, count(*) over () as total from {} t0 {} where {}{filter} order by {} limit {limit} offset {offset}",
         cols.iter()
             .enumerate()
-            .map(|(i, c)| format!("({c})::text as c{i}"))
+            .map(|(i, c)| format!("({})::text as c{i}", c.sql))
             .collect::<Vec<_>>()
             .join(", "),
-        root.table,
+        root.from(),
         scope.joins.join(" "),
         fill(root.keep, "t0", ""),
         order.join(", "),
@@ -499,9 +613,9 @@ pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
     Ok(Compiled {
         sql,
         binds: ctx.binds,
-        headers,
-        kinds,
-        codes,
+        headers: cols.iter().map(|c| c.header.clone()).collect(),
+        kinds: cols.iter().map(|c| c.kind).collect(),
+        codes: cols.into_iter().map(|c| c.codes).collect(),
         permissions: ctx.permissions,
     })
 }
@@ -512,7 +626,7 @@ mod tests {
     use super::*;
 
     fn sql(text: &str) -> Result<Compiled, AppError> {
-        compile(&parse(text).unwrap(), 100)
+        compile(&parse(text).unwrap(), &[], 100, 0)
     }
 
     fn detail(r: Result<Compiled, AppError>) -> String {
@@ -561,6 +675,41 @@ mod tests {
                 crate::permissions::PAYMENT_RECORD
             ]
         );
+    }
+
+    #[test]
+    fn colonne_calcolate_al_loro_posto_e_ricerca() {
+        let c = sql("fiscalSeries?$select=kind,'Dal numero',year as Esercizio&$compute=documents/aggregate(progressive with min) as 'Dal numero'&$search='2026'&$orderby='Dal numero' desc,kind").unwrap();
+        assert_eq!(c.headers, ["Tipo", "Dal numero", "Esercizio"]);
+        assert!(c.sql.contains("strpos(lower(concat_ws("));
+        assert!(
+            c.sql.contains("array_position(array["),
+            "i tipi nell'ordine del catalogo"
+        );
+        assert_eq!(
+            c.permissions,
+            [crate::permissions::PAYMENT_RECORD],
+            "la struttura dell'ente non chiede altro"
+        );
+    }
+
+    /// Ogni insieme si compila da solo, con tutti i suoi campi e i collegamenti a una riga.
+    #[test]
+    fn ogni_insieme_si_compila() {
+        for e in entities().filter(|e| e.root) {
+            let mut paths: Vec<String> = e.fields.iter().map(|f| f.name.to_owned()).collect();
+            for n in e.navs.iter().filter(|n| !n.many) {
+                let target = entity(n.target).unwrap();
+                paths.extend(
+                    target
+                        .fields
+                        .iter()
+                        .map(|f| format!("{}/{}", n.name, f.name)),
+                );
+            }
+            let text = format!("{}?$select={}&$search='x'", e.name, paths.join(","));
+            assert_eq!(detail(sql(&text)), "ok", "{}", e.name);
+        }
     }
 
     #[test]

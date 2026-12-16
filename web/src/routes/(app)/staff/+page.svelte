@@ -8,46 +8,93 @@
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import ScaleIcon from '@lucide/svelte/icons/scale';
-	import { reload } from '#lib/reload.js';
+	import { untrack } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
+	import { allPages, filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { date as day, today as todayIso } from '#lib/format.js';
 	import { number } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money, toCents } from '#lib/revenue.js';
 	import Records from './records.svelte';
-	import { classes, classLabel, rateLabel, type Rate } from './staff.js';
+	import BulkPayDialog from './bulk-pay-dialog.svelte';
+	import IssueDialog from './issue-dialog.svelte';
+	import ReadDialog from './read-dialog.svelte';
+	import {
+		classes,
+		classLabel,
+		engagementsQuery,
+		failed,
+		isIssued,
+		lastMonth,
+		rateLabel,
+		type Rate
+	} from './staff.js';
 	import type { PageProps } from './$types';
 
 	/** Collaboratori: incarichi, lettere, compensi dal registro e bonifici. */
 	let { data }: PageProps = $props();
 
-	let error = $state<string | null>(null);
-	const failed = (e: unknown) =>
-		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
-	async function letter(e: Schemas['Engagement']) {
-		error = null;
-		try {
-			await api(`/engagements/${e.id}/letter`, { method: 'POST' });
-			await reload();
-		} catch (err) {
-			error = failed(err);
-		}
+	// azioni in blocco sugli incarichi spuntati, anche di altre pagine: le righe viste restano note
+	let picked = $state<string[]>([]);
+	const seen = new SvelteMap<string, Engagement>();
+	const query = $derived(engagementsQuery(page.url));
+	let last = { query: '', url: '', ids: [] as string[] };
+	$effect(() => {
+		const rows = data.engagements.items;
+		const now = { query, url: page.url.href, ids: rows.map((e) => e.id) };
+		for (const e of rows) seen.set(e.id, e);
+		untrack(() => {
+			// filtri cambiati: la selezione riparte; stessa pagina ricaricata: chi è sparito ne esce
+			if (now.query !== last.query) picked = [];
+			else if (now.url === last.url) {
+				const gone = last.ids.filter((id) => !now.ids.includes(id));
+				if (picked.some((id) => gone.includes(id)))
+					picked = picked.filter((id) => !gone.includes(id));
+			}
+		});
+		last = now;
+	});
+	/** «Seleziona tutti i N»: gli incarichi dei filtri in tutte le pagine. */
+	async function pickAll() {
+		const all = await allPages<Engagement>(query);
+		for (const e of all) seen.set(e.id, e);
+		picked = all.map((e) => e.id);
 	}
+	const pickedEngagements = () => picked.flatMap((id) => seen.get(id) ?? []);
+	/** Dopo un'azione restano spuntati solo gli incarichi non riusciti. */
+	const unpick = (handled: string[], failed: string[]) =>
+		(picked = picked.filter((id) => !handled.includes(id) || failed.includes(id)));
+
+	let issueOpen = $state(false);
+	let issuing = $state<Engagement[]>([]);
+	function startIssue(list: Engagement[]) {
+		issuing = list;
+		issueOpen = true;
+	}
+	let readOpen = $state(false);
+	let reading = $state<Engagement | null>(null);
+	function read(e: Engagement) {
+		reading = e;
+		readOpen = true;
+	}
+	let bulkPayOpen = $state(false);
+	let bulkPaying = $state<Engagement[]>([]);
 
 	// compenso
 	let payOpen = $state(false);
@@ -56,15 +103,8 @@
 	let preview = $state<Schemas['CompensationPreview'] | null>(null);
 	let previewError = $state<string | null>(null);
 	function startPay(e: Schemas['Engagement']) {
-		const now = new Date();
-		const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-		const last = new Date(now.getFullYear(), now.getMonth(), 0);
 		paying = e;
-		period = {
-			from: first.toLocaleDateString('sv'),
-			to: last.toLocaleDateString('sv'),
-			euros: null
-		};
+		period = { ...lastMonth(), euros: null };
 		preview = null;
 		previewError = null;
 		payOpen = true;
@@ -220,6 +260,20 @@
 {/snippet}
 {#snippet rateCell(e: Engagement)}{rateLabel(e.rate as Rate)}{/snippet}
 {#snippet letterCell(e: Engagement)}
+	{#if e.letter_document_id}
+		<button
+			type="button"
+			class="cursor-pointer rounded-4xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+			title={m.staff_letter_view()}
+			onclick={() => read(e)}
+		>
+			{@render letterBadge(e)}
+		</button>
+	{:else}
+		{@render letterBadge(e)}
+	{/if}
+{/snippet}
+{#snippet letterBadge(e: Engagement)}
 	{#if e.letter_acknowledged_at}
 		<Badge variant="secondary">{m.staff_letter_read()}</Badge>
 	{:else if e.letter_document_id}
@@ -233,9 +287,11 @@
 		name={e.person_name}
 		actions={[
 			{ label: m.staff_compensate(), onselect: () => startPay(e) },
-			...(e.letter_document_id || e.letter_acknowledged_at
-				? []
-				: [{ label: m.staff_letter_issue(), onselect: () => letter(e) }])
+			...(e.letter_document_id ? [{ label: m.staff_letter_view(), onselect: () => read(e) }] : []),
+			{
+				label: isIssued(e) ? m.staff_letter_again() : m.staff_letter_issue(),
+				onselect: () => startIssue([e])
+			}
 		]}
 	/>
 {/snippet}
@@ -258,8 +314,6 @@
 		{m.staff_new()}
 	</Button>
 </PageHeader>
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 {#snippet unpaidPerson(c: Unpaid)}<span class="font-medium">{c.person_name}</span>{/snippet}
 {#snippet unpaidPeriod(c: Unpaid)}{day(c.period_start)} – {day(c.period_end)}{/snippet}
@@ -284,6 +338,8 @@
 			label={m.staff_engagements()}
 			{columns}
 			{menu}
+			name={(e) => e.person_name}
+			bind:selected={picked}
 			empty={{
 				title: m.staff_none_title(),
 				action: create
@@ -293,6 +349,20 @@
 			paged
 		/>
 		<Pagination total={data.engagements.total} perPage={data.engagements.per_page} />
+		<SelectionBar
+			count={picked.length}
+			label={m.staff_selected({ count: picked.length })}
+			onclear={() => (picked = [])}
+			total={data.engagements.total}
+			onall={pickAll}
+		>
+			<Button size="sm" onclick={() => ((bulkPaying = pickedEngagements()), (bulkPayOpen = true))}>
+				{m.staff_compensate()}
+			</Button>
+			<Button size="sm" variant="outline" onclick={() => startIssue(pickedEngagements())}>
+				{m.staff_letters_issue()}
+			</Button>
+		</SelectionBar>
 	</PageSection>
 
 	<PageSection bare title={m.staff_unpaid()}>
@@ -359,6 +429,10 @@
 	coverage={data.coverage}
 	entities={data.structure.legal_entities}
 />
+
+<IssueDialog bind:open={issueOpen} bind:engagements={issuing} ondone={unpick} />
+<ReadDialog bind:open={readOpen} engagement={reading} />
+<BulkPayDialog bind:open={bulkPayOpen} bind:engagements={bulkPaying} ondone={unpick} />
 
 <FormDialog
 	bind:open={payOpen}

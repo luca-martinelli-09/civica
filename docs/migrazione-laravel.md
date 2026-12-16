@@ -995,11 +995,43 @@ Progetto in `docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`, sche
 - `src/actions/odata/`: `parse` (lettura), `catalog` (insiemi, campi, collegamenti, permessi, codici
   ammessi), `compile` (SQL: collegamenti uno-a-uno come `left join`, uno-a-molti come sottoquery
   correlate, valori sempre parametri), `mod` (esecuzione nella RLS dell'account, `statement_timeout` 20 s,
-  massimo 50 000 righe). Niente SQL libero, niente dati sanitari.
+  massimo 50 000 righe, oltre un file è un errore e non si taglia). Niente SQL libero, niente campi
+  personalizzati con dati particolari; il registro infortuni vuole `injury.manage`.
 - Permessi: ogni insieme toccato chiede il suo (`person.read`, `payment.record` per rate, incassi,
   addebiti). I modelli salvati e gli invii programmati girano come l'autore e ricontrollano i suoi
   permessi a ogni esecuzione (prima un modello su una lista girava senza controllo).
 - Il tipo dei campi nel contratto si chiama `QueryKind`, per non scontrarsi con `Kind` delle condizioni.
+
+### Gli elenchi pronti sono richieste OData (16/12/2026)
+
+- **Un elenco è una richiesta già scritta** (`actions::lists`): insieme, colonne con la loro
+  intestazione, condizioni fisse e ordine. Filtri, ricerca, ordine e colonne scelte diventano pezzi
+  della stessa richiesta. `GET /lists` dà `q` (la richiesta di partenza), `GET /lists/{code}/preview`
+  dà `q` con le scelte fatte; anteprima, file e modelli salvati passano tutti dal motore OData.
+- **In più rispetto alla specifica**: l'intestazione di una colonna (`$select=birthDate as 'Nato il'`)
+  e i nomi fra apici per le colonne calcolate (`$compute=documents/$count as 'N. documenti'`), che
+  `$select` e `$orderby` possono nominare. `$search='testo'` cerca, senza badare alle maiuscole,
+  nelle colonne scelte come si leggono e nei campi principali dell'insieme.
+- **Insiemi nuovi** (`odata::sets`): `parties`, `movements`, `taxDeductions`, `revenueSections`,
+  `fiscalDocuments`, `fiscalSeries`, `bookings`, `bookingParticipants`, `relationships`,
+  `engagements`, `injuries`; `offers` è anche di partenza. Quasi tutti sono sottoquery, le stesse
+  delle pagine (`ledger::MOVEMENTS`, `staff::ENGAGEMENTS`). `taxDeductions` ha una riga per entità e
+  una per tutte insieme: si sceglie sempre con `scope`.
+- **Campi decisi dall'ente** (`odata::dynamic`): `custom/<chiave>` per persone e rapporti,
+  `answers/<chiave>` per le prenotazioni; si leggono solo se la richiesta li nomina, con le regole di
+  `custom_fields::readable`.
+- **Modelli salvati**: si salvano sempre come `dataset = 'query'`; chi manda ancora il codice di un
+  elenco salva la richiesta che gli corrisponde. Quelli di prima si convertono con
+  `ops/cargo.sh run -- exports:to-queries` (si può rilanciare), che tiene in `filters.before` ciò che
+  c'era; un modello non convertito si esporta lo stesso. Per tornare indietro, come proprietario del
+  database:
+
+  ```sql
+  update export_template
+  set dataset = filters -> 'before' ->> 'dataset', columns = filters -> 'before' -> 'columns',
+      filters = filters -> 'before' -> 'filters'
+  where dataset = 'query' and filters ? 'before';
+  ```
 
 ## Cestino e doppioni delle organizzazioni (11/12/2026)
 
@@ -1555,6 +1587,9 @@ di ogni data.
   salva il registro: una lezione da registrare ora si salva anche senza modifiche. Migrazione `0118`.
 - **Avvisi**: `actions/announcements.rs`, solo email, una per indirizzo, categoria facoltativa
   `news`, permesso `communication.send`. Migrazione `0119`.
+  Dalla `0120` anche solo nell'area riservata (`send_email` falso: niente email né destinatari, il
+  pubblico si valuta in `received`) e in primo piano, come attività e spazi (`featured`, assente
+  negli input = non cambia): `docs/lavori-2026-12-16-avvisi-portale.md`.
 - **Test**: `tests/it/rendiconti.rs`, `tests/it/associazioni.rs`.
 
 ## Verifica completa (16/12/2026)
@@ -1591,3 +1626,20 @@ Report in `docs/lavori-2026-12-16-registrazione.md`. Migrazione `0121`.
 - **Rotte senza accesso**: `/public/places` e `/public/tax-code` hanno un limite per IP e rispondono
   404 se la registrazione è spenta. `guard.rs` ora limita anche delle letture (`READ_LIMITS`).
 - **Test**: `tests/it/registrazione.rs`, `web/src/lib/signup.test.ts`.
+
+## Lettere d'incarico (16/12/2026)
+
+- `POST /engagements/{engagement}/letter/preview` compone la lettera che si emetterebbe adesso, senza
+  salvare: passa da `staff::letter_data` e `document_templates::preview_with`, gli stessi dati
+  dell'emissione.
+- `GET /issued-documents/{issued_document}/preview` dà in HTML un documento emesso; accessi e
+  composizione stanno in `document_templates::issued_page`, usata anche dal PDF.
+- Compenso ed emissione in blocco chiamano dal web le rotte di sempre, un incarico alla volta. Il
+  compenso in blocco salta gli importi a zero: un compenso registrato non si toglie e occupa il periodo.
+- Nessuna migrazione.
+
+## Decadenza in blocco (16/12/2026)
+
+`POST /memberships/lapse`: i soci scelti fra gli scaduti oltre la tolleranza escono dal libro con la
+delibera, il motivo e la data. Solo stati manuali che chiudono il rapporto; la scrittura è
+`membership_statuses::set_manual`, la stessa della scheda del socio. Nessuna migrazione.

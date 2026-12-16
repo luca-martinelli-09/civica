@@ -1,15 +1,15 @@
-//! L'anteprima di un elenco con i filtri, la ricerca, l'ordine e le colonne scelte.
+//! L'anteprima di un elenco con i filtri, la ricerca, l'ordine e le colonne scelte, e la richiesta
+//! OData che ne viene.
 
 use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::{Inject, Params};
+use laravel::prelude::Params;
 use serde::Serialize;
 
-use crate::AppState;
-use crate::actions::lists::{ListParams, build, info, shape, text};
+use crate::actions::lists::{List, ListParams, Request, info, request, text};
+use crate::actions::odata;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::tabular::Table;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ListPreview {
@@ -23,21 +23,20 @@ pub struct ListPreview {
     pub per_page: u32,
     /// Quante righe ha il file.
     pub total: usize,
+    /// La richiesta OData con le scelte fatte: si apre nel costruttore o si salva.
+    pub q: String,
 }
 
+/// L'elenco col suo permesso, e la richiesta con le scelte fatte.
 pub(crate) async fn prepare(
-    _state: &AppState,
     current: &CurrentAccount,
     code: &str,
     p: &ListParams,
-) -> Result<(Table, Vec<String>), AppError> {
+) -> Result<(&'static List, Request), AppError> {
     // un elenco che non è nel catalogo è una rotta che non c'è
     let list = info(code).map_err(|_| AppError::NotFound)?;
     current.require(list.permission).await?;
-    let locale = current.tenant.default_locale.clone();
-    let table = build(Some(current), &locale, code, p).await?;
-    let all = table.headers.clone();
-    Ok((shape(table, p), all))
+    Ok((list, request(list, current.id, p).await?))
 }
 
 /// Anteprima di un elenco con i filtri, la ricerca, l'ordine e le colonne scelte. Permesso
@@ -47,24 +46,30 @@ pub(crate) async fn prepare(
     responses((status = 200, body = ListPreview),
               (status = 400, body = ErrorBody, description = "`export.invalid` (con `detail`)")))]
 pub async fn show(
-    state: Inject<AppState>,
     current: CurrentAccount,
     Params(code): Params<String>,
     Query(p): Query<ListParams>,
     Query(page): Query<crate::pagination::PageQuery>,
 ) -> laravel::Result<Json<ListPreview>> {
-    let (table, all_headers) = prepare(&state, &current, &code, &p).await?;
+    let (_, request) = prepare(&current, &code, &p).await?;
+    let out = odata::run(
+        &request.q,
+        current.id,
+        page.per_page(),
+        page.offset() as u32,
+    )
+    .await?;
     Ok(Json(ListPreview {
-        all_headers,
-        total: table.rows.len(),
+        all_headers: request.headers,
+        total: out.total,
         per_page: page.per_page(),
-        rows: table
+        rows: out
+            .table
             .rows
             .iter()
-            .skip(page.offset() as usize)
-            .take(page.per_page() as usize)
             .map(|r| r.iter().map(text).collect())
             .collect(),
-        headers: table.headers,
+        headers: out.table.headers,
+        q: request.q,
     }))
 }

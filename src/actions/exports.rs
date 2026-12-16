@@ -1,5 +1,4 @@
-//! Esportazioni salvate (analisi §20.2): il file di un modello (un elenco del catalogo con filtri,
-//! colonne e ordine scelti), preparato in background o mandato ogni mese per email (l'elenco per
+//! Esportazioni salvate (analisi §20.2): il file di un modello (una richiesta OData), preparato in background o mandato ogni mese per email (l'elenco per
 //! l'assicurazione). Il file resta sul server: l'email porta un link con un token monouso
 //! nell'hash, che scade dopo 7 giorni.
 
@@ -50,6 +49,76 @@ pub(crate) fn query_text(filters: &Value) -> Result<&str, AppError> {
         .ok_or_else(|| invalid("richiesta"))
 }
 
+/// La richiesta OData di un elenco pronto salvato col suo codice, i filtri e le colonne scelte: i
+/// modelli di prima che gli elenchi fossero richieste, e chi salva ancora così.
+pub(crate) async fn list_query(
+    code: &str,
+    columns: &[String],
+    filters: &Value,
+    account: Uuid,
+) -> Result<String, AppError> {
+    let list = crate::actions::lists::info(code)?;
+    if !crate::permissions::has(account, list.permission).await? {
+        return Err(AppError::Forbidden(list.permission));
+    }
+    let params = ListParams {
+        columns: Some(columns.join("|")),
+        ..serde_json::from_value(filters.clone()).map_err(|_| invalid("filtri"))?
+    };
+    Ok(crate::actions::lists::request(list, account, &params)
+        .await?
+        .q)
+}
+
+/// Un modello di prima: id, nome, elenco, colonne, filtri e autore.
+type OldRow = (
+    Uuid,
+    String,
+    String,
+    crate::sql::Jsonb<Vec<String>>,
+    Value,
+    Option<Uuid>,
+);
+
+/// Converte in richieste OData i modelli dell'ente salvati col codice di un elenco, coi permessi di
+/// chi li ha creati; ciò che c'era prima resta in `filters.before`, per tornare indietro. Quelli che
+/// non si convertono (autore senza permesso) restano com'erano: nome e motivo.
+pub async fn to_queries() -> Result<(usize, Vec<(String, String)>), AppError> {
+    // SQL: le colonne sono un array jsonb
+    let old: Vec<OldRow> = crate::sql::query(
+        "select id, name, dataset, columns, filters, created_by_account_id from export_template
+         where dataset <> 'query' order by name",
+    )
+    .all()
+    .await?;
+    let (mut done, mut left) = (0, vec![]);
+    for (id, name, code, columns, filters, author) in old {
+        let Some(author) = author else {
+            left.push((name, "modello senza autore".into()));
+            continue;
+        };
+        crate::tenancy::act_as(author, None).await?;
+        let q = match list_query(&code, &columns.0, &filters, author).await {
+            Ok(q) => q,
+            Err(e) => {
+                left.push((name, e.to_string()));
+                continue;
+            }
+        };
+        let before = json!({"dataset": code, "columns": columns.0, "filters": filters});
+        // SQL: i filtri sono un jsonb
+        crate::sql::query(
+            "update export_template set dataset = 'query', filters = $2 where id = $1",
+        )
+        .bind(id)
+        .bind(json!({"q": q, "before": before}))
+        .exec()
+        .await?;
+        done += 1;
+    }
+    Ok((done, left))
+}
+
 /// Il modello lo genera l'autore: chi lo prepara in background o lo manda ogni mese agisce con i
 /// permessi e la portata di chi l'ha creato, ricontrollati a ogni file.
 async fn act_as_author(id: Uuid) -> Result<Uuid, AppError> {
@@ -91,33 +160,13 @@ pub(crate) async fn build(
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '-' })
         .collect();
-    let t = if code == "query" {
-        crate::actions::odata::run(
-            query_text(&filters)?,
-            account,
-            crate::actions::odata::MAX_ROWS,
-        )
-        .await?
-        .table
+    // un modello tornato da un archivio di prima delle richieste
+    let q = if code == "query" {
+        query_text(&filters)?.to_owned()
     } else {
-        let list = crate::actions::lists::info(&code)?;
-        if !crate::permissions::has(account, list.permission).await? {
-            return Err(AppError::Forbidden(list.permission));
-        }
-        let locale: String = db::table("platform.tenant")
-            .filter(db::raw!("id = app_tenant()"))
-            .value("default_locale")
-            .await?
-            .ok_or_else(|| AppError::Internal("ente".into()))?;
-        let params = ListParams {
-            columns: Some(columns.0.join("|")),
-            ..serde_json::from_value(filters).map_err(|_| invalid("filtri"))?
-        };
-        crate::actions::lists::shape(
-            crate::actions::lists::build(None, &locale, &code, &params).await?,
-            &params,
-        )
+        list_query(&code, &columns.0, &filters, account).await?
     };
+    let t = crate::actions::odata::run_all(&q, account).await?.table;
     let rows = t.rows.len() as i32;
     let file_name = format!("{slug}-{today}.{format}");
     Ok(if format == "csv" {

@@ -1,8 +1,10 @@
 <script lang="ts">
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
-	import type { Component } from 'svelte';
+	import StarIcon from '@lucide/svelte/icons/star';
 	import Chip from '#lib/components/app/chip.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { CatalogItem } from './catalog.js';
 
 	/**
 	 * Una voce del catalogo: in alto la fascia del suo tipo (colore e icona: le attività non hanno
@@ -18,19 +20,9 @@
 		when,
 		where,
 		price,
-		action
-	}: {
-		href: string;
-		kind: string;
-		tint: string;
-		icon: Component<{ class?: string }>;
-		name: string;
-		description?: string | null;
-		when?: string;
-		where?: string | null;
-		price?: string;
-		action: string;
-	} = $props();
+		action,
+		featured
+	}: CatalogItem = $props();
 </script>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() (nav.ts o chi chiama) -->
@@ -46,7 +38,10 @@
 		<Icon class="size-10 text-stone-900/55 transition-transform group-hover:scale-105" />
 	</span>
 	<span class="flex flex-1 flex-col gap-2 p-4">
-		<Chip tone="muted" class="self-start">{kind}</Chip>
+		<span class="flex flex-wrap gap-1.5">
+			<Chip tone="muted">{kind}</Chip>
+			{#if featured}<Chip><StarIcon aria-hidden="true" />{m.portal_featured()}</Chip>{/if}
+		</span>
 		<span class="leading-snug font-semibold">{name}</span>
 		{#if description}
 			<span class="line-clamp-2 text-sm text-muted-foreground">{description}</span>

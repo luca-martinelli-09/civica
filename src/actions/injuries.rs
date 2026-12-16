@@ -4,9 +4,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::error::AppError;
 use crate::sql::Fetch as _;
-use crate::tabular::{Cell, Table};
 
 /// Gli stati della denuncia all'assicurazione, con il nome nei file.
 pub(crate) const CLAIM_STATUSES: &[(&str, &str)] = &[
@@ -89,62 +87,4 @@ pub(crate) async fn list(locale: &str, f: &InjuryFilter<'_>) -> laravel::Result<
     .bind(crate::actions::persons::search_words(f.q))
     .all()
     .await
-}
-
-/// Il registro come tabella, per il periodo.
-pub(crate) async fn injuries_table(
-    locale: &str,
-    from: Option<NaiveDate>,
-    to: Option<NaiveDate>,
-) -> Result<Table, AppError> {
-    let rows = list(
-        locale,
-        &InjuryFilter {
-            from,
-            to,
-            ..Default::default()
-        },
-    )
-    .await?;
-    Ok(Table {
-        name: format!("registro-infortuni-{}", crate::tenancy::today_offline()),
-        headers: [
-            "Data",
-            "Ora",
-            "Persona",
-            "Attività",
-            "Luogo",
-            "Descrizione",
-            "Polizza",
-            "Denuncia",
-            "Numero pratica",
-            "Denunciato il",
-            "Note",
-        ]
-        .map(String::from)
-        .to_vec(),
-        rows: rows
-            .into_iter()
-            .map(|r| {
-                let status = CLAIM_STATUSES
-                    .iter()
-                    .find(|(code, _)| *code == r.claim_status)
-                    .map_or(r.claim_status.clone(), |(_, label)| (*label).to_owned());
-                vec![
-                    Cell::Date(r.occurred_on),
-                    r.occurred_time.into(),
-                    Cell::Text(r.person_name),
-                    r.offer_name.into(),
-                    r.place.into(),
-                    Cell::Text(r.description),
-                    r.policy_name.into(),
-                    Cell::Text(status),
-                    r.claim_number.into(),
-                    r.claimed_on.into(),
-                    r.note.into(),
-                ]
-            })
-            .collect(),
-        archival: false,
-    })
 }

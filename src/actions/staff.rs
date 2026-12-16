@@ -133,3 +133,35 @@ pub(crate) async fn preview_of(
         amount_cents,
     })
 }
+
+/// La persona e i dati dell'incarico per la sua lettera, emessa o in anteprima.
+pub(crate) async fn letter_data(locale: &str, id: Uuid) -> laravel::Result<(Uuid, Value)> {
+    let e = crate::actions::data::engagement_letters::find(locale, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let extra = json!({"engagement": {
+        "role": e.role_label, "classification": classification_label(&e.classification), "section": e.section_name,
+        "valid_from": e.valid_from.to_string(), "valid_to": e.valid_to.map(|d| d.to_string()),
+        "rate": e.rate.as_ref().and_then(rate_label),
+    }});
+    Ok((e.person_id, extra))
+}
+
+fn classification_label(c: &str) -> &'static str {
+    match c {
+        "volunteer" => "volontario",
+        "sport_work" => "lavoro sportivo",
+        "occasional" => "prestazione occasionale",
+        "employee" => "lavoro dipendente",
+        _ => "lavoro autonomo con partita IVA",
+    }
+}
+
+fn rate_label(rate: &Value) -> Option<String> {
+    let amount = crate::bank_files::euros(rate["amount_cents"].as_i64()?).replace('.', ",");
+    Some(match rate["kind"].as_str()? {
+        "hourly" => format!("{amount} € l'ora"),
+        "per_lesson" => format!("{amount} € a lezione"),
+        _ => format!("{amount} € forfettari"),
+    })
+}

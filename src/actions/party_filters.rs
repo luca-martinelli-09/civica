@@ -216,7 +216,7 @@ pub async fn conditions(
 /// che l'account legge.
 async fn custom_values(current: &CurrentAccount, custom: &str) -> laravel::Result<Vec<Value>> {
     let all = defs_of(&current.tenant.default_locale, "party").await?;
-    let fields = readable(current, all).await?;
+    let fields = readable(current.id, all).await?;
     custom
         .split(',')
         .map(|pair| {

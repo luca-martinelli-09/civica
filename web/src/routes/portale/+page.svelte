@@ -5,6 +5,7 @@
 	import CompassIcon from '@lucide/svelte/icons/compass';
 	import FileWarningIcon from '@lucide/svelte/icons/file-warning';
 	import GraduationCapIcon from '@lucide/svelte/icons/graduation-cap';
+	import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
 	import PenLineIcon from '@lucide/svelte/icons/pen-line';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import WalletIcon from '@lucide/svelte/icons/wallet';
@@ -24,6 +25,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import AppointmentRow from './appointment-row.svelte';
+	import CatalogCard from './attivita/catalog-card.svelte';
 	import { appointments } from './appointments.js';
 	import FamilyAvatar from './family-avatar.svelte';
 	import FamilySwitch from './family-switch.svelte';
@@ -32,7 +34,7 @@
 	import type { PageProps } from './$types';
 
 	/**
-	 * La panoramica del portale: tre numeri (prenotazioni, iscrizioni, da pagare), quello che c'è da
+	 * La panoramica del portale: quello che l'ente mette in primo piano, tre numeri (prenotazioni, iscrizioni, da pagare), quello che c'è da
 	 * completare, i prossimi appuntamenti, la famiglia e l'invito a scoprire le attività.
 	 */
 	let { data }: PageProps = $props();
@@ -159,6 +161,34 @@
 >
 	{#snippet toolbar()}<FamilySwitch family={data.family} />{/snippet}
 </PageHeader>
+
+{#if data.announcements.length || data.featured.length}
+	<section class="flex flex-col gap-3" aria-labelledby="in-primo-piano">
+		<h2 id="in-primo-piano" class="text-lg font-semibold">{m.portal_featured()}</h2>
+		<ul class="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+			{#each data.announcements as a (a.id)}
+				<li class="flex flex-col gap-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+					<h3 class="flex items-start gap-2.5 leading-snug font-semibold">
+						<MegaphoneIcon class="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+						{a.title}
+					</h3>
+					<p class="line-clamp-3 text-sm whitespace-pre-line text-muted-foreground">
+						{a.body}
+					</p>
+					<a
+						href={resolve('/portale/avvisi')}
+						aria-label={`${m.portal_an_read_more()}: ${a.title}`}
+						class="mt-auto self-start rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+						>{m.portal_an_read_more()}</a
+					>
+				</li>
+			{/each}
+			{#each data.featured as e (e.id)}
+				<li><CatalogCard {...e.item} featured={false} /></li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <!-- tre numeri che portano alla pagina che li spiega -->
 <ul class="grid grid-cols-3 gap-2 sm:gap-3">

@@ -75,3 +75,7 @@ leggono il contratto, quindi vedono già i percorsi nuovi; `/v1` è rimasto com'
 | Documenti (`documents`) | `/documents`, `/document-requests`, `/document-templates`, `/document-types`, `/issued-documents`, `/notices`, `/email-notices`, `/persons/*/documents`, `/persons/*/issued-documents` |
 | Esportazioni (`exports`) | `/exports`, `/export-runs`, `/export-templates`, `/queries` (anche i tool `query_catalog` e `query_data`), `/imports`, `/import-mappings`, `/tenant-export`, `/persons/export`, `/persons/import`, `/persons/labels` |
 | Impostazioni (`settings`) | tutto il resto: `/accounts`, `/roles`, `/role-assignments`, `/config`, `/tenant`, `/legal-entities`, `/branding`, `/domains`, `/webhooks`, `/api-keys`, `/custom-fields`, `/option-lists`, `/consent-kinds`, `/terms`, `/me`, `/home`, `/notifications`, `/portal`… |
+
+Le **richieste pronte** degli elenchi (persone, soci, prima nota, RASD…) sono nel campo `q` di `GET /lists`:
+si passano così come sono a `query_data`, o si modificano. `/lists` è nell'area Anagrafica: una
+chiave con le sole Esportazioni usa `query_catalog` e scrive la richiesta da sé.

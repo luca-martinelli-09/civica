@@ -43,7 +43,7 @@ pub async fn show(
         .await?;
     let all = defs(&current.tenant.default_locale).await?;
     let all_keys: Vec<String> = all.iter().map(|f| f.key.clone()).collect();
-    let visible = readable(&current, all).await?;
+    let visible = readable(current.id, all).await?;
     let common: Map<String, Value> = person.custom.as_object().cloned().unwrap_or_default();
     let special_keys: Vec<&str> = visible
         .iter()
@@ -112,7 +112,7 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     current.require(PERSON_WRITE).await?;
     let all = defs(&current.tenant.default_locale).await?;
-    let visible = readable(&current, all).await?;
+    let visible = readable(current.id, all).await?;
     let items = list_items().await?;
     let mut common = Map::new();
     let mut special = Map::new();

@@ -130,6 +130,24 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
 
     // lettera d'incarico e presa visione dal portale
     let m = crate::portale::account_for(&ctx, &c, &marco, "marco.staff@example.org").await;
+    // l'anteprima: la stessa lettera, senza emettere niente
+    let letter_preview = format!("/api/engagements/{em}/letter/preview");
+    let preview = call(&ctx, &c, "POST", &letter_preview, None).await;
+    assert_eq!(preview.status, 200, "{}", preview.body);
+    let page = String::from_utf8_lossy(&preview.raw);
+    assert!(
+        page.contains("Marco Rossi") && page.contains("25,00 €"),
+        "{page}"
+    );
+    let issued = format!("/api/persons/{marco}/issued-documents");
+    assert_eq!(
+        call(&ctx, &c, "GET", &issued, None).await.body,
+        json!([]),
+        "l'anteprima non emette"
+    );
+    let reader = crate::soci::limited(&ctx, &c, "lettrice", &["person.read"]).await;
+    let denied = call(&ctx, &reader, "POST", &letter_preview, None).await;
+    assert_eq!(denied.status, 403, "serve staff.manage");
     ok(call(
         &ctx,
         &c,
@@ -143,6 +161,18 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
         mine[0]["letter_document_id"].is_string() && mine[0]["letter_acknowledged_at"].is_null(),
         "{mine}"
     );
+    // la lettera emessa si legge: la segreteria e l'intestatario sì, un'altra persona no
+    let read = format!(
+        "/api/issued-documents/{}/preview",
+        mine[0]["letter_document_id"].as_str().unwrap()
+    );
+    for who in [&c, &reader, &m] {
+        let page = call(&ctx, who, "GET", &read, None).await;
+        assert_eq!(page.status, 200, "{}", page.body);
+        assert!(String::from_utf8_lossy(&page.raw).contains("Marco Rossi"));
+    }
+    let s = crate::portale::account_for(&ctx, &c, &sara, "sara.staff@example.org").await;
+    assert_eq!(call(&ctx, &s, "GET", &read, None).await.status, 404);
     assert_eq!(
         call(
             &ctx,

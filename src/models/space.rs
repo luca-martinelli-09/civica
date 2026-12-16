@@ -48,6 +48,9 @@ pub struct Space {
     pub booking_status: String,
     #[default]
     pub codes_per_person: bool,
+    /// In primo piano nella home del portale.
+    #[default]
+    pub featured: bool,
 }
 
 /// Periodo di apertura o di chiusura di uno spazio.

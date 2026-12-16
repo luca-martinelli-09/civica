@@ -7,11 +7,12 @@ use laravel::prelude::{Inject, Params};
 use serde_json::json;
 
 use crate::AppState;
-use crate::actions::lists::{ListParams, info};
+use crate::actions::lists::ListParams;
+use crate::actions::odata;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::list_previews::prepare;
-use crate::tabular::FileFormat;
+use crate::tabular::{FileFormat, Table};
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -34,14 +35,19 @@ pub async fn show(
     Query(p): Query<ListParams>,
     Query(f): Query<FileQuery>,
 ) -> laravel::Result<Response> {
-    let (table, _) = prepare(&state, &current, &code, &p).await?;
+    let (list, request) = prepare(&current, &code, &p).await?;
+    let table = Table {
+        name: format!("{}-{}", list.file, crate::tenancy::today_offline()),
+        archival: list.archival,
+        ..odata::run_all(&request.q, current.id).await?.table
+    };
     crate::actions::data::lists::audit_export(
         current.id,
         json!({"list": code, "rows": table.rows.len(), "filters": p}),
     )
     .await?;
     // il titolo del PDF dice anche il periodo, se l'elenco ne ha uno
-    let label = info(&code)?.label;
+    let label = list.label;
     let title = match (p.from.map(to_naive), p.to.map(to_naive)) {
         (Some(from), Some(to)) => format!(
             "{label} dal {} al {}",

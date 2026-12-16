@@ -241,7 +241,7 @@
         "tags": [
           "communications"
         ],
-        "summary": "Invia un avviso: un'email per indirizzo, dalla coda. Permesso `communication.send`.",
+        "summary": "Invia un avviso (un'email per indirizzo, dalla coda) o, con `send_email` falso, lo pubblica solo\nnell'area riservata. Permesso `communication.send`.",
         "operationId": "announcements.store",
         "requestBody": {
           "content": {
@@ -266,6 +266,159 @@
           },
           "400": {
             "description": "`announcement.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/announcements/{announcement}": {
+      "get": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Un avviso. Permesso `communication.send`.",
+        "operationId": "announcements.show",
+        "parameters": [
+          {
+            "name": "announcement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Announcement"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Modifica un avviso: tutto se è solo nell'area riservata, periodo e primo piano se è già partito\nper email. Permesso `communication.send`.",
+        "operationId": "announcements.update",
+        "parameters": [
+          {
+            "name": "announcement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`announcement.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "communications"
+        ],
+        "summary": "Elimina un avviso solo per l'area riservata; quelli per email restano nello storico. Permesso\n`communication.send`.",
+        "operationId": "announcements.destroy",
+        "parameters": [
+          {
+            "name": "announcement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "400": {
+            "description": "`announcement.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -9272,6 +9425,49 @@
         ]
       }
     },
+    "/engagements/{engagement}/letter/preview": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "La lettera d'incarico come uscirà emettendola adesso, da controllare prima. Pagina HTML, non\nsalva niente. Permesso `staff.manage`.",
+        "operationId": "engagement_letter_previews.store",
+        "parameters": [
+          {
+            "name": "engagement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagina HTML",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/enrollments": {
       "get": {
         "tags": [
@@ -15095,6 +15291,49 @@
         ]
       }
     },
+    "/issued-documents/{issued_document}/preview": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Un documento emesso come pagina HTML, uguale al suo PDF.\nPermesso `person.read`, o la persona intestataria e la sua famiglia.",
+        "operationId": "issued_document_previews.show",
+        "parameters": [
+          {
+            "name": "issued_document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagina HTML",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/issued-documents/{issued_document}/signatures": {
       "post": {
         "tags": [
@@ -17043,7 +17282,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).",
+            "description": "Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco.",
             "required": false,
             "schema": {
               "type": "string"
@@ -17334,7 +17573,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).",
+            "description": "Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco.",
             "required": false,
             "schema": {
               "type": "string"
@@ -18690,6 +18929,45 @@
                   "items": {
                     "$ref": "#/components/schemas/ComingOfAge"
                   }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/memberships/lapse": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Registra in blocco la decadenza (o un altro stato manuale che chiude il rapporto) dei soci\nscelti, con la delibera del consiglio: come dalla scheda del socio, uno per uno. Tutto o\nniente: un socio senza quello stato fra le regole annulla l'operazione.\nPermesso `membership.status_set`.",
+        "operationId": "lapsing_memberships.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lapse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Registrata"
+          },
+          "400": {
+            "description": "`membership.resolution_required`, `membership.invalid`: stato che non chiude il rapporto, sconosciuto o motivo mancante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -42830,9 +43108,18 @@
           "audience_kind",
           "people",
           "emails",
-          "created_at"
+          "created_at",
+          "send_email",
+          "featured"
         ],
         "properties": {
+          "audience_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "audience_kind": {
             "type": "string",
             "description": "`all`, `section`, `offer`, `group`."
@@ -42856,6 +43143,9 @@
             "format": "int32",
             "description": "Le email partite."
           },
+          "featured": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -42863,6 +43153,10 @@
           "people": {
             "type": "integer",
             "format": "int32"
+          },
+          "send_email": {
+            "type": "boolean",
+            "description": "`false`: solo nell'area riservata."
           },
           "sent_by": {
             "type": [
@@ -42872,6 +43166,29 @@
           },
           "title": {
             "type": "string"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "L'ultima modifica, se ce n'è stata una."
+          },
+          "visible_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Il periodo in cui si vede nell'area riservata (per un avviso via email: in primo piano)."
+          },
+          "visible_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -42924,8 +43241,32 @@
           "body": {
             "type": "string"
           },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano nella home del portale."
+          },
+          "send_email": {
+            "type": "boolean",
+            "description": "`false`: nessuna email, compare solo nell'area riservata."
+          },
           "title": {
             "type": "string"
+          },
+          "visible_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Primo giorno in cui si vede (per un avviso via email: in primo piano); assente = da subito."
+          },
+          "visible_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Ultimo giorno, compreso; assente = senza fine."
           }
         }
       },
@@ -44733,7 +45074,8 @@
           "max_slots",
           "payment_methods",
           "waitlist",
-          "prices"
+          "prices",
+          "featured"
         ],
         "properties": {
           "access": {
@@ -44748,6 +45090,10 @@
               "string",
               "null"
             ]
+          },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano nella home del portale."
           },
           "form": {
             "$ref": "#/components/schemas/ParticipationForm"
@@ -45371,6 +45717,13 @@
               "string",
               "null"
             ]
+          },
+          "featured": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "In primo piano nella home del portale; assente = non cambia."
           },
           "form": {
             "$ref": "#/components/schemas/ParticipationForm",
@@ -54412,6 +54765,43 @@
           }
         }
       },
+      "Lapse": {
+        "type": "object",
+        "required": [
+          "membership_ids",
+          "code",
+          "reason",
+          "decision_ref"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stato manuale che chiude il rapporto (es. `lapsed`)."
+          },
+          "decision_ref": {
+            "type": "string",
+            "description": "Delibera del consiglio."
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Giorno della cessazione; assente = oggi."
+          },
+          "membership_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "LeaveInput": {
         "type": "object",
         "required": [
@@ -54746,7 +55136,8 @@
           "code",
           "label",
           "filters",
-          "required"
+          "required",
+          "q"
         ],
         "properties": {
           "code": {
@@ -54761,6 +55152,10 @@
           "label": {
             "type": "string",
             "description": "Nome in italiano; l'interfaccia lo traduce dal codice."
+          },
+          "q": {
+            "type": "string",
+            "description": "La richiesta OData dell'elenco, senza i filtri da scegliere (un periodo obbligatorio è l'anno\nin corso): si passa a `/queries/preview` e `/queries/file`, o si modifica."
           },
           "required": {
             "type": "array",
@@ -54777,7 +55172,8 @@
           "headers",
           "rows",
           "per_page",
-          "total"
+          "total",
+          "q"
         ],
         "properties": {
           "all_headers": {
@@ -54799,6 +55195,10 @@
             "format": "int32",
             "description": "Righe per pagina.",
             "minimum": 0
+          },
+          "q": {
+            "type": "string",
+            "description": "La richiesta OData con le scelte fatte: si apre nel costruttore o si salva."
           },
           "rows": {
             "type": "array",
@@ -58150,6 +58550,7 @@
           "payment_methods",
           "enrollment_windows",
           "status",
+          "featured",
           "taken",
           "waitlisted"
         ],
@@ -58181,6 +58582,10 @@
               "type": "object"
             },
             "description": "Finestre `[ { from, to, condition } ]`, istanti ISO 8601."
+          },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano nella home del portale."
           },
           "guardian_signature_rule": {
             "type": [
@@ -58321,6 +58726,13 @@
             "items": {
               "type": "object"
             }
+          },
+          "featured": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "In primo piano nella home del portale; assente = non cambia (nuova: no)."
           },
           "guardian_signature_rule": {
             "type": [
@@ -62957,7 +63369,9 @@
           "id",
           "title",
           "body",
-          "created_at"
+          "created_at",
+          "send_email",
+          "featured"
         ],
         "properties": {
           "audience_name": {
@@ -62974,12 +63388,34 @@
             "type": "string",
             "format": "date-time"
           },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano oggi: va nella home."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
+          "send_email": {
+            "type": "boolean",
+            "description": "Arrivato anche per email; `false`: solo qui, nel suo periodo."
+          },
           "title": {
             "type": "string"
+          },
+          "visible_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "visible_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -63424,7 +63860,8 @@
           "name",
           "base_cents",
           "prices",
-          "options"
+          "options",
+          "featured"
         ],
         "properties": {
           "base_cents": {
@@ -63444,6 +63881,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "featured": {
+            "type": "boolean",
+            "description": "In primo piano nella home del portale."
           },
           "id": {
             "type": "string",
@@ -64988,15 +65429,19 @@
               "type": "object"
             }
           },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Testo cercato nelle colonne scelte e nei campi principali dell'insieme."
+          },
           "select": {
             "type": "array",
             "items": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
+              "$ref": "#/components/schemas/QueryColumn"
             },
-            "description": "Percorsi delle colonne (`lastName`, `offer/section/name`)."
+            "description": "Le colonne, in ordine; anche quelle calcolate, col loro nome (se no vanno in fondo)."
           },
           "top": {
             "type": [
@@ -65020,6 +65465,28 @@
           },
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "QueryColumn": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'intestazione scelta; senza, quella del catalogo."
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Percorso del campo (`lastName`, `offer/section/name`) o nome di una colonna calcolata."
           }
         }
       },
@@ -65080,7 +65547,7 @@
             "items": {
               "$ref": "#/components/schemas/QueryCode"
             },
-            "description": "I codici ammessi, se il campo ha un elenco chiuso."
+            "description": "I valori fra cui scegliere, se il campo ha un elenco chiuso o indica una riga dell'ente."
           }
         }
       },
