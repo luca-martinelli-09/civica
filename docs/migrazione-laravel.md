@@ -1556,3 +1556,14 @@ di ogni data.
 - **Avvisi**: `actions/announcements.rs`, solo email, una per indirizzo, categoria facoltativa
   `news`, permesso `communication.send`. Migrazione `0119`.
 - **Test**: `tests/it/rendiconti.rs`, `tests/it/associazioni.rs`.
+
+## Verifica completa (16/12/2026)
+
+Report in `docs/verifica-2026-12-16.md`. Nessuna migrazione.
+
+- **Famiglia in una chiamata**: `GET /portal/people`, `/portal/documents`, `/portal/lessons` e
+  `/portal/bookings` danno i dati di tutte le persone che l'account vede; le rotte per singola
+  persona restano. Una pagina nuova del portale usa queste, non un giro di chiamate sui figli.
+- **Query per riga**: negli elenchi i dati collegati si leggono con una query sola per tutte le righe
+  (`= any(..)`), anche per condizioni e controlli (`conditions.rs`), addebiti e banca.
+- **Dati dimostrativi**: `ops/demo.mjs` scrive dall'API; quando cambia il contratto va riprovato.

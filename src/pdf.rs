@@ -11,6 +11,9 @@ use crate::error::AppError;
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(40))
+        // una connessione per PDF: nei test ogni prova ha il suo runtime, e quella tenuta in serbo da
+        // un altro cade quando lui finisce
+        .pool_max_idle_per_host(0)
         .build()
         .expect("client HTTP")
 });
