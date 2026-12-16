@@ -5170,7 +5170,7 @@
 	"family_signup_step_add": "Aggiungi step",
 	"family_signup_step_title": "Titolo",
 	"family_signup_step_text": "Testo sotto il titolo (facoltativo)",
-	"family_signup_step_empty": "Nessuna voce: aggiungine almeno una.",
+	"family_signup_step_no_items": "Nessuna voce: aggiungine almeno una.",
 	"family_signup_step_delete": "Elimina step",
 	"family_signup_step_delete_title": "Eliminare lo step «{name}»?",
 	"family_signup_step_delete_hint": "Si tolgono anche le sue voci. Vale quando salvi la pagina.",

@@ -5170,7 +5170,7 @@
 	"family_signup_step_add": "Add step",
 	"family_signup_step_title": "Title",
 	"family_signup_step_text": "Text under the title (optional)",
-	"family_signup_step_empty": "No items yet: add at least one.",
+	"family_signup_step_no_items": "No items yet: add at least one.",
 	"family_signup_step_delete": "Delete step",
 	"family_signup_step_delete_title": "Delete the step “{name}”?",
 	"family_signup_step_delete_hint": "Its items are removed too. It takes effect when you save the page.",

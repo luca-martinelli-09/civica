@@ -5170,7 +5170,7 @@
 	"family_signup_step_add": "Schritt hinzufügen",
 	"family_signup_step_title": "Titel",
 	"family_signup_step_text": "Text unter dem Titel (optional)",
-	"family_signup_step_empty": "Noch keine Einträge: füge mindestens einen hinzu.",
+	"family_signup_step_no_items": "Noch keine Einträge: füge mindestens einen hinzu.",
 	"family_signup_step_delete": "Schritt löschen",
 	"family_signup_step_delete_title": "Schritt „{name}“ löschen?",
 	"family_signup_step_delete_hint": "Auch seine Einträge werden entfernt. Gilt, sobald du die Seite speicherst.",

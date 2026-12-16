@@ -258,7 +258,7 @@
 							{/snippet}
 						</SortableList>
 					{:else}
-						<p class="text-sm text-muted-foreground">{m.family_signup_step_empty()}</p>
+						<p class="text-sm text-muted-foreground">{m.family_signup_step_no_items()}</p>
 					{/if}
 					{#if step.items.length < MAX_ITEMS}
 						<AddItemMenu
