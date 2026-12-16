@@ -2623,6 +2623,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/engagements/{engagement}/letter/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * La lettera d'incarico come uscirà emettendola adesso, da controllare prima. Pagina HTML, non
+         *     salva niente. Permesso `staff.manage`.
+         */
+        post: operations["engagement_letter_previews.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enrollments": {
         parameters: {
             query?: never;
@@ -4105,6 +4125,26 @@ export interface paths {
          *     Permesso `person.read`.
          */
         get: operations["issued_document_pdfs.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/issued-documents/{issued_document}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un documento emesso come pagina HTML, uguale al suo PDF.
+         *     Permesso `person.read`, o la persona intestataria e la sua famiglia.
+         */
+        get: operations["issued_document_previews.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -26988,6 +27028,36 @@ export interface operations {
             };
         };
     };
+    "engagement_letter_previews.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pagina HTML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "enrollments.index": {
         parameters: {
             query?: {
@@ -30494,6 +30564,37 @@ export interface operations {
             };
             /** @description `pdf.unavailable` */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "issued_document_previews.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issued_document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pagina HTML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
+                };
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

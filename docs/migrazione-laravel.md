@@ -1575,3 +1575,14 @@ Report in `docs/verifica-2026-12-16.md`. Nessuna migrazione.
 - **Compilazioni vecchie**: `ops/dev.sh` toglie all'avvio quelle del programma ferme da più di 2 giorni.
 - **Script di allineamento**: quelli già applicati a `gestionale` (`ops/dev-db-*`, `anagrafica-unica`,
   `banda-sona`, `annulla`), citati sopra, sono tolti; si ritrovano con `git show 49e40c4:ops/…`.
+
+## Lettere d'incarico (16/12/2026)
+
+- `POST /engagements/{engagement}/letter/preview` compone la lettera che si emetterebbe adesso, senza
+  salvare: passa da `staff::letter_data` e `document_templates::preview_with`, gli stessi dati
+  dell'emissione.
+- `GET /issued-documents/{issued_document}/preview` dà in HTML un documento emesso; accessi e
+  composizione stanno in `document_templates::issued_page`, usata anche dal PDF.
+- Compenso ed emissione in blocco chiamano dal web le rotte di sempre, un incarico alla volta. Il
+  compenso in blocco salta gli importi a zero: un compenso registrato non si toglie e occupa il periodo.
+- Nessuna migrazione.

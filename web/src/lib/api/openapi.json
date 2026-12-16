@@ -9425,6 +9425,49 @@
         ]
       }
     },
+    "/engagements/{engagement}/letter/preview": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "La lettera d'incarico come uscirà emettendola adesso, da controllare prima. Pagina HTML, non\nsalva niente. Permesso `staff.manage`.",
+        "operationId": "engagement_letter_previews.store",
+        "parameters": [
+          {
+            "name": "engagement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagina HTML",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/enrollments": {
       "get": {
         "tags": [
@@ -15232,6 +15275,49 @@
           },
           "503": {
             "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/issued-documents/{issued_document}/preview": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Un documento emesso come pagina HTML, uguale al suo PDF.\nPermesso `person.read`, o la persona intestataria e la sua famiglia.",
+        "operationId": "issued_document_previews.show",
+        "parameters": [
+          {
+            "name": "issued_document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagina HTML",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
