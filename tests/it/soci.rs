@@ -508,6 +508,68 @@ async fn domande_ratifica_e_decadenza(app: laravel::Application) {
     )
     .await);
 
+    // decadenza in blocco dall'elenco degli scaduti: delibera obbligatoria, solo stati che chiudono
+    let ugo = person("Ugo").await;
+    let ugo_m = ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": ugo,
+        "membership_type_id": socio, "category": "ordinario", "admitted_on": "2019-03-01", "admission_ref": "Verbale 1/2019"}))).await)["id"]
+        .as_str().unwrap().to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/memberships/{ugo_m}/periods"),
+        Some(json!({"paid_on": "2020-02-01"})),
+    )
+    .await);
+    let bulk = |code: &str, r: &str| {
+        json!({"membership_ids": [ugo_m], "code": code, "reason": "Morosità",
+        "decision_ref": r, "ended_on": "2026-06-30"})
+    };
+    let no_ref = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships/lapse",
+        Some(bulk("lapsed", " ")),
+    )
+    .await;
+    assert_eq!(
+        no_ref.body["error"]["code"],
+        "membership.resolution_required"
+    );
+    let not_ending = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships/lapse",
+        Some(bulk("honorary", "Verbale 4/2026")),
+    )
+    .await;
+    assert_eq!(
+        not_ending.body["error"]["code"], "membership.invalid",
+        "l'onorario non chiude il rapporto"
+    );
+    let done = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships/lapse",
+        Some(bulk("lapsed", "Verbale 4/2026")),
+    )
+    .await;
+    assert_eq!(done.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        ok(call(&ctx, &c, "GET", "/api/memberships/lapsing", None).await),
+        json!([]),
+        "chi è decaduto esce dall'elenco"
+    );
+    let ugo_detail = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{ugo_m}"), None).await);
+    assert_eq!(ugo_detail["member"]["status_code"], "lapsed");
+    assert_eq!(
+        ugo_detail["member"]["ended_on"].as_str().map(|d| &d[..10]),
+        Some("2026-06-30")
+    );
+
     // libro soci: tutti, anche chi è cessato, per numero
     let book = send(
         &ctx.app,
@@ -520,7 +582,7 @@ async fn domande_ratifica_e_decadenza(app: laravel::Application) {
     .await;
     assert_eq!(book.status, StatusCode::OK);
     let rows = app::tabular::read(&book.raw).unwrap();
-    assert_eq!(rows.len(), 4, "intestazione e tre soci");
+    assert_eq!(rows.len(), 5, "intestazione e quattro soci");
     assert_eq!(rows[3][9], app::tabular::Cell::Text("lapse".into()));
 }
 

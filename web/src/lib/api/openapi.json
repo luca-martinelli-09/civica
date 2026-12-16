@@ -18855,6 +18855,45 @@
         ]
       }
     },
+    "/memberships/lapse": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Registra in blocco la decadenza (o un altro stato manuale che chiude il rapporto) dei soci\nscelti, con la delibera del consiglio: come dalla scheda del socio, uno per uno. Tutto o\nniente: un socio senza quello stato fra le regole annulla l'operazione.\nPermesso `membership.status_set`.",
+        "operationId": "lapsing_memberships.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lapse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Registrata"
+          },
+          "400": {
+            "description": "`membership.resolution_required`, `membership.invalid`: stato che non chiude il rapporto, sconosciuto o motivo mancante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/memberships/lapsing": {
       "get": {
         "tags": [
@@ -54301,6 +54340,43 @@
             "format": "uuid"
           },
           "person_name": {
+            "type": "string"
+          }
+        }
+      },
+      "Lapse": {
+        "type": "object",
+        "required": [
+          "membership_ids",
+          "code",
+          "reason",
+          "decision_ref"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stato manuale che chiude il rapporto (es. `lapsed`)."
+          },
+          "decision_ref": {
+            "type": "string",
+            "description": "Delibera del consiglio."
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Giorno della cessazione; assente = oggi."
+          },
+          "membership_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason": {
             "type": "string"
           }
         }

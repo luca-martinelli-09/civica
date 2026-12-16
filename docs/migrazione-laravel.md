@@ -1575,3 +1575,9 @@ Report in `docs/verifica-2026-12-16.md`. Nessuna migrazione.
 - **Compilazioni vecchie**: `ops/dev.sh` toglie all'avvio quelle del programma ferme da più di 2 giorni.
 - **Script di allineamento**: quelli già applicati a `gestionale` (`ops/dev-db-*`, `anagrafica-unica`,
   `banda-sona`, `annulla`), citati sopra, sono tolti; si ritrovano con `git show 49e40c4:ops/…`.
+
+## Decadenza in blocco (16/12/2026)
+
+`POST /memberships/lapse`: i soci scelti fra gli scaduti oltre la tolleranza escono dal libro con la
+delibera, il motivo e la data. Solo stati manuali che chiudono il rapporto; la scrittura è
+`membership_statuses::set_manual`, la stessa della scheda del socio. Nessuna migrazione.

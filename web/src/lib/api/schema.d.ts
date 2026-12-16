@@ -4852,6 +4852,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/memberships/lapse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registra in blocco la decadenza (o un altro stato manuale che chiude il rapporto) dei soci
+         *     scelti, con la delibera del consiglio: come dalla scheda del socio, uno per uno. Tutto o
+         *     niente: un socio senza quello stato fra le regole annulla l'operazione.
+         *     Permesso `membership.status_set`.
+         */
+        post: operations["lapsing_memberships.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/memberships/lapsing": {
         parameters: {
             query?: never;
@@ -15609,6 +15631,19 @@ export interface components {
             /** Format: uuid */
             person_id: string;
             person_name: string;
+        };
+        Lapse: {
+            /** @description Stato manuale che chiude il rapporto (es. `lapsed`). */
+            code: string;
+            /** @description Delibera del consiglio. */
+            decision_ref: string;
+            /**
+             * Format: date
+             * @description Giorno della cessazione; assente = oggi.
+             */
+            ended_on?: string | null;
+            membership_ids: string[];
+            reason: string;
         };
         LeaveInput: {
             /**
@@ -32434,6 +32469,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComingOfAge"][];
+                };
+            };
+        };
+    };
+    "lapsing_memberships.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Lapse"];
+            };
+        };
+        responses: {
+            /** @description Registrata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `membership.resolution_required`, `membership.invalid`: stato che non chiude il rapporto, sconosciuto o motivo mancante */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
