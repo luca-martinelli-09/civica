@@ -31,17 +31,20 @@
 	</span>
 	<span class="flex min-w-0 flex-1 flex-col">
 		<span class="truncate font-medium">{a.title}</span>
-		<span class="flex min-w-0 items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground">
+		<!-- se accanto al tipo non c'è spazio, l'orario va a capo -->
+		<span class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
 			{#if who && family.length > 1}
-				<span
-					class="size-2 shrink-0 rounded-full"
-					style="background-color: {dot(family, who.id)}"
-					aria-hidden="true"
-				></span>
-				<span>{who.first_name} ·</span>
+				<span class="flex max-w-full items-center gap-1.5">
+					<span
+						class="size-2 shrink-0 rounded-full"
+						style="background-color: {dot(family, who.id)}"
+						aria-hidden="true"
+					></span>
+					<span class="truncate">{who.first_name} ·</span>
+				</span>
 			{/if}
 			<span class="sr-only">{start.toLocaleDateString(getLocale(), { dateStyle: 'full' })},</span>
-			<span class="tabular-nums">{time(a.starts_at)}–{time(a.ends_at)}</span>
+			<span class="whitespace-nowrap tabular-nums">{time(a.starts_at)}–{time(a.ends_at)}</span>
 		</span>
 	</span>
 	<Chip tone={a.kind === 'lesson' ? 'accent' : 'muted'} class="shrink-0">
