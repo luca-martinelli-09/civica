@@ -67,7 +67,7 @@ Documenti mostrano solo quella persona, l'iscrizione e la prenotazione la propon
 
 1. «Ciao Luca» e una riga di spiegazione.
    Sotto, solo se c'è qualcosa, **In primo piano**: gli avvisi (tre righe e «Leggi tutto»), poi le
-   attività e gli spazi o eventi che la segreteria ha messo in primo piano, come card del catalogo.
+   attività e gli spazi o eventi che la segreteria ha messo in primo piano, come card del catalogo, in una fascia da bordo a bordo che li stacca dai dati della famiglia.
 2. **Tre numeri**: prenotazioni attive, iscrizioni in corso, totale da pagare; ognuno apre la
    pagina che lo spiega.
 3. **Da fare**: rate scadute o del prossimo mese (descrizione, persona, scadenza, importo,
