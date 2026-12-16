@@ -30,6 +30,7 @@
 	import FamilyAvatar from './family-avatar.svelte';
 	import FamilySwitch from './family-switch.svelte';
 	import { shown } from './family.svelte.js';
+	import FeaturedBand from './featured-band.svelte';
 	import PendingSignupCard from './pending-signup-card.svelte';
 	import ProfileGapsAlert from './profile-gaps-alert.svelte';
 	import { payRates, dues } from './rate.js';
@@ -169,14 +170,7 @@
 {#if gaps.length}<ProfileGapsAlert {gaps} />{/if}
 
 {#if data.announcements.length || data.featured.length}
-	<!-- una fascia da bordo a bordo, incassata rispetto alla pagina: stacca gli annunci dell'ente dai
-		dati della famiglia. Subito sotto la testata le si attacca e usa la sua linea -->
-	<section
-		data-bleed
-		class="-mx-4 flex flex-col gap-3 border-y bg-surface-list px-(--portal-bleed) pt-5 pb-6 sm:-mx-6 [[data-bleed]+&]:-mt-6 [[data-bleed]+&]:border-t-0"
-		aria-labelledby="in-primo-piano"
-	>
-		<h2 id="in-primo-piano" class="text-lg font-semibold">{m.portal_featured()}</h2>
+	<FeaturedBand>
 		<ul class="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
 			{#each data.announcements as a (a.id)}
 				<li class="flex flex-col gap-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
@@ -199,7 +193,7 @@
 				<li><CatalogCard {...e.item} featured={false} /></li>
 			{/each}
 		</ul>
-	</section>
+	</FeaturedBand>
 {/if}
 
 <!-- tre numeri che portano alla pagina che li spiega -->
