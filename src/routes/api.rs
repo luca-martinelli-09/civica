@@ -576,6 +576,7 @@ fn routes_2() -> Api {
         .routes(routes!(membership_ratifications::index))
         .routes(routes!(members::index))
         .routes(routes!(lapsing_memberships::index))
+        .routes(routes!(lapsing_memberships::store))
         .routes(routes!(membership_ratifications::store))
         .routes(routes!(membership_book::show))
         .routes(routes!(coming_of_age::index))
