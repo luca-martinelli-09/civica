@@ -3,6 +3,7 @@
 # container `gestionale-rust-tools`, in rete con l'host (database, Mailpit). Es.: ops/cargo.sh run -- migrate
 # Un worktree usa la sua cartella di compilazione (CARGO_TARGET_VOLUME=…): se no ricompila il
 # programma che gira dalla cartella principale e lo scheduler non lo trova più.
+# Finito il lavoro quella cartella si toglie (docker volume rm …): pesa decine di GB.
 # Le variabili dei comandi (OPERATOR_PASSWORD…) passano per nome, se sono impostate: il valore non
 # compare nella riga di comando di docker.
 set -euo pipefail

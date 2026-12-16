@@ -4,6 +4,7 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use reqwest::StatusCode;
 use reqwest::multipart::{Form, Part};
 
 use crate::error::AppError;
@@ -51,33 +52,45 @@ pub async fn render(
     } else {
         "0.4"
     };
-    let mut form = Form::new()
-        .part(
-            "files",
-            Part::text(html)
-                .file_name("index.html")
-                .mime_str("text/html")
-                .expect("tipo fisso"),
-        )
-        .text("paperWidth", width.to_string())
-        .text("paperHeight", height.to_string())
-        .text("marginTop", margin)
-        .text("marginBottom", margin)
-        .text("marginLeft", margin)
-        .text("marginRight", margin)
-        .text("printBackground", "true");
-    if pdfa {
-        form = form.text("pdfa", "PDF/A-2b");
-    }
-    let res = CLIENT
-        .post(format!("{service}/forms/chromium/convert/html"))
-        .multipart(form)
-        .send()
-        .await
-        .map_err(|e| {
-            tracing::error!(error = %e, "servizio PDF non raggiungibile");
-            AppError::PdfUnavailable
-        })?;
+    let form = || {
+        let mut form = Form::new()
+            .part(
+                "files",
+                Part::text(html.clone())
+                    .file_name("index.html")
+                    .mime_str("text/html")
+                    .expect("tipo fisso"),
+            )
+            .text("paperWidth", width.to_string())
+            .text("paperHeight", height.to_string())
+            .text("marginTop", margin)
+            .text("marginBottom", margin)
+            .text("marginLeft", margin)
+            .text("marginRight", margin)
+            .text("printBackground", "true");
+        if pdfa {
+            form = form.text("pdfa", "PDF/A-2b");
+        }
+        form
+    };
+    let mut attempt = 1;
+    let res = loop {
+        let res = CLIENT
+            .post(format!("{service}/forms/chromium/convert/html"))
+            .multipart(form())
+            .send()
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "servizio PDF non raggiungibile");
+                AppError::PdfUnavailable
+            })?;
+        // ogni tanto Gotenberg riavvia Chromium e rifiuta subito chi arriva in quel momento
+        if res.status() != StatusCode::INTERNAL_SERVER_ERROR || attempt == 3 {
+            break res;
+        }
+        tokio::time::sleep(Duration::from_secs(attempt)).await;
+        attempt += 1;
+    };
     if !res.status().is_success() {
         let status = res.status();
         let body = res.text().await.unwrap_or_default();
@@ -89,4 +102,32 @@ pub async fn render(
         .await
         .map_err(|_| AppError::PdfUnavailable)?
         .to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn riprova_mentre_il_servizio_si_riavvia() {
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", server.local_addr().unwrap());
+        tokio::spawn(async move {
+            for reply in ["500 Internal Server Error", "200 OK"] {
+                let (mut conn, _) = server.accept().await.unwrap();
+                let mut seen = Vec::new();
+                // il modulo finisce col separatore di chiusura
+                while !seen.ends_with(b"--\r\n") {
+                    conn.read_buf(&mut seen).await.unwrap();
+                }
+                let answer = format!(
+                    "HTTP/1.1 {reply}\r\ncontent-length: 4\r\nconnection: close\r\n\r\n%PDF"
+                );
+                conn.write_all(answer.as_bytes()).await.unwrap();
+            }
+        });
+        let pdf = render(Some(&url), "<p>prova</p>".into(), Paper::A4, false).await;
+        assert_eq!(pdf.unwrap(), b"%PDF");
+    }
 }

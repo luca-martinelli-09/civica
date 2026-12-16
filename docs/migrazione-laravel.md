@@ -1567,3 +1567,6 @@ Report in `docs/verifica-2026-12-16.md`. Nessuna migrazione.
 - **Query per riga**: negli elenchi i dati collegati si leggono con una query sola per tutte le righe
   (`= any(..)`), anche per condizioni e controlli (`conditions.rs`), addebiti e banca.
 - **Dati dimostrativi**: `ops/demo.mjs` scrive dall'API; quando cambia il contratto va riprovato.
+- **PDF**: Gotenberg ogni tanto riavvia Chromium e risponde 500 a chi arriva in quel momento;
+  `pdf::render` riprova fino a due volte.
+- **Compilazioni vecchie**: `ops/dev.sh` toglie all'avvio quelle del programma ferme da più di 2 giorni.

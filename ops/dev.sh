@@ -6,6 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a && . ./.env && set +a
 trap 'trap - EXIT; kill 0; docker ps -q --filter label=gestionale-laravel-dev | xargs -r docker stop >/dev/null' INT TERM EXIT
+# cargo non toglie mai le compilazioni vecchie (decine di GB): via quelle di questo programma ferme
+# da più di 2 giorni; se una serve ancora, cargo la rifà. Le dipendenze restano
+docker run --rm -v gestionale-laravel-target:/target gestionale-rust-tools sh -c '
+    find /target/debug/incremental -mindepth 1 -maxdepth 1 -mtime +1 -exec rm -rf {} +
+    find /target/debug/deps -maxdepth 1 -type f -mtime +1 -regex ".*/\(lib\)?\(app\|gestionale\|it\)-[0-9a-f]+\(\..*\)?" -delete' || true
 DOCKER_LABEL=gestionale-laravel-dev ops/cargo.sh run &
 # il worker e lo scheduler aspettano che la prima compilazione finisca (lucchetto di cargo)
 DOCKER_LABEL=gestionale-laravel-dev ops/cargo.sh run -- queue:work &
