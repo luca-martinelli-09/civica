@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a && . ./.env && set +a
-trap 'trap - EXIT; kill 0; docker ps -q --filter label=gestionale-laravel-dev | xargs -r docker stop >/dev/null' INT TERM EXIT
+# TERM va ignorato prima di kill 0, che colpisce anche questo script: se no i container restano accesi
+trap 'trap "" TERM; trap - INT EXIT; kill 0; docker ps -q --filter label=gestionale-laravel-dev | xargs -r docker stop >/dev/null' INT TERM EXIT
 # cargo non toglie mai le compilazioni vecchie (decine di GB): via quelle di questo programma ferme
 # da più di 2 giorni; se una serve ancora, cargo la rifà. Le dipendenze restano
 docker run --rm -v gestionale-laravel-target:/target gestionale-rust-tools sh -c '
