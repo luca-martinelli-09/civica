@@ -24,6 +24,7 @@
 	let list = $state<Schemas['Holiday'][]>([]);
 	let error = $state<string | null>(null);
 	let open = $state(false);
+	let editing = $state<string | null>(null);
 	let form = $state({ from: '', to: '', name: '' });
 
 	async function load() {
@@ -55,8 +56,8 @@
 			})
 		);
 	async function save() {
-		await api('/holidays', {
-			method: 'POST',
+		await api(editing ? `/holidays/${editing}` : '/holidays', {
+			method: editing ? 'PUT' : 'POST',
 			body: {
 				starts_on: form.from,
 				ends_on: form.to || null,
@@ -64,6 +65,14 @@
 			} satisfies Schemas['HolidayInput']
 		});
 		await load();
+	}
+
+	function edit(h?: Schemas['Holiday']) {
+		editing = h?.id ?? null;
+		form = h
+			? { from: h.starts_on, to: h.ends_on === h.starts_on ? '' : h.ends_on, name: h.name }
+			: { from: `${year}-12-23`, to: '', name: '' };
+		open = true;
 	}
 
 	type H = Schemas['Holiday'];
@@ -85,7 +94,16 @@
 		>{:else}—{/if}
 {/snippet}
 {#snippet menu(h: H)}
-	<RowMenu name={h.name} remove={{ run: () => api(`/holidays/${h.id}`, { method: 'DELETE' }) }} />
+	<RowMenu
+		name={h.name}
+		actions={[{ label: m.edit(), onselect: () => edit(h) }]}
+		remove={{
+			run: async () => {
+				await api(`/holidays/${h.id}`, { method: 'DELETE' });
+				await load();
+			}
+		}}
+	/>
 {/snippet}
 
 <PageSection bare title={m.holidays_title()}>
@@ -97,11 +115,7 @@
 			items={[now - 1, now, now + 1].map((y) => ({ value: String(y), label: String(y) }))}
 			bind:value={year}
 		/>
-		<Button
-			size="sm"
-			variant="outline"
-			onclick={() => ((form = { from: `${year}-12-23`, to: '', name: '' }), (open = true))}
-		>
+		<Button size="sm" variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.holidays_new()}
 		</Button>
@@ -121,7 +135,7 @@
 	</div>
 </PageSection>
 
-<FormDialog bind:open title={m.holidays_new()} onsubmit={save}>
+<FormDialog bind:open title={editing ? m.holidays_edit() : m.holidays_new()} onsubmit={save}>
 	<Field.FieldGroup>
 		<Field.Field>
 			<Field.FieldLabel for="hol-name">{m.holidays_name()}</Field.FieldLabel>

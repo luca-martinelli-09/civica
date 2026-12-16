@@ -4,7 +4,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -59,6 +59,7 @@
 			{ label: m.edit(), href: href(e.id) },
 			{ label: m.pm_title(), href: resolve('/(app)/impostazioni/metodi-pagamento') }
 		]}
+		remove={{ run: () => api(`/legal-entities/${e.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 

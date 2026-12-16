@@ -5226,7 +5226,7 @@
 	"error_standing_group_in_use": "Il gruppo ha dei membri, anche passati, o è usato altrove. Invece di eliminarlo, disattivalo.",
 	"error_body_in_use": "L'organo ha cariche, anche passate, o riunioni: elimina prima quelle inserite per errore.",
 	"error_office_in_use": "La carica è già stata comunicata al RUNTS: chiudila con la data di fine.",
-	"error_tag_in_use": "Il tag è su dei movimenti. Invece di eliminarlo, archivialo.",
+	"error_tag_in_use": "Il tag è su dei movimenti: toglilo prima da lì.",
 	"error_cost_center_in_use": "Il centro di costo ha movimenti o altri dati collegati. Invece di eliminarlo, chiudilo.",
 	"error_cash_account_in_use": "Il conto ha dei movimenti. Invece di eliminarlo, disattivalo.",
 	"error_estimate_in_use": "Si elimina solo un preventivo aperto e mai spedito: segnalo come rifiutato.",
@@ -5236,5 +5236,18 @@
 	"error_inventory_session_in_use": "Il giro è chiuso e vale come verbale: non si modifica e non si elimina.",
 	"org_unit_types": "Tipi",
 	"org_unit_type_edit": "Modifica il tipo",
-	"holidays_edit": "Modifica la festività"
+	"holidays_edit": "Modifica la festività",
+	"fields_group_edit": "Modifica il gruppo",
+	"spaces_closure_edit": "Modifica la chiusura",
+	"tpl_email_reset": "Torna al testo di sistema",
+	"tpl_email_reset_hint": "Il testo personalizzato si elimina, con le sue versioni.",
+	"groups_member_edit": "Correggi",
+	"gov_edit_office": "Modifica la carica",
+	"gov_edit_body": "Modifica l'organo",
+	"relations_edit": "Modifica la relazione",
+	"schedules_edit": "Modifica il calendario",
+	"schedules_edit_hint": "Le lezioni future non ancora registrate si rifanno con i nuovi orari; quelle passate o registrate restano.",
+	"inventory_maintenance_edit": "Modifica la manutenzione",
+	"stocktake_edit": "Modifica il giro",
+	"safeguarding_code_edit": "Correggi il codice"
 }

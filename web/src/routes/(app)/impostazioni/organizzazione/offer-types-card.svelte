@@ -4,7 +4,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -37,7 +37,11 @@
 {#snippet occurrenceCell(t: T)}{t.occurrence.states.length}{/snippet}
 {#snippet attendanceCell(t: T)}{t.attendance.states.length}{/snippet}
 {#snippet menu(t: T)}
-	<RowMenu name={t.name} actions={[{ label: m.edit(), href: href(t.id) }]} />
+	<RowMenu
+		name={t.name}
+		actions={[{ label: m.edit(), href: href(t.id) }]}
+		remove={{ run: () => api(`/offer-types/${t.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={m.offer_types_title()}>

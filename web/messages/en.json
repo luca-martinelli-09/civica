@@ -5226,7 +5226,7 @@
 	"error_standing_group_in_use": "The group has members, even past ones, or is used elsewhere. Deactivate it instead of deleting it.",
 	"error_body_in_use": "The body has offices, even past ones, or meetings: delete those entered by mistake first.",
 	"error_office_in_use": "The office has already been reported to RUNTS: close it with an end date.",
-	"error_tag_in_use": "The tag is on some transactions. Archive it instead of deleting it.",
+	"error_tag_in_use": "The tag is on some transactions: remove it there first.",
 	"error_cost_center_in_use": "The cost centre has transactions or other linked data. Close it instead of deleting it.",
 	"error_cash_account_in_use": "The account has transactions. Deactivate it instead of deleting it.",
 	"error_estimate_in_use": "Only an open estimate that was never sent can be deleted: mark it as rejected.",
@@ -5236,5 +5236,18 @@
 	"error_inventory_session_in_use": "The round is closed and serves as a record: it can't be changed or deleted.",
 	"org_unit_types": "Types",
 	"org_unit_type_edit": "Edit type",
-	"holidays_edit": "Edit holiday"
+	"holidays_edit": "Edit holiday",
+	"fields_group_edit": "Edit group",
+	"spaces_closure_edit": "Edit closure",
+	"tpl_email_reset": "Restore the system text",
+	"tpl_email_reset_hint": "The customised text and its versions are deleted.",
+	"groups_member_edit": "Correct",
+	"gov_edit_office": "Edit office",
+	"gov_edit_body": "Edit body",
+	"relations_edit": "Edit relation",
+	"schedules_edit": "Edit schedule",
+	"schedules_edit_hint": "Future lessons not yet recorded are redone with the new times; past or recorded ones stay.",
+	"inventory_maintenance_edit": "Edit maintenance",
+	"stocktake_edit": "Edit round",
+	"safeguarding_code_edit": "Correct the code"
 }

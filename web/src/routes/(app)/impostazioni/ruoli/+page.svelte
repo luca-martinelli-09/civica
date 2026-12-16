@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { api } from '#lib/api.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -40,7 +41,11 @@
 {/snippet}
 {#snippet holdersCell(r: R)}{m.roles_holders({ count: r.holders })}{/snippet}
 {#snippet menu(r: R)}
-	<RowMenu name={r.name} actions={[{ label: m.ledger_open(), href: href(r.id) }]} />
+	<RowMenu
+		name={r.name}
+		actions={[{ label: r.is_system ? m.ledger_open() : m.edit(), href: href(r.id) }]}
+		remove={r.is_system ? undefined : { run: () => api(`/roles/${r.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <svelte:head>

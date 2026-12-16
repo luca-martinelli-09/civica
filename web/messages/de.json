@@ -5226,7 +5226,7 @@
 	"error_standing_group_in_use": "Die Gruppe hat Mitglieder, auch frühere, oder wird anderswo verwendet. Deaktiviere sie, statt sie zu löschen.",
 	"error_body_in_use": "Das Organ hat Ämter, auch frühere, oder Sitzungen: lösche zuerst die irrtümlich erfassten.",
 	"error_office_in_use": "Das Amt wurde bereits an RUNTS gemeldet: beende es mit einem Enddatum.",
-	"error_tag_in_use": "Das Schlagwort ist an Buchungen vergeben. Archiviere es, statt es zu löschen.",
+	"error_tag_in_use": "Das Schlagwort ist an Buchungen vergeben: entferne es zuerst dort.",
 	"error_cost_center_in_use": "Die Kostenstelle hat Buchungen oder andere verknüpfte Daten. Schließe sie, statt sie zu löschen.",
 	"error_cash_account_in_use": "Das Konto hat Buchungen. Deaktiviere es, statt es zu löschen.",
 	"error_estimate_in_use": "Nur ein offener, nie versendeter Kostenvoranschlag lässt sich löschen: markiere ihn als abgelehnt.",
@@ -5236,5 +5236,18 @@
 	"error_inventory_session_in_use": "Der Rundgang ist abgeschlossen und gilt als Protokoll: er lässt sich weder ändern noch löschen.",
 	"org_unit_types": "Typen",
 	"org_unit_type_edit": "Typ bearbeiten",
-	"holidays_edit": "Feiertag bearbeiten"
+	"holidays_edit": "Feiertag bearbeiten",
+	"fields_group_edit": "Gruppe bearbeiten",
+	"spaces_closure_edit": "Schließung bearbeiten",
+	"tpl_email_reset": "Systemtext wiederherstellen",
+	"tpl_email_reset_hint": "Der angepasste Text und seine Versionen werden gelöscht.",
+	"groups_member_edit": "Korrigieren",
+	"gov_edit_office": "Amt bearbeiten",
+	"gov_edit_body": "Organ bearbeiten",
+	"relations_edit": "Verbindung bearbeiten",
+	"schedules_edit": "Kalender bearbeiten",
+	"schedules_edit_hint": "Künftige, noch nicht erfasste Stunden werden mit den neuen Zeiten neu angelegt; vergangene oder erfasste bleiben.",
+	"inventory_maintenance_edit": "Wartung bearbeiten",
+	"stocktake_edit": "Rundgang bearbeiten",
+	"safeguarding_code_edit": "Kodex korrigieren"
 }

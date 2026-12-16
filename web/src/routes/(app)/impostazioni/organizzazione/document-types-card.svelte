@@ -63,7 +63,11 @@
 		>{:else}{m.privacy_common()}{/if}
 {/snippet}
 {#snippet menu(t: T)}
-	<RowMenu name={t.name} actions={[{ label: m.edit(), onselect: () => edit(t) }]} />
+	<RowMenu
+		name={t.name}
+		actions={[{ label: m.edit(), onselect: () => edit(t) }]}
+		remove={{ run: () => api(`/document-types/${t.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={m.doctypes_title()}>

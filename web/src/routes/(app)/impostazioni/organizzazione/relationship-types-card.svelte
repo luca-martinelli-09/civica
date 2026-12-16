@@ -83,7 +83,11 @@
 {#snippet minAgeCell(t: T)}{t.min_age ?? '—'}{/snippet}
 {#snippet consentCell(t: T)}{t.guardian_consent_under ?? '—'}{/snippet}
 {#snippet menu(t: T)}
-	<RowMenu name={t.name} actions={[{ label: m.edit(), onselect: () => edit(t) }]} />
+	<RowMenu
+		name={t.name}
+		actions={[{ label: m.edit(), onselect: () => edit(t) }]}
+		remove={{ run: () => api(`/relationship-types/${t.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={m.reltype_title()}>

@@ -51,8 +51,10 @@
 			: api('/units', { method: 'POST', body });
 	}
 
-	function newType() {
-		type = { code: '', name: '' };
+	let editingType = $state<string | null>(null);
+	function editType(t?: Schemas['UnitType']) {
+		editingType = t?.id ?? null;
+		type = t ? { code: t.code, name: t.name } : { code: '', name: '' };
 		typeOpen = true;
 	}
 
@@ -76,13 +78,17 @@
 {/snippet}
 {#snippet entityCell(u: U)}{entityName(u.legal_entity_id)}{/snippet}
 {#snippet menu(u: U)}
-	<RowMenu name={u.name} actions={[{ label: m.edit(), onselect: () => edit(u) }]} />
+	<RowMenu
+		name={u.name}
+		actions={[{ label: m.edit(), onselect: () => edit(u) }]}
+		remove={{ run: () => api(`/units/${u.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={term(page.data.terms ?? [], 'section', { plural: true })}>
 	{#snippet description()}{m.org_units_description()}{/snippet}
 	{#snippet action()}
-		<Button variant="ghost" size="sm" onclick={newType}>{m.org_unit_type_new()}</Button>
+		<Button variant="ghost" size="sm" onclick={() => editType()}>{m.org_unit_type_new()}</Button>
 		<Button
 			size="sm"
 			variant="outline"
@@ -103,6 +109,21 @@
 		{menu}
 		empty={{ title: m.org_units_empty() }}
 	/>
+	{#if structure.unit_types.length}
+		<div class="flex flex-wrap items-center gap-2 text-sm">
+			<span class="text-muted-foreground">{m.org_unit_types()}</span>
+			{#each structure.unit_types as t (t.id)}
+				<span class="flex items-center rounded-md border pl-3">
+					{t.name}
+					<RowMenu
+						name={t.name}
+						actions={[{ label: m.edit(), onselect: () => editType(t) }]}
+						remove={{ run: () => api(`/unit-types/${t.id}`, { method: 'DELETE' }) }}
+					/>
+				</span>
+			{/each}
+		</div>
+	{/if}
 	{#if structure.legal_entities.length === 0}
 		<p class="text-sm text-muted-foreground">{m.org_units_need_entity()}</p>
 	{/if}
@@ -154,9 +175,12 @@
 
 <FormDialog
 	bind:open={typeOpen}
-	title={m.org_unit_type_new()}
+	title={editingType ? m.org_unit_type_edit() : m.org_unit_type_new()}
 	description={m.org_unit_type_hint()}
-	onsubmit={() => api('/unit-types', { method: 'POST', body: type })}
+	onsubmit={() =>
+		editingType
+			? api(`/unit-types/${editingType}`, { method: 'PUT', body: type })
+			: api('/unit-types', { method: 'POST', body: type })}
 >
 	<Field.FieldGroup>
 		<Field.Field>
@@ -165,7 +189,7 @@
 				id="type-name"
 				required
 				bind:value={type.name}
-				oninput={() => (type.code = slug(type.name))}
+				oninput={() => !editingType && (type.code = slug(type.name))}
 			/>
 		</Field.Field>
 		<Field.Field>

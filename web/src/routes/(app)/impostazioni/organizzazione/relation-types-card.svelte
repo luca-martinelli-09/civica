@@ -2,6 +2,8 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -16,6 +18,7 @@
 	let { types }: { types: Schemas['RelationType'][] } = $props();
 
 	let open = $state(false);
+	let editing = $state<string | null>(null);
 	let source = $state('person');
 	let form = $state<Schemas['RelationTypeInput']>({
 		code: '',
@@ -25,9 +28,16 @@
 		active: true
 	});
 
-	function add() {
-		form = { code: '', name: '', target: 'person', requires_document: false, active: true };
-		source = 'person';
+	function edit(t?: Schemas['RelationType']) {
+		editing = t?.id ?? null;
+		form = t
+			? {
+					...t,
+					target: t.target as Schemas['RelationTarget'],
+					source: t.source as Schemas['RelationTarget']
+				}
+			: { code: '', name: '', target: 'person', requires_document: false, active: true };
+		source = t?.source ?? 'person';
 		open = true;
 	}
 
@@ -55,6 +65,14 @@
 	{#if t.requires_document}<Badge variant="outline">{m.reltypes_document()}</Badge>{:else}—{/if}
 {/snippet}
 
+{#snippet menu(t: T)}
+	<RowMenu
+		name={t.name}
+		actions={[{ label: m.edit(), onselect: () => edit(t) }]}
+		remove={{ run: () => api(`/relation-types/${t.id}`, { method: 'DELETE' }) }}
+	/>
+{/snippet}
+
 <PageSection bare title={m.reltypes_title()}>
 	{#snippet description()}{m.reltypes_description()}{/snippet}
 	<DataTable
@@ -63,10 +81,12 @@
 		name={(t) => t.name}
 		label={m.reltypes_title()}
 		{columns}
+		{menu}
+		muted={(t) => !t.active}
 		empty={{ title: m.reltypes_empty() }}
 	/>
 	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={add}>
+		<Button variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.reltypes_new()}
 		</Button>
@@ -75,10 +95,10 @@
 
 <FormDialog
 	bind:open
-	title={m.reltypes_new()}
+	title={editing ? form.name : m.reltypes_new()}
 	onsubmit={() =>
-		api('/relation-types', {
-			method: 'POST',
+		api(editing ? `/relation-types/${editing}` : '/relation-types', {
+			method: editing ? 'PUT' : 'POST',
 			body: { ...form, source: source as Schemas['RelationTarget'] }
 		})}
 >
@@ -89,7 +109,7 @@
 				id="rlt-name"
 				required
 				bind:value={form.name}
-				oninput={() => (form.code = slug(form.name))}
+				oninput={() => !editing && (form.code = slug(form.name))}
 			/>
 		</Field.Field>
 		<Field.Field>
@@ -129,5 +149,6 @@
 				>{m.reltypes_document_label()}</Field.FieldLabel
 			>
 		</Field.Field>
+		<SwitchField id="rlt-active" label={m.org_active()} bind:checked={form.active} />
 	</Field.FieldGroup>
 </FormDialog>

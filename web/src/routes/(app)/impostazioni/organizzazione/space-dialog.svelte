@@ -25,6 +25,7 @@
 	};
 	let occupations = $state<Schemas['Occupation'][]>([]);
 	let closure = $state({ starts_at: '', ends_at: '', reason: '' });
+	let editing = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	const failed = (e: unknown) =>
 		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
@@ -40,13 +41,14 @@
 	$effect(() => {
 		if (!space) return;
 		closure = { starts_at: '', ends_at: '', reason: '' };
+		editing = null;
 		error = null;
 		load().catch((e) => (error = failed(e)));
 	});
 
 	async function close() {
-		await api(`/spaces/${space!.id}/closures`, {
-			method: 'POST',
+		await api(editing ? `/space-closures/${editing}` : `/spaces/${space!.id}/closures`, {
+			method: editing ? 'PUT' : 'POST',
 			body: {
 				starts_at: new Date(closure.starts_at).toISOString(),
 				ends_at: new Date(closure.ends_at).toISOString(),
@@ -54,13 +56,26 @@
 			} satisfies Schemas['ClosureInput']
 		});
 		closure = { starts_at: '', ends_at: '', reason: '' };
+		editing = null;
 		await load();
 	}
 
 	const reopen = async (id: string) => {
 		await api(`/space-closures/${id}`, { method: 'DELETE' });
+		if (editing === id) editing = null;
 		await load();
 	};
+
+	const localInput = (iso: string) =>
+		new Date(iso).toLocaleString('sv').slice(0, 16).replace(' ', 'T');
+	function edit(o: Schemas['Occupation']) {
+		editing = o.source_id;
+		closure = {
+			starts_at: localInput(o.starts_at),
+			ends_at: localInput(o.ends_at),
+			reason: o.label ?? ''
+		};
+	}
 
 	type O = Schemas['Occupation'];
 	const columns: Column<O>[] = [
@@ -81,6 +96,9 @@
 	{#if o.source === 'closure'}
 		<RowMenu
 			name={o.label ?? m.spaces_close()}
+			actions={o.origin_space_id === space?.id
+				? [{ label: m.edit(), onselect: () => edit(o) }]
+				: []}
 			remove={{
 				run: () => reopen(o.source_id),
 				label: m.spaces_reopen(),
@@ -95,7 +113,7 @@
 	wide
 	title={space?.name ?? ''}
 	description={m.spaces_calendar_description({ days: DAYS })}
-	submitLabel={m.spaces_close()}
+	submitLabel={editing ? m.save() : m.spaces_close()}
 	onsubmit={close}
 >
 	{#if error}<ErrorAlert message={error} />{/if}
@@ -108,7 +126,7 @@
 		empty={{ title: m.spaces_free() }}
 	/>
 	<Separator />
-	<h3 class="font-medium">{m.spaces_close()}</h3>
+	<h3 class="font-medium">{editing ? m.spaces_closure_edit() : m.spaces_close()}</h3>
 	<Field.FieldGroup>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>

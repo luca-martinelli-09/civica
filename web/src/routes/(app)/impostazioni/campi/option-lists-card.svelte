@@ -61,7 +61,11 @@
 	</span>
 {/snippet}
 {#snippet menu(list: L)}
-	<RowMenu name={list.name} actions={[{ label: m.edit(), onselect: () => edit(list) }]} />
+	<RowMenu
+		name={list.name}
+		actions={[{ label: m.edit(), onselect: () => edit(list) }]}
+		remove={{ run: () => api(`/option-lists/${list.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={m.fields_lists()}>

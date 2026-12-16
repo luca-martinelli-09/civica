@@ -70,7 +70,11 @@
 	</Badge>
 {/snippet}
 {#snippet menu(s: S)}
-	<RowMenu name={s.code} actions={[{ label: m.edit(), onselect: () => edit(s) }]} />
+	<RowMenu
+		name={s.code}
+		actions={[{ label: m.edit(), onselect: () => edit(s) }]}
+		remove={{ run: () => api(`/seasons/${s.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={m.org_seasons()}>

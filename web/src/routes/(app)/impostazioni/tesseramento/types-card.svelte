@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -35,7 +35,11 @@
 {/snippet}
 {#snippet admissionCell(t: T)}{admissions[t.admission_mode]?.() ?? t.admission_mode}{/snippet}
 {#snippet menu(t: T)}
-	<RowMenu name={t.name} actions={[{ label: m.edit(), href: edit(t.id) }]} />
+	<RowMenu
+		name={t.name}
+		actions={[{ label: m.edit(), href: edit(t.id) }]}
+		remove={{ run: () => api(`/membership-types/${t.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={m.ms_types()}>

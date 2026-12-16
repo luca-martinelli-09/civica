@@ -112,6 +112,7 @@
 			},
 			{ label: m.spaces_occupancy(), onselect: () => (shown = space) }
 		]}
+		remove={{ run: () => api(`/spaces/${space.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 

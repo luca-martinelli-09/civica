@@ -79,6 +79,7 @@
 
 	let groupOpen = $state(false);
 	let groupName = $state('');
+	let groupEditing = $state<string | null>(null);
 	let groupCategory = $state('');
 	let groupTarget = $state<Target>('person');
 	let applies = $state<{ open: boolean; id: string; entity: Target }>({
@@ -169,6 +170,7 @@
 	<RowMenu
 		name={def.label}
 		actions={[{ label: m.edit(), onselect: () => edit(groupOf(def), def) }]}
+		remove={{ run: () => api(`/custom-fields/${def.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 
@@ -179,6 +181,7 @@
 			size="sm"
 			variant="outline"
 			onclick={() => (
+				(groupEditing = null),
 				(groupName = ''),
 				(groupCategory = ''),
 				(groupTarget = 'person'),
@@ -205,18 +208,29 @@
 							<PlusIcon data-icon="inline-start" />
 							{m.fields_new()}
 						</Button>
-						{#if entity === 'party'}
-							<RowMenu
-								name={group.name}
-								actions={[
-									{
-										label: m.fields_applies_to_action(),
-										onselect: () =>
-											(applies = { open: true, id: group.id, entity: group.entity as Target })
-									}
-								]}
-							/>
-						{/if}
+						<RowMenu
+							name={group.name}
+							actions={[
+								{
+									label: m.edit(),
+									onselect: () => (
+										(groupEditing = group.id),
+										(groupName = group.name),
+										(groupOpen = true)
+									)
+								},
+								...(entity === 'party'
+									? [
+											{
+												label: m.fields_applies_to_action(),
+												onselect: () =>
+													(applies = { open: true, id: group.id, entity: group.entity as Target })
+											}
+										]
+									: [])
+							]}
+							remove={{ run: () => api(`/custom-field-groups/${group.id}`, { method: 'DELETE' }) }}
+						/>
 					</div>
 				</div>
 				{#if group.fields.length}
@@ -239,17 +253,22 @@
 
 <FormDialog
 	bind:open={groupOpen}
-	title={m.fields_group_new()}
+	title={groupEditing ? m.fields_group_edit() : m.fields_group_new()}
 	onsubmit={() =>
-		api('/custom-field-groups', {
-			method: 'POST',
-			body: {
-				code: slug(groupName),
-				name: groupName,
-				entity: entity === 'party' ? groupTarget : entity,
-				asset_category: groupCategory || null
-			} satisfies Schemas['FieldGroupInput']
-		})}
+		groupEditing
+			? api(`/custom-field-groups/${groupEditing}/name`, {
+					method: 'PUT',
+					body: { name: groupName } satisfies Schemas['GroupNameInput']
+				})
+			: api('/custom-field-groups', {
+					method: 'POST',
+					body: {
+						code: slug(groupName),
+						name: groupName,
+						entity: entity === 'party' ? groupTarget : entity,
+						asset_category: groupCategory || null
+					} satisfies Schemas['FieldGroupInput']
+				})}
 >
 	<Field.Field>
 		<Field.FieldLabel for="{entity}-group-name">{m.org_name()}</Field.FieldLabel>
@@ -262,7 +281,7 @@
 			bind:value={groupName}
 		/>
 	</Field.Field>
-	{#if entity === 'party'}
+	{#if entity === 'party' && !groupEditing}
 		<Field.Field>
 			<Field.FieldLabel for="group-target">{m.fields_applies_to()}</Field.FieldLabel>
 			<Choice
@@ -272,7 +291,7 @@
 			/>
 		</Field.Field>
 	{/if}
-	{#if entity === 'asset'}
+	{#if entity === 'asset' && !groupEditing}
 		<Field.Field>
 			<Field.FieldLabel for="asset-group-category">{m.inventory_category()}</Field.FieldLabel>
 			<Choice
