@@ -1677,3 +1677,7 @@ Report in `docs/reports/work-2026-12-16-edit-delete.md`.
 - **Tessera**: `actions/membership_cards.rs` compone il modello `tessera` sia per il PDF sia per
   `PortalCard.page`, che il portale mostra in un `iframe` isolato. Senza quota pagata
   `membership.valid_until` è una stringa vuota, non `null`, che il filtro `date` rifiuta.
+- **Carta intestata** (prima «Identità visiva»): un'entità senza un colore suo prende quello del tema
+  (`site_theme::paper_color`, scurito per la carta bianca), nei documenti nuovi e nelle email; se il
+  tema ha ancora il colore di serie resta l'inchiostro. I documenti già emessi tengono il colore che
+  avevano. Nessuna migrazione: «segue l'ente» è il valore predefinito della colonna.

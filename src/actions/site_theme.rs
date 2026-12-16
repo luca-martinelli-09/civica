@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::actions::branding::{image, rgb, store_image, text_on};
+use crate::actions::branding::{INK, image, on_paper, rgb, store_image, text_on};
 use crate::actions::data::site_theme as data;
 use crate::error::AppError;
 
@@ -52,6 +52,16 @@ pub async fn current(tenant: Uuid) -> Result<SiteTheme, AppError> {
         Some(saved) => serde_json::from_value(saved).map_err(|e| AppError::Internal(e.to_string())),
         None => Ok(SiteTheme::default()),
     }
+}
+
+/// Il colore dei documenti e delle email finché l'entità non ne ha uno suo: quello scelto
+/// dall'ente, o l'inchiostro finché l'ente tiene il colore di serie.
+pub async fn paper_color(tenant: Uuid) -> Result<String, AppError> {
+    let accent = current(tenant).await?.accent;
+    if accent == SiteTheme::default().accent {
+        return Ok(INK.into());
+    }
+    Ok(on_paper(&accent))
 }
 
 pub async fn set_colors(tenant: Uuid, palette: Palette, accent: &str) -> Result<(), AppError> {

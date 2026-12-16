@@ -13226,8 +13226,11 @@ export interface components {
             /** @description Logo come `data:` URL, se c'è. */
             logo?: string | null;
             name: string;
+            /** @description L'entità ha un colore suo. */
+            own_color: boolean;
             /** @description Firme del presidente e del segretario come `data:` URL, se ci sono. */
             president_signature?: string | null;
+            /** @description Il colore in uso: quello dell'entità, o `tenant_color` finché non ne ha uno suo. */
             primary_color: string;
             /**
              * Format: double
@@ -13236,6 +13239,11 @@ export interface components {
             primary_contrast: number;
             secondary_color: string;
             secretary_signature?: string | null;
+            /**
+             * @description Il colore scelto dall'ente per le pagine, scurito se serve sulla carta bianca; inchiostro
+             *     finché l'ente tiene quello di serie.
+             */
+            tenant_color: string;
             /** @description Colore del testo scritto sopra il colore principale: bianco o inchiostro, il più leggibile. */
             text_on_primary: string;
         };
@@ -13881,8 +13889,8 @@ export interface components {
             code: string;
         };
         ColorsInput: {
-            /** @description `#rrggbb`. */
-            primary_color: string;
+            /** @description `#rrggbb`; assente = segue il colore dell'ente. */
+            primary_color?: string | null;
             secondary_color: string;
         };
         ComingOfAge: {

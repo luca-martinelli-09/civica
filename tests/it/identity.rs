@@ -60,6 +60,29 @@ async fn colori_logo_e_carta_intestata(app: laravel::Application) {
     assert_eq!(list.body[0]["primary_color"], "#1f1d1a");
     assert_eq!(list.body[0]["text_on_primary"], "#ffffff");
 
+    // senza un colore suo l'entità segue quello dell'ente, scurito se sulla carta non si legge
+    let color = async || {
+        let b = call(&ctx, &c, "GET", "/api/branding", None).await.body[0].clone();
+        (b["primary_color"].clone(), b["own_color"].clone())
+    };
+    for (accent, expected) in [("#0a7d5a", json!("#0a7d5a")), ("#1f45b4", json!("#1f1d1a"))] {
+        let theme = json!({"palette": "carta", "accent": accent});
+        let saved = call(&ctx, &c, "PUT", "/api/tenant/theme", Some(theme)).await;
+        assert_eq!(saved.status, StatusCode::NO_CONTENT);
+        assert_eq!(color().await, (expected, json!(false)));
+    }
+    let theme = json!({"palette": "carta", "accent": "#f5d000"});
+    call(&ctx, &c, "PUT", "/api/tenant/theme", Some(theme)).await;
+    let (inherited, _) = color().await;
+    assert_ne!(inherited, "#f5d000");
+    let preview = async || {
+        let body = json!({"kind": "letter", "paper": "a4", "html": "{{ org.primary_color }}", "format": "html"});
+        let path = "/api/document-templates/preview";
+        String::from_utf8(call(&ctx, &c, "POST", path, Some(body)).await.raw).unwrap()
+    };
+    let page = preview().await;
+    assert!(page.contains(inherited.as_str().unwrap()), "{page}");
+
     let path = format!("/api/legal-entities/{entity}/branding");
     let yellow = call(
         &ctx,
@@ -88,6 +111,12 @@ async fn colori_logo_e_carta_intestata(app: laravel::Application) {
     )
     .await;
     assert_eq!(ok.status, StatusCode::NO_CONTENT);
+    assert_eq!(color().await, (json!("#0b5394"), json!(true)));
+    let back = Some(json!({"primary_color": null, "secondary_color": "#6b655c"}));
+    call(&ctx, &c, "PUT", &path, back).await;
+    assert_eq!(color().await, (inherited, json!(false)));
+    let own = Some(json!({"primary_color": "#0b5394", "secondary_color": "#6b655c"}));
+    call(&ctx, &c, "PUT", &path, own).await;
 
     assert_eq!(
         logo(&ctx, &c, &entity, b"GIF89a....").await,

@@ -45,6 +45,21 @@ pub fn contrast(a: &str, b: &str) -> f64 {
     (ratio * 100.0).round() / 100.0
 }
 
+/// Lo stesso colore, scurito quanto basta per leggersi sulla carta bianca.
+pub(crate) fn on_paper(color: &str) -> String {
+    let Some(channels) = rgb(color) else {
+        return INK.into();
+    };
+    (0..=100)
+        .rev()
+        .map(|percent| {
+            let [r, g, b] = channels.map(|c| (c * f64::from(percent) / 100.0).round() as u8);
+            format!("#{r:02x}{g:02x}{b:02x}")
+        })
+        .find(|c| contrast(c, "#ffffff") >= MIN_CONTRAST)
+        .unwrap_or_else(|| INK.into())
+}
+
 /// Il testo più leggibile sopra un colore: bianco o inchiostro.
 pub fn text_on(color: &str) -> &'static str {
     if contrast(color, "#ffffff") >= contrast(color, INK) {
@@ -130,6 +145,17 @@ mod tests {
             contrast("#f5d000", "#ffffff") < MIN_CONTRAST,
             "giallo su bianco non si legge"
         );
+    }
+
+    #[test]
+    fn colore_sulla_carta() {
+        assert_eq!(on_paper("#0b5394"), "#0b5394", "già leggibile: resta com'è");
+        for pale in ["#f5d000", "#ffffff", "#80ff80"] {
+            assert!(
+                contrast(&on_paper(pale), "#ffffff") >= MIN_CONTRAST,
+                "{pale}"
+            );
+        }
     }
 
     #[test]

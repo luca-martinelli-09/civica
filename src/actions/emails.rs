@@ -200,6 +200,7 @@ fn args(payload: &Value) -> Map<String, Value> {
 
 /// Nome, indirizzo e colori dell'ente per la cornice.
 pub(crate) async fn org(fallback: &str) -> Result<Value, AppError> {
+    let color = crate::actions::site_theme::paper_color(crate::tenancy::current().await?).await?;
     let org = crate::models::LegalEntity::query()
         .with(crate::models::LegalEntity::branding)
         .order_by(crate::models::LegalEntity::created_at)
@@ -211,12 +212,12 @@ pub(crate) async fn org(fallback: &str) -> Result<Value, AppError> {
                 "name": e.name,
                 "address": e.address,
                 "tax_code": e.tax_code,
-                "primary_color": b.map_or("#1f1d1a", |b| b.primary_color.as_str()),
+                "primary_color": b.and_then(|b| b.own_color()).unwrap_or(&color),
                 "secondary_color": b.map_or("#6b655c", |b| b.secondary_color.as_str()),
             })
         });
     Ok(org.unwrap_or_else(
-        || json!({"name": fallback, "primary_color": "#1f1d1a", "secondary_color": "#6b655c"}),
+        || json!({"name": fallback, "primary_color": color, "secondary_color": "#6b655c"}),
     ))
 }
 

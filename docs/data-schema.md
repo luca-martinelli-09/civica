@@ -621,7 +621,7 @@ Elenchi con significato per il codice, portati dai profili e modificabili nelle 
 | `last_verified_at` | `timestamp` | Ultima prova riuscita |
 | `last_error` | `text` | Ultimo errore della prova |
 
-**`branding`** · `0022` — Identità visiva (analisi §20.3). Nella `0022`: una riga per `legal_entity_id`, `logo_sha256` (immagine in `brand_asset`, per impronta e immutabile: finché non c'è `attachment` i byte stanno lì), `primary_color` (contrasto ≥ 3:1 sul bianco) e `secondary_color`; `header` non si ricopia, viene da `legal_entity` e dai suoi registri. Varianti del logo, carattere e variazione per unità arrivano dopo.
+**`branding`** · `0022` — Carta intestata (nelle pagine; «identità visiva» nell'analisi §20.3). `primary_color` al valore predefinito `#1f1d1a` = segue il colore dell'ente (`tenant.theme`). Nella `0022`: una riga per `legal_entity_id`, `logo_sha256` (immagine in `brand_asset`, per impronta e immutabile: finché non c'è `attachment` i byte stanno lì), `primary_color` (contrasto ≥ 3:1 sul bianco) e `secondary_color`; `header` non si ricopia, viene da `legal_entity` e dai suoi registri. Varianti del logo, carattere e variazione per unità arrivano dopo.
 
 | Campo | Tipo | Descrizione |
 |---|---|---|

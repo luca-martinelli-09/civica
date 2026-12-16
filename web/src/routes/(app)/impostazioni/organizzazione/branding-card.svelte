@@ -6,6 +6,7 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -14,7 +15,8 @@
 
 	let open = $state(false);
 	let editing = $state<Schemas['Branding'] | null>(null);
-	let primary = $state('#1f1d1a');
+	let followTenant = $state(true);
+	let ownColor = $state('#1f1d1a');
 	let secondary = $state('#6b655c');
 	let file = $state<File | null>(null);
 	let removeLogo = $state(false);
@@ -52,12 +54,14 @@
 		});
 		return Math.round((1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)) * 100) / 100;
 	}
+	const primary = $derived(followTenant && editing ? editing.tenant_color : ownColor);
 	const ratio = $derived(contrast(primary));
 	const logo = $derived(removeLogo ? null : (localLogo ?? editing?.logo ?? null));
 
 	function edit(b: Schemas['Branding']) {
 		editing = b;
-		primary = b.primary_color;
+		followTenant = !b.own_color;
+		ownColor = b.primary_color;
 		secondary = b.secondary_color;
 		file = null;
 		removeLogo = false;
@@ -80,7 +84,10 @@
 		const path = `/legal-entities/${editing!.legal_entity_id}/branding`;
 		await api(path, {
 			method: 'PUT',
-			body: { primary_color: primary, secondary_color: secondary } satisfies Schemas['ColorsInput']
+			body: {
+				primary_color: followTenant ? null : ownColor,
+				secondary_color: secondary
+			} satisfies Schemas['ColorsInput']
 		});
 		if (file) await api(`${path}/logo`, { method: 'PUT', body: file });
 		else if (removeLogo) await api(`${path}/logo`, { method: 'DELETE' });
@@ -188,6 +195,12 @@
 				{/each}
 			</div>
 		</Field.FieldSet>
+		<SwitchField
+			id="brand-follow"
+			label={m.brand_follow()}
+			description={m.brand_follow_hint()}
+			bind:checked={followTenant}
+		/>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field data-invalid={ratio < 3 ? true : undefined}>
 				<Field.FieldLabel for="brand-primary">{m.brand_primary()}</Field.FieldLabel>
@@ -196,13 +209,15 @@
 						type="color"
 						class="w-12 p-1"
 						aria-label={m.brand_primary()}
-						bind:value={primary}
+						disabled={followTenant}
+						bind:value={() => primary, (v) => (ownColor = v)}
 					/>
 					<Input
 						id="brand-primary"
 						class="font-mono"
 						aria-invalid={ratio < 3 ? true : undefined}
-						bind:value={primary}
+						disabled={followTenant}
+						bind:value={() => primary, (v) => (ownColor = v)}
 					/>
 				</div>
 				<Field.FieldDescription>

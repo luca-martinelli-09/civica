@@ -49277,6 +49277,8 @@
           "legal_entity_id",
           "name",
           "primary_color",
+          "own_color",
+          "tenant_color",
           "secondary_color",
           "primary_contrast",
           "text_on_primary"
@@ -49296,6 +49298,10 @@
           "name": {
             "type": "string"
           },
+          "own_color": {
+            "type": "boolean",
+            "description": "L'entità ha un colore suo."
+          },
           "president_signature": {
             "type": [
               "string",
@@ -49304,7 +49310,8 @@
             "description": "Firme del presidente e del segretario come `data:` URL, se ci sono."
           },
           "primary_color": {
-            "type": "string"
+            "type": "string",
+            "description": "Il colore in uso: quello dell'entità, o `tenant_color` finché non ne ha uno suo."
           },
           "primary_contrast": {
             "type": "number",
@@ -49319,6 +49326,10 @@
               "string",
               "null"
             ]
+          },
+          "tenant_color": {
+            "type": "string",
+            "description": "Il colore scelto dall'ente per le pagine, scurito se serve sulla carta bianca; inchiostro\nfinché l'ente tiene quello di serie."
           },
           "text_on_primary": {
             "type": "string",
@@ -51102,13 +51113,15 @@
       "ColorsInput": {
         "type": "object",
         "required": [
-          "primary_color",
           "secondary_color"
         ],
         "properties": {
           "primary_color": {
-            "type": "string",
-            "description": "`#rrggbb`."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`#rrggbb`; assente = segue il colore dell'ente."
           },
           "secondary_color": {
             "type": "string"

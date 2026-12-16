@@ -10,6 +10,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::branding::{INK, MIN_CONTRAST, contrast, logo_url, rgb};
+use crate::actions::site_theme;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::Branding as Saved;
@@ -24,7 +25,13 @@ pub struct Branding {
     /// Firme del presidente e del segretario come `data:` URL, se ci sono.
     pub president_signature: Option<String>,
     pub secretary_signature: Option<String>,
+    /// Il colore in uso: quello dell'entità, o `tenant_color` finché non ne ha uno suo.
     pub primary_color: String,
+    /// L'entità ha un colore suo.
+    pub own_color: bool,
+    /// Il colore scelto dall'ente per le pagine, scurito se serve sulla carta bianca; inchiostro
+    /// finché l'ente tiene quello di serie.
+    pub tenant_color: String,
     pub secondary_color: String,
     /// Contrasto del colore principale sulla carta bianca (almeno 3).
     pub primary_contrast: f64,
@@ -36,8 +43,8 @@ pub struct Branding {
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct ColorsInput {
-    /// `#rrggbb`.
-    pub primary_color: String,
+    /// `#rrggbb`; assente = segue il colore dell'ente.
+    pub primary_color: Option<String>,
     pub secondary_color: String,
 }
 
@@ -72,9 +79,11 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Branding
         .order_by(LegalEntity::name)
         .get()
         .await?;
+    let tenant_color = site_theme::paper_color(current.tenant.id).await?;
     let mut out = Vec::with_capacity(entities.len());
     for e in entities {
         let b = e.branding.as_ref();
+        let own = b.and_then(|b| b.own_color());
         out.push(with_contrast(Branding {
             legal_entity_id: e.id,
             logo: image_url(b.and_then(|b| b.logo_sha256.clone())).await?,
@@ -82,7 +91,9 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Branding
                 .await?,
             secretary_signature: image_url(b.and_then(|b| b.secretary_signature_sha256.clone()))
                 .await?,
-            primary_color: b.map_or(INK.into(), |b| b.primary_color.clone()),
+            primary_color: own.unwrap_or(&tenant_color).to_owned(),
+            own_color: own.is_some(),
+            tenant_color: tenant_color.clone(),
             secondary_color: b.map_or("#6b655c".into(), |b| b.secondary_color.clone()),
             name: e.name,
             primary_contrast: 0.0,
@@ -118,7 +129,9 @@ pub async fn update(
     entity: LegalEntity,
     Valid(c): Valid<ColorsInput>,
 ) -> laravel::Result<NoContent> {
-    let primary = c.primary_color.trim().to_lowercase();
+    let primary = c
+        .primary_color
+        .map_or(INK.into(), |p| p.trim().to_lowercase());
     let secondary = c.secondary_color.trim().to_lowercase();
     if rgb(&primary).is_none() || rgb(&secondary).is_none() {
         return Err(AppError::ColorInvalid.into());

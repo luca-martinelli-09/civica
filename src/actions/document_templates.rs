@@ -418,6 +418,7 @@ pub(crate) async fn context_for(
         .order_by(models::LegalEntity::created_at)
         .first()
         .await?;
+    let color = crate::actions::site_theme::paper_color(tenant.id).await?;
     let org = entity.map(|e| {
         let b = e.branding.as_ref();
         let registrations: Vec<Value> = e
@@ -442,10 +443,14 @@ pub(crate) async fn context_for(
             "logo_sha256": b.and_then(|b| b.logo_sha256.as_deref()),
             "president_signature_sha256": b.and_then(|b| b.president_signature_sha256.as_deref()),
             "secretary_signature_sha256": b.and_then(|b| b.secretary_signature_sha256.as_deref()),
-            "primary_color": b.map_or("#1f1d1a", |b| b.primary_color.as_str()),
+            "primary_color": b.and_then(|b| b.own_color()).unwrap_or(&color),
             "secondary_color": b.map_or("#6b655c", |b| b.secondary_color.as_str()),
             "registrations": registrations,
         })
+    });
+    let org = org.unwrap_or_else(|| {
+        json!({"name": tenant.name, "primary_color": color, "secondary_color": "#6b655c",
+               "registrations": []})
     });
     let person = match person {
         Some(id) => {
@@ -459,7 +464,6 @@ pub(crate) async fn context_for(
                     .await?
                     .ok_or(AppError::NotFound)?;
                 return document_data(
-                    tenant,
                     kind,
                     org,
                     json!({
@@ -489,20 +493,18 @@ pub(crate) async fn context_for(
                        "tax_code": "RSSGLI12P45L781X", "birth_date": "2012-09-05", "street": "Via Roma 1",
                        "postal_code": "37060", "city": "Sona", "province": "VR", "email": null}),
     };
-    document_data(tenant, kind, org, person, verification_code).await
+    document_data(kind, org, person, verification_code).await
 }
 
 async fn document_data(
-    tenant: &crate::tenancy::Tenant,
     kind: &str,
-    org: Option<Value>,
+    org: Value,
     person: Value,
     verification_code: &str,
 ) -> Result<Value, AppError> {
     let today = crate::tenancy::today().await?;
     let mut data = json!({
-        "org": org.unwrap_or_else(|| json!({"name": tenant.name, "primary_color": "#1f1d1a",
-                                            "secondary_color": "#6b655c", "registrations": []})),
+        "org": org,
         "person": person,
         "today": today.to_string(),
         "document": {"verification_code": verification_code},
