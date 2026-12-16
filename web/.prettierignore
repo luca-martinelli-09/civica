@@ -10,3 +10,8 @@ bun.lockb
 
 # Generati dal contratto OpenAPI (npm run gen:api)
 /src/lib/api/
+
+# Generati da inlang
+/project.inlang/.lix/
+/project.inlang/.meta.json
+/project.inlang/README.md
