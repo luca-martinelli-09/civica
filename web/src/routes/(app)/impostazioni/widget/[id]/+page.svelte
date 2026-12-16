@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ColorPicker from '#lib/components/app/color-picker.svelte';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -141,16 +142,11 @@
 				<div class="grid grid-cols-2 gap-4">
 					<Field.Field>
 						<Field.FieldLabel for="wg-primary">{m.widget_primary()}</Field.FieldLabel>
-						<Input id="wg-primary" type="color" class="h-11 p-1" bind:value={form.style.primary} />
+						<ColorPicker id="wg-primary" bind:value={form.style.primary} />
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="wg-background">{m.widget_background()}</Field.FieldLabel>
-						<Input
-							id="wg-background"
-							type="color"
-							class="h-11 p-1"
-							bind:value={form.style.background}
-						/>
+						<ColorPicker id="wg-background" bind:value={form.style.background} />
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="wg-radius">{m.widget_radius()}</Field.FieldLabel>

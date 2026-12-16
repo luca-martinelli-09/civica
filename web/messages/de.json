@@ -5276,6 +5276,8 @@
 	"theme_palette_rosa": "Rosé",
 	"theme_accent": "Hauptfarbe",
 	"theme_accent_hint": "Schaltflächen, Links und aktive Einträge. Ist die Farbe zu hell oder zu dunkel, wird der Ton automatisch angepasst.",
+	"theme_accent_save": "Farbe speichern",
+	"color_picker": "Farbauswahl",
 	"theme_reset": "Zurück zu den Standardfarben",
 	"theme_icon": "Symbol",
 	"theme_icon_hint": "Erscheint im Browser-Tab und auf dem Telefon, wenn die App installiert wird. Am besten ein quadratisches Bild; ohne Bild steht dort der Anfangsbuchstabe der Organisation.",

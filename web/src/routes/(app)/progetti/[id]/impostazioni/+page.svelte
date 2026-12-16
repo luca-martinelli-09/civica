@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ColorPicker from '#lib/components/app/color-picker.svelte';
 	import { untrack } from 'svelte';
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
@@ -85,12 +86,9 @@
 			<Field.Field>
 				<Field.FieldLabel for="project-color">{m.projects_color()}</Field.FieldLabel>
 				<div class="flex items-center gap-2">
-					<input
+					<ColorPicker
 						id="project-color"
-						type="color"
-						class="h-9 w-14 cursor-pointer rounded-md border bg-transparent p-1"
-						value={color ?? fallback(name)}
-						oninput={(e) => (color = e.currentTarget.value.toLowerCase())}
+						bind:value={() => color ?? fallback(name), (v) => (color = v)}
 					/>
 					{#if color}
 						<Button type="button" variant="ghost" onclick={() => (color = null)}>

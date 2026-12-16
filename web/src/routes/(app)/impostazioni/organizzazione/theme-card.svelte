@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import ColorPicker from '#lib/components/app/color-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import SquareImageInput from '#lib/components/app/square-image-input.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DEFAULT_THEME, PALETTES, tones, type Palette } from '#lib/site-theme.js';
 	import { cn } from '#lib/utils.js';
@@ -24,8 +24,7 @@
 		lavanda: m.theme_palette_lavanda,
 		rosa: m.theme_palette_rosa
 	};
-	const valid = $derived(/^#[0-9a-f]{6}$/i.test(accent));
-	const shades = $derived(tones(valid ? accent : theme.accent));
+	const shades = $derived(tones(accent));
 	const changed = $derived(
 		theme.palette !== DEFAULT_THEME.palette || theme.accent !== DEFAULT_THEME.accent
 	);
@@ -90,38 +89,26 @@
 			{/each}
 		</div>
 	</Field.FieldSet>
-	<Field.Field data-invalid={valid ? undefined : true}>
+	<Field.Field>
 		<Field.FieldLabel for="theme-accent">{m.theme_accent()}</Field.FieldLabel>
-		<div class="flex flex-wrap items-center gap-2">
-			<Input
-				type="color"
-				class="w-12 p-1"
-				aria-label={m.theme_accent()}
-				value={valid ? accent : theme.accent}
-				oninput={(e) => (accent = e.currentTarget.value)}
-			/>
-			<Input
-				id="theme-accent"
-				class="w-28 font-mono"
-				maxlength={7}
-				aria-invalid={valid ? undefined : true}
-				bind:value={accent}
-			/>
-			<!-- come escono i pulsanti nel chiaro e nello scuro -->
-			<span
-				class="rounded-md px-3 py-1.5 text-sm font-medium text-white"
-				style:background={shades.light}>{m.theme_light()}</span
-			>
-			<span
-				class="rounded-md px-3 py-1.5 text-sm font-medium text-[#10100e]"
-				style:background={shades.dark}>{m.theme_dark()}</span
-			>
-			<Button
-				disabled={!valid || accent.toLowerCase() === theme.accent}
-				onclick={() => save(theme.palette, accent)}>{m.save()}</Button
-			>
+		<div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+			<ColorPicker id="theme-accent" bind:value={accent} />
+			<!-- il tono dei pulsanti nel chiaro e nello scuro: campioni, non comandi -->
+			{#each [[m.theme_light(), shades.light], [m.theme_dark(), shades.dark]] as [label, shade] (label)}
+				<span class="flex items-center gap-2 text-sm text-muted-foreground">
+					<span class="size-5 rounded-full border" style:background={shade} aria-hidden="true"
+					></span>
+					{label}
+				</span>
+			{/each}
 		</div>
 		<Field.FieldDescription>{m.theme_accent_hint()}</Field.FieldDescription>
+		{#if accent !== theme.accent}
+			<div class="flex gap-2">
+				<Button onclick={() => save(theme.palette, accent)}>{m.theme_accent_save()}</Button>
+				<Button variant="ghost" onclick={() => (accent = theme.accent)}>{m.cancel()}</Button>
+			</div>
+		{/if}
 	</Field.Field>
 	<Field.FieldSet>
 		<Field.FieldLegend variant="label">{m.theme_icon()}</Field.FieldLegend>

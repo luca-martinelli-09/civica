@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ColorPicker from '#lib/components/app/color-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -204,37 +205,19 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field data-invalid={ratio < 3 ? true : undefined}>
 				<Field.FieldLabel for="brand-primary">{m.brand_primary()}</Field.FieldLabel>
-				<div class="flex gap-2">
-					<Input
-						type="color"
-						class="w-12 p-1"
-						aria-label={m.brand_primary()}
-						disabled={followTenant}
-						bind:value={() => primary, (v) => (ownColor = v)}
-					/>
-					<Input
-						id="brand-primary"
-						class="font-mono"
-						aria-invalid={ratio < 3 ? true : undefined}
-						disabled={followTenant}
-						bind:value={() => primary, (v) => (ownColor = v)}
-					/>
-				</div>
+				<ColorPicker
+					id="brand-primary"
+					aria-invalid={ratio < 3 ? true : undefined}
+					disabled={followTenant}
+					bind:value={() => primary, (v) => (ownColor = v)}
+				/>
 				<Field.FieldDescription>
 					{ratio < 3 ? m.brand_contrast_low() : m.brand_contrast({ ratio })}
 				</Field.FieldDescription>
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="brand-secondary">{m.brand_secondary()}</Field.FieldLabel>
-				<div class="flex gap-2">
-					<Input
-						type="color"
-						class="w-12 p-1"
-						aria-label={m.brand_secondary()}
-						bind:value={secondary}
-					/>
-					<Input id="brand-secondary" class="font-mono" bind:value={secondary} />
-				</div>
+				<ColorPicker id="brand-secondary" bind:value={secondary} />
 			</Field.Field>
 		</div>
 		<Field.FieldSet>

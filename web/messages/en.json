@@ -5276,6 +5276,8 @@
 	"theme_palette_rosa": "Rose",
 	"theme_accent": "Main colour",
 	"theme_accent_hint": "Buttons, links and active items. If it is too light or too dark to read, the shade is adjusted automatically.",
+	"theme_accent_save": "Save the colour",
+	"color_picker": "Colour picker",
 	"theme_reset": "Back to the default colours",
 	"theme_icon": "Icon",
 	"theme_icon_hint": "Shown in the browser tab and on the phone of anyone who installs the app. A square image works best; without one, the organisation's initial is used.",
