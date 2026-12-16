@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::actions::offers::{
     OfferOption, Requirement, check_condition, db_error, options_of, requirements_of, slug_ok,
 };
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, OfferPolicy};
@@ -216,4 +217,22 @@ pub async fn show(
         options,
         requirements,
     }))
+}
+
+/// Elimina un'offerta senza iscrizioni né lezioni, con prezzi, opzioni e calendari. Permesso `offer.manage`.
+#[utoipa::path(delete, path = "/offers/{offer}", tag = "offers", params(("offer" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`offer.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(OfferPolicy::manage, ()).await?;
+    let code = removals::code_of("offer", id).await?;
+    let named = removals::named_in_conditions("person.enrolled_offers", Some(&code)).await?;
+    removals::refuse_if(named, "offer.in_use")?;
+    removals::remove("offer", id, "offer.in_use").await?;
+    Ok(NoContent)
 }

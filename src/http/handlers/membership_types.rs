@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::actions::data::membership_types::{MembershipType, MembershipTypeInput};
 use crate::actions::memberships::{conflict, slug_ok};
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::memberships::Saved;
@@ -100,5 +101,20 @@ pub async fn update(
     save_type(&current, Some(id), &t).await?;
     let today = crate::tenancy::today().await?;
     membership::recompute(None, today, "modifica del tipo di tessera").await?;
+    Ok(NoContent)
+}
+
+/// Elimina un tipo senza soci, domande né periodi. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/membership-types/{membership_type}", tag = "members", params(("membership_type" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`membership_type.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(MembershipPolicy::manage, ()).await?;
+    removals::remove("membership_type", id, "membership_type.in_use").await?;
     Ok(NoContent)
 }

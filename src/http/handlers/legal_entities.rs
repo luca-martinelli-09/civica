@@ -3,9 +3,11 @@
 use crate::http::Valid;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde_json::json;
+use uuid::Uuid;
 
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -224,6 +226,28 @@ pub async fn update(
     .map_err(db_error)?;
     save_registrations(&entity, &e.registrations).await?;
     events::emit("legal_entity.updated", "legal_entity", id, json!({})).await?;
+    Ok(NoContent)
+}
+
+/// Elimina un'entità che non ha ancora dati. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/legal-entities/{legal_entity}", tag = "structure", params(("legal_entity" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`legal_entity.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    removals::refuse_if_linked(
+        "payment_provider_account",
+        "legal_entity_id",
+        id,
+        "legal_entity.in_use",
+    )
+    .await?;
+    removals::remove("legal_entity", id, "legal_entity.in_use").await?;
     Ok(NoContent)
 }
 

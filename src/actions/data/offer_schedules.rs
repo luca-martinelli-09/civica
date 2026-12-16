@@ -1,6 +1,6 @@
 //! Le query di `http::handlers::offer_schedules`.
 
-use chrono::NaiveDateTime;
+use chrono::{DateTime, NaiveDateTime, Utc};
 use laravel::db::{self, col};
 use serde::Serialize;
 use uuid::Uuid;
@@ -64,14 +64,15 @@ pub async fn insert(
     .await
 }
 
-/// Toglie le occorrenze future non registrate del calendario; restituisce i loro id.
-pub async fn delete_future(id: Uuid) -> laravel::Result<Vec<Uuid>> {
+/// Toglie le occorrenze future non registrate del calendario; restituisce i loro id e inizi.
+pub async fn delete_future(id: Uuid) -> laravel::Result<Vec<(Uuid, DateTime<Utc>)>> {
     // SQL: `delete … returning`, le lezioni tolte liberano poi il loro spazio
     crate::sql::query(
-        "delete from occurrence where schedule_id = $1 and starts_at > now() and state is null returning id",
+        "delete from occurrence where schedule_id = $1 and starts_at > (now() at time zone 'utc') and state is null and recorded_at is null
+         returning id, starts_at at time zone 'UTC'",
     )
     .bind(id)
-    .scalar_all()
+    .all()
     .await
 }
 
@@ -81,4 +82,28 @@ pub async fn delete(id: Uuid) -> laravel::Result<u64> {
         .filter(col("id").eq(id))
         .delete()
         .await
+}
+
+/// Modifica il calendario; restituisce la sua offerta, se c'è.
+pub async fn update(
+    id: Uuid,
+    dtstart: NaiveDateTime,
+    duration_minutes: i32,
+    rrule: Option<&str>,
+    space_id: Option<Uuid>,
+    staff_person_id: Option<Uuid>,
+) -> laravel::Result<Option<Uuid>> {
+    // SQL: update con `returning offer_id`
+    crate::sql::query(
+        "update offer_schedule set dtstart = $2, duration_minutes = $3, rrule = $4, space_id = $5, staff_person_id = $6
+         where id = $1 returning offer_id",
+    )
+    .bind(id)
+    .bind(dtstart)
+    .bind(duration_minutes)
+    .bind(rrule)
+    .bind(space_id)
+    .bind(staff_person_id)
+    .scalar_optional()
+    .await
 }

@@ -301,6 +301,13 @@ pub(crate) fn wrap(body: &str) -> String {
     )
 }
 
+/// Uno dei modelli che ogni ente ha dall'inizio, e che `ensure_defaults` rimetterebbe.
+pub(crate) fn is_default(code: &str) -> bool {
+    code == crate::layouts::LETTERHEAD
+        || code == crate::actions::emails::EMAIL_LAYOUT
+        || DEFAULTS.iter().any(|(c, ..)| *c == code)
+}
+
 pub(crate) async fn ensure_defaults() -> Result<(), AppError> {
     crate::layouts::ensure().await?;
     let codes = DEFAULTS.map(|(code, ..)| code);

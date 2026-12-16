@@ -86,6 +86,7 @@ pub mod recoveries;
 pub mod register;
 pub mod relationships;
 pub mod reminders;
+pub mod removals;
 pub mod safeguarding;
 pub mod section_revenue;
 pub mod sent_emails;

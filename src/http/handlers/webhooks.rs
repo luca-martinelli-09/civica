@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::removals;
 use crate::actions::webhooks::{CATALOG, check_target};
 use crate::auth::{CurrentAccount, new_token};
 use crate::error::{AppError, ErrorBody};
@@ -154,5 +155,19 @@ pub async fn update(
     if done == 0 {
         return Err(AppError::NotFound.into());
     }
+    Ok(NoContent)
+}
+
+/// Elimina un webhook, con il registro delle sue consegne. Permesso `webhook.manage`.
+#[utoipa::path(delete, path = "/webhooks/{webhook}", tag = "webhooks", params(("webhook" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(WebhookPolicy::manage, ()).await?;
+    removals::remove("webhook_subscription", id, "in_use").await?;
     Ok(NoContent)
 }

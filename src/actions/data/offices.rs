@@ -1,5 +1,7 @@
 //! Le query di `http::handlers::offices`.
 
+use laravel::db::{self, col};
+use laravel::time::civil::Date;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -21,6 +23,32 @@ pub async fn grant_roles(office: Uuid) -> Result<(), AppError> {
          where o.id = $1",
     )
     .bind(office)
+    .exec()
+    .await?;
+    Ok(())
+}
+
+/// Toglie i ruoli che la carica ha dato.
+pub async fn revoke_roles(office: Uuid) -> laravel::Result<()> {
+    db::table("role_assignment")
+        .filter(col("office_id").eq(office))
+        .delete()
+        .await?;
+    Ok(())
+}
+
+/// Porta i ruoli della carica sulle sue date; uno chiuso a mano prima della fine resta chiuso.
+pub async fn move_roles(office: Uuid, was_until: Option<Date>) -> Result<(), AppError> {
+    // SQL: update con join sulla carica e `is not distinct from`
+    crate::sql::query(
+        "update role_assignment ra set valid_from = o.starts_on,
+                valid_to = coalesce(o.ended_on, o.term_ends_on)
+         from office o
+         where o.tenant_id = ra.tenant_id and o.id = ra.office_id and o.id = $1
+           and ra.valid_to is not distinct from $2",
+    )
+    .bind(office)
+    .bind(was_until.map(crate::support::time::to_naive))
     .exec()
     .await?;
     Ok(())

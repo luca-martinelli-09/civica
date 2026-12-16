@@ -1,6 +1,7 @@
 //! Campi personalizzati (analisi §17.6): l'ente aggiunge "Sa nuotare" o la scheda sanitaria senza
 //! sviluppo. Le classi di riservatezza sono in `actions::custom_fields`.
 
+use crate::actions::removals;
 use crate::http::Query;
 use crate::http::Valid;
 use laravel::http::{Created, Json, NoContent};
@@ -149,4 +150,25 @@ pub async fn update(
     } else {
         Ok(NoContent)
     }
+}
+
+/// Elimina un campo che nessuno ha compilato e nessuna regola usa. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/custom-fields/{custom_field}", tag = "structure", params(("custom_field" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`custom_field.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.require(STRUCTURE_MANAGE).await?;
+    let (key, entity, special) = crate::actions::data::custom_fields::identity(id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let used = crate::actions::data::custom_fields::has_values(&key, &entity, special).await?
+        || removals::named_in_conditions(&format!("custom.{key}"), None).await?;
+    removals::refuse_if(used, "custom_field.in_use")?;
+    removals::remove("custom_field_def", id, "custom_field.in_use").await?;
+    Ok(NoContent)
 }

@@ -13,6 +13,7 @@ use crate::sql::Fetch as _;
 pub struct PersonRelationship {
     pub id: Uuid,
     pub type_name: String,
+    pub section_id: Option<Uuid>,
     pub section_name: Option<String>,
     pub valid_from: NaiveDate,
     pub valid_to: Option<NaiveDate>,
@@ -42,7 +43,7 @@ pub async fn list(person: Uuid, locale: &str) -> laravel::Result<Vec<PersonRelat
     // SQL: nomi dal jsonb i18n di tipo e sezione, in sottoquery correlate
     crate::sql::query_built(&format!(
         "select r.id,
-                (select {NAME} from relationship_type t where t.tenant_id = r.tenant_id and t.id = r.relationship_type_id) as type_name,
+                (select {NAME} from relationship_type t where t.tenant_id = r.tenant_id and t.id = r.relationship_type_id) as type_name, r.section_id,
                 (select {NAME} from section s where s.tenant_id = r.tenant_id and s.id = r.section_id) as section_name,
                 r.valid_from, r.valid_to,
                 coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.first_name || ' ' || g.last_name,
@@ -52,7 +53,7 @@ pub async fn list(person: Uuid, locale: &str) -> laravel::Result<Vec<PersonRelat
                           where c.tenant_id = r.tenant_id and c.relationship_id = r.id), '[]') as guardian_consents,
                 r.note, (r.valid_to is null or r.valid_to >= (now() at time zone 'Europe/Rome')::date) as active, r.custom
          from person_relationship r where r.person_id = $2
-         order by 8 desc, r.valid_from desc"
+         order by active desc, r.valid_from desc"
     ))
     .bind(locale)
     .bind(person)
@@ -76,4 +77,12 @@ pub async fn record_consents(
             .await?;
     }
     Ok(())
+}
+
+/// Se un tutore ha autorizzato il rapporto.
+pub async fn has_consents(relationship: Uuid) -> laravel::Result<bool> {
+    db::table("person_relationship_guardian_consent")
+        .filter(db::col("relationship_id").eq(relationship))
+        .exists()
+        .await
 }

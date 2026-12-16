@@ -1,6 +1,7 @@
 //! Le query di `http::handlers::document_templates`.
 
 use chrono::{DateTime, Utc};
+use laravel::db::{self, col};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -43,4 +44,12 @@ pub async fn latest() -> laravel::Result<Vec<TemplateSummary>> {
     )
     .bind(ISSUABLE).all()
     .await
+}
+
+/// Toglie tutte le versioni di un modello; dice quante.
+pub async fn delete(code: &str) -> laravel::Result<u64> {
+    db::table("document_template")
+        .filter(col("code").eq(code))
+        .delete()
+        .await
 }

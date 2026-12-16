@@ -25,19 +25,19 @@ use crate::http::handlers::{
     co_guardians, coming_of_age, compensation_declarations, compensation_previews, compensations,
     conduct_acceptances, conduct_codes, conduct_pending, config_exports, config_imports,
     config_schema, consent_kinds, consistency_check_people, consistency_checks, contact_channels,
-    contact_logs, contact_points, cost_centers, custom_field_groups, custom_fields, deceased,
-    document_files, document_request_decisions, document_requests, document_template_previews,
-    document_template_versions, document_templates, document_types, document_verifications,
-    documents, domain_verifications, domains, donations, due_installments, dunning_policies,
-    duplicates, email_bounces, email_change_confirmations, email_notice_customizations,
-    email_notices, engagement_compensations, engagement_letter_previews, engagement_letters,
-    engagements, enrollment_acceptances, enrollment_activity, enrollment_approvals,
-    enrollment_assignments, enrollment_attendance, enrollment_choices, enrollment_facets,
-    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
-    enrollment_withdrawal_previews, enrollment_withdrawals, enrollments, estimate_emails,
-    estimate_invoices, estimate_pdfs, estimate_statuses, estimates, expense_attachments,
-    expense_claim_decisions, expense_claims, expenses, export_run_files, export_runs,
-    export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
+    contact_logs, contact_points, cost_centers, custom_field_group_names, custom_field_groups,
+    custom_fields, deceased, document_files, document_request_decisions, document_requests,
+    document_template_previews, document_template_versions, document_templates, document_types,
+    document_verifications, documents, domain_verifications, domains, donations, due_installments,
+    dunning_policies, duplicates, email_bounces, email_change_confirmations,
+    email_notice_customizations, email_notices, engagement_compensations,
+    engagement_letter_previews, engagement_letters, engagements, enrollment_acceptances,
+    enrollment_activity, enrollment_approvals, enrollment_assignments, enrollment_attendance,
+    enrollment_choices, enrollment_facets, enrollment_signatures, enrollment_suspensions,
+    enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, enrollments,
+    estimate_emails, estimate_invoices, estimate_pdfs, estimate_statuses, estimates,
+    expense_attachments, expense_claim_decisions, expense_claims, expenses, export_run_files,
+    export_runs, export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
     family_signup_flows, family_signup_settings, family_signups, fiscal_credit_notes,
     fiscal_document_archives, fiscal_document_emails, fiscal_document_reissues, fiscal_documents,
     fiscal_series, five_per_thousand_statements, fundraising_statements, governance_catalog,
@@ -205,6 +205,7 @@ fn staff_routes() -> Api {
         .routes(routes!(safeguarding::index))
         .routes(routes!(safeguarding_officers::update))
         .routes(routes!(conduct_codes::store))
+        .routes(routes!(conduct_codes::update, conduct_codes::destroy))
         .routes(routes!(conduct_pending::index))
         .routes(routes!(conduct_acceptances::store))
         .routes(routes!(portal_conduct::index))
@@ -221,7 +222,7 @@ fn ledger_routes() -> Api {
     Api::new()
         .routes(routes!(movements::index))
         .routes(routes!(cash_accounts::index, cash_accounts::store))
-        .routes(routes!(cash_accounts::update))
+        .routes(routes!(cash_accounts::update, cash_accounts::destroy))
         .routes(routes!(cash_account_openings::update))
         .routes(routes!(cash_transfers::store))
         .routes(routes!(cash_transfers::destroy))
@@ -236,7 +237,7 @@ fn ledger_routes() -> Api {
             expense_attachments::show
         ))
         .routes(routes!(tags::index, tags::store))
-        .routes(routes!(tags::update))
+        .routes(routes!(tags::update, tags::destroy))
         .routes(routes!(report_lines::index))
         .routes(routes!(cash_statements::index))
         .routes(routes!(cash_statements::show, cash_statements::update))
@@ -253,12 +254,17 @@ fn ledger_routes() -> Api {
             fundraising_statements::update
         ))
         .routes(routes!(cost_centers::index, cost_centers::store))
+        .routes(routes!(cost_centers::update, cost_centers::destroy))
         .routes(routes!(movement_classifications::store))
         .routes(routes!(movement_impacts::store))
         .routes(routes!(movement_edits::update, movement_edits::destroy))
         .routes(routes!(practice_types::index))
         .routes(routes!(practices::index, practices::store))
-        .routes(routes!(practices::show, practices::update))
+        .routes(routes!(
+            practices::show,
+            practices::update,
+            practices::destroy
+        ))
         .routes(routes!(public_transparency::show))
         .routes(routes!(home::show))
         .routes(routes!(home_layout::update))
@@ -291,7 +297,7 @@ fn ledger_routes() -> Api {
         .routes(routes!(query_files::show))
         .routes(routes!(exports::index))
         .routes(routes!(export_templates::store))
-        .routes(routes!(export_templates::update))
+        .routes(routes!(export_templates::update, export_templates::destroy))
         .routes(routes!(export_template_files::show))
         .routes(routes!(export_runs::store))
         .routes(routes!(export_run_files::show))
@@ -322,8 +328,10 @@ fn governance_routes() -> Api {
     Api::new()
         .routes(routes!(governance_catalog::show))
         .routes(routes!(bodies::index, bodies::update))
+        .routes(routes!(bodies::destroy))
         .routes(routes!(body_publications::update))
         .routes(routes!(offices::store))
+        .routes(routes!(offices::update, offices::destroy))
         .routes(routes!(office_endings::store))
         .routes(routes!(office_role_grants::update))
         .routes(routes!(governance_warnings::show))
@@ -352,6 +360,10 @@ fn contact_routes() -> Api {
         ))
         .routes(routes!(organization_relations::index))
         .routes(routes!(organization_relations::store))
+        .routes(routes!(
+            organization_relations::update,
+            organization_relations::destroy
+        ))
         .routes(routes!(organization_relation_endings::store))
 }
 
@@ -359,7 +371,7 @@ fn contact_routes() -> Api {
 fn project_routes() -> Api {
     Api::new()
         .routes(routes!(projects::index, projects::store))
-        .routes(routes!(projects::show, projects::update))
+        .routes(routes!(projects::show, projects::update, projects::destroy))
         .routes(routes!(project_statuses::update))
         .routes(routes!(
             project_images::show,
@@ -385,9 +397,13 @@ fn inventory_routes() -> Api {
         .routes(routes!(asset_categories::index, asset_categories::update))
         .routes(routes!(assets::index, assets::store))
         .routes(routes!(assets::show))
-        .routes(routes!(assets::update))
+        .routes(routes!(assets::update, assets::destroy))
         .routes(routes!(asset_labels::index))
         .routes(routes!(asset_maintenance::store))
+        .routes(routes!(
+            asset_maintenance::update,
+            asset_maintenance::destroy
+        ))
         .routes(routes!(asset_stocks::index, asset_stocks::update))
         .routes(routes!(asset_loans::index, asset_loans::store))
         .routes(routes!(asset_loan_returns::store))
@@ -410,7 +426,11 @@ fn inventory_routes() -> Api {
             inventory_sessions::index,
             inventory_sessions::store
         ))
-        .routes(routes!(inventory_sessions::show))
+        .routes(routes!(
+            inventory_sessions::show,
+            inventory_sessions::update,
+            inventory_sessions::destroy
+        ))
         .routes(routes!(inventory_scans::store))
         .routes(routes!(inventory_session_closures::store))
         .routes(routes!(inventory_session_reports::show))
@@ -554,7 +574,7 @@ fn routes_1() -> Api {
         .routes(routes!(terms::index, terms::update))
         .routes(routes!(resolved_terms::index))
         .routes(routes!(offer_types::index, offer_types::store))
-        .routes(routes!(offer_types::update))
+        .routes(routes!(offer_types::update, offer_types::destroy))
         .routes(routes!(inherited_offer_types::index))
         .routes(routes!(config_exports::show))
         .routes(routes!(config_imports::store))
@@ -566,7 +586,7 @@ fn routes_1() -> Api {
 
 fn routes_2() -> Api {
     Api::new()
-        .routes(routes!(membership_types::update))
+        .routes(routes!(membership_types::update, membership_types::destroy))
         .routes(routes!(membership_status_rules::index))
         .routes(routes!(membership_status_rules::update))
         .routes(routes!(memberships::index, memberships::store))
@@ -612,9 +632,9 @@ fn routes_2() -> Api {
         .routes(routes!(cards::update, cards::destroy))
         .routes(routes!(card_exports::show))
         .routes(routes!(consent_kinds::index, consent_kinds::store))
-        .routes(routes!(consent_kinds::update))
+        .routes(routes!(consent_kinds::update, consent_kinds::destroy))
         .routes(routes!(notices::index, notices::store))
-        .routes(routes!(notices::update))
+        .routes(routes!(notices::update, notices::destroy))
         .routes(routes!(notice_publications::store))
         .routes(routes!(person_consents::index, person_consents::store))
         .routes(routes!(issued_document_signatures::store))
@@ -707,12 +727,12 @@ fn routes_3() -> Api {
         .routes(routes!(widgets::update, widgets::destroy))
         .routes(routes!(public_widgets::show))
         .routes(routes!(spaces::index, spaces::store))
-        .routes(routes!(spaces::update))
+        .routes(routes!(spaces::update, spaces::destroy))
         .routes(routes!(space_closures::store))
-        .routes(routes!(space_closures::destroy))
+        .routes(routes!(space_closures::update, space_closures::destroy))
         .routes(routes!(space_occupations::index))
         .routes(routes!(offer_schedules::index, offer_schedules::store))
-        .routes(routes!(offer_schedules::destroy))
+        .routes(routes!(offer_schedules::update, offer_schedules::destroy))
         .routes(routes!(offer_occurrence_generations::store))
         .routes(routes!(occurrences::index))
         .routes(routes!(occurrence_pages::index))
@@ -722,7 +742,7 @@ fn routes_3() -> Api {
         .routes(routes!(teaching::show))
         .routes(routes!(holidays::index, holidays::store))
         .routes(routes!(national_holidays::store))
-        .routes(routes!(holidays::destroy))
+        .routes(routes!(holidays::update, holidays::destroy))
         .routes(routes!(occurrence_records::update))
         .routes(routes!(occurrence_recoveries::store))
         .routes(routes!(
@@ -744,7 +764,7 @@ fn routes_3() -> Api {
         .routes(routes!(section_revenue_exports::show))
         .routes(routes!(revenue_overview::show))
         .routes(routes!(webhooks::index, webhooks::store))
-        .routes(routes!(webhooks::update))
+        .routes(routes!(webhooks::update, webhooks::destroy))
         .routes(routes!(webhook_tests::store))
         .routes(routes!(sent_emails::index))
         .routes(routes!(sent_emails::show))
@@ -809,7 +829,7 @@ fn routes_4() -> Api {
         .routes(routes!(invoice_draft_pdfs::show))
         .routes(routes!(organization_invoices::index))
         .routes(routes!(estimates::index, estimates::store))
-        .routes(routes!(estimates::update))
+        .routes(routes!(estimates::update, estimates::destroy))
         .routes(routes!(estimate_statuses::store))
         .routes(routes!(estimate_invoices::store))
         .routes(routes!(
@@ -850,7 +870,7 @@ fn routes_4() -> Api {
         .routes(routes!(dunning_policies::show, dunning_policies::update))
         .routes(routes!(offer_dunning_policies::update))
         .routes(routes!(offers::index, offers::store))
-        .routes(routes!(offers::show, offers::update))
+        .routes(routes!(offers::show, offers::update, offers::destroy))
         .routes(routes!(offer_options::update))
         .routes(routes!(offer_requirements::update))
         .routes(routes!(offer_rule_previews::store))
@@ -866,16 +886,20 @@ fn routes_4() -> Api {
         .routes(routes!(enrollment_approvals::store))
         .routes(routes!(enrollment_signatures::store))
         .routes(routes!(standing_groups::index, standing_groups::store))
-        .routes(routes!(standing_groups::update))
+        .routes(routes!(standing_groups::update, standing_groups::destroy))
         .routes(routes!(
             standing_group_members::index,
             standing_group_members::store
+        ))
+        .routes(routes!(
+            standing_group_members::update,
+            standing_group_members::destroy
         ))
         .routes(routes!(person_standing_groups::index))
         .routes(routes!(standing_group_member_changes::store))
         .routes(routes!(standing_group_member_endings::store))
         .routes(routes!(document_types::index, document_types::store))
-        .routes(routes!(document_types::update))
+        .routes(routes!(document_types::update, document_types::destroy))
         .routes(routes!(person_documents::index, person_documents::store))
         .routes(routes!(document_verifications::store))
         .routes(routes!(documents::update, documents::destroy))
@@ -887,7 +911,10 @@ fn routes_4() -> Api {
             consistency_checks::index,
             consistency_checks::store
         ))
-        .routes(routes!(consistency_checks::update))
+        .routes(routes!(
+            consistency_checks::update,
+            consistency_checks::destroy
+        ))
         .routes(routes!(consistency_check_people::index))
         .routes(routes!(person_checks::index))
         .routes(routes!(person_summaries::show))
@@ -902,7 +929,10 @@ fn routes_4() -> Api {
 
 fn routes_5() -> Api {
     Api::new()
-        .routes(routes!(document_templates::show))
+        .routes(routes!(
+            document_templates::show,
+            document_templates::destroy
+        ))
         .routes(routes!(document_template_versions::store))
         .routes(routes!(document_template_previews::store))
         .routes(routes!(
@@ -915,26 +945,29 @@ fn routes_5() -> Api {
         .routes(routes!(issued_document_pdfs::show))
         .routes(routes!(issued_document_previews::show))
         .routes(routes!(option_lists::index, option_lists::store))
-        .routes(routes!(option_lists::update))
+        .routes(routes!(option_lists::update, option_lists::destroy))
         .routes(routes!(custom_fields::index, custom_fields::store))
-        .routes(routes!(custom_fields::update))
+        .routes(routes!(custom_fields::update, custom_fields::destroy))
         .routes(routes!(custom_field_groups::store))
         .routes(routes!(custom_field_groups::update))
+        .routes(routes!(custom_field_groups::destroy))
+        .routes(routes!(custom_field_group_names::update))
         .routes(routes!(
             person_custom_values::show,
             person_custom_values::update
         ))
         .routes(routes!(legal_entities::store))
-        .routes(routes!(legal_entities::update))
+        .routes(routes!(legal_entities::update, legal_entities::destroy))
         .routes(routes!(receipt_counters::update))
         .routes(routes!(invoice_counters::update))
         .routes(routes!(unit_types::store))
+        .routes(routes!(unit_types::update, unit_types::destroy))
         .routes(routes!(units::index, units::store))
-        .routes(routes!(units::update))
+        .routes(routes!(units::update, units::destroy))
         .routes(routes!(seasons::index, seasons::store))
-        .routes(routes!(seasons::update))
+        .routes(routes!(seasons::update, seasons::destroy))
         .routes(routes!(roles::index, roles::store))
-        .routes(routes!(roles::show, roles::update))
+        .routes(routes!(roles::show, roles::update, roles::destroy))
         .routes(routes!(person_access::show))
         .routes(routes!(role_assignments::store))
         .routes(routes!(role_assignment_endings::store))
@@ -942,16 +975,25 @@ fn routes_5() -> Api {
             relationship_types::index,
             relationship_types::store
         ))
-        .routes(routes!(relationship_types::update))
+        .routes(routes!(
+            relationship_types::update,
+            relationship_types::destroy
+        ))
         .routes(routes!(person_relationships::index))
         .routes(routes!(person_relationships::store))
+        .routes(routes!(
+            person_relationships::update,
+            person_relationships::destroy
+        ))
         .routes(routes!(person_relationship_endings::store))
         .routes(routes!(person_relationship_customs::update))
         .routes(routes!(organizations::index, organizations::store))
         .routes(routes!(organizations::update, organizations::destroy))
         .routes(routes!(relation_types::index, relation_types::store))
+        .routes(routes!(relation_types::update, relation_types::destroy))
         .routes(routes!(person_relations::index))
         .routes(routes!(person_relations::store))
+        .routes(routes!(person_relations::update, person_relations::destroy))
         .routes(routes!(person_relation_endings::store))
         .routes(routes!(guardianships::index))
         .routes(routes!(guardianships::store))

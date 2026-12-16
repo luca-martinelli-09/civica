@@ -4,12 +4,13 @@
 //! se si vuole, ubicazione e condizione dei cambiati si aggiornano. Il verbale si scarica.
 //! Permesso `inventory.manage`.
 
+use crate::actions::removals;
 use crate::http::Valid;
-use laravel::http::{Created, Json};
+use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
-use laravel::model::create;
+use laravel::model::{create, update as save};
 
 use crate::actions::inventory::invalid;
 use crate::auth::CurrentAccount;
@@ -73,4 +74,48 @@ pub async fn show(
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let d = detail_of(id).await?;
     Ok(Json(d))
+}
+
+/// Modifica un giro ancora aperto. Permesso `inventory.manage`.
+#[utoipa::path(put, path = "/inventory-sessions/{inventory_session}", tag = "inventory", params(("inventory_session" = Uuid, Path)),
+    request_body = SessionInput, security(("session" = [])),
+    responses((status = 204, description = "Salvato"), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "`inventory_session.in_use`")))]
+pub async fn update(
+    current: CurrentAccount,
+    mut session: InventorySession,
+    Valid(s): Valid<SessionInput>,
+) -> laravel::Result<NoContent> {
+    if s.location.trim().is_empty() {
+        return Err(invalid("ubicazione").into());
+    }
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    removals::refuse_if(session.closed_at.is_some(), "inventory_session.in_use")?;
+    save!(session {
+        location: s.location.trim(),
+        note: s
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned),
+    })
+    .await?;
+    Ok(NoContent)
+}
+
+/// Elimina un giro ancora aperto, con le sue letture; uno chiuso è un verbale e resta. Permesso
+/// `inventory.manage`.
+#[utoipa::path(delete, path = "/inventory-sessions/{inventory_session}", tag = "inventory", params(("inventory_session" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "`inventory_session.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    session: InventorySession,
+) -> laravel::Result<NoContent> {
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    removals::refuse_if(session.closed_at.is_some(), "inventory_session.in_use")?;
+    session.delete().await?;
+    Ok(NoContent)
 }

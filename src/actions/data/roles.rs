@@ -157,3 +157,15 @@ pub async fn set_permissions(role: Uuid, permissions: &[String]) -> Result<(), A
     }
     Ok(())
 }
+
+/// Se un campo personalizzato si fa leggere dal ruolo o una carica lo concede: lo nominano per chiave.
+pub async fn named(key: &str) -> laravel::Result<bool> {
+    // SQL: la chiave dentro array jsonb
+    crate::sql::query(
+        "select exists (select 1 from custom_field_def where read_roles @> to_jsonb(array[$1::text]))
+             or exists (select 1 from option_item where attrs -> 'grants_roles' @> to_jsonb(array[$1::text]))",
+    )
+    .bind(key.to_owned())
+    .scalar_one()
+    .await
+}

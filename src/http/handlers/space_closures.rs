@@ -74,3 +74,31 @@ pub async fn destroy(
     }
     Ok(NoContent)
 }
+
+/// Modifica periodo e motivo di una chiusura; lo spazio resta quello. Permesso `structure.manage`.
+#[utoipa::path(put, path = "/space-closures/{space_closure}", tag = "structure", params(("space_closure" = Uuid, Path)),
+    request_body = ClosureInput, security(("session" = [])),
+    responses((status = 204, description = "Salvata"),
+              (status = 400, body = ErrorBody, description = "`space.invalid`"), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "`space.busy`")))]
+pub async fn update(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(c): Valid<ClosureInput>,
+) -> laravel::Result<NoContent> {
+    if c.reason.trim().is_empty() {
+        return Err(AppError::SpaceInvalid("motivo della chiusura".into()).into());
+    }
+    current.authorize(SpacePolicy::manage, ()).await?;
+    let (starts_at, ends_at) = (to_utc(c.starts_at), to_utc(c.ends_at));
+    if ends_at <= starts_at {
+        return Err(AppError::SpaceInvalid("la fine viene dopo l'inizio".into()).into());
+    }
+    let space =
+        crate::actions::data::space_closures::update(id, starts_at, ends_at, c.reason.trim())
+            .await?
+            .ok_or(AppError::NotFound)?;
+    release("closure", id).await?;
+    occupy(space, starts_at, ends_at, "closure", id).await?;
+    Ok(NoContent)
+}

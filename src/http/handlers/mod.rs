@@ -87,6 +87,7 @@ pub mod contact_channels;
 pub mod contact_logs;
 pub mod contact_points;
 pub mod cost_centers;
+pub mod custom_field_group_names;
 pub mod custom_field_groups;
 pub mod custom_fields;
 pub mod deceased;

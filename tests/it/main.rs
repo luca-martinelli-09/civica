@@ -38,6 +38,7 @@ mod document_requests;
 mod document_templates;
 mod documents;
 mod domains;
+mod edit_delete;
 mod email_templates;
 mod engagements;
 mod enrollment_attendance;

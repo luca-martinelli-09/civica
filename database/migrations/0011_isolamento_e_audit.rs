@@ -444,9 +444,9 @@ end $$;"#,
     tx.query(
         r#"revoke delete on
     api_key, bank_transaction, booking, checkin_access, conduct_acceptance,
-    conduct_code, document_request, document_template, enrollment_suspension, estimate, loan_request,
+    document_request, enrollment_suspension, loan_request,
     notification_digest, oauth_grant, pass, payout_batch, practice, practice_type,
-    prepaid_account, recovery_credit, safeguarding_officer, safeguarding_report, space,
+    prepaid_account, recovery_credit, safeguarding_officer, safeguarding_report,
     tenant_profile, webhook_delivery
     from app_user;"#,
     )
@@ -467,8 +467,8 @@ end $$;"#,
     // senza modifiche
     tx.query(
         r#"revoke update on
-    absence_notice, booking_participant, holiday, offer_teacher, pass_use,
-    space_closure, space_occupation, widget_origin
+    absence_notice, booking_participant, offer_teacher, pass_use,
+    space_occupation, widget_origin
     from app_user;"#,
     )
     .statement()

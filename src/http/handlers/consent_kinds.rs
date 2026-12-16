@@ -1,6 +1,7 @@
 //! Tipi di consenso dell'ente: i cinque di sempre (rinominabili, archiviabili) e quelli aggiunti.
 //! Non si cancellano: un tipo che non si chiede più si archivia.
 
+use crate::actions::removals;
 use crate::http::Valid;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
@@ -108,6 +109,25 @@ pub async fn update(
     )
     .await?;
     if touched == 0 {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
+}
+
+/// Elimina un tipo dell'ente senza informative; i cinque di sempre no. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/consent-kinds/{code}", tag = "persons", params(("code" = String, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`consent_kind.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(code): Params<String>,
+) -> laravel::Result<NoContent> {
+    current.authorize(NoticePolicy::create, ()).await?;
+    let used = is_builtin(&code) || crate::actions::data::consent_kinds::has_notices(&code).await?;
+    removals::refuse_if(used, "consent_kind.in_use")?;
+    if crate::actions::data::consent_kinds::delete(&code).await? == 0 {
         return Err(AppError::NotFound.into());
     }
     Ok(NoContent)

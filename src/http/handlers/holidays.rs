@@ -6,7 +6,7 @@ use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::db;
 use laravel::http::{Created, Json, NoContent};
-use laravel::model::create;
+use laravel::model::{create, update as save};
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
@@ -82,6 +82,18 @@ pub struct HolidayInput {
     pub name: String,
 }
 
+/// L'ultimo giorno e il nome, controllati.
+fn check(h: &HolidayInput) -> Result<(laravel::time::civil::Date, &str), AppError> {
+    let ends_on = h.ends_on.unwrap_or(h.starts_on);
+    let name = h.name.trim();
+    if ends_on < h.starts_on || name.is_empty() || name.chars().count() > 120 {
+        return Err(AppError::OccurrenceInvalid(
+            "periodo e nome della festività".into(),
+        ));
+    }
+    Ok((ends_on, name))
+}
+
 /// Nuova festività o chiusura (es. vacanze di Natale): le lezioni già nel registro in quei giorni
 /// diventano «Festività». Permesso `structure.manage`.
 #[utoipa::path(post, path = "/holidays", tag = "register", request_body = HolidayInput, security(("session" = [])),
@@ -90,11 +102,7 @@ pub async fn store(
     current: CurrentAccount,
     Valid(h): Valid<HolidayInput>,
 ) -> laravel::Result<Created<Saved>> {
-    let ends_on = h.ends_on.unwrap_or(h.starts_on);
-    let name = h.name.trim();
-    if ends_on < h.starts_on || name.is_empty() || name.chars().count() > 120 {
-        return Err(AppError::OccurrenceInvalid("periodo e nome della festività".into()).into());
-    }
+    let (ends_on, name) = check(&h)?;
     current.authorize(HolidayPolicy::manage, ()).await?;
     let id = create!(models::Holiday {
         starts_on: h.starts_on,
@@ -105,6 +113,30 @@ pub async fn store(
     .id;
     apply(None).await?;
     Ok(Created(Saved { id }))
+}
+
+/// Modifica una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare,
+/// quelle nei giorni nuovi diventano «Festività». Permesso `structure.manage`.
+#[utoipa::path(put, path = "/holidays/{holiday}", tag = "register", params(("holiday" = Uuid, Path)),
+    request_body = HolidayInput, security(("session" = [])),
+    responses((status = 204, description = "Salvata"),
+              (status = 400, body = ErrorBody, description = "`occurrence.invalid`"), (status = 404, body = ErrorBody)))]
+pub async fn update(
+    current: CurrentAccount,
+    mut holiday: models::Holiday,
+    Valid(h): Valid<HolidayInput>,
+) -> laravel::Result<NoContent> {
+    let (ends_on, name) = check(&h)?;
+    current.authorize(HolidayPolicy::manage, ()).await?;
+    crate::actions::data::holidays::release(holiday.id).await?;
+    save!(holiday {
+        starts_on: h.starts_on,
+        ends_on,
+        name,
+    })
+    .await?;
+    apply(None).await?;
+    Ok(NoContent)
 }
 
 /// Toglie una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare.

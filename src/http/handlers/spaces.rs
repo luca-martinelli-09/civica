@@ -9,6 +9,7 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::actions::removals;
 use crate::actions::spaces::within;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -121,5 +122,23 @@ pub async fn update(
     if done == 0 {
         return Err(AppError::NotFound.into());
     }
+    Ok(NoContent)
+}
+
+/// Elimina uno spazio mai usato, con i suoi orari e le sue tariffe. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/spaces/{space}", tag = "structure", params(("space" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`space.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(SpacePolicy::manage, ()).await?;
+    // gli ingressi registrati andrebbero via con la lista, a cascata
+    let entered = crate::actions::data::spaces::has_checkins(id).await?;
+    removals::refuse_if(entered, "space.in_use")?;
+    removals::remove("space", id, "space.in_use").await?;
     Ok(NoContent)
 }

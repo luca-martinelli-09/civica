@@ -3,15 +3,16 @@
 
 use crate::http::Valid;
 use chrono::{Datelike, NaiveDate};
-use laravel::http::{Created, Json};
-use laravel::model::create;
-use laravel::prelude::Authorizable as _;
+use laravel::http::{Created, Json, NoContent};
+use laravel::model::{create, update as save};
+use laravel::prelude::{Authorizable as _, Params};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::actions::custom_fields;
 use crate::actions::data::person_relationships::PersonRelationship;
 use crate::actions::relationships::ENTITY;
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -184,6 +185,87 @@ pub async fn store(
     )
     .await?;
     Ok(Created(RelationshipSaved { id }))
+}
+
+/// Elimina un rapporto inserito per errore, con le autorizzazioni dei tutori; per uno finito c'è la chiusura. Permesso `person.write`.
+#[utoipa::path(delete, path = "/person-relationships/{person_relationship}", tag = "persons", params(("person_relationship" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current
+        .authorize(PersonRelationshipPolicy::update, ())
+        .await?;
+    removals::remove("person_relationship", id, "in_use").await?;
+    Ok(NoContent)
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct RelationshipChange {
+    pub section_id: Option<Uuid>,
+    #[schema(value_type = NaiveDate)]
+    pub valid_from: laravel::time::civil::Date,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub valid_to: Option<laravel::time::civil::Date>,
+    pub note: Option<String>,
+}
+
+/// Corregge sezione, date e nota di un rapporto; tipo e autorizzazioni dei tutori no: si elimina e
+/// si rifà. L'età minima vale anche alla nuova data d'inizio. Permesso `person.write`.
+#[utoipa::path(put, path = "/person-relationships/{person_relationship}", tag = "persons", params(("person_relationship" = Uuid, Path)),
+    request_body = RelationshipChange, security(("session" = [])),
+    responses((status = 204, description = "Salvato"),
+              (status = 400, body = ErrorBody, description = "`relationship.too_young`, `relationship.guardian_consent_required`, `structure.dates_invalid`"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn update(
+    current: CurrentAccount,
+    mut relationship: models::PersonRelationship,
+    Valid(r): Valid<RelationshipChange>,
+) -> laravel::Result<NoContent> {
+    if r.valid_to.is_some_and(|to| to < r.valid_from) {
+        return Err(AppError::DatesInvalid.into());
+    }
+    current
+        .authorize(PersonRelationshipPolicy::update, ())
+        .await?;
+    // solo un inizio anticipato può togliere i requisiti già controllati
+    if r.valid_from < relationship.valid_from {
+        let kind =
+            models::RelationshipType::find_or_fail(relationship.relationship_type_id).await?;
+        let birth = models::Person::find_or_fail(relationship.person_id)
+            .await?
+            .birth_date;
+        let age = birth.map(|b| age_on(to_naive(b), to_naive(r.valid_from)));
+        let under = |limit: Option<i16>| {
+            limit.is_some_and(|limit| age.is_none_or(|age| age < i32::from(limit)))
+        };
+        if under(kind.min_age) {
+            return Err(AppError::TooYoung.into());
+        }
+        if under(kind.guardian_consent_under)
+            && !crate::actions::data::person_relationships::has_consents(relationship.id).await?
+        {
+            return Err(AppError::GuardianConsentRequired.into());
+        }
+    }
+    let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
+    save!(relationship {
+        section_id: r.section_id,
+        valid_from: r.valid_from,
+        valid_to: r.valid_to,
+        note: note.map(str::to_owned),
+    })
+    .await
+    .map_err(|e| match laravel::db::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
+    })?;
+    Ok(NoContent)
 }
 
 #[cfg(test)]

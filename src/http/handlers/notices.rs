@@ -110,3 +110,22 @@ pub async fn update(
     .await?;
     Ok(NoContent)
 }
+
+/// Elimina un'informativa ancora in bozza: una pubblicata resta, con i suoi consensi. Permesso
+/// `structure.manage`.
+#[utoipa::path(delete, path = "/notices/{notice}", tag = "persons", params(("notice" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminata"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`notice.published`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    notice: models::Notice,
+) -> laravel::Result<NoContent> {
+    current.authorize(NoticePolicy::update, &notice).await?;
+    if notice.published_at.is_some() {
+        return Err(AppError::NoticePublished.into());
+    }
+    notice.delete().await?;
+    Ok(NoContent)
+}

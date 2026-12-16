@@ -7,7 +7,7 @@ use crate::http::Valid;
 use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::actions::offer_types::{
     AttendanceState, OccurrencePolicy, OccurrenceState, default_attendance, default_occurrence,
 };
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
@@ -309,5 +310,23 @@ pub async fn update(
         })
         .await
         .map_err(code_taken)?;
+    Ok(NoContent)
+}
+
+/// Elimina un tipo senza offerte, con i suoi requisiti. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/offer-types/{offer_type}", tag = "structure", params(("offer_type" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`offer_type.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(OfferTypePolicy::manage, ()).await?;
+    let code = removals::code_of("offer_type", id).await?;
+    let named = removals::named_in_conditions("person.enrolled_offer_types", Some(&code)).await?;
+    removals::refuse_if(named, "offer_type.in_use")?;
+    removals::remove("offer_type", id, "offer_type.in_use").await?;
     Ok(NoContent)
 }

@@ -10,6 +10,7 @@ use uuid::Uuid;
 use laravel::db;
 
 use crate::actions::ledger::invalid;
+use crate::actions::removals;
 use crate::actions::statement_lines::parse;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -103,5 +104,21 @@ pub async fn update(
     })
     .await
     .map_err(|_| invalid("c'è già un tag con questo nome"))?;
+    Ok(NoContent)
+}
+
+/// Elimina un tag che non è su nessun movimento. Permesso `ledger.manage`.
+#[utoipa::path(delete, path = "/tags/{tag}", tag = "ledger", params(("tag" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`tag.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    removals::refuse_if_linked("tag_link", "tag_id", id, "tag.in_use").await?;
+    removals::remove("tag", id, "tag.in_use").await?;
     Ok(NoContent)
 }

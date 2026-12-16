@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::actions::data::export_templates as data;
 use crate::actions::data::export_templates::ExportTemplateInput;
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
@@ -105,5 +106,19 @@ pub async fn update(
     if done == 0 {
         return Err(AppError::NotFound.into());
     }
+    Ok(NoContent)
+}
+
+/// Elimina un modello di esportazione, con le sue esecuzioni. Permesso `export.manage`.
+#[utoipa::path(delete, path = "/export-templates/{export_template}", tag = "exports", params(("export_template" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(ExportPolicy::manage, ()).await?;
+    removals::remove("export_template", id, "in_use").await?;
     Ok(NoContent)
 }

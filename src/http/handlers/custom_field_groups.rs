@@ -7,6 +7,7 @@ use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::custom_fields::{db_error, i18n, valid_code};
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::custom_fields::FieldSaved;
@@ -108,5 +109,29 @@ pub async fn update(
         return Err(AppError::CustomValueInvalid.into());
     }
     crate::actions::data::custom_field_groups::set_entity(group, &input.entity).await?;
+    Ok(NoContent)
+}
+
+/// Elimina un gruppo senza campi. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/custom-field-groups/{group}", tag = "structure", params(("group" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`custom_field_group.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current
+        .authorize(CustomFieldGroupPolicy::update, ())
+        .await?;
+    removals::refuse_if_linked(
+        "custom_field_def",
+        "group_id",
+        id,
+        "custom_field_group.in_use",
+    )
+    .await?;
+    removals::remove("custom_field_group", id, "custom_field_group.in_use").await?;
     Ok(NoContent)
 }

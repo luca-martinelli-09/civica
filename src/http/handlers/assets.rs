@@ -2,6 +2,7 @@
 //! e condizione dagli elenchi di opzioni, campi personalizzati, manutenzioni e storico delle
 //! consegne.
 
+use crate::actions::media::{self, Collection};
 use crate::http::Query;
 use crate::http::Valid;
 use axum::http::HeaderMap;
@@ -17,6 +18,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::actions::custom_fields;
 use crate::actions::inventory::{ensure_lists, in_list, invalid};
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
@@ -383,4 +385,21 @@ pub async fn show(
         maintenance,
         loans,
     }))
+}
+
+/// Elimina un bene mai consegnato né inventariato, con manutenzioni e file. Permesso `inventory.manage`.
+#[utoipa::path(delete, path = "/assets/{asset}", tag = "inventory", params(("asset" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`asset.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    removals::refuse_if_linked("asset_maintenance", "asset_id", id, "asset.in_use").await?;
+    removals::remove("asset", id, "asset.in_use").await?;
+    media::clear(Collection::AssetFiles, id).await?;
+    Ok(NoContent)
 }

@@ -6,7 +6,7 @@ use laravel::http::Json;
 use laravel::prelude::Params;
 use uuid::Uuid;
 
-use crate::actions::register::{Generated, Skipped, Source, midnight, place, starts};
+use crate::actions::register::{Generated, generate, midnight};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::Offer;
@@ -38,32 +38,6 @@ pub async fn store(
     let last = o.ends_on.map_or(today + Days::new(90), to_naive);
     let from = midnight(o.starts_on.map_or(today, to_naive));
     let to = midnight(g.until.map_or(last, |until| last.min(to_naive(until))) + Days::new(1));
-    let plans = crate::actions::data::offer_occurrences::plans(offer).await?;
-    let mut out = Generated {
-        created: 0,
-        skipped: vec![],
-    };
-    for (schedule, dtstart, minutes, rule, space, staff) in plans {
-        for start in starts(dtstart, rule.as_deref(), from, to)? {
-            let end = start + chrono::Duration::minutes(minutes.into());
-            // ogni occorrenza nel suo savepoint: una occupata non ferma le altre
-            let made = crate::sql::savepoint(async || {
-                place(offer, Source::Schedule(schedule), start, end, space, staff).await
-            })
-            .await;
-            match made {
-                Ok(true) => out.created += 1,
-                Ok(false) => {}
-                Err(e @ (AppError::SpaceBusy | AppError::StaffBusy)) => {
-                    out.skipped.push(Skipped {
-                        starts_at: start,
-                        reason: e.code().into(),
-                    });
-                }
-                Err(e) => return Err(e.into()),
-            }
-        }
-    }
-    crate::actions::holidays::apply(Some(offer)).await?;
+    let out = generate(offer, None, from, to).await?;
     Ok(Json(out))
 }

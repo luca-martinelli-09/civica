@@ -4,12 +4,13 @@
 use crate::http::Query;
 use crate::http::Valid;
 use chrono::NaiveDate;
-use laravel::http::{Created, Json};
-use laravel::model::create;
+use laravel::http::{Created, Json, NoContent};
+use laravel::model::{create, update as save};
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::data::standing_group_members::GroupMember;
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::standing_groups::{Saved, db_error};
@@ -114,4 +115,70 @@ pub(crate) async fn insert(
         false => db_error(e),
     })?
     .id)
+}
+
+/// Elimina un periodo nel gruppo inserito per errore; per un'uscita c'è la chiusura. Permesso `person.write`.
+#[utoipa::path(delete, path = "/standing-group-members/{standing_group_member}", tag = "structure", params(("standing_group_member" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current
+        .authorize(StandingGroupMembershipPolicy::update, ())
+        .await?;
+    removals::remove("standing_group_membership", id, "in_use").await?;
+    Ok(NoContent)
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct MemberInput {
+    pub position: Option<String>,
+    #[schema(value_type = NaiveDate)]
+    pub valid_from: laravel::time::civil::Date,
+    /// Ultimo giorno nel gruppo; assente = ne fa ancora parte.
+    #[schema(value_type = Option<NaiveDate>)]
+    pub valid_to: Option<laravel::time::civil::Date>,
+}
+
+/// Corregge posizione e date di un periodo nel gruppo; un passaggio vero si registra a parte e
+/// lascia lo storico. Permesso `person.write`.
+#[utoipa::path(put, path = "/standing-group-members/{standing_group_member}", tag = "structure", params(("standing_group_member" = Uuid, Path)),
+    request_body = MemberInput, security(("session" = [])),
+    responses((status = 204, description = "Salvato"),
+              (status = 400, body = ErrorBody, description = "`group.position_invalid`, `structure.dates_invalid`"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`group.already_member`")))]
+pub async fn update(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(input): Valid<MemberInput>,
+) -> laravel::Result<NoContent> {
+    let position = input.position.as_deref().filter(|p| !p.is_empty());
+    current
+        .authorize(StandingGroupMembershipPolicy::update, ())
+        .await?;
+    if input.valid_to.is_some_and(|to| to < input.valid_from) {
+        return Err(AppError::DatesInvalid.into());
+    }
+    let mut membership = Membership::find_or_fail(id).await?;
+    // una posizione tolta dall'elenco resta a chi l'aveva
+    if position != membership.position.as_deref() {
+        check_position(membership.standing_group_id, position).await?;
+    }
+    save!(membership {
+        position,
+        valid_from: input.valid_from,
+        valid_to: input.valid_to,
+    })
+    .await
+    .map_err(|e| match laravel::db::is_unique_violation(&e) {
+        true => AppError::AlreadyInGroup,
+        false => e.into(),
+    })?;
+    Ok(NoContent)
 }

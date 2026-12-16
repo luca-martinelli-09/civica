@@ -2,12 +2,13 @@
 
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::media::{self, Collection};
 use crate::actions::project_avatar::{check_color, check_icon};
+use crate::actions::removals;
 use crate::actions::tasks;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -202,5 +203,22 @@ pub async fn update(
         archived_at: archived_at,
     })
     .await?;
+    Ok(NoContent)
+}
+
+/// Elimina un progetto senza cose da fare. Permesso `project.manage`.
+#[utoipa::path(delete, path = "/projects/{project}", tag = "projects", params(("project" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`project.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(ProjectPolicy::manage, ()).await?;
+    removals::refuse_if_linked("task", "project_id", id, "project.in_use").await?;
+    removals::remove("project", id, "project.in_use").await?;
+    media::clear(Collection::ProjectAvatar, id).await?;
     Ok(NoContent)
 }

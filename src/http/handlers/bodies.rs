@@ -1,11 +1,12 @@
 //! Organi dell'ente con le cariche in corso e lo storico; la pubblicazione nella pagina trasparenza.
 
 use crate::http::Valid;
-use laravel::http::Json;
-use laravel::prelude::Authorizable as _;
+use laravel::http::{Json, NoContent};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::governance::ensure_defaults;
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
@@ -54,4 +55,19 @@ pub async fn update(
     )
     .await?;
     Ok(Json(Saved { id }))
+}
+
+/// Elimina un organo senza cariche, nemmeno passate. Permesso `governance.manage`.
+#[utoipa::path(delete, path = "/bodies/{body}", tag = "governance", params(("body" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`body.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(GovernancePolicy::manage, ()).await?;
+    removals::remove("body", id, "body.in_use").await?;
+    Ok(NoContent)
 }

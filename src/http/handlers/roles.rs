@@ -2,6 +2,7 @@
 //! una sezione, un gruppo, le persone che segue). Le assegnazioni hanno date e, per i ruoli limitati a
 //! una sezione o a un gruppo, quale: una delega temporanea è un'assegnazione con la data di fine.
 
+use crate::actions::removals;
 use crate::http::Valid;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
@@ -188,5 +189,23 @@ pub async fn update(
         json!({"permissions": input.permissions, "reach": input.reach}),
     )
     .await?;
+    Ok(NoContent)
+}
+
+/// Elimina un ruolo mai assegnato; quello di sistema no. Permesso `role.manage`.
+#[utoipa::path(delete, path = "/roles/{role}", tag = "roles", params(("role" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 400, body = ErrorBody, description = "`role.system`"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`role.in_use`")))]
+pub async fn destroy(current: CurrentAccount, role: models::Role) -> laravel::Result<NoContent> {
+    current.authorize(RolePolicy::manage, ()).await?;
+    if role.is_system {
+        return Err(AppError::RoleSystem.into());
+    }
+    removals::refuse_if(data::named(&role.key).await?, "role.in_use")?;
+    removals::remove("role", role.id, "role.in_use").await?;
+    events::emit("role.deleted", "role", role.id, json!({})).await?;
     Ok(NoContent)
 }

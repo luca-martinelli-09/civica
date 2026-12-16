@@ -7,6 +7,7 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::events;
@@ -92,5 +93,20 @@ pub async fn update(
     .await
     .map_err(db_error)?;
     events::emit("unit.updated", "section", id, json!({})).await?;
+    Ok(NoContent)
+}
+
+/// Elimina un'unità senza attività, spazi, beni né persone. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/units/{unit}", tag = "structure", params(("unit" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`unit.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(SectionPolicy::manage, ()).await?;
+    removals::remove("section", id, "unit.in_use").await?;
     Ok(NoContent)
 }

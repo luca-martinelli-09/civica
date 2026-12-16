@@ -5,12 +5,13 @@ use std::collections::HashSet;
 use crate::http::Valid;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{Relation as _, create, update};
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::actions::custom_fields::{db_error, i18n, valid_code};
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::custom_fields::FieldSaved;
@@ -24,6 +25,16 @@ pub struct OptionItem {
     #[serde(default = "crate::support::yes")]
     pub active: bool,
 }
+
+/// Gli elenchi che il gestionale crea e legge per codice.
+const SYSTEM_LISTS: [&str; 6] = [
+    "asset_statuses",
+    "asset_conditions",
+    "loan_kinds",
+    "office_roles",
+    "staff_roles",
+    "contact_channels",
+];
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct OptionList {
@@ -160,5 +171,22 @@ pub async fn update(
     }
     update!(list { name_i18n }).await?;
     save_items(list.id, &locale, &input.items).await?;
+    Ok(NoContent)
+}
+
+/// Elimina un elenco che nessun campo, gruppo o categoria usa; quelli del gestionale restano. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/option-lists/{option_list}", tag = "structure", params(("option_list" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`option_list.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(OptionListPolicy::create, ()).await?;
+    let code = removals::code_of("option_list", id).await?;
+    removals::refuse_if(SYSTEM_LISTS.contains(&code.as_str()), "option_list.in_use")?;
+    removals::remove("option_list", id, "option_list.in_use").await?;
     Ok(NoContent)
 }

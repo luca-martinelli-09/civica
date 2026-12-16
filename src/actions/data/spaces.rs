@@ -34,3 +34,15 @@ pub async fn list(locale: &str) -> laravel::Result<Vec<Space>> {
         .get()
         .await
 }
+
+/// Se una lista d'ingresso dello spazio ha registrato qualcuno.
+pub async fn has_checkins(space: Uuid) -> laravel::Result<bool> {
+    let lists = db::table("checkin_list")
+        .filter(db::col("space_id").eq(space))
+        .pluck::<Uuid>("id")
+        .await?;
+    db::table("checkin")
+        .filter(db::col("checkin_list_id").is_in(lists))
+        .exists()
+        .await
+}

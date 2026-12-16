@@ -2,13 +2,14 @@
 
 use crate::http::Valid;
 use laravel::db;
-use laravel::http::Created;
-use laravel::model::create;
-use laravel::prelude::Authorizable as _;
+use laravel::http::{Created, NoContent};
+use laravel::model::{create, update as save};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::structure::{Saved, db_error, required, valid_code};
@@ -51,4 +52,40 @@ pub async fn store(
     .map_err(db_error)?
     .id;
     Ok(Created(Saved { id }))
+}
+
+/// Elimina un tipo che nessuna unità usa. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/unit-types/{unit_type}", tag = "structure", params(("unit_type" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`unit_type.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    removals::remove("unit_type", id, "unit_type.in_use").await?;
+    Ok(NoContent)
+}
+
+/// Modifica un tipo di unità. Permesso `structure.manage`.
+#[utoipa::path(put, path = "/unit-types/{unit_type}", tag = "structure", params(("unit_type" = Uuid, Path)),
+    request_body = UnitTypeInput, security(("session" = [])),
+    responses((status = 204, description = "Salvato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
+pub async fn update(
+    current: CurrentAccount,
+    mut kind: models::UnitType,
+    Valid(input): Valid<UnitTypeInput>,
+) -> laravel::Result<NoContent> {
+    let (code, name) = (valid_code(&input.code)?, required(&input.name)?);
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    let mut name_i18n = kind.name_i18n.clone();
+    if let Value::Object(names) = &mut name_i18n {
+        names.insert(current.tenant.default_locale.clone(), name.into());
+    }
+    save!(kind { code, name_i18n }).await.map_err(db_error)?;
+    Ok(NoContent)
 }

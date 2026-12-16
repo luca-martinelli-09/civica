@@ -1,5 +1,6 @@
 //! Le query di `http::handlers::consent_kinds`.
 
+use laravel::db::{self, col};
 use serde_json::Value;
 
 use crate::sql::Fetch as _;
@@ -42,5 +43,21 @@ pub async fn save(
         .bind(required)
         .bind(archived)
         .exec()
+        .await
+}
+
+/// Se il tipo ha informative, anche in bozza.
+pub async fn has_notices(code: &str) -> laravel::Result<bool> {
+    db::table("notice")
+        .filter(col("kind").eq(code))
+        .exists()
+        .await
+}
+
+/// Toglie un tipo dell'ente; dice quante righe ha tolto.
+pub async fn delete(code: &str) -> laravel::Result<u64> {
+    db::table("consent_kind")
+        .filter(col("code").eq(code))
+        .delete()
         .await
 }

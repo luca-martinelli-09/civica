@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::actions::data::document_types::{DocumentType, DocumentTypeInput};
 use crate::actions::documents::DocumentSaved;
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
@@ -87,4 +88,22 @@ pub async fn update(
     } else {
         Ok(NoContent)
     }
+}
+
+/// Elimina un tipo senza documenti, che nessuna regola chiede. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/document-types/{document_type}", tag = "persons", params(("document_type" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`document_type.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.require(STRUCTURE_MANAGE).await?;
+    let code = removals::code_of("document_type", id).await?;
+    let named = removals::named_in_conditions("document_type", Some(&code)).await?;
+    removals::refuse_if(named, "document_type.in_use")?;
+    removals::remove("document_type", id, "document_type.in_use").await?;
+    Ok(NoContent)
 }

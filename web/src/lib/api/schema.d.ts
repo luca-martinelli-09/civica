@@ -338,6 +338,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/asset-maintenance/{asset_maintenance}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Modifica una manutenzione; cambiando la prossima revisione il promemoria riparte. Permesso
+         *     `inventory.manage`.
+         */
+        put: operations["asset_maintenance.update"];
+        post?: never;
+        /** Elimina una manutenzione inserita per errore. Permesso `inventory.manage`. */
+        delete: operations["asset_maintenance.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/asset-options": {
         parameters: {
             query?: never;
@@ -409,7 +430,8 @@ export interface paths {
         /** Modifica un bene. Permesso `inventory.manage`. */
         put: operations["assets.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un bene mai consegnato né inventariato, con manutenzioni e file. Permesso `inventory.manage`. */
+        delete: operations["assets.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1057,6 +1079,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bodies/{body}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Elimina un organo senza cariche, nemmeno passate. Permesso `governance.manage`. */
+        delete: operations["bodies.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bodies/{body}/publication": {
         parameters: {
             query?: never;
@@ -1504,7 +1543,8 @@ export interface paths {
         /** Modifica un conto. Permesso `ledger.manage`. */
         put: operations["cash_accounts.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un conto senza movimenti, con i suoi saldi d'apertura. Permesso `ledger.manage`. */
+        delete: operations["cash_accounts.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1851,6 +1891,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conduct-codes/{conduct_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge una versione che nessuno ha ancora accettato; poi se ne pubblica una nuova. Permesso
+         *     `safeguarding.manage`.
+         */
+        put: operations["conduct_codes.update"];
+        post?: never;
+        /** Elimina una versione che nessuno ha accettato: torna in vigore la precedente. Permesso `safeguarding.manage`. */
+        delete: operations["conduct_codes.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conduct-pending": {
         parameters: {
             query?: never;
@@ -1958,7 +2019,8 @@ export interface paths {
          */
         put: operations["consent_kinds.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un tipo dell'ente senza informative; i cinque di sempre no. Permesso `structure.manage`. */
+        delete: operations["consent_kinds.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1993,7 +2055,8 @@ export interface paths {
         /** Modifica un controllo (anche il livello: da avviso a blocco e ritorno). Permesso `structure.manage`. */
         put: operations["consistency_checks.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un controllo. Permesso `structure.manage`. */
+        delete: operations["consistency_checks.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2132,6 +2195,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cost-centers/{cost_center}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifica un centro di costo, anche per chiuderlo o riaprirlo. Permesso `ledger.manage`. */
+        put: operations["cost_centers.update"];
+        post?: never;
+        /** Elimina un centro di costo senza movimenti né rendiconti. Permesso `ledger.manage`. */
+        delete: operations["cost_centers.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/custom-field-groups": {
         parameters: {
             query?: never;
@@ -2144,6 +2225,23 @@ export interface paths {
         /** Nuovo gruppo di campi delle persone (es. "Scheda sanitaria"). Permesso `structure.manage`. */
         post: operations["custom_field_groups.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/custom-field-groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Elimina un gruppo senza campi. Permesso `structure.manage`. */
+        delete: operations["custom_field_groups.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2162,6 +2260,23 @@ export interface paths {
          *     stanno solo sulle persone: un gruppo che ne ha resta delle persone. Permesso `structure.manage`.
          */
         put: operations["custom_field_groups.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/custom-field-groups/{group}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambia il nome di un gruppo di campi. Permesso `structure.manage`. */
+        put: operations["custom_field_group_names.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2204,7 +2319,8 @@ export interface paths {
          */
         put: operations["custom_fields.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un campo che nessuno ha compilato e nessuna regola usa. Permesso `structure.manage`. */
+        delete: operations["custom_fields.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2299,7 +2415,11 @@ export interface paths {
         get: operations["document_templates.show"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Elimina un modello con le sue versioni, se non ha emesso documenti; una notifica per email torna
+         *     al testo di sistema. I modelli di partenza restano. Permesso `template.code`.
+         */
+        delete: operations["document_templates.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2374,7 +2494,8 @@ export interface paths {
         /** Modifica un tipo di documento. Permesso `structure.manage`. */
         put: operations["document_types.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un tipo senza documenti, che nessuna regola chiede. Permesso `structure.manage`. */
+        delete: operations["document_types.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2993,7 +3114,11 @@ export interface paths {
         /** Modifica righe, validità e note di un preventivo aperto. Permesso `payment.record`. */
         put: operations["estimates.update"];
         post?: never;
-        delete?: never;
+        /**
+         * Elimina un preventivo ancora aperto e mai spedito; il suo numero non si riusa. Permesso
+         *     `payment.record`.
+         */
+        delete: operations["estimates.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3237,7 +3362,8 @@ export interface paths {
         /** Modifica un modello di esportazione. Permesso `export.manage`. */
         put: operations["export_templates.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un modello di esportazione, con le sue esecuzioni. Permesso `export.manage`. */
+        delete: operations["export_templates.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3644,7 +3770,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Modifica una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare,
+         *     quelle nei giorni nuovi diventano «Festività». Permesso `structure.manage`.
+         */
+        put: operations["holidays.update"];
         post?: never;
         /**
          * Toglie una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare.
@@ -4004,9 +4134,14 @@ export interface paths {
         };
         /** Il giro: attesi, letti e differenze. Permesso `person.read`. */
         get: operations["inventory_sessions.show"];
-        put?: never;
+        /** Modifica un giro ancora aperto. Permesso `inventory.manage`. */
+        put: operations["inventory_sessions.update"];
         post?: never;
-        delete?: never;
+        /**
+         * Elimina un giro ancora aperto, con le sue letture; uno chiuso è un verbale e resta. Permesso
+         *     `inventory.manage`.
+         */
+        delete: operations["inventory_sessions.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4263,7 +4398,8 @@ export interface paths {
         /** Modifica di un'entità giuridica. Permesso `structure.manage`. */
         put: operations["legal_entities.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un'entità che non ha ancora dati. Permesso `structure.manage`. */
+        delete: operations["legal_entities.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4893,7 +5029,8 @@ export interface paths {
         /** Modifica un tipo di tessera. Permesso `structure.manage`. */
         put: operations["membership_types.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un tipo senza soci, domande né periodi. Permesso `structure.manage`. */
+        delete: operations["membership_types.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5471,7 +5608,11 @@ export interface paths {
          */
         put: operations["notices.update"];
         post?: never;
-        delete?: never;
+        /**
+         * Elimina un'informativa ancora in bozza: una pubblicata resta, con i suoi consensi. Permesso
+         *     `structure.manage`.
+         */
+        delete: operations["notices.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5759,7 +5900,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Modifica un calendario: le occorrenze future non registrate si rifanno con i nuovi orari, fino al
+         *     giorno dell'ultima che c'era; quelle passate o registrate restano. Permesso `offer.manage`.
+         */
+        put: operations["offer_schedules.update"];
         post?: never;
         /**
          * Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.
@@ -5820,7 +5965,8 @@ export interface paths {
         /** Modifica un tipo di offerta; stati assenti = tornano quelli ereditati. Permesso `structure.manage`. */
         put: operations["offer_types.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un tipo senza offerte, con i suoi requisiti. Permesso `structure.manage`. */
+        delete: operations["offer_types.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5873,7 +6019,8 @@ export interface paths {
         /** Modifica un'offerta. Permesso `offer.manage`. */
         put: operations["offers.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un'offerta senza iscrizioni né lezioni, con prezzi, opzioni e calendari. Permesso `offer.manage`. */
+        delete: operations["offers.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6181,6 +6328,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/offices/{office}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge una carica; cambiando persona o carica cambiano anche i ruoli del gestionale che dà.
+         *     Permesso `governance.manage`.
+         */
+        put: operations["offices.update"];
+        post?: never;
+        /**
+         * Elimina una carica inserita per errore, con i ruoli del gestionale che dava; una finita si
+         *     chiude, e una già comunicata al RUNTS resta. Permesso `governance.manage`.
+         */
+        delete: operations["offices.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/offices/{office}/ending": {
         parameters: {
             query?: never;
@@ -6227,7 +6398,8 @@ export interface paths {
         /** Modifica nome e voci di un elenco. Permesso `structure.manage`. */
         put: operations["option_lists.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un elenco che nessun campo, gruppo o categoria usa; quelli del gestionale restano. Permesso `structure.manage`. */
+        delete: operations["option_lists.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6245,6 +6417,27 @@ export interface paths {
         /** Nuova relazione fra due organizzazioni. Permesso `person.write`. */
         post: operations["organization_relations.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization-relations/{organization_relation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge ruolo, date e nota di una relazione; tipo e persone no: si elimina e si rifà. Permesso
+         *     `person.write`.
+         */
+        put: operations["organization_relations.update"];
+        post?: never;
+        /** Elimina una relazione inserita per errore; per una finita c'è la chiusura. Permesso `person.write`. */
+        delete: operations["organization_relations.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6818,6 +7011,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/person-relations/{person_relation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge ruolo, date e nota di una relazione; tipo e persone no: si elimina e si rifà. Permesso
+         *     `person.write`.
+         */
+        put: operations["person_relations.update"];
+        post?: never;
+        /** Elimina una relazione inserita per errore; per una finita c'è la chiusura. Permesso `person.write`. */
+        delete: operations["person_relations.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/person-relations/{person_relation}/ending": {
         parameters: {
             query?: never;
@@ -6847,6 +7061,27 @@ export interface paths {
         /** Apre un rapporto, controllando i requisiti del tipo alla data di inizio. Permesso `person.write`. */
         post: operations["person_relationships.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/person-relationships/{person_relationship}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge sezione, date e nota di un rapporto; tipo e autorizzazioni dei tutori no: si elimina e
+         *     si rifà. L'età minima vale anche alla nuova data d'inizio. Permesso `person.write`.
+         */
+        put: operations["person_relationships.update"];
+        post?: never;
+        /** Elimina un rapporto inserito per errore, con le autorizzazioni dei tutori; per uno finito c'è la chiusura. Permesso `person.write`. */
+        delete: operations["person_relationships.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9149,7 +9384,8 @@ export interface paths {
         /** Modifica una pratica (stato, incasso, pubblicazione). Permesso `practice.manage`. */
         put: operations["practices.update"];
         post?: never;
-        delete?: never;
+        /** Elimina una pratica: sparisce da elenchi e trasparenza. Permesso `practice.manage`. */
+        delete: operations["practices.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9339,7 +9575,8 @@ export interface paths {
         /** Modifica il progetto; `archived` lo archivia o lo riapre. Permesso `project.manage`. */
         put: operations["projects.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un progetto senza cose da fare. Permesso `project.manage`. */
+        delete: operations["projects.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10032,6 +10269,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/relation-types/{relation_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Modifica un tipo di relazione; i due lati si cambiano finché nessuna relazione lo usa. Permesso
+         *     `structure.manage`.
+         */
+        put: operations["relation_types.update"];
+        post?: never;
+        /** Elimina un tipo che nessuna relazione usa. Permesso `structure.manage`. */
+        delete: operations["relation_types.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/relationship-types": {
         parameters: {
             query?: never;
@@ -10061,7 +10319,8 @@ export interface paths {
         /** Modifica un tipo di rapporto. Permesso `structure.manage`. */
         put: operations["relationship_types.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un tipo che nessun rapporto e nessuna regola usa. Permesso `structure.manage`. */
+        delete: operations["relationship_types.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10260,7 +10519,8 @@ export interface paths {
         /** Modifica nome e permessi di un ruolo (non il ruolo di sistema). Permesso `role.manage`. */
         put: operations["roles.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un ruolo mai assegnato; quello di sistema no. Permesso `role.manage`. */
+        delete: operations["roles.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10380,7 +10640,8 @@ export interface paths {
         /** Modifica di una stagione (anche apertura e chiusura). Permesso `structure.manage`. */
         put: operations["seasons.update"];
         post?: never;
-        delete?: never;
+        /** Elimina una stagione senza attività, tessere né quote. Permesso `structure.manage`. */
+        delete: operations["seasons.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10505,7 +10766,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** Modifica periodo e motivo di una chiusura; lo spazio resta quello. Permesso `structure.manage`. */
+        put: operations["space_closures.update"];
         post?: never;
         /** Toglie una chiusura e libera lo spazio. Permesso `structure.manage`. */
         delete: operations["space_closures.destroy"];
@@ -10546,7 +10808,8 @@ export interface paths {
          */
         put: operations["spaces.update"];
         post?: never;
-        delete?: never;
+        /** Elimina uno spazio mai usato, con i suoi orari e le sue tariffe. Permesso `structure.manage`. */
+        delete: operations["spaces.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10786,6 +11049,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/standing-group-members/{standing_group_member}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge posizione e date di un periodo nel gruppo; un passaggio vero si registra a parte e
+         *     lascia lo storico. Permesso `person.write`.
+         */
+        put: operations["standing_group_members.update"];
+        post?: never;
+        /** Elimina un periodo nel gruppo inserito per errore; per un'uscita c'è la chiusura. Permesso `person.write`. */
+        delete: operations["standing_group_members.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/standing-group-members/{standing_group_member}/change": {
         parameters: {
             query?: never;
@@ -10852,7 +11136,8 @@ export interface paths {
         /** Modifica un gruppo stabile. Permesso `structure.manage`. */
         put: operations["standing_groups.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un gruppo in cui non è mai stato nessuno. Permesso `structure.manage`. */
+        delete: operations["standing_groups.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10942,7 +11227,8 @@ export interface paths {
         /** Modifica un tag: nome, colore e voce del rendiconto. Permesso `ledger.manage`. */
         put: operations["tags.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un tag che non è su nessun movimento. Permesso `ledger.manage`. */
+        delete: operations["tags.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11338,6 +11624,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/unit-types/{unit_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifica un tipo di unità. Permesso `structure.manage`. */
+        put: operations["unit_types.update"];
+        post?: never;
+        /** Elimina un tipo che nessuna unità usa. Permesso `structure.manage`. */
+        delete: operations["unit_types.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/units": {
         parameters: {
             query?: never;
@@ -11369,7 +11673,8 @@ export interface paths {
         /** Modifica di un'unità (anche disattivarla). Permesso `structure.manage`. */
         put: operations["units.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un'unità senza attività, spazi, beni né persone. Permesso `structure.manage`. */
+        delete: operations["units.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11496,7 +11801,8 @@ export interface paths {
         /** Modifica un webhook (il segreto resta). Permesso `webhook.manage`. */
         put: operations["webhooks.update"];
         post?: never;
-        delete?: never;
+        /** Elimina un webhook, con il registro delle sue consegne. Permesso `webhook.manage`. */
+        delete: operations["webhooks.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13732,6 +14038,11 @@ export interface components {
             name: string;
         };
         CostCenterInput: {
+            /**
+             * Format: date
+             * @description Da quel giorno non si usa più; assente = aperto.
+             */
+            closed_on?: string | null;
             kind: string;
             name: string;
         };
@@ -15261,6 +15572,10 @@ export interface components {
             /** Format: date */
             valid_to?: string | null;
         };
+        GroupNameInput: {
+            /** @description Nella lingua dell'ente; le altre traduzioni restano. */
+            name: string;
+        };
         GuardianConsent: {
             /** @description Ha dato il consenso dopo l'ultima revoca. */
             given: boolean;
@@ -16361,6 +16676,16 @@ export interface components {
             history: components["schemas"]["HistoryItem"][];
             member: components["schemas"]["Member"];
             periods: components["schemas"]["PaidPeriod"][];
+        };
+        MemberInput: {
+            position?: string | null;
+            /** Format: date */
+            valid_from: string;
+            /**
+             * Format: date
+             * @description Ultimo giorno nel gruppo; assente = ne fa ancora parte.
+             */
+            valid_to?: string | null;
         };
         MembersWidget: {
             /** Format: int64 */
@@ -18588,6 +18913,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             note?: string | null;
+            /** Format: uuid */
+            section_id?: string | null;
             section_name?: string | null;
             type_name: string;
             /** Format: date */
@@ -19631,6 +19958,15 @@ export interface components {
             /** @description Motivo, scritto sulla nota di credito della ricevuta sostituita. */
             reason: string;
         };
+        RelationChange: {
+            note?: string | null;
+            /** @description Ruolo nella relazione (es. "Assessore allo sport"). */
+            role?: string | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+        };
         RelationSaved: {
             /** Format: uuid */
             id: string;
@@ -19656,6 +19992,15 @@ export interface components {
             requires_document?: boolean;
             source?: null | components["schemas"]["RelationTarget"];
             target: components["schemas"]["RelationTarget"];
+        };
+        RelationshipChange: {
+            note?: string | null;
+            /** Format: uuid */
+            section_id?: string | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
         };
         /** @description Un tutore che ha autorizzato il rapporto di un minore, e quando. */
         RelationshipConsent: {
@@ -22310,6 +22655,75 @@ export interface operations {
             };
         };
     };
+    "asset_maintenance.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_maintenance: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaintenanceInput"];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "asset_maintenance.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_maintenance: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "asset_options.index": {
         parameters: {
             query?: never;
@@ -22517,6 +22931,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "assets.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `asset.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23819,6 +24271,44 @@ export interface operations {
             };
         };
     };
+    "bodies.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                body: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `body.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "body_publications.update": {
         parameters: {
             query?: never;
@@ -24835,6 +25325,44 @@ export interface operations {
             };
         };
     };
+    "cash_accounts.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cash_account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `cash_account.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "cash_account_openings.update": {
         parameters: {
             query?: never;
@@ -25522,6 +26050,94 @@ export interface operations {
             };
         };
     };
+    "conduct_codes.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conduct_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConductCodeInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `conduct_code.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "conduct_codes.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conduct_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `conduct_code.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "conduct_pending.index": {
         parameters: {
             query: {
@@ -25736,6 +26352,44 @@ export interface operations {
             };
         };
     };
+    "consent_kinds.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `consent_kind.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "consistency_checks.index": {
         parameters: {
             query?: never;
@@ -25843,6 +26497,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckError"];
+                };
+            };
+        };
+    };
+    "consistency_checks.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consistency_check: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -26202,6 +26885,84 @@ export interface operations {
             };
         };
     };
+    "cost_centers.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cost_center: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostCenterInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "cost_centers.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cost_center: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `cost_center.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "custom_field_groups.store": {
         parameters: {
             query?: never;
@@ -26224,6 +26985,44 @@ export interface operations {
                 };
             };
             /** @description `structure.code_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "custom_field_groups.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `custom_field_group.in_use` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26257,6 +27056,48 @@ export interface operations {
                 content?: never;
             };
             /** @description `custom.value_invalid`: entità non ammessa o gruppo con dati particolari */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "custom_field_group_names.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupNameInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `structure.name_required` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26367,6 +27208,44 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "custom_fields.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                custom_field: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `custom_field.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26595,6 +27474,44 @@ export interface operations {
             };
         };
     };
+    "document_templates.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `document_template.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "template_texts.store": {
         parameters: {
             query?: never;
@@ -26764,6 +27681,44 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "document_types.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `document_type.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28291,6 +29246,43 @@ export interface operations {
             };
         };
     };
+    "estimates.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                estimate: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `estimate.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "estimate_emails.show": {
         parameters: {
             query?: never;
@@ -28928,6 +29920,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "export_templates.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_template: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29669,6 +30690,47 @@ export interface operations {
                 };
                 content: {
                     "text/plain": number;
+                };
+            };
+        };
+    };
+    "holidays.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holiday: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidayInput"];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `occurrence.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -30711,6 +31773,92 @@ export interface operations {
             };
         };
     };
+    "inventory_sessions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inventory_session: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `inventory_session.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "inventory_sessions.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inventory_session: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `inventory_session.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "inventory_session_closures.store": {
         parameters: {
             query?: never;
@@ -31334,6 +32482,44 @@ export interface operations {
                 };
             };
             /** @description `structure.code_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "legal_entities.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `legal_entity.in_use` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -32996,6 +34182,44 @@ export interface operations {
             };
         };
     };
+    "membership_types.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `membership_type.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "memberships.index": {
         parameters: {
             query?: {
@@ -34299,6 +35523,44 @@ export interface operations {
             };
         };
     };
+    "notices.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `notice.published` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "notice_publications.store": {
         parameters: {
             query?: never;
@@ -34864,6 +36126,48 @@ export interface operations {
             };
         };
     };
+    "offer_schedules.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer_schedule: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Generated"];
+                };
+            };
+            /** @description `occurrence.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "offer_schedules.destroy": {
         parameters: {
             query?: never;
@@ -34994,6 +36298,44 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "offer_types.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `offer_type.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35150,6 +36492,44 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "offers.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `offer.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35901,6 +37281,84 @@ export interface operations {
             };
         };
     };
+    "offices.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                office: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficeInput"];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `governance.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "offices.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                office: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `office.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "office_endings.store": {
         parameters: {
             query?: never;
@@ -36025,6 +37483,44 @@ export interface operations {
             };
         };
     };
+    "option_lists.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                option_list: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `option_list.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "organization_relations.store": {
         parameters: {
             query?: never;
@@ -36054,6 +37550,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "organization_relations.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_relation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelationChange"];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `structure.dates_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "organization_relations.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_relation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description `not_found` */
             404: {
@@ -37405,6 +38972,77 @@ export interface operations {
             };
         };
     };
+    "person_relations.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_relation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelationChange"];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `structure.dates_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_relations.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_relation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "person_relation_endings.store": {
         parameters: {
             query?: never;
@@ -37463,6 +39101,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_relationships.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_relationship: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelationshipChange"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `relationship.too_young`, `relationship.guardian_consent_required`, `structure.dates_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_relationships.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_relationship: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description `not_found` */
             404: {
@@ -42687,6 +44396,33 @@ export interface operations {
             };
         };
     };
+    "practices.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                practice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "price_lists.index": {
         parameters: {
             query?: never;
@@ -43162,6 +44898,44 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "projects.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `project.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -44574,6 +46348,86 @@ export interface operations {
             };
         };
     };
+    "relation_types.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                relation_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelationTypeInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `structure.code_taken`, `relation_type.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "relation_types.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                relation_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `relation_type.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "relationship_types.index": {
         parameters: {
             query?: never;
@@ -44658,6 +46512,44 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "relationship_types.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                relationship_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `relationship_type.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -45084,6 +46976,53 @@ export interface operations {
             };
         };
     };
+    "roles.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `role.system` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `role.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "safeguarding.index": {
         parameters: {
             query?: never;
@@ -45304,6 +47243,44 @@ export interface operations {
                 };
             };
             /** @description `structure.code_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "seasons.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                season: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `season.in_use` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45546,6 +47523,56 @@ export interface operations {
             };
         };
     };
+    "space_closures.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_closure: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosureInput"];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `space.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `space.busy` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "space_closures.destroy": {
         parameters: {
             query?: never;
@@ -45664,6 +47691,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "spaces.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `space.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -46059,6 +48124,86 @@ export interface operations {
             };
         };
     };
+    "standing_group_members.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                standing_group_member: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `group.position_invalid`, `structure.dates_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `group.already_member` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "standing_group_members.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                standing_group_member: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "standing_group_member_changes.store": {
         parameters: {
             query?: never;
@@ -46219,6 +48364,44 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "standing_groups.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                standing_group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `standing_group.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -46426,6 +48609,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "tags.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `tag.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -47407,6 +49628,86 @@ export interface operations {
             };
         };
     };
+    "unit_types.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitTypeInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `structure.code_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "unit_types.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `unit_type.in_use` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "units.index": {
         parameters: {
             query?: never;
@@ -47508,6 +49809,44 @@ export interface operations {
                 };
             };
             /** @description `structure.code_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "units.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `unit.in_use` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47765,6 +50104,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "webhooks.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhook: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
             404: {
                 headers: {
                     [name: string]: unknown;

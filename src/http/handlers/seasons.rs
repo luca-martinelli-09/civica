@@ -4,10 +4,11 @@ use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::{Saved, db_error};
@@ -121,5 +122,20 @@ pub async fn update(
     })
     .await
     .map_err(db_error)?;
+    Ok(NoContent)
+}
+
+/// Elimina una stagione senza attività, tessere né quote. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/seasons/{season}", tag = "structure", params(("season" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`season.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(SeasonPolicy::manage, ()).await?;
+    removals::remove("season", id, "season.in_use").await?;
     Ok(NoContent)
 }

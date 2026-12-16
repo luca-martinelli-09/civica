@@ -4,12 +4,13 @@
 use crate::http::Valid;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::actions::data::relationship_types::RelationshipType;
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, RelationshipTypePolicy};
@@ -143,4 +144,24 @@ fn code_taken(e: laravel::Error) -> AppError {
         true => AppError::CodeTaken,
         false => e.into(),
     }
+}
+
+/// Elimina un tipo che nessun rapporto e nessuna regola usa. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/relationship-types/{relationship_type}", tag = "persons", params(("relationship_type" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`relationship_type.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current
+        .authorize(RelationshipTypePolicy::create, ())
+        .await?;
+    let code = removals::code_of("relationship_type", id).await?;
+    let named = removals::named_in_conditions("person.relationships", Some(&code)).await?;
+    removals::refuse_if(named, "relationship_type.in_use")?;
+    removals::remove("relationship_type", id, "relationship_type.in_use").await?;
+    Ok(NoContent)
 }

@@ -2,16 +2,17 @@
 //! nuovo modello e l'anteprima di uno non ancora salvato. Le regole dei modelli sono in
 //! `actions::document_templates`.
 
+use crate::actions::removals;
 use crate::http::Query;
 use crate::http::Valid;
 use chrono::{DateTime, Utc};
-use laravel::http::{Created, Json};
+use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 
 use crate::actions::document_templates::{
     Draft, TemplateField, TemplateVersion, check, check_fields, ensure_defaults, given, insert,
-    template_version, validate,
+    is_default, template_version, validate,
 };
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -167,4 +168,33 @@ pub async fn show(
         versions,
         can_code,
     }))
+}
+
+/// Elimina un modello con le sue versioni, se non ha emesso documenti; una notifica per email torna
+/// al testo di sistema. I modelli di partenza restano. Permesso `template.code`.
+#[utoipa::path(delete, path = "/document-templates/{code}", tag = "documents", params(("code" = String, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`document_template.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(code): Params<String>,
+) -> laravel::Result<NoContent> {
+    current.authorize(DocumentTemplatePolicy::code, ()).await?;
+    let extended = DocumentTemplate::query()
+        .filter(DocumentTemplate::parent_code.eq(&code))
+        .exists()
+        .await?;
+    removals::refuse_if(is_default(&code) || extended, "document_template.in_use")?;
+    let done = crate::actions::data::document_templates::delete(&code)
+        .await
+        .map_err(|e| match laravel::db::is_foreign_key_violation(&e) {
+            true => AppError::InUse("document_template.in_use"),
+            false => e.into(),
+        })?;
+    if done == 0 {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
 }

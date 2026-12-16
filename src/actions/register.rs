@@ -470,6 +470,47 @@ pub(crate) async fn lessons_of(
     Ok(out)
 }
 
+/// Genera in `[from, to)` le occorrenze dei calendari dell'offerta, o di uno solo. Quelle che ci
+/// sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.
+pub(crate) async fn generate(
+    offer: Uuid,
+    only: Option<Uuid>,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Generated, AppError> {
+    let plans = crate::actions::data::offer_occurrences::plans(offer).await?;
+    let mut out = Generated {
+        created: 0,
+        skipped: vec![],
+    };
+    for (schedule, dtstart, minutes, rule, space, staff) in plans {
+        if only.is_some_and(|only| only != schedule) {
+            continue;
+        }
+        for start in starts(dtstart, rule.as_deref(), from, to)? {
+            let end = start + chrono::Duration::minutes(minutes.into());
+            // ogni occorrenza nel suo savepoint: una occupata non ferma le altre
+            let made = crate::sql::savepoint(async || {
+                place(offer, Source::Schedule(schedule), start, end, space, staff).await
+            })
+            .await;
+            match made {
+                Ok(true) => out.created += 1,
+                Ok(false) => {}
+                Err(e @ (AppError::SpaceBusy | AppError::StaffBusy)) => {
+                    out.skipped.push(Skipped {
+                        starts_at: start,
+                        reason: e.code().into(),
+                    });
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    crate::actions::holidays::apply(Some(offer)).await?;
+    Ok(out)
+}
+
 /// `offer.manage`, o l'insegnante del corso che lavora per sé (orari, lezioni dal calendario).
 pub(crate) async fn require_course(
     current: &CurrentAccount,

@@ -5,12 +5,13 @@
 use crate::http::Valid;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::data::standing_groups::StandingGroup;
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, StandingGroupPolicy};
@@ -115,5 +116,23 @@ pub async fn update(
     })
     .await
     .map_err(db_error)?;
+    Ok(NoContent)
+}
+
+/// Elimina un gruppo in cui non è mai stato nessuno. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/standing-groups/{standing_group}", tag = "structure", params(("standing_group" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`standing_group.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(StandingGroupPolicy::create, ()).await?;
+    let code = removals::code_of("standing_group", id).await?;
+    let named = removals::named_in_conditions("person.standing_groups", Some(&code)).await?;
+    removals::refuse_if(named, "standing_group.in_use")?;
+    removals::remove("standing_group", id, "standing_group.in_use").await?;
     Ok(NoContent)
 }

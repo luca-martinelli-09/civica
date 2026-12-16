@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::actions::conditions::{self, ConditionError};
 use crate::actions::data::consistency_checks as data;
 use crate::actions::data::consistency_checks::{Check, CheckInput};
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
@@ -118,4 +119,18 @@ pub async fn update(
         return Err(AppError::NotFound.into());
     }
     Ok(NoContent.into_response())
+}
+
+/// Elimina un controllo. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/consistency-checks/{consistency_check}", tag = "structure", params(("consistency_check" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.require(STRUCTURE_MANAGE).await?;
+    removals::remove("consistency_check", id, "in_use").await?;
+    Ok(NoContent)
 }

@@ -5,9 +5,10 @@
 //! (stessi controlli, XML FatturaPA), collegandola al preventivo. Il PDF si compone con la carta
 //! intestata dell'entità.
 
+use crate::actions::removals;
 use crate::http::Valid;
 use chrono::Datelike;
-use laravel::http::{Created, Json};
+use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use serde_json::json;
 use uuid::Uuid;
@@ -157,4 +158,20 @@ pub async fn update(
     }
     let saved = one(id).await?;
     Ok(Json(saved))
+}
+
+/// Elimina un preventivo ancora aperto e mai spedito; il suo numero non si riusa. Permesso
+/// `payment.record`.
+#[utoipa::path(delete, path = "/estimates/{estimate}", tag = "money", params(("estimate" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "`estimate.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    estimate: models::Estimate,
+) -> laravel::Result<NoContent> {
+    current.authorize(PaymentPolicy::record, ()).await?;
+    removals::refuse_if(estimate.status != "open", "estimate.in_use")?;
+    removals::remove("estimate", estimate.id, "estimate.in_use").await?;
+    Ok(NoContent)
 }

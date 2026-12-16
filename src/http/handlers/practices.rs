@@ -184,3 +184,22 @@ pub async fn update(
     }
     Ok(NoContent)
 }
+
+/// Elimina una pratica: sparisce da elenchi e trasparenza. Permesso `practice.manage`.
+#[utoipa::path(delete, path = "/practices/{practice}", tag = "practices", params(("practice" = Uuid, Path)),
+    security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(PracticePolicy::manage, ()).await?;
+    use models::Practice;
+    let done = update!(Practice::query().filter(Practice::id.eq(id) & Practice::is_kept()) {
+        deleted_at: laravel::now().timestamp(),
+    })
+    .await?;
+    if done == 0 {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
+}

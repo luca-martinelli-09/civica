@@ -98,6 +98,9 @@ pub enum AppError {
     CodeInvalid,
     #[error("codice già usato")]
     CodeTaken,
+    /// Non si elimina ciò che altri dati usano; il codice dice cosa (`season.in_use`…).
+    #[error("usato da altri dati")]
+    InUse(&'static str),
     #[error("nome obbligatorio")]
     NameRequired,
     #[error("codice fiscale dell'ente non valido")]
@@ -518,6 +521,7 @@ impl AppError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::TenantNotFound => "tenant.not_found",
+            Self::InUse(code) => code,
             Self::Unauthenticated => "auth.unauthenticated",
             Self::InvalidCredentials => "auth.invalid_credentials",
             Self::TooManyAttempts => "auth.too_many_attempts",
@@ -883,6 +887,7 @@ impl AppError {
             | Self::PositionInvalid
             | Self::SignatureNotAllowed => StatusCode::BAD_REQUEST,
             Self::ChoiceInUse
+            | Self::InUse(_)
             | Self::OfferClosed
             | Self::OfferFull
             | Self::AlreadyEnrolled

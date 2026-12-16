@@ -9,6 +9,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::ledger::{balances, invalid};
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::LedgerPolicy;
@@ -165,5 +166,20 @@ pub async fn update(
     if done == 0 {
         return Err(AppError::NotFound.into());
     }
+    Ok(NoContent)
+}
+
+/// Elimina un conto senza movimenti, con i suoi saldi d'apertura. Permesso `ledger.manage`.
+#[utoipa::path(delete, path = "/cash-accounts/{cash_account}", tag = "ledger", params(("cash_account" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`cash_account.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    removals::remove("cash_account", id, "cash_account.in_use").await?;
     Ok(NoContent)
 }

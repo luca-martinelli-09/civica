@@ -2,14 +2,15 @@
 //! versi; si chiudono con una data.
 
 use crate::http::Valid;
-use laravel::http::{Created, Json};
-use laravel::model::create;
-use laravel::prelude::Authorizable as _;
+use laravel::http::{Created, Json, NoContent};
+use laravel::model::{create, update as save};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::actions::data::person_relations::PersonRelation;
+use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -118,4 +119,57 @@ pub async fn store(
     )
     .await?;
     Ok(Created(RelationSaved { id }))
+}
+
+/// Elimina una relazione inserita per errore; per una finita c'è la chiusura. Permesso `person.write`.
+#[utoipa::path(delete, path = "/person-relations/{person_relation}", tag = "persons", params(("person_relation" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(PersonRelationPolicy::update, ()).await?;
+    removals::remove("person_relation", id, "in_use").await?;
+    Ok(NoContent)
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct RelationChange {
+    /// Ruolo nella relazione (es. "Assessore allo sport").
+    pub role: Option<String>,
+    #[schema(value_type = NaiveDate)]
+    pub valid_from: laravel::time::civil::Date,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub valid_to: Option<laravel::time::civil::Date>,
+    pub note: Option<String>,
+}
+
+/// Corregge ruolo, date e nota di una relazione; tipo e persone no: si elimina e si rifà. Permesso
+/// `person.write`.
+#[utoipa::path(put, path = "/person-relations/{person_relation}", tag = "persons", params(("person_relation" = Uuid, Path)),
+    request_body = RelationChange, security(("session" = [])),
+    responses((status = 204, description = "Salvata"),
+              (status = 400, body = ErrorBody, description = "`structure.dates_invalid`"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn update(
+    current: CurrentAccount,
+    mut relation: models::PersonRelation,
+    Valid(r): Valid<RelationChange>,
+) -> laravel::Result<NoContent> {
+    if r.valid_to.is_some_and(|to| to < r.valid_from) {
+        return Err(AppError::DatesInvalid.into());
+    }
+    current.authorize(PersonRelationPolicy::update, ()).await?;
+    save!(relation {
+        role: trim(r.role),
+        valid_from: r.valid_from,
+        valid_to: r.valid_to,
+        note: trim(r.note),
+    })
+    .await?;
+    Ok(NoContent)
 }

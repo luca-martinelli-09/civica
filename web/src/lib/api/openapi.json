@@ -1206,6 +1206,104 @@
         ]
       }
     },
+    "/asset-maintenance/{asset_maintenance}": {
+      "put": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Modifica una manutenzione; cambiando la prossima revisione il promemoria riparte. Permesso\n`inventory.manage`.",
+        "operationId": "asset_maintenance.update",
+        "parameters": [
+          {
+            "name": "asset_maintenance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Elimina una manutenzione inserita per errore. Permesso `inventory.manage`.",
+        "operationId": "asset_maintenance.destroy",
+        "parameters": [
+          {
+            "name": "asset_maintenance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/asset-options": {
       "get": {
         "tags": [
@@ -1604,6 +1702,54 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Elimina un bene mai consegnato né inventariato, con manutenzioni e file. Permesso `inventory.manage`.",
+        "operationId": "assets.destroy",
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`asset.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -3578,6 +3724,56 @@
         ]
       }
     },
+    "/bodies/{body}": {
+      "delete": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Elimina un organo senza cariche, nemmeno passate. Permesso `governance.manage`.",
+        "operationId": "bodies.destroy",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`body.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bodies/{body}/publication": {
       "put": {
         "tags": [
@@ -5465,6 +5661,54 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Elimina un conto senza movimenti, con i suoi saldi d'apertura. Permesso `ledger.manage`.",
+        "operationId": "cash_accounts.destroy",
+        "parameters": [
+          {
+            "name": "cash_account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`cash_account.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/cash-accounts/{cash_account}/opening": {
@@ -6593,6 +6837,124 @@
         ]
       }
     },
+    "/conduct-codes/{conduct_code}": {
+      "put": {
+        "tags": [
+          "safeguarding"
+        ],
+        "summary": "Corregge una versione che nessuno ha ancora accettato; poi se ne pubblica una nuova. Permesso\n`safeguarding.manage`.",
+        "operationId": "conduct_codes.update",
+        "parameters": [
+          {
+            "name": "conduct_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConductCodeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conduct_code.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "safeguarding"
+        ],
+        "summary": "Elimina una versione che nessuno ha accettato: torna in vigore la precedente. Permesso `safeguarding.manage`.",
+        "operationId": "conduct_codes.destroy",
+        "parameters": [
+          {
+            "name": "conduct_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conduct_code.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/conduct-pending": {
       "get": {
         "tags": [
@@ -6896,6 +7258,53 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina un tipo dell'ente senza informative; i cinque di sempre no. Permesso `structure.manage`.",
+        "operationId": "consent_kinds.destroy",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`consent_kind.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/consistency-checks": {
@@ -7039,6 +7448,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CheckError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un controllo. Permesso `structure.manage`.",
+        "operationId": "consistency_checks.destroy",
+        "parameters": [
+          {
+            "name": "consistency_check",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -7586,6 +8033,114 @@
         ]
       }
     },
+    "/cost-centers/{cost_center}": {
+      "put": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Modifica un centro di costo, anche per chiuderlo o riaprirlo. Permesso `ledger.manage`.",
+        "operationId": "cost_centers.update",
+        "parameters": [
+          {
+            "name": "cost_center",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostCenterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Elimina un centro di costo senza movimenti né rendiconti. Permesso `ledger.manage`.",
+        "operationId": "cost_centers.destroy",
+        "parameters": [
+          {
+            "name": "cost_center",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`cost_center.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/custom-field-groups": {
       "post": {
         "tags": [
@@ -7616,6 +8171,56 @@
           },
           "409": {
             "description": "`structure.code_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/custom-field-groups/{group}": {
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un gruppo senza campi. Permesso `structure.manage`.",
+        "operationId": "custom_field_groups.destroy",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`custom_field_group.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -7666,6 +8271,66 @@
           },
           "400": {
             "description": "`custom.value_invalid`: entità non ammessa o gruppo con dati particolari",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/custom-field-groups/{group}/name": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Cambia il nome di un gruppo di campi. Permesso `structure.manage`.",
+        "operationId": "custom_field_group_names.update",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupNameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`structure.name_required`",
             "content": {
               "application/json": {
                 "schema": {
@@ -7823,6 +8488,54 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un campo che nessuno ha compilato e nessuna regola usa. Permesso `structure.manage`.",
+        "operationId": "custom_fields.destroy",
+        "parameters": [
+          {
+            "name": "custom_field",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`custom_field.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -8232,6 +8945,53 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Elimina un modello con le sue versioni, se non ha emesso documenti; una notifica per email torna\nal testo di sistema. I modelli di partenza restano. Permesso `template.code`.",
+        "operationId": "document_templates.destroy",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`document_template.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/document-templates/{code}/texts": {
@@ -8483,6 +9243,54 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina un tipo senza documenti, che nessuna regola chiede. Permesso `structure.manage`.",
+        "operationId": "document_types.destroy",
+        "parameters": [
+          {
+            "name": "document_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`document_type.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -11097,6 +11905,54 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Elimina un preventivo ancora aperto e mai spedito; il suo numero non si riusa. Permesso\n`payment.record`.",
+        "operationId": "estimates.destroy",
+        "parameters": [
+          {
+            "name": "estimate",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`estimate.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/estimates/{estimate}/email": {
@@ -12086,6 +12942,44 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "exports"
+        ],
+        "summary": "Elimina un modello di esportazione, con le sue esecuzioni. Permesso `export.manage`.",
+        "operationId": "export_templates.destroy",
+        "parameters": [
+          {
+            "name": "export_template",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -13308,6 +14202,64 @@
       }
     },
     "/holidays/{holiday}": {
+      "put": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Modifica una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare,\nquelle nei giorni nuovi diventano «Festività». Permesso `structure.manage`.",
+        "operationId": "holidays.update",
+        "parameters": [
+          {
+            "name": "holiday",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidayInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`occurrence.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "delete": {
         "tags": [
           "register"
@@ -15031,6 +15983,122 @@
             "session": []
           }
         ]
+      },
+      "put": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Modifica un giro ancora aperto. Permesso `inventory.manage`.",
+        "operationId": "inventory_sessions.update",
+        "parameters": [
+          {
+            "name": "inventory_session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`inventory_session.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Elimina un giro ancora aperto, con le sue letture; uno chiuso è un verbale e resta. Permesso\n`inventory.manage`.",
+        "operationId": "inventory_sessions.destroy",
+        "parameters": [
+          {
+            "name": "inventory_session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`inventory_session.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/inventory-sessions/{inventory_session}/closure": {
@@ -15941,6 +17009,54 @@
           },
           "409": {
             "description": "`structure.code_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un'entità che non ha ancora dati. Permesso `structure.manage`.",
+        "operationId": "legal_entities.destroy",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`legal_entity.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -19030,6 +20146,54 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Elimina un tipo senza soci, domande né periodi. Permesso `structure.manage`.",
+        "operationId": "membership_types.destroy",
+        "parameters": [
+          {
+            "name": "membership_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`membership_type.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/memberships": {
@@ -21355,6 +22519,54 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina un'informativa ancora in bozza: una pubblicata resta, con i suoi consensi. Permesso\n`structure.manage`.",
+        "operationId": "notices.destroy",
+        "parameters": [
+          {
+            "name": "notice",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminata"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`notice.published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/notices/{notice}/publication": {
@@ -22324,6 +23536,71 @@
       }
     },
     "/offer-schedules/{offer_schedule}": {
+      "put": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Modifica un calendario: le occorrenze future non registrate si rifanno con i nuovi orari, fino al\ngiorno dell'ultima che c'era; quelle passate o registrate restano. Permesso `offer.manage`.",
+        "operationId": "offer_schedules.update",
+        "parameters": [
+          {
+            "name": "offer_schedule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`occurrence.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "delete": {
         "tags": [
           "register"
@@ -22506,6 +23783,54 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un tipo senza offerte, con i suoi requisiti. Permesso `structure.manage`.",
+        "operationId": "offer_types.destroy",
+        "parameters": [
+          {
+            "name": "offer_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`offer_type.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -22734,6 +24059,54 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Elimina un'offerta senza iscrizioni né lezioni, con prezzi, opzioni e calendari. Permesso `offer.manage`.",
+        "operationId": "offers.destroy",
+        "parameters": [
+          {
+            "name": "offer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`offer.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -23957,6 +25330,114 @@
         ]
       }
     },
+    "/offices/{office}": {
+      "put": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Corregge una carica; cambiando persona o carica cambiano anche i ruoli del gestionale che dà.\nPermesso `governance.manage`.",
+        "operationId": "offices.update",
+        "parameters": [
+          {
+            "name": "office",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`governance.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Elimina una carica inserita per errore, con i ruoli del gestionale che dava; una finita si\nchiude, e una già comunicata al RUNTS resta. Permesso `governance.manage`.",
+        "operationId": "offices.destroy",
+        "parameters": [
+          {
+            "name": "office",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminata"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`office.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/offices/{office}/ending": {
       "post": {
         "tags": [
@@ -24138,6 +25619,54 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un elenco che nessun campo, gruppo o categoria usa; quelli del gestionale restano. Permesso `structure.manage`.",
+        "operationId": "option_lists.destroy",
+        "parameters": [
+          {
+            "name": "option_list",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`option_list.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/organization-relations": {
@@ -24177,6 +25706,104 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/organization-relations/{organization_relation}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Corregge ruolo, date e nota di una relazione; tipo e persone no: si elimina e si rifà. Permesso\n`person.write`.",
+        "operationId": "organization_relations.update",
+        "parameters": [
+          {
+            "name": "organization_relation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`structure.dates_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina una relazione inserita per errore; per una finita c'è la chiusura. Permesso `person.write`.",
+        "operationId": "organization_relations.destroy",
+        "parameters": [
+          {
+            "name": "organization_relation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
           },
           "404": {
             "description": "`not_found`",
@@ -26656,6 +28283,104 @@
         ]
       }
     },
+    "/person-relations/{person_relation}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Corregge ruolo, date e nota di una relazione; tipo e persone no: si elimina e si rifà. Permesso\n`person.write`.",
+        "operationId": "person_relations.update",
+        "parameters": [
+          {
+            "name": "person_relation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`structure.dates_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina una relazione inserita per errore; per una finita c'è la chiusura. Permesso `person.write`.",
+        "operationId": "person_relations.destroy",
+        "parameters": [
+          {
+            "name": "person_relation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/person-relations/{person_relation}/ending": {
       "post": {
         "tags": [
@@ -26733,6 +28458,104 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/person-relationships/{person_relationship}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Corregge sezione, date e nota di un rapporto; tipo e autorizzazioni dei tutori no: si elimina e\nsi rifà. L'età minima vale anche alla nuova data d'inizio. Permesso `person.write`.",
+        "operationId": "person_relationships.update",
+        "parameters": [
+          {
+            "name": "person_relationship",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationshipChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`relationship.too_young`, `relationship.guardian_consent_required`, `structure.dates_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina un rapporto inserito per errore, con le autorizzazioni dei tutori; per uno finito c'è la chiusura. Permesso `person.write`.",
+        "operationId": "person_relationships.destroy",
+        "parameters": [
+          {
+            "name": "person_relationship",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
           },
           "404": {
             "description": "`not_found`",
@@ -34934,6 +36757,44 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "practices"
+        ],
+        "summary": "Elimina una pratica: sparisce da elenchi e trasparenza. Permesso `practice.manage`.",
+        "operationId": "practices.destroy",
+        "parameters": [
+          {
+            "name": "practice",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/price-lists": {
@@ -35625,6 +37486,54 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Elimina un progetto senza cose da fare. Permesso `project.manage`.",
+        "operationId": "projects.destroy",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`project.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -37700,6 +39609,114 @@
         ]
       }
     },
+    "/relation-types/{relation_type}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Modifica un tipo di relazione; i due lati si cambiano finché nessuna relazione lo usa. Permesso\n`structure.manage`.",
+        "operationId": "relation_types.update",
+        "parameters": [
+          {
+            "name": "relation_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationTypeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`structure.code_taken`, `relation_type.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina un tipo che nessuna relazione usa. Permesso `structure.manage`.",
+        "operationId": "relation_types.destroy",
+        "parameters": [
+          {
+            "name": "relation_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`relation_type.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/relationship-types": {
       "get": {
         "tags": [
@@ -37817,6 +39834,54 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina un tipo che nessun rapporto e nessuna regola usa. Permesso `structure.manage`.",
+        "operationId": "relationship_types.destroy",
+        "parameters": [
+          {
+            "name": "relationship_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`relationship_type.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -38515,6 +40580,64 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "Elimina un ruolo mai assegnato; quello di sistema no. Permesso `role.manage`.",
+        "operationId": "roles.destroy",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "400": {
+            "description": "`role.system`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`role.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/safeguarding": {
@@ -38849,6 +40972,54 @@
           },
           "409": {
             "description": "`structure.code_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina una stagione senza attività, tessere né quote. Permesso `structure.manage`.",
+        "operationId": "seasons.destroy",
+        "parameters": [
+          {
+            "name": "season",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`season.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -39256,6 +41427,74 @@
       }
     },
     "/space-closures/{space_closure}": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Modifica periodo e motivo di una chiusura; lo spazio resta quello. Permesso `structure.manage`.",
+        "operationId": "space_closures.update",
+        "parameters": [
+          {
+            "name": "space_closure",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosureInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`space.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`space.busy`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "delete": {
         "tags": [
           "structure"
@@ -39422,6 +41661,54 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina uno spazio mai usato, con i suoi orari e le sue tariffe. Permesso `structure.manage`.",
+        "operationId": "spaces.destroy",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`space.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -40173,6 +42460,114 @@
         ]
       }
     },
+    "/standing-group-members/{standing_group_member}": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Corregge posizione e date di un periodo nel gruppo; un passaggio vero si registra a parte e\nlascia lo storico. Permesso `person.write`.",
+        "operationId": "standing_group_members.update",
+        "parameters": [
+          {
+            "name": "standing_group_member",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`group.position_invalid`, `structure.dates_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`group.already_member`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un periodo nel gruppo inserito per errore; per un'uscita c'è la chiusura. Permesso `person.write`.",
+        "operationId": "standing_group_members.destroy",
+        "parameters": [
+          {
+            "name": "standing_group_member",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/standing-group-members/{standing_group_member}/change": {
       "post": {
         "tags": [
@@ -40407,6 +42802,54 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un gruppo in cui non è mai stato nessuno. Permesso `structure.manage`.",
+        "operationId": "standing_groups.destroy",
+        "parameters": [
+          {
+            "name": "standing_group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`standing_group.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -40724,6 +43167,54 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Elimina un tag che non è su nessun movimento. Permesso `ledger.manage`.",
+        "operationId": "tags.destroy",
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`tag.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -42128,6 +44619,114 @@
         ]
       }
     },
+    "/unit-types/{unit_type}": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Modifica un tipo di unità. Permesso `structure.manage`.",
+        "operationId": "unit_types.update",
+        "parameters": [
+          {
+            "name": "unit_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnitTypeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`structure.code_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un tipo che nessuna unità usa. Permesso `structure.manage`.",
+        "operationId": "unit_types.destroy",
+        "parameters": [
+          {
+            "name": "unit_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`unit_type.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/units": {
       "get": {
         "tags": [
@@ -42264,6 +44863,54 @@
           },
           "409": {
             "description": "`structure.code_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Elimina un'unità senza attività, spazi, beni né persone. Permesso `structure.manage`.",
+        "operationId": "units.destroy",
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`unit.in_use`",
             "content": {
               "application/json": {
                 "schema": {
@@ -42667,6 +45314,44 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Elimina un webhook, con il registro delle sue consegne. Permesso `webhook.manage`.",
+        "operationId": "webhooks.destroy",
+        "parameters": [
+          {
+            "name": "webhook",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -48957,6 +51642,14 @@
           "name"
         ],
         "properties": {
+          "closed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Da quel giorno non si usa più; assente = aperto."
+          },
           "kind": {
             "type": "string"
           },
@@ -53486,6 +56179,18 @@
           }
         }
       },
+      "GroupNameInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nella lingua dell'ente; le altre traduzioni restano."
+          }
+        }
+      },
       "GuardianConsent": {
         "type": "object",
         "required": [
@@ -56843,6 +59548,32 @@
             "items": {
               "$ref": "#/components/schemas/PaidPeriod"
             }
+          }
+        }
+      },
+      "MemberInput": {
+        "type": "object",
+        "required": [
+          "valid_from"
+        ],
+        "properties": {
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Ultimo giorno nel gruppo; assente = ne fa ancora parte."
           }
         }
       },
@@ -63413,6 +66144,13 @@
               "null"
             ]
           },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "section_name": {
             "type": [
               "string",
@@ -66695,6 +69433,38 @@
           }
         }
       },
+      "RelationChange": {
+        "type": "object",
+        "required": [
+          "valid_from"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ruolo nella relazione (es. \"Assessore allo sport\")."
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "RelationSaved": {
         "type": "object",
         "required": [
@@ -66786,6 +69556,38 @@
           },
           "target": {
             "$ref": "#/components/schemas/RelationTarget"
+          }
+        }
+      },
+      "RelationshipChange": {
+        "type": "object",
+        "required": [
+          "valid_from"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },

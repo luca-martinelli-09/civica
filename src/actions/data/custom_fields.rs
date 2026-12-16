@@ -123,3 +123,51 @@ pub async fn update(
     .exec()
     .await
 }
+
+/// Chiave, entità del gruppo e se è un dato particolare.
+pub async fn identity(id: Uuid) -> laravel::Result<Option<(String, String, bool)>> {
+    // SQL: confronto nella selezione
+    crate::sql::query(
+        "select f.key, g.entity, f.privacy_class = 'special'
+         from custom_field_def f join custom_field_group g on g.tenant_id = f.tenant_id and g.id = f.group_id
+         where f.id = $1",
+    )
+    .bind(id)
+    .optional()
+    .await
+}
+
+/// Se qualcuno ha un valore per il campo. I dati particolari sono cifrati insieme, e non si sa di
+/// chi è quale: basta che ce ne sia uno.
+pub async fn has_values(key: &str, entity: &str, special: bool) -> laravel::Result<bool> {
+    let tables: &[&str] = match entity {
+        "party" => &["person", "organization"],
+        "relationship" => &["person_relationship"],
+        "person" => &["person"],
+        "organization" => &["organization"],
+        "asset" => &["asset"],
+        "offer" => &["offer"],
+        "membership" => &["membership"],
+        _ => &["enrollment"],
+    };
+    for table in tables {
+        let used = if special {
+            db::table(*table)
+                .filter(col("custom_special_enc").is_not_null())
+                .exists()
+                .await?
+        } else {
+            // SQL: un valore dentro `custom`, nome della tabella dall'elenco qui sopra
+            crate::sql::query_built(&format!(
+                "select exists (select 1 from {table} where custom -> $1 <> 'null')"
+            ))
+            .bind(key.to_owned())
+            .scalar_one()
+            .await?
+        };
+        if used {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
