@@ -17,6 +17,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { date, today } from '#lib/format.js';
+	import { page } from '$app/state';
+	import { term } from '#lib/terms.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -40,6 +42,8 @@
 	let form = $state({
 		type: '',
 		from: '',
+		to: '',
+		section: '',
 		guardians: [] as string[],
 		declaration: false,
 		note: ''
@@ -47,6 +51,7 @@
 	let custom = $state<Record<string, unknown>>({});
 	let editing = $state<Schemas['PersonRelationship'] | null>(null);
 	let editOpen = $state(false);
+	let sections = $state<Schemas['Unit'][]>([]);
 
 	const fields = $derived(fieldGroups.flatMap((g) => g.fields).filter((f) => f.active));
 	const blank = () =>
@@ -109,6 +114,8 @@
 		form = {
 			type: types[0]?.id ?? '',
 			from: today(),
+			to: '',
+			section: '',
 			// tutti i tutori che possono firmare: chi non autorizza si toglie
 			guardians: signers.map((g) => g.person_id),
 			declaration: false,
@@ -131,10 +138,37 @@
 			} satisfies Schemas['NewRelationship']
 		});
 
-	function edit(r: Schemas['PersonRelationship']) {
+	async function edit(r: Schemas['PersonRelationship']) {
+		error = null;
+		try {
+			sections = (await api<Schemas['Structure']>('/structure')).units;
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : m.error_internal();
+			return;
+		}
 		editing = r;
+		form = {
+			...form,
+			from: r.valid_from,
+			to: r.valid_to ?? '',
+			section: r.section_id ?? '',
+			note: r.note ?? ''
+		};
 		custom = { ...blank(), ...values(r) };
 		editOpen = true;
+	}
+
+	async function saveEdit() {
+		await api(`/person-relationships/${editing?.id}`, {
+			method: 'PUT',
+			body: {
+				section_id: form.section || null,
+				valid_from: form.from,
+				valid_to: form.to || null,
+				note: form.note || null
+			} satisfies Schemas['RelationshipChange']
+		});
+		if (fields.length > 0) await saveCustom();
 	}
 
 	/** Solo i campi cambiati; i testi vuoti tolgono il valore. */
@@ -193,17 +227,14 @@
 {/snippet}
 {#snippet noteCell(r: R)}{r.note ?? ''}{/snippet}
 {#snippet menu(r: R)}
-	{#if fields.length > 0 || r.active}
-		<RowMenu
-			name={r.type_name}
-			actions={[
-				...(fields.length > 0
-					? [{ label: m.rel_edit_fields({ name: r.type_name }), onselect: () => edit(r) }]
-					: []),
-				...(r.active ? [{ label: m.rel_end({ name: r.type_name }), onselect: () => end(r) }] : [])
-			]}
-		/>
-	{/if}
+	<RowMenu
+		name={r.type_name}
+		actions={[
+			{ label: m.edit(), onselect: () => edit(r) },
+			...(r.active ? [{ label: m.rel_end({ name: r.type_name }), onselect: () => end(r) }] : [])
+		]}
+		remove={{ run: () => api(`/person-relationships/${r.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={m.rel_title()}>
@@ -304,9 +335,42 @@
 	bind:open={editOpen}
 	title={editing?.type_name ?? ''}
 	description={`${person.first_name} ${person.last_name}`}
-	onsubmit={saveCustom}
+	onsubmit={saveEdit}
 >
-	<CustomFieldInputs {fields} {lists} bind:form={custom} prefix="rel-cf" />
+	<Field.FieldGroup>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="rel-edit-from">{m.season_starts()}</Field.FieldLabel>
+				<DatePicker id="rel-edit-from" required bind:value={form.from} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="rel-edit-to">{m.season_ends()}</Field.FieldLabel>
+				<DatePicker id="rel-edit-to" min={form.from} bind:value={form.to} />
+			</Field.Field>
+		</div>
+		<Field.Field>
+			<Field.FieldLabel for="rel-edit-section"
+				>{term(page.data.terms ?? [], 'section')}</Field.FieldLabel
+			>
+			<Choice
+				id="rel-edit-section"
+				items={[
+					{ value: '', label: '—' },
+					...sections
+						.filter((s) => s.active || s.id === form.section)
+						.map((s) => ({ value: s.id, label: s.name }))
+				]}
+				bind:value={form.section}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="rel-edit-note">{m.access_note()}</Field.FieldLabel>
+			<Input id="rel-edit-note" bind:value={form.note} />
+		</Field.Field>
+	</Field.FieldGroup>
+	{#if fields.length > 0}
+		<CustomFieldInputs {fields} {lists} bind:form={custom} prefix="rel-edit-cf" />
+	{/if}
 </FormDialog>
 
 <ConfirmDialog bind:confirmation />

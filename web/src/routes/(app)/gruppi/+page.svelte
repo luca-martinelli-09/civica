@@ -12,7 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -76,7 +76,11 @@
 {#snippet menu(g: Group)}
 	<RowMenu
 		name={g.name}
-		actions={[{ label: m.row_open(), href: resolve('/(app)/gruppi/[id]', { id: g.id }) }]}
+		actions={[
+			{ label: m.row_open(), href: resolve('/(app)/gruppi/[id]', { id: g.id }) },
+			{ label: m.edit(), href: resolve('/(app)/gruppi/[id]/modifica', { id: g.id }) }
+		]}
+		remove={{ run: () => api(`/standing-groups/${g.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 {#snippet create()}

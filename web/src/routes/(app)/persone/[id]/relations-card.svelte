@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -28,11 +29,15 @@
 	let picked = $state<ComboItem | null>(null);
 	let role = $state('');
 	let note = $state('');
+	let from = $state('');
+	let to = $state('');
+	let editing = $state<Schemas['PersonRelation'] | null>(null);
 
 	const target = $derived(types.find((t) => t.id === type)?.target ?? 'person');
 
 	async function add() {
 		error = null;
+		editing = null;
 		try {
 			types = (await api<Schemas['RelationType'][]>('/relation-types')).filter(
 				(t) => t.active && t.source === 'person'
@@ -48,12 +53,31 @@
 		open = true;
 	}
 
+	function edit(r: Schemas['PersonRelation']) {
+		editing = r;
+		role = r.role ?? '';
+		note = r.note ?? '';
+		from = r.valid_from;
+		to = r.valid_to ?? '';
+		open = true;
+	}
+
 	const search = async (q: string, signal: AbortSignal): Promise<ComboItem[]> =>
 		target === 'person'
 			? (await searchPersons(q, signal)).filter((p) => p.value !== person.id)
 			: searchOrganizations(q, signal);
 
 	function save() {
+		if (editing)
+			return api(`/person-relations/${editing.id}`, {
+				method: 'PUT',
+				body: {
+					role: role || null,
+					valid_from: from,
+					valid_to: to || null,
+					note: note || null
+				} satisfies Schemas['RelationChange']
+			});
 		if (!picked) return Promise.reject(new ApiError(400, 'relation.target_mismatch'));
 		return api('/person-relations', {
 			method: 'POST',
@@ -102,12 +126,16 @@
 {#snippet roleCell(r: R)}{r.role ?? ''}{/snippet}
 {#snippet noteCell(r: R)}{r.note ?? ''}{/snippet}
 {#snippet menu(r: R)}
-	{#if r.active}
-		<RowMenu
-			name={r.other_name}
-			actions={[{ label: m.relations_end({ name: r.other_name }), onselect: () => end(r) }]}
-		/>
-	{/if}
+	<RowMenu
+		name={r.other_name}
+		actions={[
+			{ label: m.edit(), onselect: () => edit(r) },
+			...(r.active
+				? [{ label: m.relations_end({ name: r.other_name }), onselect: () => end(r) }]
+				: [])
+		]}
+		remove={{ run: () => api(`/person-relations/${r.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <PageSection bare title={m.relations_title()}>
@@ -135,31 +163,45 @@
 
 <FormDialog
 	bind:open
-	title={m.relations_add()}
+	title={editing ? m.relations_edit() : m.relations_add()}
 	description={`${person.first_name} ${person.last_name}`}
 	onsubmit={save}
 >
 	<Field.FieldGroup>
-		<Field.Field>
-			<Field.FieldLabel for="relation-type">{m.relations_type()}</Field.FieldLabel>
-			<Choice
-				id="relation-type"
-				items={types.map((t) => ({ value: t.id ?? '', label: t.name }))}
-				bind:value={type}
-				onchange={() => (picked = null)}
-			/>
-			{#if types.length === 0}<Field.FieldDescription
-					>{m.relations_no_types()}</Field.FieldDescription
-				>{/if}
-		</Field.Field>
-		<Field.Field>
-			<Field.FieldLabel for="relation-search">
-				{target === 'person' ? m.family_search() : m.orgs_search()}
-			</Field.FieldLabel>
-			{#key target}
-				<Combobox id="relation-search" {search} bind:value={picked} />
-			{/key}
-		</Field.Field>
+		{#if editing}
+			<p class="text-sm">{editing.type_name} · {editing.other_name}</p>
+			<div class="grid gap-4 sm:grid-cols-2">
+				<Field.Field>
+					<Field.FieldLabel for="relation-from">{m.season_starts()}</Field.FieldLabel>
+					<DatePicker id="relation-from" required bind:value={from} />
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="relation-to">{m.season_ends()}</Field.FieldLabel>
+					<DatePicker id="relation-to" min={from} bind:value={to} />
+				</Field.Field>
+			</div>
+		{:else}
+			<Field.Field>
+				<Field.FieldLabel for="relation-type">{m.relations_type()}</Field.FieldLabel>
+				<Choice
+					id="relation-type"
+					items={types.map((t) => ({ value: t.id ?? '', label: t.name }))}
+					bind:value={type}
+					onchange={() => (picked = null)}
+				/>
+				{#if types.length === 0}<Field.FieldDescription
+						>{m.relations_no_types()}</Field.FieldDescription
+					>{/if}
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="relation-search">
+					{target === 'person' ? m.family_search() : m.orgs_search()}
+				</Field.FieldLabel>
+				{#key target}
+					<Combobox id="relation-search" {search} bind:value={picked} />
+				{/key}
+			</Field.Field>
+		{/if}
 		<Field.Field>
 			<Field.FieldLabel for="relation-role">{m.relations_role()}</Field.FieldLabel>
 			<Input id="relation-role" bind:value={role} />

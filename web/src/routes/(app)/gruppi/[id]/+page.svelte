@@ -32,7 +32,13 @@
 	// aggiunta
 	let adding = $state(false);
 	let person = $state<Schemas['PersonRow'] | null>(null);
-	let join = $state({ position: '', from: today() });
+	let join = $state({ position: '', from: today(), to: '' });
+	let editing = $state<Schemas['GroupMember'] | null>(null);
+	function correct(g: Schemas['GroupMember']) {
+		editing = g;
+		join = { position: g.position ?? '', from: g.valid_from, to: g.valid_to ?? '' };
+		adding = true;
+	}
 	const add = () =>
 		api(`/standing-groups/${data.group.id}/members`, {
 			method: 'POST',
@@ -42,6 +48,17 @@
 				valid_from: join.from || null
 			} satisfies Schemas['JoinInput']
 		});
+	const saveMember = () =>
+		editing
+			? api(`/standing-group-members/${editing.id}`, {
+					method: 'PUT',
+					body: {
+						position: join.position || null,
+						valid_from: join.from,
+						valid_to: join.to || null
+					} satisfies Schemas['MemberInput']
+				})
+			: add();
 
 	// passaggio e uscita
 	let target = $state<Schemas['GroupMember'] | null>(null);
@@ -138,18 +155,22 @@
 {#snippet fromCell(g: Schemas['GroupMember'])}{date(g.valid_from)}{/snippet}
 {#snippet toCell(g: Schemas['GroupMember'])}{g.valid_to ? date(g.valid_to) : ''}{/snippet}
 {#snippet menu(g: Schemas['GroupMember'])}
-	{#if !g.valid_to}
-		<RowMenu
-			name={name(g)}
-			actions={[
-				{ label: m.groups_change(), onselect: () => startChange(g) },
-				{
-					label: m.groups_leave(),
-					onselect: () => ((target = g), (lastDay = today()), (leaving = true))
-				}
-			]}
-		/>
-	{/if}
+	<RowMenu
+		name={name(g)}
+		actions={[
+			{ label: m.groups_member_edit(), onselect: () => correct(g) },
+			...(g.valid_to
+				? []
+				: [
+						{ label: m.groups_change(), onselect: () => startChange(g) },
+						{
+							label: m.groups_leave(),
+							onselect: () => ((target = g), (lastDay = today()), (leaving = true))
+						}
+					])
+		]}
+		remove={{ run: () => api(`/standing-group-members/${g.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 <svelte:head><title>{data.group.name} · {m.groups_title()} · {m.app_name()}</title></svelte:head>
@@ -170,7 +191,12 @@
 		<Button
 			size="sm"
 			variant="outline"
-			onclick={() => ((person = null), (join = { position: '', from: today() }), (adding = true))}
+			onclick={() => (
+				(editing = null),
+				(person = null),
+				(join = { position: '', from: today(), to: '' }),
+				(adding = true)
+			)}
 		>
 			<PlusIcon data-icon="inline-start" />
 			{m.groups_add()}
@@ -192,9 +218,15 @@
 	/>
 </PageSection>
 
-<FormDialog bind:open={adding} title={m.groups_add()} onsubmit={add}>
+<FormDialog
+	bind:open={adding}
+	title={editing ? name(editing) : m.groups_add()}
+	onsubmit={saveMember}
+>
 	<Field.FieldGroup>
-		<PersonPicker id="join-person" label={m.members_person()} bind:person />
+		{#if !editing}
+			<PersonPicker id="join-person" label={m.members_person()} bind:person />
+		{/if}
 		{#if positions.length}
 			<Field.Field>
 				<Field.FieldLabel for="join-position">{m.groups_position()}</Field.FieldLabel>
@@ -210,8 +242,14 @@
 		{/if}
 		<Field.Field>
 			<Field.FieldLabel for="join-from">{m.groups_from()}</Field.FieldLabel>
-			<DatePicker id="join-from" bind:value={join.from} />
+			<DatePicker id="join-from" required={!!editing} bind:value={join.from} />
 		</Field.Field>
+		{#if editing}
+			<Field.Field>
+				<Field.FieldLabel for="join-to">{m.groups_col_to()}</Field.FieldLabel>
+				<DatePicker id="join-to" min={join.from} bind:value={join.to} />
+			</Field.Field>
+		{/if}
 	</Field.FieldGroup>
 </FormDialog>
 

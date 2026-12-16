@@ -33,8 +33,15 @@
 	// organo
 	let bodyOpen = $state(false);
 	let grantsOpen = $state(false);
+	let bodyCode = $state<string | null>(null);
 	let body = $state({ name: '', type: 'board', entity: '' });
+	function editBody(b: Schemas['Body']) {
+		bodyCode = b.code;
+		body = { name: b.name, type: b.body_type, entity: b.legal_entity_id };
+		bodyOpen = true;
+	}
 	function newBody() {
+		bodyCode = null;
 		body = { name: '', type: 'board', entity: data.structure.legal_entities[0]?.id ?? '' };
 		bodyOpen = true;
 	}
@@ -42,7 +49,7 @@
 		api('/bodies', {
 			method: 'PUT',
 			body: {
-				code: slug(body.name),
+				code: bodyCode ?? slug(body.name),
 				name: body.name,
 				body_type: body.type,
 				legal_entity_id: body.entity
@@ -60,9 +67,25 @@
 		euros: null as number | null
 	});
 	let person = $state<Schemas['PersonRow'] | null>(null);
-	const appoint = () =>
-		api('/offices', {
-			method: 'POST',
+	let editing = $state<Schemas['Office'] | null>(null);
+	function editOffice(o: Schemas['Office']) {
+		editing = o;
+		office = {
+			body: data.bodies.find((b) => [...b.offices, ...b.past_offices].some((x) => x.id === o.id))!
+				.id,
+			role: o.role,
+			from: o.starts_on,
+			until: o.term_ends_on ?? '',
+			by: o.appointed_by ?? '',
+			euros: o.compensation_cents == null ? null : o.compensation_cents / 100
+		};
+		// la ricerca mostra solo il nome
+		person = { id: o.person_id, first_name: o.person_name, last_name: '' } as Schemas['PersonRow'];
+		officeOpen = true;
+	}
+	const saveOffice = () =>
+		api(editing ? `/offices/${editing.id}` : '/offices', {
+			method: editing ? 'PUT' : 'POST',
 			body: {
 				body_id: office.body,
 				person_id: person?.id ?? '',
@@ -136,11 +159,21 @@
 	<RowMenu
 		name={o.person_name}
 		actions={[
-			{
-				label: m.gov_end_office(),
-				onselect: () => ((ending = o), (end = { on: todayIso(), reason: '' }), (endOpen = true))
-			}
+			{ label: m.edit(), onselect: () => editOffice(o) },
+			...(o.ended_on
+				? []
+				: [
+						{
+							label: m.gov_end_office(),
+							onselect: () => (
+								(ending = o),
+								(end = { on: todayIso(), reason: '' }),
+								(endOpen = true)
+							)
+						}
+					])
 		]}
+		remove={{ run: () => api(`/offices/${o.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 
@@ -167,6 +200,7 @@
 					size="sm"
 					variant="outline"
 					onclick={() => (
+						(editing = null),
 						(office = {
 							body: b.id,
 							role: data.catalog.roles[0]?.code ?? '',
@@ -180,7 +214,12 @@
 					)}
 				>
 					{m.gov_appoint()}
-				</Button>{/snippet}
+				</Button>
+				<RowMenu
+					name={b.name}
+					actions={[{ label: m.edit(), onselect: () => editBody(b) }]}
+					remove={{ run: () => api(`/bodies/${b.id}`, { method: 'DELETE' }) }}
+				/>{/snippet}
 			<div class="flex flex-col gap-4">
 				<SwitchField
 					id="published-{b.id}"
@@ -212,6 +251,7 @@
 								name={(o) => o.person_name}
 								label={m.gov_history({ count: b.past_offices.length })}
 								columns={pastColumns}
+								menu={officeMenu}
 								muted={() => true}
 							/>
 						</div>
@@ -226,7 +266,11 @@
 	{/each}
 </div>
 
-<FormDialog bind:open={bodyOpen} title={m.gov_new_body()} onsubmit={saveBody}>
+<FormDialog
+	bind:open={bodyOpen}
+	title={bodyCode ? m.gov_edit_body() : m.gov_new_body()}
+	onsubmit={saveBody}
+>
 	<Field.FieldGroup>
 		<Field.Field>
 			<Field.FieldLabel for="b-name">{m.gov_body_name()}</Field.FieldLabel>
@@ -253,7 +297,11 @@
 	</Field.FieldGroup>
 </FormDialog>
 
-<FormDialog bind:open={officeOpen} title={m.gov_appoint()} onsubmit={appoint}>
+<FormDialog
+	bind:open={officeOpen}
+	title={editing ? m.gov_edit_office() : m.gov_appoint()}
+	onsubmit={saveOffice}
+>
 	<Field.FieldGroup>
 		<PersonPicker id="o-person" label={m.gov_person()} bind:person />
 		<div class="grid gap-4 sm:grid-cols-3">
