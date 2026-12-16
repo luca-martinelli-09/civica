@@ -31,6 +31,7 @@
 	import FamilySwitch from './family-switch.svelte';
 	import { shown } from './family.svelte.js';
 	import FeaturedBand from './featured-band.svelte';
+	import MemberCard from './member-card.svelte';
 	import PendingSignupCard from './pending-signup-card.svelte';
 	import ProfileGapsAlert from './profile-gaps-alert.svelte';
 	import { payRates, dues } from './rate.js';
@@ -99,6 +100,7 @@
 			mine
 		).slice(0, 4)
 	);
+	const cards = $derived(data.cards.filter((c) => ids.has(c.person.id)));
 	const gaps = $derived(data.gaps.filter((g) => ids.has(g.person_id)));
 	const owed = $derived(open.reduce((s, i) => s + i.left, 0));
 	// per la card della famiglia: quante attività ha in corso ognuno (tutta la famiglia, sempre)
@@ -194,6 +196,16 @@
 			{/each}
 		</ul>
 	</FeaturedBand>
+{/if}
+
+{#if cards.length}
+	<PageSection title={cards.length > 1 ? m.portal_cards() : m.portal_card()}>
+		<ul class="flex flex-wrap gap-x-6 gap-y-8">
+			{#each cards as c (c.card.code)}
+				<li class="w-full max-w-sm"><MemberCard card={c.card} person={c.person} /></li>
+			{/each}
+		</ul>
+	</PageSection>
 {/if}
 
 <!-- tre numeri che portano alla pagina che li spiega -->

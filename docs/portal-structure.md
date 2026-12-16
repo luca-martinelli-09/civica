@@ -33,7 +33,7 @@ scuro, Newsreader per i titoli, Source Sans per il resto). Le voci stanno in `na
 
 | Voce | Pagina | Cosa |
 |---|---|---|
-| Panoramica | `/portale` | Tre numeri, da completare, prossimi appuntamenti, famiglia, invito al catalogo |
+| Panoramica | `/portale` | Tessere dei soci, tre numeri, da completare, prossimi appuntamenti, famiglia, invito al catalogo |
 | La mia famiglia | `/portale/famiglia` | Le persone (ognuna apre la sua scheda), i loro dati, aggiungi un figlio, invita l'altro genitore |
 | Attività disponibili | `/portale/attivita` | Il catalogo: attività aperte alle iscrizioni e spazi o eventi da prenotare, filtri per tipo e ricerca |
 | Le mie attività | `/portale/agenda` | Calendario del mese (lezioni e prenotazioni) o elenco (iscrizioni e prenotazioni, le concluse chiuse in fondo) |

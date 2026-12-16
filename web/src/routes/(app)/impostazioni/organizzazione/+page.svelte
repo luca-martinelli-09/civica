@@ -16,6 +16,7 @@
 	import HolidaysCard from './holidays-card.svelte';
 	import SpacesCard from './spaces-card.svelte';
 	import TaskStatusesCard from './task-statuses-card.svelte';
+	import ThemeCard from './theme-card.svelte';
 	import TermsCard from './terms-card.svelte';
 	import UnitsCard from './units-card.svelte';
 	import type { PageProps } from './$types';
@@ -45,6 +46,7 @@
 	{#if tab === 'ente'}
 		<div class="col-span-full"><LegalEntitiesCard structure={data.structure} /></div>
 		<div class="flex flex-col gap-4">
+			<ThemeCard theme={data.site.theme} />
 			<BrandingCard branding={data.branding} />
 			<FamilySignupCard enabled={data.site.family_signup} />
 		</div>

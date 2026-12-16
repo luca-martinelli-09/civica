@@ -16,7 +16,9 @@ pub(crate) const MIN_CONTRAST: f64 = 3.0;
 pub(crate) const INK: &str = "#1f1d1a";
 
 pub(crate) fn rgb(hex: &str) -> Option<[f64; 3]> {
-    let hex = hex.strip_prefix('#').filter(|h| h.len() == 6)?;
+    let hex = hex
+        .strip_prefix('#')
+        .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
     let channel = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok().map(f64::from);
     Some([channel(0)?, channel(2)?, channel(4)?])
 }
@@ -54,6 +56,13 @@ pub fn text_on(color: &str) -> &'static str {
 
 /// Il logo di un'impronta come `data:` URL, per incorporarlo nella pagina del PDF.
 pub async fn logo_url(sha256: &str) -> Result<Option<String>, AppError> {
+    Ok(image(sha256)
+        .await?
+        .map(|(kind, bytes)| format!("data:{kind};base64,{}", STANDARD.encode(bytes))))
+}
+
+/// Tipo e contenuto dell'immagine di un'impronta.
+pub(crate) async fn image(sha256: &str) -> Result<Option<(String, Vec<u8>)>, AppError> {
     let Some(BrandAsset {
         content_type: kind,
         path,
@@ -63,10 +72,7 @@ pub async fn logo_url(sha256: &str) -> Result<Option<String>, AppError> {
         return Ok(None);
     };
     let bytes = crate::files::get(crate::tenancy::current().await?, "immagini", &path).await?;
-    Ok(Some(format!(
-        "data:{kind};base64,{}",
-        STANDARD.encode(bytes)
-    )))
+    Ok(Some((kind, bytes)))
 }
 
 /// Tipo dell'immagine dai primi byte, non dal nome del file; un SVG con script si rifiuta.
@@ -118,6 +124,8 @@ mod tests {
         assert_eq!(contrast("#000000", "#ffffff"), 21.0);
         assert_eq!(contrast("#ffffff", "#ffffff"), 1.0);
         assert!(contrast("#767676", "#ffffff") >= 4.5);
+        assert_eq!(rgb("#+f+f+f"), None);
+        assert_eq!(rgb("#€€"), None, "niente panico fuori dall'ASCII");
         assert!(
             contrast("#f5d000", "#ffffff") < MIN_CONTRAST,
             "giallo su bianco non si legge"

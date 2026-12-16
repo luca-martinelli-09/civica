@@ -9,8 +9,11 @@ use minijinja::{AutoEscape, Environment, Error, ErrorKind, Value};
 /// troppo pochi per un ciclo infinito.
 const FUEL: u64 = 200_000;
 
-/// `{{ data | date }}` → 05/09/2012.
+/// `{{ data | date }}` → 05/09/2012. Una data vuota resta vuota; una che manca (`null`) è un errore.
 fn date(value: String) -> Result<Value, Error> {
+    if value.is_empty() {
+        return Ok(Value::from(""));
+    }
     NaiveDate::parse_from_str(&value, "%Y-%m-%d")
         // solo cifre e barre: niente da proteggere con l'escape
         .map(|d| Value::from_safe_string(d.format("%d/%m/%Y").to_string()))
@@ -155,5 +158,7 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("fuel") || err.contains("carburante") || !err.is_empty());
         assert!(render("{{ x | date }}", &json!({"x": "ieri"})).is_err());
+        assert!(render("{{ x | date }}", &json!({"x": null})).is_err());
+        assert_eq!(render("{{ x | date }}", &json!({"x": ""})).unwrap(), "");
     }
 }

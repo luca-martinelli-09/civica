@@ -38,6 +38,18 @@ fn size(paper: Paper) -> (f64, f64) {
     }
 }
 
+impl Paper {
+    /// Larghezza e altezza in pixel CSS (96 per pollice), per mostrare la pagina a schermo.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn css_pixels(self) -> (u32, u32) {
+        let (width, height) = size(self);
+        (
+            (width * 96.0).round() as u32,
+            (height * 96.0).round() as u32,
+        )
+    }
+}
+
 /// Converte una pagina HTML in PDF; con `pdfa` in PDF/A-2b per i documenti da conservare.
 pub async fn render(
     service: Option<&str>,

@@ -519,6 +519,19 @@ async fn tessera_digitale_con_verifica(app: laravel::Application) {
     // senza quota pagata la tessera non vale
     let card = cards(session.clone()).await[0].clone();
     assert!(card["qr_svg"].as_str().unwrap().contains("<svg"));
+    // la tessera a schermo è quella del modello dell'ente, nel formato carta di credito
+    let page = card["page"]["html"].as_str().unwrap();
+    assert!(
+        page.contains("Marta Bassi") && page.contains("<svg"),
+        "{page}"
+    );
+    assert_eq!(
+        (
+            card["page"]["width"].clone(),
+            card["page"]["height"].clone()
+        ),
+        (json!(324), json!(204))
+    );
     let code = card["code"].as_str().unwrap().to_owned();
     let before = check(code.clone()).await.body;
     assert_eq!(

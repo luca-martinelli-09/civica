@@ -198,6 +198,7 @@ pub mod section_revenue;
 pub mod sent_email_resends;
 pub mod sent_emails;
 pub mod sessions;
+pub mod site_theme;
 pub mod space_booking_settings;
 pub mod space_checkin_lists;
 pub mod space_closures;

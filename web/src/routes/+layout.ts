@@ -1,4 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
+import { DEFAULT_THEME } from '#lib/site-theme.js';
 import type { LayoutLoad } from './$types';
 
 // Back-office: rendering solo nel browser. Le pagine pubbliche (iscrizioni) potranno riattivare l'SSR.
@@ -14,7 +15,8 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }) => ({
 				name: 'Console',
 				backoffice: false,
 				backoffice_host: '',
-				family_signup: false
+				family_signup: false,
+				theme: DEFAULT_THEME
 			} satisfies Schemas['Site'])
 		: await api<Schemas['Site']>('/site', { fetch })
 });

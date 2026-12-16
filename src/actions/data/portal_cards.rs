@@ -6,6 +6,15 @@ use uuid::Uuid;
 
 use crate::sql::Fetch as _;
 
+/// La tessera come la disegna il modello "tessera" dell'ente: una pagina HTML senza script, da
+/// mostrare isolata, con le sue misure in pixel CSS.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct CardPage {
+    pub html: String,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct PortalCard {
     pub entity_name: String,
@@ -21,6 +30,9 @@ pub struct PortalCard {
     /// QR della verifica, in SVG.
     #[sqlx(skip)]
     pub qr_svg: String,
+    /// Assente se il modello dell'ente non si compone.
+    #[sqlx(skip)]
+    pub page: Option<CardPage>,
 }
 
 /// Validità della tessera: stato con l'effetto "tessera valida" e rapporto non cessato.

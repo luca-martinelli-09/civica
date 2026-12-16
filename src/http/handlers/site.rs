@@ -18,16 +18,19 @@ pub struct Site {
     pub backoffice_host: String,
     /// Le famiglie si registrano da sole dal portale.
     pub family_signup: bool,
+    /// Colori e icona delle pagine.
+    pub theme: crate::actions::site_theme::SiteTheme,
 }
 
 /// Ente del dominio della richiesta. Pubblico.
 #[utoipa::path(get, path = "/site", tag = "domains",
     responses((status = 200, body = Site), (status = 404, body = ErrorBody, description = "`tenant.not_found`")))]
-pub async fn show(state: Inject<AppState>, tenant: Tenant) -> Json<Site> {
-    Json(Site {
+pub async fn show(state: Inject<AppState>, tenant: Tenant) -> laravel::Result<Json<Site>> {
+    Ok(Json(Site {
+        theme: crate::actions::site_theme::current(tenant.id).await?,
         backoffice_host: format!("{}.{}", tenant.slug, state.base_domain),
         name: tenant.name,
         backoffice: tenant.backoffice,
         family_signup: tenant.family_signup,
-    })
+    }))
 }

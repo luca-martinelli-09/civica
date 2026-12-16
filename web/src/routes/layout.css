@@ -16,7 +16,7 @@
 	--card-foreground: #1c1917;
 	--popover: #fdfbf6;
 	--popover-foreground: #1c1917;
-	--primary: #1f45b4;
+	--primary: var(--accent-light, #1f45b4);
 	--primary-foreground: #ffffff;
 	--secondary: #e9e2cf;
 	--secondary-foreground: #1c1917;
@@ -27,7 +27,7 @@
 	--destructive: #b4121b;
 	--border: #ddd3ba;
 	--input: #908262;
-	--ring: #1f45b4;
+	--ring: var(--accent-light, #1f45b4);
 	--chart-1: #cdb8f5;
 	--chart-2: #f8af8f;
 	--chart-3: #aecbf4;
@@ -36,12 +36,12 @@
 	--radius: 0.625rem;
 	--sidebar: #e9e1cc;
 	--sidebar-foreground: #1c1917;
-	--sidebar-primary: #1f45b4;
+	--sidebar-primary: var(--accent-light, #1f45b4);
 	--sidebar-primary-foreground: #ffffff;
 	--sidebar-accent: #dcd2b9;
 	--sidebar-accent-foreground: #1c1917;
 	--sidebar-border: #d6cbb0;
-	--sidebar-ring: #1f45b4;
+	--sidebar-ring: var(--accent-light, #1f45b4);
 	--surface-list: #efe9da;
 	--selected: #e2d9c2;
 	/* stati: avviso (in scadenza, pochi posti) e riuscita (pagato, aperto); il testo ha il suo tono leggibile */
@@ -68,7 +68,7 @@
 	--card-foreground: #ece5d8;
 	--popover: #3a342c;
 	--popover-foreground: #ece5d8;
-	--primary: #93b8f2;
+	--primary: var(--accent-dark, #93b8f2);
 	--primary-foreground: #10100e;
 	--secondary: #3a332b;
 	--secondary-foreground: #ece5d8;
@@ -79,7 +79,7 @@
 	--destructive: #ff9f96;
 	--border: #4a4138;
 	--input: #918674;
-	--ring: #93b8f2;
+	--ring: var(--accent-dark, #93b8f2);
 	--chart-1: #cdb8f5;
 	--chart-2: #f8af8f;
 	--chart-3: #aecbf4;
@@ -87,18 +87,78 @@
 	--chart-5: #f6c1d9;
 	--sidebar: #12100d;
 	--sidebar-foreground: #ece5d8;
-	--sidebar-primary: #93b8f2;
+	--sidebar-primary: var(--accent-dark, #93b8f2);
 	--sidebar-primary-foreground: #10100e;
 	--sidebar-accent: #2b2620;
 	--sidebar-accent-foreground: #ece5d8;
 	--sidebar-border: #2c2620;
-	--sidebar-ring: #93b8f2;
+	--sidebar-ring: var(--accent-dark, #93b8f2);
 	--surface-list: #1b1815;
 	--selected: #3f3528;
 	--warning: #f59e0b;
 	--warning-foreground: #fcd34d;
 	--success: #059669;
 	--success-foreground: #6ee7b7;
+}
+
+/* Le tavolozze dell'ente (Impostazioni → Organizzazione, lib/site-theme.ts): le stesse superfici di
+   "Carta" con un'altra tinta. La luminosità resta quella, e con lei i contrasti. */
+/* solo per il campione nelle impostazioni: alla pagina bastano i colori di serie */
+[data-palette='carta'] {
+	--tint-hue: 88;
+	--tint-chroma: 1;
+}
+[data-palette='neutro'] {
+	--tint-hue: 85;
+	--tint-chroma: 0.15;
+}
+[data-palette='mare'] {
+	--tint-hue: 240;
+	--tint-chroma: 0.8;
+}
+[data-palette='salvia'] {
+	--tint-hue: 150;
+	--tint-chroma: 0.8;
+}
+[data-palette='lavanda'] {
+	--tint-hue: 300;
+	--tint-chroma: 0.8;
+}
+[data-palette='rosa'] {
+	--tint-hue: 10;
+	--tint-chroma: 0.8;
+}
+[data-palette]:not(:root[data-palette='carta'], .dark) {
+	--background: oklch(from #f5f0e4 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--card: oklch(from #fffefb l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--popover: oklch(from #fdfbf6 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--secondary: oklch(from #e9e2cf l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--muted: oklch(from #ece6d6 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--muted-foreground: oklch(from #5e5546 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--accent: oklch(from #e5ddc7 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--border: oklch(from #ddd3ba l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--input: oklch(from #908262 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--sidebar: oklch(from #e9e1cc l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--sidebar-accent: oklch(from #dcd2b9 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--sidebar-border: oklch(from #d6cbb0 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--surface-list: oklch(from #efe9da l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--selected: oklch(from #e2d9c2 l calc(c * var(--tint-chroma)) var(--tint-hue));
+}
+.dark[data-palette]:not([data-palette='carta']) {
+	--background: oklch(from #24201b l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--card: oklch(from #2f2a24 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--popover: oklch(from #3a342c l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--secondary: oklch(from #3a332b l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--muted: oklch(from #352f28 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--muted-foreground: oklch(from #c0b5a3 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--accent: oklch(from #40382f l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--border: oklch(from #4a4138 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--input: oklch(from #918674 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--sidebar: oklch(from #12100d l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--sidebar-accent: oklch(from #2b2620 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--sidebar-border: oklch(from #2c2620 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--surface-list: oklch(from #1b1815 l calc(c * var(--tint-chroma)) var(--tint-hue));
+	--selected: oklch(from #3f3528 l calc(c * var(--tint-chroma)) var(--tint-hue));
 }
 
 /* Il portale: quanto il contenuto (largo al massimo 80rem, centrato) è rientrato dai bordi di

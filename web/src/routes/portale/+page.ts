@@ -21,7 +21,8 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		offers,
 		spaces,
 		signup,
-		gaps
+		gaps,
+		cards
 	] = await Promise.all([
 		details(fetch),
 		api<Schemas['FamilyDocuments']>('/portal/documents', { fetch }),
@@ -36,7 +37,15 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		api<Schemas['BookableSpace'][]>('/bookable-spaces?portal=true', { fetch }).catch(() => []),
 		// i dati da aggiungere o da completare sono un di più: se non rispondono, la home resta
 		api<Schemas['PendingSignup'] | null>('/portal/family-signup', { fetch }).catch(() => null),
-		api<Schemas['ProfileGaps'][]>('/portal/profile-gaps', { fetch }).catch(() => [])
+		api<Schemas['ProfileGaps'][]>('/portal/profile-gaps', { fetch }).catch(() => []),
+		// le tessere di tutta la famiglia, ognuna con la sua persona; se non rispondono, la home resta
+		Promise.all(
+			family.map(async (person) => {
+				const path = `/portal/people/${person.id}/cards`;
+				const cards = await api<Schemas['PortalCard'][]>(path, { fetch }).catch(() => []);
+				return cards.map((card) => ({ card, person }));
+			})
+		)
 	]);
 	/** I documenti di un tipo, ognuno con la sua persona. */
 	const each = <T>(pick: (d: Schemas['FamilyPersonDocuments']) => T[]) =>
@@ -48,6 +57,7 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		people,
 		signup,
 		gaps,
+		cards: cards.flat(),
 		docs: each((d) => d.documents),
 		issued: each((d) => d.issued),
 		register,

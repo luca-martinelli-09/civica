@@ -10,7 +10,17 @@
 				var t = localStorage.getItem('tema');
 				var dark =
 					t === 'scuro' || (t !== 'chiaro' && matchMedia('(prefers-color-scheme: dark)').matches);
-				document.documentElement.classList.toggle('dark', dark);
+				var root = document.documentElement;
+				root.classList.toggle('dark', dark);
+				// i colori dell'ente dell'ultima visita (lib/site-theme.ts)
+				try {
+					var look = JSON.parse(localStorage.getItem('tema-ente')) || {};
+					if (look.palette) root.dataset.palette = look.palette;
+					if (look.light) root.style.setProperty('--accent-light', look.light);
+					if (look.dark) root.style.setProperty('--accent-dark', look.dark);
+				} catch (e) {
+					// una copia rovinata: i colori arrivano con la pagina
+				}
 			})();
 		</script>
 		%sveltekit.head%

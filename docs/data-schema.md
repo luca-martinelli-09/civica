@@ -340,6 +340,7 @@ Regole del cestino:
 | `plan` | `text` | Piano di abbonamento (✱ diventerà riferimento a `platform.plan`) |
 | `settings` ✱ | `jsonb` | Impostazioni generali: giorni di conservazione del cestino (30), giorni per annullare una fusione o un import (30 e 14), soglia dell'avviso "un solo amministratore" (2), **altre lingue dei documenti legali** (`legal_extra_locales`, elenco ordinato, es. `[de, lld]`: ricevute, informative e modelli plurilingui, con l'italiano sempre presente e per primo). I tempi di conservazione stanno dentro i limiti di `platform.retention_limit`; i valori predefiniti vengono dal profilo |
 | `family_signup`, `family_signup_flow` | `boolean`, `jsonb` | Registrazione delle famiglie dal portale: accesa o no, e gli step scelti dall'ente (`0121`; `null` = quelli predefiniti, `actions/signup_flow.rs`) |
+| `theme` | `jsonb` | Aspetto delle pagine (`0122`): `palette`, `accent` (`#rrggbb`), `icon` (impronta in `brand_asset`); `null` = quello di serie (`actions/site_theme.rs`) |
 | `created_at` | `timestamp` | |
 
 **`platform.tenant_domain`** · `0005` — Domini dell'ente (analisi §13.13). Il record TXT di verifica è `_verifica.<host>` con valore `gestionale-verifica=<codice>`; un dominio attivo di un altro ente non si può aggiungere, uno non attivo sì con un nuovo codice. Solo i domini propri: i sottodomini della piattaforma vengono dallo slug. Il token di passaggio fra domini sta in `auth_token` con `purpose = 'handoff'` (60 secondi).

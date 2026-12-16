@@ -1665,3 +1665,15 @@ Report in `docs/reports/work-2026-12-16-edit-delete.md`.
   `{standing_group_member}` si leggono con `Params<Uuid>` e `find_or_fail`.
 - **Permessi del database**: migrazione `0011` corretta sul posto; `gestionale` e `gestionale_test`
   allineati il 16/12/2026 con `ops/dev-db-edit-delete.sql`, poi tolto (`git show 4942d7f:ops/dev-db-edit-delete.sql`).
+
+## Tema dell'ente, app installabile e tessera a schermo (16/12/2026)
+
+- **Tema**: `platform.tenant.theme` (migrazione `0122`), letto da `GET /site` e scritto da
+  `PUT /tenant/theme` e `/tenant/theme/icon` (`actions/site_theme.rs`). Il server tiene tavolozza e
+  colore; i toni leggibili li ricava `web/src/lib/site-theme.ts`, le tinte delle superfici
+  `layout.css` (`data-palette`). Vale per il gestionale e per l'area personale.
+- **App**: `GET /site/manifest` e `GET /site/icon`, pubblici, uno per ente. L'icona è un PNG di 512
+  pixel che prepara il browser; senza, un SVG con l'iniziale (iOS in quel caso fa da sé).
+- **Tessera**: `actions/membership_cards.rs` compone il modello `tessera` sia per il PDF sia per
+  `PortalCard.page`, che il portale mostra in un `iframe` isolato. Senza quota pagata
+  `membership.valid_until` è una stringa vuota, non `null`, che il filtro `date` rifiuta.

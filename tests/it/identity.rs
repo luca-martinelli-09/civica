@@ -1,7 +1,7 @@
 //! Identità visiva: colori con controllo del contrasto, logo verificato dai byte, carta intestata
 //! nei documenti; un documento emesso conserva il logo con cui è nato senza ricopiarlo.
 
-use crate::common::{Ctx, login, send, setup};
+use crate::common::{Ctx, login, send, send_raw, setup};
 use app::sql::{self, Fetch as _};
 use app::tenancy;
 use axum::body::Body;
@@ -312,4 +312,79 @@ async fn firme_nei_documenti(app: laravel::Application) {
 
 fn ok_status(s: StatusCode) {
     assert!(s.is_success(), "{s}");
+}
+
+#[laravel::test]
+async fn tema_icona_e_manifest(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let get = |slug: String, path: &'static str| {
+        let ctx = &ctx;
+        async move { send(&ctx.app, "GET", &slug, path, None, None).await }
+    };
+    let theme = get(ctx.a.clone(), "/api/site").await.body["theme"].clone();
+    assert_eq!(
+        theme,
+        json!({"palette": "carta", "accent": "#1f45b4", "icon": null})
+    );
+
+    let put = |body: Value| call(&ctx, &c, "PUT", "/api/tenant/theme", Some(body));
+    let bad = put(json!({"palette": "mare", "accent": "#+f+f+f"})).await;
+    assert_eq!(bad.body["error"]["code"], "branding.color_invalid");
+    assert_eq!(
+        put(json!({"palette": "fluo", "accent": "#0a7d5a"}))
+            .await
+            .status,
+        400
+    );
+    assert_eq!(
+        put(json!({"palette": "mare", "accent": "#0A7D5A"}))
+            .await
+            .status,
+        204
+    );
+
+    // senza icona c'è l'iniziale, anche nel manifest
+    let manifest = get(ctx.a.clone(), "/api/site/manifest").await;
+    let manifest: Value = serde_json::from_slice(&manifest.raw).unwrap();
+    assert_eq!(manifest["theme_color"], "#0a7d5a");
+    assert_eq!(manifest["icons"][0]["type"], "image/svg+xml");
+    let icon = get(ctx.a.clone(), "/api/site/icon").await;
+    assert!(String::from_utf8(icon.raw).unwrap().contains("#0a7d5a"));
+
+    // solo un PNG di 512 pixel
+    let png = |side: u32| {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        b.extend([side.to_be_bytes(), side.to_be_bytes()].concat());
+        b
+    };
+    let upload = |cookie: Option<String>, bytes: Vec<u8>| {
+        let ctx = &ctx;
+        async move {
+            let path = "/api/tenant/theme/icon";
+            send_raw(&ctx.app, "PUT", &ctx.a, path, cookie.as_deref(), bytes)
+                .await
+                .status
+        }
+    };
+    assert_eq!(upload(Some(c.clone()), png(64)).await, 400);
+    assert_eq!(upload(None, png(512)).await, 401);
+    assert_eq!(upload(Some(c.clone()), png(512)).await, 204);
+    assert_eq!(get(ctx.a.clone(), "/api/site/icon").await.raw, png(512));
+    let theme = get(ctx.a.clone(), "/api/site").await.body["theme"].clone();
+    assert_eq!(
+        (theme["palette"].as_str(), theme["icon"].is_string()),
+        (Some("mare"), true),
+        "l'icona non tocca i colori"
+    );
+    let other = get(ctx.b.clone(), "/api/site").await.body["theme"].clone();
+    assert_eq!(other["palette"], "carta", "il tema è del solo ente");
+
+    let gone = call(&ctx, &c, "DELETE", "/api/tenant/theme/icon", None).await;
+    assert_eq!(gone.status, 204);
+    let theme = get(ctx.a.clone(), "/api/site").await.body["theme"].clone();
+    assert!(theme["icon"].is_null());
 }

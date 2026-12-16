@@ -9,17 +9,22 @@
 	const SIDE = 512;
 	const MAX_BYTES = 512 * 1024;
 
-	/** Sceglie un file, ne ritaglia il quadrato centrale a 512×512 e lo passa a `onchange`. */
+	/**
+	 * Sceglie un file, ne ritaglia il quadrato centrale a 512×512 e lo passa a `onchange`. Con `icon`
+	 * l'immagine resta intera ed esce in PNG, come serve alle icone delle app.
+	 */
 	let {
 		hasImage,
 		onchange,
 		onremove,
+		icon = false,
 		label = m.projects_image_choose(),
 		removeLabel = m.projects_image_remove()
 	}: {
 		hasImage: boolean;
 		onchange: (blob: Blob) => Promise<void>;
 		onremove: () => Promise<void>;
+		icon?: boolean;
 		label?: string;
 		removeLabel?: string;
 	} = $props();
@@ -35,6 +40,7 @@
 
 	async function shrink(file: File): Promise<Blob> {
 		const bitmap = await createImageBitmap(file);
+		if (icon) return drawIcon(bitmap);
 		const side = Math.min(bitmap.width, bitmap.height);
 		const canvas = Object.assign(document.createElement('canvas'), { width: SIDE, height: SIDE });
 		const ctx = canvas.getContext('2d')!;
@@ -63,6 +69,25 @@
 			}
 			if (blob && blob.size <= MAX_BYTES) return blob;
 		}
+		throw new ApiError(400, 'image.invalid');
+	}
+
+	async function drawIcon(bitmap: ImageBitmap): Promise<Blob> {
+		const canvas = Object.assign(document.createElement('canvas'), { width: SIDE, height: SIDE });
+		const ctx = canvas.getContext('2d')!;
+		ctx.fillStyle = '#fff';
+		ctx.fillRect(0, 0, SIDE, SIDE);
+		// i telefoni ritagliano l'icona in un cerchio: un logo sta nell'80% centrale, che si vede
+		// sempre; un'immagine già quadrata riempie tutto
+		const scale =
+			bitmap.width === bitmap.height
+				? SIDE / bitmap.width
+				: (SIDE * 0.8) / Math.hypot(bitmap.width, bitmap.height);
+		const [w, h] = [bitmap.width * scale, bitmap.height * scale];
+		ctx.drawImage(bitmap, (SIDE - w) / 2, (SIDE - h) / 2, w, h);
+		bitmap.close();
+		const blob = await toBlob(canvas, 'image/png', 1);
+		if (blob && blob.size <= MAX_BYTES) return blob;
 		throw new ApiError(400, 'image.invalid');
 	}
 

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import UserPenIcon from '@lucide/svelte/icons/user-pen';
 	import WalletIcon from '@lucide/svelte/icons/wallet';
@@ -10,12 +9,12 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PhotoField from '#lib/components/app/photo-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { enrollmentStatus } from '../../../(app)/offerte/status.js';
 	import type { PageProps } from './$types';
 	import RegisterCard from './register-card.svelte';
+	import MemberCard from '../../member-card.svelte';
 	import PersonDocuments from '../../person-documents.svelte';
 	import { choose } from '../../family.svelte.js';
 	import { dues } from '../../rate.js';
@@ -84,39 +83,15 @@
 	</div>
 
 	<aside class="flex flex-col gap-6">
+		{#each data.cards as card (card.code)}
+			<PageSection title={m.portal_card()}>
+				<MemberCard {card} person={d.person} />
+			</PageSection>
+		{/each}
+
 		<PageSection title={m.portal_person_photo()}>
 			<PhotoField subject={d.person} path="/portal/people/{d.person.id}/photo" />
 		</PageSection>
-
-		{#each data.cards as card (card.code)}
-			<PageSection title={card.entity_name}>
-				{#snippet description()}
-					{m.card_number({ number: card.member_number })}{card.type_name
-						? ` · ${card.type_name}`
-						: ''}
-				{/snippet}
-				<div class="flex flex-col items-center gap-3">
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG del QR generato dal server, senza testo dell'utente -->
-					<div class="size-44 rounded-lg bg-white p-2">{@html card.qr_svg}</div>
-					<Chip tone={card.valid ? 'success' : 'danger'}>
-						{card.valid ? m.card_valid() : m.card_not_valid()}
-					</Chip>
-					<p class="text-center text-sm text-muted-foreground">
-						{card.status_label ?? ''}
-						{#if card.covered_until}· {m.card_until({ date: date(card.covered_until) })}{/if}
-					</p>
-					<Button
-						variant="outline"
-						size="sm"
-						href="/api/portal/people/{d.person.id}/cards/{card.code}/pdf"
-						download
-					>
-						<FileDownIcon data-icon="inline-start" />
-						{m.card_print()}
-					</Button>
-				</div>
-			</PageSection>
-		{/each}
 
 		<a
 			href={resolve('/portale/pagamenti')}

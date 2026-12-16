@@ -2,7 +2,6 @@
 
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
-use chrono::Datelike;
 use laravel::prelude::{Inject, Params};
 use uuid::Uuid;
 
@@ -24,37 +23,11 @@ pub async fn show(
     Params((id, code)): Params<(Uuid, String)>,
 ) -> laravel::Result<Response> {
     visible(current.person_id, id).await?;
-    let (number, category, until, entity) = crate::actions::data::portal_cards::card(id, &code)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let until = until.map(crate::support::time::to_naive);
-    let mut data = crate::actions::document_templates::context_for(
-        &current.tenant,
-        "membership_card",
-        Some(id),
-        Some(entity),
-        &code,
-    )
-    .await?;
-    data["membership"] = serde_json::json!({
-        "number": number,
-        "year": until.map_or_else(|| crate::tenancy::today_offline().year(), |u| u.year()),
-        "category": category,
-        "valid_until": until.map(|u| u.to_string()),
-    });
-    let verify_url = format!(
-        "{}/tessera/{code}",
-        crate::tenancy::origin(&headers, state.secure_cookies)
-    );
-    data["document"]["verify_url"] = serde_json::json!(verify_url);
-    data["document"]["qr_svg"] = serde_json::json!(
-        qrcode::QrCode::new(verify_url.as_bytes())
-            .map_err(|e| AppError::Internal(e.to_string()))?
-            .render::<qrcode::render::svg::Color>()
-            .min_dimensions(90, 90)
-            .build()
-    );
-    let (page, paper) = crate::layouts::render_latest("tessera", &data).await?;
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
+    let (number, page, paper) =
+        crate::actions::membership_cards::page(&current.tenant, id, &code, &origin)
+            .await?
+            .ok_or(AppError::NotFound)?;
     let bytes = crate::pdf::render(state.pdf_service.as_deref(), page, paper, false).await?;
     Ok((
         [

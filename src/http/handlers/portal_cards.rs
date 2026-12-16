@@ -10,7 +10,9 @@ use crate::actions::portal::visible;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 
+use crate::actions::data::portal_cards::CardPage;
 pub use crate::actions::data::portal_cards::{CARD_SELECT, PortalCard};
+use crate::actions::membership_cards::{page, qr_svg, verify_url};
 
 /// Tessere di una persona della famiglia, con il QR per la verifica allo sportello. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/people/{person}/cards", tag = "portal", params(("person" = Uuid, Path)),
@@ -27,12 +29,24 @@ pub async fn index(
         crate::actions::data::portal_cards::list(&current.tenant.default_locale, id).await?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     for card in &mut rows {
-        card.verify_url = format!("{origin}/tessera/{}", card.code);
-        card.qr_svg = qrcode::QrCode::new(card.verify_url.as_bytes())
-            .map_err(|e| AppError::Internal(e.to_string()))?
-            .render::<qrcode::render::svg::Color>()
-            .min_dimensions(180, 180)
-            .build();
+        card.verify_url = verify_url(&origin, &card.code);
+        card.qr_svg = qr_svg(&card.verify_url, 180)?;
+        card.page = match page(&current.tenant, id, &card.code, &origin).await {
+            Ok(found) => found.map(|(_, html, paper)| {
+                let (width, height) = paper.css_pixels();
+                CardPage {
+                    html,
+                    width,
+                    height,
+                }
+            }),
+            // un modello dell'ente con un errore non toglie la tessera: restano i dati e il QR
+            Err(AppError::TemplateInvalid(reason)) => {
+                tracing::warn!(reason, "modello della tessera non valido");
+                None
+            }
+            Err(e) => return Err(e.into()),
+        };
     }
     Ok(Json(rows))
 }

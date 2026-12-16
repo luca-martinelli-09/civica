@@ -10798,6 +10798,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/site/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Icona dell'ente: il PNG caricato, o un SVG con l'iniziale. Pubblica. */
+        get: operations["site_icon.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/site/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manifest dell'app (Web App Manifest). Pubblico. */
+        get: operations["site_manifest.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/space-closures/{space_closure}": {
         parameters: {
             query?: never;
@@ -11547,6 +11581,44 @@ export interface paths {
         put: operations["tenant_modules.update"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tenant/theme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambia i colori delle pagine dell'ente. Permesso `structure.manage`. */
+        put: operations["tenant_theme.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tenant/theme/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Carica l'icona dell'app (PNG di 512 × 512 pixel, al massimo 512 KB): il corpo è il file.
+         *     Permesso `structure.manage`.
+         */
+        put: operations["tenant_icons.update"];
+        post?: never;
+        /** Toglie l'icona: torna l'iniziale dell'ente. Permesso `structure.manage`. */
+        delete: operations["tenant_icons.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13228,6 +13300,17 @@ export interface components {
         };
         CardNumber: {
             card_number?: string | null;
+        };
+        /**
+         * @description La tessera come la disegna il modello "tessera" dell'ente: una pagina HTML senza script, da
+         *     mostrare isolata, con le sue misure in pixel CSS.
+         */
+        CardPage: {
+            /** Format: int32 */
+            height: number;
+            html: string;
+            /** Format: int32 */
+            width: number;
         };
         CardsCreated: {
             created: number;
@@ -18451,6 +18534,8 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        /** @enum {string} */
+        Palette: "carta" | "neutro" | "mare" | "salvia" | "lavanda" | "rosa";
         Participant: {
             name: string;
             paid: boolean;
@@ -19164,6 +19249,7 @@ export interface components {
             entity_name: string;
             /** Format: int32 */
             member_number: number;
+            page?: null | components["schemas"]["CardPage"];
             /** @description QR della verifica, in SVG. */
             qr_svg: string;
             status_label?: string | null;
@@ -20779,6 +20865,22 @@ export interface components {
             /** @description Le famiglie si registrano da sole dal portale. */
             family_signup: boolean;
             name: string;
+            /** @description Colori e icona delle pagine. */
+            theme: components["schemas"]["SiteTheme"];
+        };
+        SiteTheme: {
+            /**
+             * @description `#rrggbb`.
+             * @default #1f45b4
+             */
+            accent: string;
+            /**
+             * @description Impronta dell'icona caricata; assente = l'iniziale dell'ente sul colore principale.
+             * @default null
+             */
+            icon: string | null;
+            /** @default carta */
+            palette: components["schemas"]["Palette"];
         };
         Skipped: {
             /** @description `space.busy` (anche per una chiusura) o `occurrence.staff_busy`. */
@@ -21450,6 +21552,11 @@ export interface components {
         TenantStatusInput: {
             /** @description `active` o `inactive` (sola lettura). */
             status: string;
+        };
+        TenantThemeInput: {
+            /** @description `#rrggbb`. */
+            accent: string;
+            palette: components["schemas"]["Palette"];
         };
         TenantUpdate: {
             /** @description Il nome dell'ente, come lo vedono le famiglie. */
@@ -47707,6 +47814,46 @@ export interface operations {
             };
         };
     };
+    "site_icon.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immagine */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+        };
+    };
+    "site_manifest.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Manifest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/manifest+json": unknown;
+                };
+            };
+        };
+    };
     "space_closures.update": {
         parameters: {
             query?: never;
@@ -49596,6 +49743,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "tenant_theme.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantThemeInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `branding.color_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "tenant_icons.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `branding.logo_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "tenant_icons.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {

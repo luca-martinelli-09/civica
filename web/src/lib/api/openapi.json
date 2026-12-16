@@ -41552,6 +41552,40 @@
         }
       }
     },
+    "/site/icon": {
+      "get": {
+        "tags": [
+          "domains"
+        ],
+        "summary": "Icona dell'ente: il PNG caricato, o un SVG con l'iniziale. Pubblica.",
+        "operationId": "site_icon.show",
+        "responses": {
+          "200": {
+            "description": "Immagine",
+            "content": {
+              "image/png": {}
+            }
+          }
+        }
+      }
+    },
+    "/site/manifest": {
+      "get": {
+        "tags": [
+          "domains"
+        ],
+        "summary": "Manifest dell'app (Web App Manifest). Pubblico.",
+        "operationId": "site_manifest.show",
+        "responses": {
+          "200": {
+            "description": "Manifest",
+            "content": {
+              "application/manifest+json": {}
+            }
+          }
+        }
+      }
+    },
     "/space-closures/{space_closure}": {
       "put": {
         "tags": [
@@ -44445,6 +44479,136 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/tenant/theme": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Cambia i colori delle pagine dell'ente. Permesso `structure.manage`.",
+        "operationId": "tenant_theme.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantThemeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`branding.color_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/tenant/theme/icon": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Carica l'icona dell'app (PNG di 512 × 512 pixel, al massimo 512 KB): il corpo è il file.\nPermesso `structure.manage`.",
+        "operationId": "tenant_icons.update",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`branding.logo_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Toglie l'icona: torna l'iniziale dell'ente. Permesso `structure.manage`.",
+        "operationId": "tenant_icons.destroy",
+        "responses": {
+          "204": {
+            "description": "Tolta"
           },
           "403": {
             "description": "",
@@ -49384,6 +49548,30 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "CardPage": {
+        "type": "object",
+        "description": "La tessera come la disegna il modello \"tessera\" dell'ente: una pagina HTML senza script, da\nmostrare isolata, con le sue misure in pixel CSS.",
+        "required": [
+          "html",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "html": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -64776,6 +64964,17 @@
           }
         }
       },
+      "Palette": {
+        "type": "string",
+        "enum": [
+          "carta",
+          "neutro",
+          "mare",
+          "salvia",
+          "lavanda",
+          "rosa"
+        ]
+      },
       "Participant": {
         "type": "object",
         "required": [
@@ -66845,6 +67044,17 @@
           "member_number": {
             "type": "integer",
             "format": "int32"
+          },
+          "page": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CardPage",
+                "description": "Assente se il modello dell'ente non si compone."
+              }
+            ]
           },
           "qr_svg": {
             "type": "string",
@@ -71959,7 +72169,8 @@
           "name",
           "backoffice",
           "backoffice_host",
-          "family_signup"
+          "family_signup",
+          "theme"
         ],
         "properties": {
           "backoffice": {
@@ -71976,6 +72187,36 @@
           },
           "name": {
             "type": "string"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/SiteTheme",
+            "description": "Colori e icona delle pagine."
+          }
+        }
+      },
+      "SiteTheme": {
+        "type": "object",
+        "properties": {
+          "accent": {
+            "type": "string",
+            "description": "`#rrggbb`.",
+            "default": "#1f45b4"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Impronta dell'icona caricata; assente = l'iniziale dell'ente sul colore principale.",
+            "default": null
+          },
+          "palette": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Palette"
+              }
+            ],
+            "default": "carta"
           }
         }
       },
@@ -73981,6 +74222,22 @@
           "status": {
             "type": "string",
             "description": "`active` o `inactive` (sola lettura)."
+          }
+        }
+      },
+      "TenantThemeInput": {
+        "type": "object",
+        "required": [
+          "palette",
+          "accent"
+        ],
+        "properties": {
+          "accent": {
+            "type": "string",
+            "description": "`#rrggbb`."
+          },
+          "palette": {
+            "$ref": "#/components/schemas/Palette"
           }
         }
       },
