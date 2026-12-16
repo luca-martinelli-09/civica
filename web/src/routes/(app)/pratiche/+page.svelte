@@ -6,7 +6,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
@@ -129,6 +129,7 @@
 	<RowMenu
 		name={p.title}
 		actions={[{ label: m.edit(), href: resolve('/(app)/pratiche/[id]/modifica', { id: p.id }) }]}
+		remove={{ run: () => api(`/practices/${p.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 

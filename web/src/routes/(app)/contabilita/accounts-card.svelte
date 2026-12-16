@@ -2,6 +2,7 @@
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { api, type Schemas } from '#lib/api.js';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -112,7 +113,11 @@
 					<div class="flex items-center gap-2">
 						<span class="flex-1 font-medium">{a.name}</span>
 						{#if !a.active}<Badge variant="outline">{m.ledger_inactive()}</Badge>{/if}
-						<Button size="sm" variant="ghost" onclick={() => start(a)}>{m.edit()}</Button>
+						<RowMenu
+							name={a.name}
+							actions={[{ label: m.edit(), onselect: () => start(a) }]}
+							remove={{ run: () => api(`/cash-accounts/${a.id}`, { method: 'DELETE' }) }}
+						/>
 					</div>
 					<span class="text-2xl font-[650] tabular-nums">{money(a.balance_cents)}</span>
 					<button

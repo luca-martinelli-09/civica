@@ -223,7 +223,9 @@
 					hint: m.invoice_draft_delete_hint(),
 					run: () => api(`/invoice-drafts/${r.id}`, { method: 'DELETE' })
 				}
-			: undefined}
+			: r.kind === 'estimate' && r.status === 'open'
+				? { run: () => api(`/estimates/${r.id}`, { method: 'DELETE' }) }
+				: undefined}
 	/>
 {/snippet}
 

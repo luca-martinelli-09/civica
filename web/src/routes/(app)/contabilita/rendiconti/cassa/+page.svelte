@@ -182,6 +182,7 @@
 	<RowMenu
 		name={t.name}
 		actions={[{ label: m.edit(), onselect: () => ((tag = t), (tagOpen = true)) }]}
+		remove={{ run: () => api(`/tags/${t.id}`, { method: 'DELETE' }) }}
 	/>
 {/snippet}
 
