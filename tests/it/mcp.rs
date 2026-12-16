@@ -612,6 +612,31 @@ async fn livelli_per_area_del_consenso(app: laravel::Application) {
         }
     }
 
+    // gli elenchi pronti seguono le esportazioni: si leggono e si eseguono con quella sola area, e
+    // l'anagrafica non apre quelli della contabilità
+    let exports = token_with(&ctx, &anna, &client, json!({ "exports": "read" })).await;
+    let lists = tool(
+        &ctx,
+        &exports,
+        "call_operation",
+        json!({ "method": "GET", "path": "/lists" }),
+    )
+    .await;
+    assert_eq!(lists["isError"], false, "{lists}");
+    let lists: Vec<Value> =
+        serde_json::from_str(lists["content"][0]["text"].as_str().unwrap()).unwrap();
+    let people = lists.iter().find(|l| l["code"] == "people").unwrap();
+    let rows = tool(&ctx, &exports, "query_data", json!({ "q": people["q"] })).await;
+    assert_eq!(rows["isError"], false, "{rows}");
+    let registry = token_with(&ctx, &anna, &client, json!({ "registry": "read" })).await;
+    for path in ["/lists", "/lists/movements/preview"] {
+        assert_eq!(
+            operation(&ctx, &registry, "GET", path).await,
+            StatusCode::FORBIDDEN,
+            "{path}"
+        );
+    }
+
     // anagrafica in scrittura, contabilità a nessuno: anche le rate di una persona e i tool comodi
     let token = token_with(&ctx, &anna, &client, json!({ "registry": "write" })).await;
     let created = tool(

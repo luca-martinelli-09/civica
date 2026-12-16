@@ -4414,7 +4414,7 @@
 	"oauth_area_bookings_hint": "Spaces, bookings, inventory and loans",
 	"oauth_area_accounting_hint": "Movements, payments, instalments, invoices, cash",
 	"oauth_area_documents_hint": "Documents, templates, notices",
-	"oauth_area_exports_hint": "Exports, queries, imports",
+	"oauth_area_exports_hint": "Ready-made lists, exports, queries, imports",
 	"oauth_area_settings_hint": "Accounts, roles, organisation settings",
 	"nav_sent_emails": "Sent emails",
 	"perm_email_log_manage": "Sent emails: view, retry, cancel and resend them",

@@ -1008,6 +1008,8 @@ Progetto in `docs/superpowers/specs/2026-12-10-unified-registry-design.md`, sche
   intestazione, condizioni fisse e ordine. Filtri, ricerca, ordine e colonne scelte diventano pezzi
   della stessa richiesta. `GET /lists` dà `q` (la richiesta di partenza), `GET /lists/{code}/preview`
   dà `q` con le scelte fatte; anteprima, file e modelli salvati passano tutti dal motore OData.
+- **`/lists` è nell'area Esportazioni** di chiavi e connettore MCP, come `/queries` (era in Anagrafica): gli
+  elenchi contengono anche contabilità e tesseramento (`docs/mcp-areas.md`).
 - **In più rispetto alla specifica**: l'intestazione di una colonna (`$select=birthDate as 'Nato il'`)
   e i nomi fra apici per le colonne calcolate (`$compute=documents/$count as 'N. documenti'`), che
   `$select` e `$orderby` possono nominare. `$search='testo'` cerca, senza badare alle maiuscole,

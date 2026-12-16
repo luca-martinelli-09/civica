@@ -91,7 +91,7 @@ esempio senza un filtro obbligatorio) resta com'era.
 
 ## Resta
 
-- Con le sole «Esportazioni» nel consenso, il connettore non legge `GET /lists` (è in Anagrafica): usa
-  `query_catalog` e scrive la richiesta da sé.
+- Risolto sul ramo `elenchi-area-esportazioni`: `/lists` è passato dall'area Anagrafica a Esportazioni,
+  quindi il connettore e le chiavi con la sola «Esportazioni» leggono le richieste pronte.
 - Tessere e Prenotazioni chiedono ente di affiliazione e spazio quando ce n'è più d'uno o nessuno:
   «Apri nel costruttore» compare dopo la scelta; dal menu si aprono senza quel filtro.
