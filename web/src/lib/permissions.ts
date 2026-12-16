@@ -85,7 +85,6 @@ const AREAS: [() => string, string[]][] = [
 			'config.import',
 			'data.export',
 			'data.import',
-			'network.manage',
 			'trash.restore'
 		]
 	]

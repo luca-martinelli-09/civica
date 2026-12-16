@@ -374,59 +374,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     .statement()
     .await?;
 
-    tx.schema()
-        .create("platform.network", |table| {
-            table.uuid("id").default(db::raw!("uuidv7()"));
-            table.uuid("owner_tenant_id");
-            table.text("name");
-            table.timestamp("created_at").default(adesso());
-            table.primary(["id"]);
-            table
-                .foreign(["owner_tenant_id"])
-                .references("platform.tenant", ["id"])
-                .name("network_owner_tenant_id_fkey");
-            table
-                .unique(["owner_tenant_id"])
-                .name("network_owner_tenant_id_key");
-            table.check(
-                "network_name_check",
-                db::raw!("length(trim(both from name)) > 0"),
-            );
-        })
-        .await?;
-
-    tx.schema()
-        .create("platform.network_member", |table| {
-            table.uuid("network_id");
-            table.uuid("tenant_id");
-            table.text("status").default("invited");
-            table.jsonb("shares").default("[]");
-            table.timestamp("invited_at").default(adesso());
-            table.timestamp("joined_at").nullable();
-            table.timestamp("changed_at").default(adesso());
-            table.primary(["network_id", "tenant_id"]);
-            table
-                .foreign(["network_id"])
-                .references("platform.network", ["id"])
-                .cascade_on_delete()
-                .name("network_member_network_id_fkey");
-            table
-                .foreign(["tenant_id"])
-                .references("platform.tenant", ["id"])
-                .name("network_member_tenant_id_fkey");
-            table.check(
-                "network_member_status_check",
-                db::raw!("status in ('invited', 'active', 'left')"),
-            );
-            table.check(
-                "network_member_shares_check",
-                db::raw!(
-                    "jsonb_typeof(shares) = 'array' and shares <@ '[\"members\", \"enrollments\", \"revenue\"]'::jsonb"
-                ),
-            );
-        })
-        .await?;
-
     // Limiti di frequenza per IP (fra gli altri prenotazioni, recupero della password, link di
     // accesso): un contatore per finestra, condiviso fra le istanze dell'API. Il worker toglie i
     // contatori vecchi.

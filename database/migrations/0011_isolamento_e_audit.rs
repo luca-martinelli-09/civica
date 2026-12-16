@@ -490,7 +490,7 @@ end $$;"#,
 
     // Piattaforma: lettura, inserimento e modifica.
     tx.query(
-        r#"grant select, insert, update on platform.access_recovery, platform.email_suppression, platform.network, platform.network_member, platform.operator_session, platform.support_access, platform.webhook_event to app_user;"#,
+        r#"grant select, insert, update on platform.access_recovery, platform.email_suppression, platform.operator_session, platform.support_access, platform.webhook_event to app_user;"#,
     )
     .statement()
     .await?;

@@ -83,8 +83,6 @@ pub const AREAS: [(&str, &[&str]); 8] = [
             "/insurance-policies",
             "/bodies",
             "/governance",
-            "/network",
-            "/network-memberships",
             "/persons/*/cards",
         ],
     ),

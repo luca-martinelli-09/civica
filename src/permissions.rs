@@ -90,8 +90,6 @@ pub const EMAIL_LOG_MANAGE: &str = "email_log.manage";
 pub const COMMUNICATION_SEND: &str = "communication.send";
 /// Registro infortuni (dati sanitari) e denunce all'assicurazione.
 pub const INJURY_MANAGE: &str = "injury.manage";
-/// Rete di enti: aprirla e invitare (capofila), aderire e concedere gli aggregati (aderente).
-pub const NETWORK_MANAGE: &str = "network.manage";
 
 /// Permessi che un ruolo dell'ente può avere; le etichette stanno nel frontend (`perm_<codice>`).
 pub const CATALOG: &[&str] = &[
@@ -140,7 +138,6 @@ pub const CATALOG: &[&str] = &[
     API_KEY_MANAGE,
     DATA_EXPORT,
     DATA_IMPORT,
-    NETWORK_MANAGE,
     PERSON_ERASE,
     RULE_SCRIPT,
 ];
