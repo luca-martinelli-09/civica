@@ -5377,6 +5377,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications/{message}/attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Il documento allegato all'email (fattura, nota di credito, preventivo), rigenerato dall'origine:
+         *     dopo l'invio il PDF non resta nel messaggio. Solo per chi l'ha ricevuto; gli altri sono 404.
+         */
+        get: operations["notification_attachments.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/oauth/authorize": {
         parameters: {
             query?: never;
@@ -16646,6 +16666,7 @@ export interface components {
             id: string;
         };
         Notification: {
+            attachment?: null | components["schemas"]["NotificationAttachment"];
             /** @description Il testo intero, per leggerlo tutto nell'app; vuoto se non si compone più. */
             body: string;
             /** @description Il testo, accorciato. */
@@ -16657,6 +16678,12 @@ export interface components {
             subject: string;
             template: string;
             unread: boolean;
+        };
+        NotificationAttachment: {
+            /** @description Il nome del file, com'era nell'email. */
+            name: string;
+            /** @description Dove scaricarlo (`/api/notifications/{id}/attachment`). */
+            url: string;
         };
         NotificationCenter: {
             items: components["schemas"]["Notification"][];
@@ -33411,6 +33438,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    "notification_attachments.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

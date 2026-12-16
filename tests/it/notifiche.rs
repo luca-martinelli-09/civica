@@ -243,33 +243,48 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
         .chain((1..=30).map(|n| format!("- Prova numero {n} · Calcio")))
         .collect::<Vec<_>>()
         .join("\n");
+    let booking = uuid::Uuid::new_v4();
+    let estimate = uuid::Uuid::new_v4();
     tenancy::run(tenant, async || {
-        for (template, payload) in [
+        for (template, payload, source) in [
             (
                 "enrollments-digest",
                 json!({"name": "Ada", "count": "31", "list": list, "tenant": "Prove sospese",
                 "secret_unsubscribe": "https://x/disiscrizione/abc"}),
+                None,
             ),
             // un modello che non si compone più: niente estratto né testo
-            ("modello-sparito", json!({"name": "Ada"})),
+            ("modello-sparito", json!({"name": "Ada"}), None),
             (
                 "auth-magic-link",
                 json!({"name": "Ada", "tenant": "Ente", "secret_link": "https://x/accesso?token=abc"}),
+                None,
             ),
             // già inviata: il link segreto per gestire la prenotazione è stato tolto
             (
                 "booking",
                 json!({"name": "Ada", "status": "confirmed", "space": "Campo", "when": "martedì",
                 "code": "X1", "amount": "", "reason": "", "tenant": "Ente"}),
+                Some(("booking", booking)),
+            ),
+            // un documento inviato: il PDF allegato è stato tolto, il nome resta
+            (
+                "document-email",
+                json!({"subject": "Preventivo", "body": "In allegato il preventivo.", "tenant": "Ente",
+                "attachment_name": "preventivo.pdf"}),
+                Some(("estimate", estimate)),
             ),
         ] {
             sql::query(
-                "insert into message (person_id, channel, recipient, template, locale, payload, status)
-                         values ($1::uuid, 'email', 'ada.campana@example.org', $2, 'it', $3, 'sent')",
+                "insert into message (person_id, channel, recipient, template, locale, payload, status,
+                                      source_type, source_id)
+                         values ($1::uuid, 'email', 'ada.campana@example.org', $2, 'it', $3, 'sent', $4, $5)",
             )
             .bind(&ada)
             .bind(template)
             .bind(payload)
+            .bind(source.map(|s| s.0))
+            .bind(source.map(|s| s.1))
             .exec().await?;
         }
         Ok::<_, laravel::Error>(())
@@ -278,9 +293,9 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
     .unwrap();
 
     let center = ok(call(&ctx, &a, "GET", "/api/notifications", None).await);
-    assert_eq!(center["unread"], 3, "{center}");
+    assert_eq!(center["unread"], 4, "{center}");
     let all = center["items"].as_array().unwrap();
-    assert_eq!(all.len(), 3, "il link di accesso non si rimostra");
+    assert_eq!(all.len(), 4, "il link di accesso non si rimostra");
     let pick = |t: &str| all.iter().find(|i| i["template"] == t).unwrap().clone();
     assert!(
         pick("booking")["excerpt"]
@@ -289,6 +304,26 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
             .contains("è confermata"),
         "il testo si compone anche senza il link tolto dopo l'invio: {center}"
     );
+    assert!(
+        pick("booking")["body"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("/portale/prenotazioni/{booking}")),
+        "al posto del link tolto c'è la pagina della prenotazione nell'area riservata: {center}"
+    );
+    let sent = pick("document-email");
+    assert_eq!(sent["attachment"]["name"], "preventivo.pdf", "{center}");
+    let attachment = sent["attachment"]["url"].as_str().unwrap().to_owned();
+    assert_eq!(
+        attachment,
+        format!(
+            "/api/notifications/{}/attachment",
+            sent["id"].as_str().unwrap()
+        )
+    );
+    assert!(pick("booking")["attachment"].is_null());
+    // l'allegato è solo di chi l'ha ricevuto
+    assert_eq!(call(&ctx, &c, "GET", &attachment, None).await.status, 404);
     let items = [pick("enrollments-digest")];
     assert_eq!(items[0]["unread"].as_bool(), Some(true));
     assert!(

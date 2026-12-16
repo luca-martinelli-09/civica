@@ -4708,6 +4708,7 @@
 	"portal_data_identity_edit_hint": "Name, tax code and birth details, as shown on official documents.",
 	"portal_messages_more": "Read more",
 	"portal_messages_less": "Show less",
+	"portal_messages_open": "Open in the member area",
 	"field_portal": "Member area",
 	"field_portal_hidden": "Not visible",
 	"field_portal_read": "Read only",

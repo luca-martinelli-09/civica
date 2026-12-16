@@ -230,6 +230,7 @@ pub mod not_duplicates;
 pub mod notes;
 pub mod notice_publications;
 pub mod notices;
+pub mod notification_attachments;
 pub mod notification_preferences;
 pub mod notifications;
 pub mod oauth;

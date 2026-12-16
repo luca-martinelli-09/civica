@@ -4708,6 +4708,7 @@
 	"portal_data_identity_edit_hint": "Nome, codice fiscale e dati di nascita, come risultano dai documenti.",
 	"portal_messages_more": "Leggi tutto",
 	"portal_messages_less": "Mostra meno",
+	"portal_messages_open": "Apri nell'area riservata",
 	"field_portal": "Area riservata",
 	"field_portal_hidden": "Non visibile",
 	"field_portal_read": "Solo lettura",

@@ -4708,6 +4708,7 @@
 	"portal_data_identity_edit_hint": "Name, Steuernummer und Geburtsdaten, wie in den Dokumenten angegeben.",
 	"portal_messages_more": "Weiterlesen",
 	"portal_messages_less": "Weniger anzeigen",
+	"portal_messages_open": "Im Mitgliederbereich öffnen",
 	"field_portal": "Mitgliederbereich",
 	"field_portal_hidden": "Nicht sichtbar",
 	"field_portal_read": "Nur lesen",

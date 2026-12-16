@@ -1,10 +1,12 @@
 <script lang="ts">
+	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import MailOpenIcon from '@lucide/svelte/icons/mail-open';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,6 +28,19 @@
 	/** Il testo chiuso: gli a capo restano, le righe vuote no (le quattro righe vanno al contenuto). */
 	const preview = (n: { body: string; excerpt: string }) =>
 		n.body ? n.body.trim().replace(/\n\s*\n+/g, '\n') : n.excerpt;
+	/**
+	 * Il testo a pezzi, con i link cliccabili. Il link dell'email (che valeva solo lì) arriva come
+	 * pagina dell'area riservata: si apre qui, con un'etichetta al posto dell'indirizzo.
+	 */
+	function pieces(text: string) {
+		return text.split(/(https?:\/\/[^\s]+[^\s.,;:!?)»])/).map((part, i) => {
+			if (i % 2 === 0) return { text: part };
+			const url = new URL(part);
+			return url.pathname.startsWith('/portale/')
+				? { text: m.portal_messages_open(), href: `${url.pathname}${url.search}`, inside: true }
+				: { text: part, href: part, inside: false };
+		});
+	}
 	/** Segna se il testo chiuso è tagliato, anche quando cambia la larghezza. */
 	function clamped(el: HTMLElement, id: string) {
 		const check = () => {
@@ -70,14 +85,30 @@
 						{#if n.unread}<Chip>{m.notifications_new()}</Chip>{/if}
 					</span>
 					<!-- il testo intero se c'è (con gli a capo), altrimenti l'estratto -->
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- pagine dell'area riservata dal testo dell'email, o link esterni -->
 					<span
 						id="testo-{n.id}"
 						use:clamped={n.id}
 						class={[
 							'max-w-4xl text-sm whitespace-pre-line',
 							open.has(n.id) ? 'text-foreground' : 'line-clamp-4 text-muted-foreground'
-						]}>{open.has(n.id) ? (n.body || n.excerpt).trim() : preview(n)}</span
+						]}
+						>{#each pieces(open.has(n.id) ? (n.body || n.excerpt).trim() : preview(n)) as p, i (i)}{#if p.href}<a
+									href={p.href}
+									class="font-medium text-primary underline-offset-4 hover:underline"
+									target={p.inside ? undefined : '_blank'}
+									rel={p.inside ? undefined : 'noopener noreferrer'}>{p.text}</a
+								>{:else}{p.text}{/if}{/each}</span
 					>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{#if n.attachment}
+						<span>
+							<Button variant="outline" size="sm" href={n.attachment.url} download>
+								<FileDownIcon data-icon="inline-start" />
+								{n.attachment.name}
+							</Button>
+						</span>
+					{/if}
 					<span class="flex flex-wrap items-center gap-x-3 gap-y-1">
 						<span class="text-xs text-muted-foreground">{dateTime(n.queued_at)}</span>
 						{#if cut.has(n.id) || open.has(n.id)}
