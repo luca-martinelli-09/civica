@@ -7,7 +7,7 @@
 //! esterne: niente audit, eventi o webhook (il ripristino non è un'attività dell'ente), nessun ordine
 //! fra le tabelle e nessun blocco sulle tabelle degli altri enti. Si esegue con l'utente
 //! proprietario del database (connessione `owner` di Laravel), che ha il permesso su quel parametro
-//! (`db/init/00-ruoli.sql`); comandi `tenant-backup` e `tenant-restore`.
+//! (`db/init/00-roles.sql`); comandi `tenant-backup` e `tenant-restore`.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};

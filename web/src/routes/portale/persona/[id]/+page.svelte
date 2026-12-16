@@ -17,7 +17,7 @@
 	import type { PageProps } from './$types';
 	import RegisterCard from './register-card.svelte';
 	import PersonDocuments from '../../person-documents.svelte';
-	import { choose } from '../../famiglia.svelte.js';
+	import { choose } from '../../family.svelte.js';
 	import { dues } from '../../rate.js';
 
 	/**

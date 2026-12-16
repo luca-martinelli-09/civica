@@ -4,7 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
 	import FamilyAvatar from './family-avatar.svelte';
-	import { choose, chosen } from './famiglia.svelte.js';
+	import { choose, chosen } from './family.svelte.js';
 
 	/**
 	 * Il selettore della famiglia, sotto il titolo delle pagine che filtrano per persona (panoramica,

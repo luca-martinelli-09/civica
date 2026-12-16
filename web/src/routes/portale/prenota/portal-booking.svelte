@@ -34,7 +34,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { toast } from '#lib/toast.svelte.js';
-	import { chosen as selected } from '../famiglia.svelte.js';
+	import { chosen as selected } from '../family.svelte.js';
 
 	/**
 	 * La prenotazione di uno spazio dal portale, a passi: quando, chi partecipa (familiari, ospiti

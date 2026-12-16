@@ -11,7 +11,7 @@ import { resolve } from '$app/paths';
 import { m } from '#lib/paraglide/messages.js';
 
 /**
- * Le voci del portale (docs/portale-struttura.md): sul computer tutte nel menu a sinistra, sul
+ * Le voci del portale (docs/portal-structure.md): sul computer tutte nel menu a sinistra, sul
  * telefono le quattro principali nella barra in basso più «Altro», che apre le restanti.
  * `also` sono le pagine che accendono la voce (i dettagli e i vecchi indirizzi).
  */

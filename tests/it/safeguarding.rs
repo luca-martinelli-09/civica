@@ -2,7 +2,7 @@
 //! segnalazioni riservate che legge solo il responsabile in carica (nemmeno l'amministratore).
 
 use crate::common::{login, setup};
-use crate::offerte::{call, ok, structure};
+use crate::offers::{call, ok, structure};
 use app::models::{Message, SafeguardingReport};
 use app::sql::{self, Fetch as _};
 use app::tenancy;
@@ -74,7 +74,7 @@ async fn segnalazione_letta_solo_dal_responsabile(app: laravel::Application) {
     );
 
     // Marco accetta dal portale, Sara su carta: l'elenco si svuota
-    let m = crate::portale::account_for(&ctx, &c, &marco, "marco.tutela@example.org").await;
+    let m = crate::portal::account_for(&ctx, &c, &marco, "marco.tutela@example.org").await;
     let mine = ok(call(&ctx, &m, "GET", "/api/portal/conduct", None).await);
     assert_eq!(mine.as_array().unwrap().len(), 1, "{mine}");
     ok(call(
@@ -144,7 +144,7 @@ async fn segnalazione_letta_solo_dal_responsabile(app: laravel::Application) {
                 .is_empty()
         );
     }
-    let g = crate::portale::account_for(&ctx, &c, &giulia, "giulia.tutela@example.org").await;
+    let g = crate::portal::account_for(&ctx, &c, &giulia, "giulia.tutela@example.org").await;
     let list = ok(call(&ctx, &g, "GET", "/api/safeguarding-reports", None).await);
     let list = list.as_array().unwrap();
     assert_eq!(list.len(), 2);
@@ -255,7 +255,7 @@ async fn segnalazione_letta_solo_dal_responsabile(app: laravel::Application) {
             .unwrap()
             .is_empty()
     );
-    let s = crate::portale::account_for(&ctx, &c, &sara, "sara.tutela@example.org").await;
+    let s = crate::portal::account_for(&ctx, &c, &sara, "sara.tutela@example.org").await;
     assert_eq!(
         ok(call(&ctx, &s, "GET", "/api/safeguarding-reports", None).await)
             .as_array()

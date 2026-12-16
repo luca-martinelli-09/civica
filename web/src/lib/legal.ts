@@ -1,7 +1,7 @@
-import dpa from '../../../docs/legale/dpa.md?raw';
-import terms from '../../../docs/legale/termini-di-servizio.md?raw';
+import dpa from '../../../docs/legal/dpa.md?raw';
+import terms from '../../../docs/legal/terms-of-service.md?raw';
 
-/** Testi legali pubblici, dai file di docs/legale: un indirizzo per documento. */
+/** Testi legali pubblici, dai file di docs/legal: un indirizzo per documento. */
 export const legalDocs: Record<string, string> = { dpa, termini: terms };
 
 /** Un pezzo di testo, in grassetto o no. */

@@ -18,7 +18,7 @@ fn rows(source: &'static str) -> impl Iterator<Item = Vec<&'static str>> {
 }
 
 static COMUNI: LazyLock<Vec<Place>> = LazyLock::new(|| {
-    rows(include_str!("../../data/comuni.csv"))
+    rows(include_str!("../../data/municipalities.csv"))
         .map(|r| Place {
             name: r[0],
             province: r[1],
@@ -28,7 +28,7 @@ static COMUNI: LazyLock<Vec<Place>> = LazyLock::new(|| {
 });
 
 static PAESI: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(|| {
-    rows(include_str!("../../data/paesi.csv"))
+    rows(include_str!("../../data/countries.csv"))
         .map(|r| (r[0], r[1]))
         .collect()
 });

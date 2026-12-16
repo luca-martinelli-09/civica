@@ -1,7 +1,7 @@
 # Gestionale ASD — backend Laravel Rust
 
 API JSON multi-ente (`/api`) su Laravel Rust 0.1.4, con il frontend SvelteKit separato in `web/`
-(niente Inertia). Il diario del passaggio da axum è in `docs/migrazione-laravel.md`: leggerlo
+(niente Inertia). Il diario del passaggio da axum è in `docs/laravel-migration.md`: leggerlo
 prima di toccare un'area, e tenerlo aggiornato.
 
 ## Struttura
@@ -31,7 +31,7 @@ prima di toccare un'area, e tenerlo aggiornato.
   cancella dal disco condiviso (`storage/app/private/enti`) ciò che la sua tabella `media` non elenca.
 - `database/seeders/` — i seeder di sviluppo: `dev` (enti `ente-a`/`ente-b`) ed `examples` (enti
   `esempio-*`).
-- `docs/reports/` — i resoconti datati (`lavori-…`, `revisione-…`, `verifica-…`); in `docs/` restano i documenti da tenere aggiornati.
+- `docs/reports/` — i resoconti datati (`work-…`, `…-review-…`, `verification-…`); in `docs/` restano i documenti da tenere aggiornati.
 - `tests/it/` — test d'integrazione (`#[laravel::test]`), uno per area.
 - `web/` — le pagine (SvelteKit + shadcn-svelte); i tipi dell'API vengono da `web/src/lib/api/openapi.json`.
 
@@ -87,6 +87,8 @@ usarlo per test o schermate. Prove nel browser solo sugli enti `esempio-*`.
 - Leggere sempre la documentazione della versione installata prima di usare un'API del framework
   (skill `writing-laravel-rust-apps`), non andare a memoria né copiare da Laravel PHP.
 - Commenti e messaggi di commit in italiano; commit convenzionali.
+- Nomi dei file in inglese, anche per documenti e test. Le migrazioni già esistenti non si rinominano
+  (il nome è registrato nel database) e le cartelle delle rotte web restano in italiano: sono gli URL.
 
 ## Skill
 

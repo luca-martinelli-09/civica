@@ -19,7 +19,7 @@
 	import { money } from '#lib/revenue.js';
 	import { cn } from '#lib/utils.js';
 	import FamilyAvatar from '../family-avatar.svelte';
-	import { shown } from '../famiglia.svelte.js';
+	import { shown } from '../family.svelte.js';
 	import { dues, payRates } from '../rate.js';
 	import type { PageProps } from './$types';
 

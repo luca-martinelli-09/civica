@@ -1,10 +1,10 @@
 # Gestionale ASD / APS
 
-SaaS multi-ente per associazioni sportive, polisportive e APS. Documenti: [analisi funzionale](docs/analisi-funzionale.md), [schema dati](docs/schema-dati.md), [piano di sviluppo](docs/piano-sviluppo.md), [esempi di configurazione](docs/esempi-configurazione.md).
+SaaS multi-ente per associazioni sportive, polisportive e APS. Documenti: [analisi funzionale](docs/functional-analysis.md), [schema dati](docs/data-schema.md), [piano di sviluppo](docs/development-plan.md), [esempi di configurazione](docs/configuration-examples.md).
 
 | Cartella | Contenuto |
 |---|---|
-| `src/`, `tests/` | API Rust su [Laravel Rust](https://laravel.com/rust/docs) (handler axum, sqlx con la RLS); vedi [migrazione](docs/migrazione-laravel.md) |
+| `src/`, `tests/` | API Rust su [Laravel Rust](https://laravel.com/rust/docs) (handler axum, sqlx con la RLS); vedi [migrazione](docs/laravel-migration.md) |
 | `database/migrations/` | Migrazioni di Laravel, ognuna col suo SQL (PostgreSQL 18) |
 | `db/` | Ruoli di sviluppo e test SQL di isolamento |
 | `web/` | SvelteKit + shadcn-svelte + Paraglide |
@@ -51,7 +51,7 @@ ENV_FILE=.env.testing ops/cargo.sh test             # unitari e d'integrazione (
 ## Convenzioni da ricordare
 
 - L'API si connette come `app_user` (`RLS_DATABASE_URL`), soggetto alla Row Level Security: ogni query passa da `tenancy::begin`, che imposta l'ente nella transazione. Laravel e le migrazioni usano `app_owner` (`DATABASE_URL`).
-- Ogni nuovo endpoint protetto va aggiunto a `PROTECTED` in `tests/it/isolamento_api.rs`.
+- Ogni nuovo endpoint protetto va aggiunto a `PROTECTED` in `tests/it/api_isolation.rs`.
 - Le scritture di un utente passano da `account.begin(&pool)`: l'audit automatico (trigger della migrazione 0011) registra l'account come autore, con prima e dopo delle sole colonne cambiate. Gli eventi di dominio (`events::emit`, es. `person.created`) si scrivono nella stessa transazione.
 - Ogni handler ha la sua annotazione `#[utoipa::path]` ed entra con `routes!(…)` in `src/routes.rs`: la stessa riga lo registra nel router di Laravel e nel contratto. Dopo una modifica all'API: `ops/cargo.sh run -q -- openapi > web/src/lib/api/openapi.json`, poi `npm run gen:api` in `web/`. I tipi del frontend vengono da `Schemas` in `#lib/api.js`, mai scritti a mano.
 - `npm run check:i18n` verifica che l'italiano abbia ogni chiave usata nel codice, ogni chiave delle altre lingue e il testo di ogni codice di errore del backend.

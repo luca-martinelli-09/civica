@@ -19,7 +19,7 @@
 	import { appointments } from '../appointments.js';
 	import BookingCard from '../booking-card.svelte';
 	import EnrollmentCard from '../enrollment-card.svelte';
-	import { shown } from '../famiglia.svelte.js';
+	import { shown } from '../family.svelte.js';
 	import FoldSection from '../fold-section.svelte';
 	import { dot } from '../people.js';
 	import { dues } from '../rate.js';

@@ -2,7 +2,7 @@
 //! scelta dei widget restano dell'utente.
 
 use crate::common::{login, setup};
-use crate::offerte::{call, ok, structure};
+use crate::offers::{call, ok, structure};
 use app::sql::{self, Fetch as _};
 use app::tenancy;
 use serde_json::json;
@@ -62,7 +62,7 @@ async fn il_maestro_vede_le_lezioni_e_la_segreteria_i_da_fare(app: laravel::Appl
     ok(call(&ctx, &c, "POST", &format!("/api/persons/{paolo}/expense-claims"), Some(json!({"legal_entity_id": entity,
         "kind": "documented", "description": "Corde", "amount_cents": 1500, "incurred_on": "2026-10-01"}))).await);
 
-    let p = crate::portale::account_for(&ctx, &c, &paolo, "paolo.maestro@example.org").await;
+    let p = crate::portal::account_for(&ctx, &c, &paolo, "paolo.maestro@example.org").await;
     let home = ok(call(&ctx, &p, "GET", "/api/home", None).await);
     assert_eq!(home["widgets"][0], "lessons", "{home}");
     assert_eq!(

@@ -18,7 +18,7 @@
 	import { money } from '#lib/revenue.js';
 	import { cn } from '#lib/utils.js';
 	import { enrollmentStatus } from '../../../(app)/offerte/status.js';
-	import { chosen } from '../../famiglia.svelte.js';
+	import { chosen } from '../../family.svelte.js';
 	import type { PageProps } from './$types';
 
 	/**

@@ -198,7 +198,7 @@ async fn import_con_anteprima_ed_esportazione(app: laravel::Application) {
 
 #[laravel::test]
 async fn etichette_degli_indirizzi(app: laravel::Application) {
-    use crate::offerte::{call, ok};
+    use crate::offers::{call, ok};
     use serde_json::json;
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")

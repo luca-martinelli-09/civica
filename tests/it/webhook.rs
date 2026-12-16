@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::common::{login, setup};
-use crate::offerte::{call, ok, person, structure};
+use crate::offers::{call, ok, person, structure};
 use app::models::{Booking, WebhookDelivery};
 use app::support::time::to_utc;
 use app::tenancy;

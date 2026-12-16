@@ -6,7 +6,7 @@
 	import FamilyAvatar from '../family-avatar.svelte';
 	import FamilySwitch from '../family-switch.svelte';
 	import PersonDocuments from '../person-documents.svelte';
-	import { shown } from '../famiglia.svelte.js';
+	import { shown } from '../family.svelte.js';
 	import type { PageProps } from './$types';
 
 	/** I documenti della famiglia, per persona: emessi dalla segreteria e registrati dalla famiglia. */

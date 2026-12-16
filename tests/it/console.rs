@@ -2,7 +2,7 @@
 //! negli enti.
 
 use crate::common::{login, send, setup};
-use crate::offerte::{call, ok};
+use crate::offers::{call, ok};
 use serde_json::json;
 
 #[laravel::test]

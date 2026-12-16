@@ -53,8 +53,8 @@ export default defineConfig(({ command }) => ({
 	server: {
 		// Ogni ente è un sottodominio: ente-a.localhost:5173, ente-b.localhost:5173…
 		allowedHosts: ['.localhost'],
-		// i testi legali stanno in docs/legale, fuori dal frontend
-		fs: { allow: ['.', '../docs/legale'] },
+		// i testi legali stanno in docs/legal, fuori dal frontend
+		fs: { allow: ['.', '../docs/legal'] },
 		// porte da .env (le carica `npm run dev` dalla radice): WEB_PORT per le pagine, BIND per l'API
 		port: Number(process.env.WEB_PORT ?? 5180),
 		strictPort: true,

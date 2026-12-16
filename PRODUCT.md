@@ -23,7 +23,7 @@ Non è un gestionale su misura per un tipo di ente: è fatto di blocchi generici
 
 ## Operating Context
 
-- Analisi completa in `docs/analisi-funzionale.md`, modello dati in `docs/schema-dati.md`, esempi di configurazione dei quattro profili in `docs/esempi-configurazione.md`, piano in `docs/piano-sviluppo.md`.
+- Analisi completa in `docs/functional-analysis.md`, modello dati in `docs/data-schema.md`, esempi di configurazione dei quattro profili in `docs/configuration-examples.md`, piano in `docs/development-plan.md`.
 - Momenti di picco: apertura delle iscrizioni a settembre e alle date dei grest, giornate di sportello con file di famiglie, assemblee annuali.
 - Ogni ente ha un sottodominio e può avere domini propri; il vocabolario cambia per unità (atleta/allievo/ragazzo, allenatore/maestro/animatore).
 

@@ -29,7 +29,7 @@
 	import { appointments } from './appointments.js';
 	import FamilyAvatar from './family-avatar.svelte';
 	import FamilySwitch from './family-switch.svelte';
-	import { shown } from './famiglia.svelte.js';
+	import { shown } from './family.svelte.js';
 	import { payRates, dues } from './rate.js';
 	import type { PageProps } from './$types';
 

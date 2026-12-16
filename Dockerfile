@@ -57,8 +57,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
-# i testi legali pubblici (web/src/lib/legal.ts) vengono da docs/legale
-COPY docs/legale /src/docs/legale
+# i testi legali pubblici (web/src/lib/legal.ts) vengono da docs/legal
+COPY docs/legal /src/docs/legal
 RUN npm run build && npm prune --omit=dev
 
 FROM node:${NODE_VERSION}-slim AS web

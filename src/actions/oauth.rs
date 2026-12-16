@@ -43,7 +43,7 @@ pub enum Level {
 
 /// Le aree del consenso e i percorsi dell'API di ciascuna (per segmenti, `*` è un segmento
 /// qualunque). Vale il percorso più lungo che combacia; un percorso che non è in nessuna area è
-/// di `settings`. La tabella è descritta in `docs/mcp-aree.md`.
+/// di `settings`. La tabella è descritta in `docs/mcp-areas.md`.
 pub const AREAS: [(&str, &[&str]); 8] = [
     (
         "registry",
@@ -329,7 +329,7 @@ mod tests {
         assert_eq!(name("/persons-x"), "settings");
         assert_eq!(name("/movements/1"), "accounting");
         assert_eq!(name("/roles"), "settings");
-        // le sotto-risorse nate dai verbi (docs/rotte-sotto-risorse.md) restano nell'area del padre
+        // le sotto-risorse nate dai verbi (docs/sub-resource-routes.md) restano nell'area del padre
         assert_eq!(name("/invoice-drafts/1/issuance"), "accounting");
         assert_eq!(name("/bank/imports"), "accounting");
         assert_eq!(name("/person-relations/1/ending"), "registry");

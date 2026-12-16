@@ -1,7 +1,7 @@
 # Tutto allo standard di Laravel Rust (tranne la sicurezza del database)
 
 Data: 6/12/2026. Stato: da approvare (decisioni dell'utente incluse).
-Inventario di partenza: `docs/reports/audit-standard-laravel-rust.md`.
+Inventario di partenza: `docs/reports/laravel-rust-standard-audit.md`.
 
 ## Perché
 
@@ -105,7 +105,7 @@ Resta SQL solo ciò che serve a isolamento, portata, audit e permessi:
 
 Tutto il resto di `0011_isolamento_e_audit` resta com'è nel contenuto, spostato nel `.rs`.
 
-`db/init/00-ruoli.sql` crea i ruoli `app_owner` / `app_user` all'avvio del container Postgres. Non
+`db/init/00-roles.sql` crea i ruoli `app_owner` / `app_user` all'avvio del container Postgres. Non
 è una migrazione e resta: è configurazione del servizio, come `docker-compose.yml`.
 
 ### 2. Tabelle col builder

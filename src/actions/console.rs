@@ -1,4 +1,4 @@
-//! La console della piattaforma (`docs/console-struttura.md`): il registro delle azioni degli
+//! La console della piattaforma (`docs/console-structure.md`): il registro delle azioni degli
 //! operatori, il lucchetto delle modifiche agli operatori e l'eliminazione definitiva di un ente.
 
 use laravel::db::{self, values};

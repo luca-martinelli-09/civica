@@ -35,7 +35,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Ruoli del database
         # solo la parte del database di sviluppo: nella CI i test usano `gestionale`
-        run: sed '/database dei test/,$d' db/init/00-ruoli.sql | PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d gestionale -v ON_ERROR_STOP=1
+        run: sed '/database dei test/,$d' db/init/00-roles.sql | PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d gestionale -v ON_ERROR_STOP=1
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test

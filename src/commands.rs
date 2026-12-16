@@ -162,7 +162,7 @@ pub async fn backup_all(
 }
 
 /// Converte in richieste OData le esportazioni salvate col codice di un elenco, in ogni ente; si può
-/// rilanciare. Per tornare indietro: `docs/migrazione-laravel.md`, «Esportazioni».
+/// rilanciare. Per tornare indietro: `docs/laravel-migration.md`, «Esportazioni».
 #[command("exports:to-queries")]
 pub async fn exports_to_queries(console: &mut Console) -> laravel::Result<()> {
     // SQL: tabella della piattaforma, connessione del proprietario

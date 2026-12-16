@@ -1,4 +1,4 @@
-//! Grammatica unica delle condizioni (schema-dati §1.1): `all`/`any`/`not` e predicati
+//! Grammatica unica delle condizioni (data-schema §1.1): `all`/`any`/`not` e predicati
 //! `{ field, op, value, params }` su un catalogo di campi per contesto. Lo stesso motore servirà
 //! requisiti, regole di prezzo, controlli, filtri e segmenti; qui il contesto `person`.
 
