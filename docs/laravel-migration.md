@@ -1689,3 +1689,6 @@ rotte `/network`, `/network/invitations` e `/network-memberships`, il permesso `
 codice `network.invalid`, la pagina Impostazioni › Rete e le tabelle `platform.network` e
 `platform.network_member` (migrazioni `0001` e `0011` corrette sul posto). Un database già creato si
 allinea con `ops/dev-db-network.sql`.
+
+Le risposte HTML di `document_templates::file` (anteprime) hanno `Content-Security-Policy: sandbox`:
+un modello aperto da solo nel browser non esegue script col dominio dell'ente.
