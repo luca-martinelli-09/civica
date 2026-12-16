@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,16 +19,55 @@
 	let notes = $state<Record<string, string>>({});
 	let error = $state<string | null>(null);
 
-	async function decide(r: Schemas['LoanRequest'], status: 'fulfilled' | 'rejected') {
+	type Status = 'fulfilled' | 'rejected';
+	const send = (id: string, status: Status, note: string | null) =>
+		api(`/loan-requests/${id}/decision`, {
+			method: 'POST',
+			body: { status, note } satisfies Schemas['LoanRequestDecision']
+		});
+
+	async function decide(r: Schemas['LoanRequest'], status: Status) {
 		error = null;
 		try {
-			await api(`/loan-requests/${r.id}/decision`, {
-				method: 'POST',
-				body: { status, note: notes[r.id] || null } satisfies Schemas['LoanRequestDecision']
-			});
+			await send(r.id, status, notes[r.id] || null);
+			selected = selected.filter((k) => k !== r.id);
 			await reload();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
+		}
+	}
+
+	// azioni in blocco sulle richieste spuntate: la nota della finestra vale dove la riga non ne ha
+	let selected = $state<string[]>([]);
+	// le richieste evase nel frattempo (o da un altro operatore) escono dalla selezione
+	$effect(() => {
+		const open = new Set(requests.map((r) => r.id));
+		if (selected.some((k) => !open.has(k))) selected = selected.filter((k) => open.has(k));
+	});
+	let bulk = $state<Status | null>(null);
+	let bulkOpen = $state(false);
+	let bulkNote = $state('');
+	function openBulk(status: Status) {
+		bulk = status;
+		bulkNote = '';
+		bulkOpen = true;
+	}
+	async function bulkSubmit() {
+		const status = bulk!;
+		const failed: string[] = [];
+		let last = '';
+		for (const id of selected) {
+			try {
+				await send(id, status, notes[id]?.trim() || bulkNote.trim() || null);
+			} catch (e) {
+				failed.push(id);
+				last = e instanceof ApiError ? e.message : m.error_internal();
+			}
+		}
+		selected = failed;
+		if (failed.length) {
+			await reload();
+			throw new UserError(m.loan_requests_bulk_failed({ count: failed.length, error: last }));
 		}
 	}
 	const columns: Column<Schemas['LoanRequest']>[] = [
@@ -95,6 +138,34 @@
 			{columns}
 			{menu}
 			sortParam="ordine_richieste"
+			bind:selected
 		/>
+		<SelectionBar
+			count={selected.length}
+			label={m.loan_requests_selected({ count: selected.length })}
+			onclear={() => (selected = [])}
+		>
+			<Button size="sm" onclick={() => openBulk('fulfilled')}
+				>{m.loan_requests_bulk_fulfil()}</Button
+			>
+			<Button size="sm" variant="outline" onclick={() => openBulk('rejected')}
+				>{m.loan_requests_reject()}</Button
+			>
+		</SelectionBar>
 	</PageSection>
+
+	<FormDialog
+		bind:open={bulkOpen}
+		title={bulk === 'rejected' ? m.loan_requests_reject() : m.loan_requests_bulk_fulfil()}
+		description={m.loan_requests_selected({ count: selected.length })}
+		submitLabel={bulk === 'rejected' ? m.loan_requests_reject() : m.loan_requests_bulk_fulfil()}
+		destructive={bulk === 'rejected'}
+		onsubmit={bulkSubmit}
+	>
+		<Field.Field>
+			<Field.FieldLabel for="loan-bulk-note">{m.loan_requests_bulk_note()}</Field.FieldLabel>
+			<Input id="loan-bulk-note" maxlength={1000} bind:value={bulkNote} />
+			<Field.FieldDescription>{m.loan_requests_bulk_note_hint()}</Field.FieldDescription>
+		</Field.Field>
+	</FormDialog>
 {/if}
