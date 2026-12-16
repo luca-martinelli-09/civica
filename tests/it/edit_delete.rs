@@ -637,6 +637,112 @@ async fn persone_gruppi_e_organi(app: laravel::Application) {
 }
 
 #[laravel::test]
+async fn organizzazioni_in_relazione(app: laravel::Application) {
+    let d = Desk::open(&app).await;
+    let comune = d
+        .create("/organizations", json!({"name": "Comune di Sona"}))
+        .await;
+    let scuola = d.create("/organizations", json!({"name": "Scuola"})).await;
+    let patrocinio = d
+        .create(
+            "/relation-types",
+            json!({"code": "patrocinio", "name": "Patrocinio", "source": "organization",
+                "target": "organization", "active": true}),
+        )
+        .await;
+    let relation = d
+        .create(
+            "/organization-relations",
+            json!({"relation_type_id": patrocinio, "organization_id": comune,
+                "related_organization_id": scuola}),
+        )
+        .await;
+    let path = format!("/organization-relations/{relation}");
+    let listed = async || {
+        let list = d.get(&format!("/organizations/{comune}/relations")).await;
+        find(&list, &relation)
+    };
+
+    d.edit(
+        path.clone(),
+        json!({"role": "Assessorato", "valid_from": "2026-01-01", "valid_to": "2026-06-30",
+            "note": "Delibera 4"}),
+    )
+    .await;
+    let saved = listed().await;
+    assert_eq!(saved["role"], "Assessorato");
+    assert_eq!(saved["valid_to"], "2026-06-30");
+    let bad = json!({"valid_from": "2026-02-01", "valid_to": "2026-01-01"});
+    let r = d.call("PUT", &path, Some(bad)).await;
+    assert_eq!(r.body["error"]["code"], "structure.dates_invalid");
+
+    let kind = format!("/relation-types/{patrocinio}");
+    d.blocked("DELETE", kind.clone(), None, "relation_type.in_use")
+        .await;
+    d.remove(path).await;
+    assert!(listed().await.is_null());
+    d.remove(kind).await;
+}
+
+#[laravel::test]
+async fn tipi_di_socio(app: laravel::Application) {
+    let d = Desk::open(&app).await;
+    structure(&d.ctx, &d.cookie).await;
+    let entity = d.entity().await;
+    let kind = |name: &str| {
+        json!({"legal_entity_id": entity, "code": "amico", "name": name, "period_kind": "rolling",
+            "duration_months": 12, "admission_mode": "delegated",
+            "categories": [{"code": "ordinario", "name": "Ordinario"}]})
+    };
+    let id = d.create("/membership-types", kind("Amico")).await;
+    let path = format!("/membership-types/{id}");
+    d.edit(path.clone(), kind("Sostenitore")).await;
+    let listed = find(&d.get("/membership-types").await, &id);
+    assert_eq!(listed["name"], "Sostenitore");
+
+    let ada = person(&d.ctx, &d.cookie, "Ada", "1990-01-01").await;
+    d.create(
+        "/memberships",
+        json!({"legal_entity_id": entity, "party_id": ada, "membership_type_id": id,
+            "category": "ordinario", "admitted_on": "2026-01-01"}),
+    )
+    .await;
+    d.blocked("DELETE", path, None, "membership_type.in_use")
+        .await;
+
+    let free = d
+        .create("/membership-types", {
+            let mut other = kind("Di prova");
+            other["code"] = json!("prova");
+            other
+        })
+        .await;
+    d.remove(format!("/membership-types/{free}")).await;
+    assert!(find(&d.get("/membership-types").await, &free).is_null());
+}
+
+#[laravel::test]
+async fn webhook_con_le_sue_consegne(app: laravel::Application) {
+    let d = Desk::open(&app).await;
+    let hook = |name: &str| json!({"name": name, "event_type": "booking.cancelled", "url": "http://127.0.0.1:9/prova"});
+    let id = d.create("/webhooks", hook("Luci")).await;
+    let path = format!("/webhooks/{id}");
+    d.edit(path.clone(), hook("Luci della palestra")).await;
+    d.create(&format!("{path}/tests"), json!({})).await;
+    let page = d.get("/webhooks").await;
+    assert_eq!(
+        find(&page["subscriptions"], &id)["name"],
+        "Luci della palestra"
+    );
+    assert_eq!(page["deliveries"].as_array().unwrap().len(), 1);
+
+    d.remove(path).await;
+    let page = d.get("/webhooks").await;
+    assert_eq!(page["subscriptions"], json!([]));
+    assert_eq!(page["deliveries"], json!([]));
+}
+
+#[laravel::test]
 async fn contabilita_e_pratiche(app: laravel::Application) {
     let d = Desk::open(&app).await;
     structure(&d.ctx, &d.cookie).await;

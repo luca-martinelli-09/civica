@@ -26,16 +26,17 @@ Ramo `modifica-ed-elimina`, da `integrazione`. Le voci e cosa le blocca sono nel
 
 ## Verifiche
 
-- Suite intera: 140 test unitari e 374 d'integrazione passati, 0 falliti, 1 ignorato. I test nuovi sono
+- Suite intera: 140 test unitari e 377 d'integrazione passati, 0 falliti, 1 ignorato. I test nuovi sono
   in `tests/it/edit_delete.rs`.
 - clippy e fmt puliti, contratto OpenAPI uguale al file del web, svelte-check ed eslint 0 errori,
   traduzioni complete.
-- Browser, solo sull'ente `esempio-sport` di un database a parte: circa trenta prove fra modifiche,
+- Browser, solo sull'ente `esempio-sport` di un database a parte: una quarantina di prove fra modifiche,
   eliminazioni e blocchi. Schermate in `storage/screenshots/2026-12-16-modifica-elimina/` del worktree.
-- Non provati nel browser: relazioni fra organizzazioni, webhook, controlli, esportazioni, informative,
-  tipi di consenso, di socio, di documento e di attività, elenchi, singoli campi, pratiche. L'API di
-  queste voci ha i test, tranne l'eliminazione riuscita di webhook, tipi di socio e relazioni fra
-  organizzazioni, di cui è provato solo il rifiuto a chi non ha il permesso.
+- Provate anche le pagine rimaste fuori al primo giro: relazioni fra organizzazioni, webhook, controlli,
+  esportazioni salvate, informative, tipi di consenso, di socio, di documento e di attività, elenchi,
+  singoli campi, pratiche. Un'esportazione salvata si modifica con «Apri» e poi «Aggiorna».
+- Webhook (con il registro delle consegne), tipi di socio e relazioni fra organizzazioni hanno ora i
+  test di modifica e di eliminazione riuscita.
 
 ## Da fare
 
@@ -43,4 +44,4 @@ Ramo `modifica-ed-elimina`, da `integrazione`. Le voci e cosa le blocca sono nel
   Luca. Senza, falliscono l'eliminazione di spazi, preventivi, modelli e codici di condotta, e la
   modifica di festività e chiusure. Serve anche su `gestionale_test`, già migrato, per i test.
 - I centri di costo si modificano e si eliminano solo dall'API: nel web non c'è una pagina, nemmeno
-  per crearli.
+  per crearli. Resta così: una pagina sarebbe una funzione nuova.
