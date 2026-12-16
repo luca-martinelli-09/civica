@@ -73,9 +73,7 @@ L'errore sotto un campo ora si toglie appena il campo cambia, senza premere «Av
   password. La pagina dell'invito ora lo avvisa e gli dice dove controllarli.
 - Le registrazioni sono al massimo 10 all'ora per indirizzo IP, contando anche quelle con errori.
 
-## Da fare prima di usarla
+## Migrazione
 
-La migrazione `0121` **non è ancora applicata** al database di sviluppo `gestionale`, che ha dati reali:
-Luca ha dato l'ok e il backup è fatto
-(`storage/backup-dev/gestionale-2026-12-16-prima-della-registrazione.dump`): resta da lanciarla.
-Aggiunge solo una tabella e una colonna vuota.
+La `0121` è applicata al database di sviluppo `gestionale` (16/12/2026, con l'ok di Luca). Il backup di prima è
+`storage/backup-dev/gestionale-2026-12-16-prima-della-registrazione.dump`.
