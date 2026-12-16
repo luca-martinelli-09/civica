@@ -1,0 +1,78 @@
+# Registrazione delle famiglie a step (16/12/2026)
+
+Branch `registrazione-a-step`, senza push e senza merge. Specifica in
+`docs/superpowers/specs/2026-12-16-registrazione-a-step.md`.
+
+## Cosa c'è di nuovo
+
+- **`/registrati` a step**, con avanzamento, Indietro e Avanti. Di base:
+  1. Chi sei: nome, cognome, codice fiscale ed email, tutti obbligatori.
+  2. I tuoi dati: sesso, nascita, telefono e i campi personalizzati obbligatori che il portale fa già
+     modificare.
+  3. Consensi: quelli obbligatori che hanno un'informativa pubblicata, con «Leggi».
+- **«Calcola» il codice fiscale** apre una finestra con i dati di nascita, che poi si ritrovano già
+  scritti nello step dopo.
+- **Impostazioni → Registrazione**: step e voci si trascinano. Si aggiungono dati, campi
+  personalizzati, consensi e testi, si sceglie cosa è obbligatorio e si può tornare al predefinito.
+  Il codice fiscale può diventare facoltativo, per chi non ce l'ha.
+
+## Quando si salvano i dati
+
+Subito nascono solo la scheda (nome, cognome, email) e l'invito. Il resto resta cifrato in attesa e si
+scrive quando la persona apre il link e sceglie la password, solo nei campi vuoti. Un consenso la cui
+informativa è stata ritirata nel frattempo si salta. I dati mai confermati si cancellano dopo 30 giorni.
+
+## Chi è la persona che si registra
+
+| Caso | Cosa succede |
+|---|---|
+| Scheda con la stessa email e lo stesso codice fiscale | È la sua, anche se il nome è scritto in un altro modo |
+| Scheda con la stessa email e lo stesso nome, senza codice fiscale | È la sua, e riceve il codice |
+| Come sopra, ma con un codice importato «da verificare» | È la sua. Il codice da verificare resta: lo corregge la segreteria |
+| Come sopra, ma con un'altra data di nascita (padre e figlio omonimi) | È un'altra persona: scheda nuova |
+| Stessa email e stesso nome, ma un altro codice fiscale | È un'altra persona: scheda nuova |
+| Codice fiscale di una scheda con un'altra email | Quella scheda non si tocca. Nasce una scheda nuova **senza** codice fiscale (è unico nell'ente), e la segreteria unisce il doppione |
+| Email di un invito in attesa | Si rimanda l'invito a quella persona. I dati si tengono solo se il codice fiscale coincide o, se uno dei due manca, nome e cognome |
+| Email di un account attivo, o scheda che ha già un account con un'altra email | Parte solo il link di accesso, nessun dato salvato |
+
+La pagina risponde sempre allo stesso modo, quindi non rivela chi è già registrato.
+
+**Decisione di Luca: un'email dà un solo accesso.** Il secondo genitore con la stessa email si aggiunge
+come familiare dal portale del primo, o si registra con una sua email. C'è scritto sotto il campo email.
+
+## Differenze dalla specifica
+
+- «Calcola» apre una finestra, perché il codice fiscale ora si chiede prima dei dati di nascita.
+- Il titolo dello step non è ripetuto accanto a «Passo 2 di 3».
+- I comuni suggeriti e il calcolo del codice fiscale senza accesso rispondono 404 se la registrazione è spenta.
+- L'indirizzo si scrive tutto insieme, e solo se sulla scheda è vuoto.
+- Se l'indirizzo è obbligatorio, provincia e paese restano facoltativi.
+- Un campo spento o un tipo di consenso archiviato dopo il salvataggio sparisce da solo dalla pagina.
+
+- I campi personalizzati obbligatori che il portale nasconde o mostra in sola lettura non entrano nel
+  flusso predefinito: la pagina è pubblica e ne mostrerebbe nome e voci a chiunque. Si aggiungono a mano
+  da Impostazioni → Registrazione.
+
+## Revisione
+
+Una revisione a parte ha trovato quattro punti importanti, tutti corretti: i campi interni nel flusso
+predefinito, i codici «da verificare», gli omonimi con un'altra data di nascita, i consensi inviati da
+altri (vedi sotto). Corretti anche tre minori: il link a chi ha l'account con un'altra email, un limite
+di 200 caratteri ai testi, un rifiuto registrato dopo l'invio che vale più del consenso in attesa.
+
+Non corretti, minori:
+- Due registrazioni nello stesso istante con la stessa email nuova: una riceve un errore e va ripetuta.
+  Succedeva anche prima, e nessun dato si rovina.
+- Se nell'editor si salva uno step vuoto, la spiegazione dell'errore è in italiano anche in inglese e tedesco.
+
+## Da sapere
+
+- Chi conosce nome ed email di un altro può inviare una registrazione al posto suo. Dati (solo nei campi
+  vuoti) **e consensi** si salverebbero se il vero titolare aprisse quell'invito e scegliesse la
+  password. La pagina dell'invito ora lo avvisa e gli dice dove controllarli.
+- Le registrazioni sono al massimo 10 all'ora per indirizzo IP, contando anche quelle con errori.
+
+## Da fare prima di usarla
+
+La migrazione `0121` **non è ancora applicata** al database di sviluppo `gestionale`, che ha dati reali:
+le regole del progetto chiedono un backup e l'ok di Luca. Aggiunge solo una tabella e una colonna vuota.
