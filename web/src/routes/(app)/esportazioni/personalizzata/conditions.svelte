@@ -29,6 +29,7 @@
 		ge: m.qx_op_ge,
 		lt: m.qx_op_lt,
 		le: m.qx_op_le,
+		notlt: m.qx_op_notlt,
 		contains: m.qx_op_contains,
 		startswith: m.qx_op_startswith,
 		null: m.qx_op_null,
@@ -44,7 +45,7 @@
 			case 'bool':
 				return ['eq'];
 			default:
-				return ['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'null', 'notnull'];
+				return ['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'notlt', 'null', 'notnull'];
 		}
 	}
 	function pick(i: number, path: string) {

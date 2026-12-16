@@ -1,5 +1,5 @@
-//! I modelli di esportazione: un elenco del catalogo (`lists`) con filtri, colonne e ordine scelti,
-//! da scaricare subito o da mandare ogni mese per email.
+//! I modelli di esportazione: una richiesta OData da scaricare subito o da mandare ogni mese per
+//! email. Chi salva un elenco pronto (`dataset` = il suo codice) salva la sua richiesta.
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
@@ -10,7 +10,6 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::actions::data::export_templates as data;
 use crate::actions::data::export_templates::ExportTemplateInput;
-use crate::actions::lists::ListParams;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
@@ -20,34 +19,37 @@ fn invalid(why: impl Into<String>) -> AppError {
     AppError::ExportInvalid(why.into())
 }
 
-/// Destinatari puliti e colonne del modello. Chi lo salva deve poter vedere i dati che contiene:
-/// l'elenco col suo permesso, la richiesta (`dataset` = `query`, `filters` = `{"q": …}`) con i
-/// permessi degli insiemi che tocca; le colonne di una richiesta sono le sue.
+/// Il modello come richiesta (`dataset` = `query`, `filters` = `{"q": …}`): un elenco pronto coi
+/// suoi filtri e le sue colonne diventa la richiesta che gli corrisponde.
+async fn as_query(
+    t: ExportTemplateInput,
+    current: &CurrentAccount,
+) -> Result<ExportTemplateInput, AppError> {
+    if t.dataset == "query" {
+        return Ok(t);
+    }
+    if t.columns.is_empty() || t.columns.iter().any(|c| c.contains('|')) {
+        return Err(invalid("nome, colonne e formato"));
+    }
+    let q =
+        crate::actions::exports::list_query(&t.dataset, &t.columns, &t.filters, current.id).await?;
+    Ok(ExportTemplateInput {
+        dataset: "query".into(),
+        filters: serde_json::json!({ "q": q }),
+        ..t
+    })
+}
+
+/// Destinatari puliti e colonne del modello, che sono quelle della richiesta. Chi lo salva deve
+/// avere i permessi degli insiemi che la richiesta tocca.
 async fn check(
     t: &ExportTemplateInput,
     current: &CurrentAccount,
 ) -> Result<(Vec<String>, Vec<String>), AppError> {
-    let columns = if t.dataset == "query" {
-        let text = crate::actions::exports::query_text(&t.filters)?;
-        crate::actions::odata::check(text, current.id).await?.1
-    } else {
-        current
-            .require(crate::actions::lists::info(&t.dataset)?.permission)
-            .await?;
-        if serde_json::from_value::<ListParams>(t.filters.clone()).is_err() {
-            return Err(invalid("filtri"));
-        }
-        t.columns.clone()
-    };
-    if t.name.trim().is_empty()
-        || columns.is_empty()
-        || columns.iter().any(|c| c.contains('|'))
-        || !["xlsx", "csv"].contains(&t.format.as_str())
-    {
+    let text = crate::actions::exports::query_text(&t.filters)?;
+    let columns = crate::actions::odata::check(text, current.id).await?.1;
+    if t.name.trim().is_empty() || !["xlsx", "csv"].contains(&t.format.as_str()) {
         return Err(invalid("nome, colonne e formato"));
-    }
-    if !t.filters.is_object() {
-        return Err(invalid("filtri"));
     }
     let recipients: Vec<String> = t
         .recipients
@@ -77,6 +79,7 @@ pub async fn store(
     Valid(t): Valid<ExportTemplateInput>,
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(ExportPolicy::manage, ()).await?;
+    let t = as_query(t, &current).await?;
     let (recipients, columns) = check(&t, &current).await?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let id = data::insert(&t, &columns, &recipients, origin, current.id).await?;
@@ -95,6 +98,7 @@ pub async fn update(
     Valid(t): Valid<ExportTemplateInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(ExportPolicy::manage, ()).await?;
+    let t = as_query(t, &current).await?;
     let (recipients, columns) = check(&t, &current).await?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let done = data::update(id, &t, &columns, &recipients, origin).await?;

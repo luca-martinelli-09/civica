@@ -995,11 +995,43 @@ Progetto in `docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`, sche
 - `src/actions/odata/`: `parse` (lettura), `catalog` (insiemi, campi, collegamenti, permessi, codici
   ammessi), `compile` (SQL: collegamenti uno-a-uno come `left join`, uno-a-molti come sottoquery
   correlate, valori sempre parametri), `mod` (esecuzione nella RLS dell'account, `statement_timeout` 20 s,
-  massimo 50 000 righe). Niente SQL libero, niente dati sanitari.
+  massimo 50 000 righe, oltre un file è un errore e non si taglia). Niente SQL libero, niente campi
+  personalizzati con dati particolari; il registro infortuni vuole `injury.manage`.
 - Permessi: ogni insieme toccato chiede il suo (`person.read`, `payment.record` per rate, incassi,
   addebiti). I modelli salvati e gli invii programmati girano come l'autore e ricontrollano i suoi
   permessi a ogni esecuzione (prima un modello su una lista girava senza controllo).
 - Il tipo dei campi nel contratto si chiama `QueryKind`, per non scontrarsi con `Kind` delle condizioni.
+
+### Gli elenchi pronti sono richieste OData (16/12/2026)
+
+- **Un elenco è una richiesta già scritta** (`actions::lists`): insieme, colonne con la loro
+  intestazione, condizioni fisse e ordine. Filtri, ricerca, ordine e colonne scelte diventano pezzi
+  della stessa richiesta. `GET /lists` dà `q` (la richiesta di partenza), `GET /lists/{code}/preview`
+  dà `q` con le scelte fatte; anteprima, file e modelli salvati passano tutti dal motore OData.
+- **In più rispetto alla specifica**: l'intestazione di una colonna (`$select=birthDate as 'Nato il'`)
+  e i nomi fra apici per le colonne calcolate (`$compute=documents/$count as 'N. documenti'`), che
+  `$select` e `$orderby` possono nominare. `$search='testo'` cerca, senza badare alle maiuscole,
+  nelle colonne scelte come si leggono e nei campi principali dell'insieme.
+- **Insiemi nuovi** (`odata::sets`): `parties`, `movements`, `taxDeductions`, `revenueSections`,
+  `fiscalDocuments`, `fiscalSeries`, `bookings`, `bookingParticipants`, `relationships`,
+  `engagements`, `injuries`; `offers` è anche di partenza. Quasi tutti sono sottoquery, le stesse
+  delle pagine (`ledger::MOVEMENTS`, `staff::ENGAGEMENTS`). `taxDeductions` ha una riga per entità e
+  una per tutte insieme: si sceglie sempre con `scope`.
+- **Campi decisi dall'ente** (`odata::dynamic`): `custom/<chiave>` per persone e rapporti,
+  `answers/<chiave>` per le prenotazioni; si leggono solo se la richiesta li nomina, con le regole di
+  `custom_fields::readable`.
+- **Modelli salvati**: si salvano sempre come `dataset = 'query'`; chi manda ancora il codice di un
+  elenco salva la richiesta che gli corrisponde. Quelli di prima si convertono con
+  `ops/cargo.sh run -- exports:to-queries` (si può rilanciare), che tiene in `filters.before` ciò che
+  c'era; un modello non convertito si esporta lo stesso. Per tornare indietro, come proprietario del
+  database:
+
+  ```sql
+  update export_template
+  set dataset = filters -> 'before' ->> 'dataset', columns = filters -> 'before' -> 'columns',
+      filters = filters -> 'before' -> 'filters'
+  where dataset = 'query' and filters ? 'before';
+  ```
 
 ## Cestino e doppioni delle organizzazioni (11/12/2026)
 

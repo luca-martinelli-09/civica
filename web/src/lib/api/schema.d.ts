@@ -15675,6 +15675,11 @@ export interface components {
             filters: string[];
             /** @description Nome in italiano; l'interfaccia lo traduce dal codice. */
             label: string;
+            /**
+             * @description La richiesta OData dell'elenco, senza i filtri da scegliere (un periodo obbligatorio è l'anno
+             *     in corso): si passa a `/queries/preview` e `/queries/file`, o si modifica.
+             */
+            q: string;
             required: string[];
         };
         ListPreview: {
@@ -15687,6 +15692,8 @@ export interface components {
              * @description Righe per pagina.
              */
             per_page: number;
+            /** @description La richiesta OData con le scelte fatte: si apre nel costruttore o si salva. */
+            q: string;
             /** @description Le righe della pagina, già cercate, ordinate e con le colonne scelte. */
             rows: string[][];
             /** @description Quante righe ha il file. */
@@ -19020,14 +19027,22 @@ export interface components {
             entity: string;
             filter?: Record<string, never> | null;
             orderby: Record<string, never>[];
-            /** @description Percorsi delle colonne (`lastName`, `offer/section/name`). */
-            select: string[][];
+            /** @description Testo cercato nelle colonne scelte e nei campi principali dell'insieme. */
+            search?: string | null;
+            /** @description Le colonne, in ordine; anche quelle calcolate, col loro nome (se no vanno in fondo). */
+            select: components["schemas"]["QueryColumn"][];
             /** Format: int32 */
             top?: number | null;
         };
         QueryCode: {
             label: string;
             value: string;
+        };
+        QueryColumn: {
+            /** @description L'intestazione scelta; senza, quella del catalogo. */
+            name?: string | null;
+            /** @description Percorso del campo (`lastName`, `offer/section/name`) o nome di una colonna calcolata. */
+            path: string[];
         };
         QueryEntity: {
             fields: components["schemas"]["QueryField"][];
@@ -19041,7 +19056,7 @@ export interface components {
             kind: components["schemas"]["QueryKind"];
             label: string;
             name: string;
-            /** @description I codici ammessi, se il campo ha un elenco chiuso. */
+            /** @description I valori fra cui scegliere, se il campo ha un elenco chiuso o indica una riga dell'ente. */
             values: components["schemas"]["QueryCode"][];
         };
         /** @enum {string} */
@@ -31425,7 +31440,7 @@ export interface operations {
                 volunteer_engagements?: boolean;
                 /** @description RASD: solo le righe già comunicate (sì) o ancora da comunicare (no). */
                 notified?: boolean;
-                /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
+                /** @description Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco. */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
                 columns?: string;
@@ -31502,7 +31517,7 @@ export interface operations {
                 volunteer_engagements?: boolean;
                 /** @description RASD: solo le righe già comunicate (sì) o ancora da comunicare (no). */
                 notified?: boolean;
-                /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
+                /** @description Testo cercato in tutte le colonne scelte e nei campi principali dell'elenco. */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
                 columns?: string;

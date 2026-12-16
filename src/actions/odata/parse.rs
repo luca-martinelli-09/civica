@@ -1,6 +1,8 @@
-//! Lettura del testo OData: `insieme?$select=…&$filter=…&$compute=…&$orderby=…&$top=…`.
+//! Lettura del testo OData: `insieme?$select=…&$filter=…&$search=…&$compute=…&$orderby=…&$top=…`.
 //! Il sottoinsieme della specifica (OData 4.01, parte 2 «URL Conventions», ed estensione
 //! «Data Aggregation» per `aggregate`) che serve alle esportazioni; il resto è un errore chiaro.
+//! In più della specifica, l'intestazione di una colonna: `$select=birthDate as 'Nato il'`, e i nomi
+//! fra apici per le colonne calcolate (`… as 'Da pagare'`).
 
 use chrono::NaiveDate;
 use serde::Serialize;
@@ -12,16 +14,27 @@ use crate::error::AppError;
 pub struct Query {
     /// Insieme di partenza (`persons`, `enrollments`…).
     pub entity: String,
-    /// Percorsi delle colonne (`lastName`, `offer/section/name`).
-    pub select: Vec<Vec<String>>,
+    /// Le colonne, in ordine; anche quelle calcolate, col loro nome (se no vanno in fondo).
+    pub select: Vec<Column>,
     /// Colonne calcolate, con il loro nome.
     #[schema(value_type = Vec<Object>)]
     pub compute: Vec<Computed>,
     #[schema(value_type = Option<Object>)]
     pub filter: Option<Expr>,
+    /// Testo cercato nelle colonne scelte e nei campi principali dell'insieme.
+    pub search: Option<String>,
     #[schema(value_type = Vec<Object>)]
     pub orderby: Vec<Order>,
     pub top: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, utoipa::ToSchema)]
+#[schema(as = QueryColumn)]
+pub struct Column {
+    /// Percorso del campo (`lastName`, `offer/section/name`) o nome di una colonna calcolata.
+    pub path: Vec<String>,
+    /// L'intestazione scelta; senza, quella del catalogo.
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -456,6 +469,28 @@ impl P<'_> {
         }
         Ok(Expr::Path { path })
     }
+    /// Un nome di colonna: un identificatore, o un testo qualunque fra apici.
+    fn name(&mut self) -> Result<String, AppError> {
+        match self.peek().cloned() {
+            Some(Tok::Str(s)) if !s.trim().is_empty() => {
+                self.at += 1;
+                Ok(s)
+            }
+            _ => self.ident(),
+        }
+    }
+    fn column(&mut self) -> Result<Column, AppError> {
+        let path = match self.peek() {
+            Some(Tok::Str(_)) => vec![self.name()?],
+            _ => self.path()?,
+        };
+        let name = if self.eat_word("as") {
+            Some(self.name()?)
+        } else {
+            None
+        };
+        Ok(Column { path, name })
+    }
     fn path(&mut self) -> Result<Vec<String>, AppError> {
         let mut path = vec![self.ident()?];
         while self.eat_sym('/') {
@@ -522,7 +557,7 @@ pub fn parse(text: &str) -> Result<Query, AppError> {
         let mut p = P::new(name, value)?;
         match name {
             "$select" => loop {
-                q.select.push(p.path()?);
+                q.select.push(p.column()?);
                 if !p.eat_sym(',') {
                     break;
                 }
@@ -532,13 +567,20 @@ pub fn parse(text: &str) -> Result<Query, AppError> {
                 if !p.eat_word("as") {
                     return p.fail("atteso «as nome»");
                 }
-                let alias = p.ident()?;
+                let alias = p.name()?;
                 q.compute.push(Computed { expr, alias });
                 if !p.eat_sym(',') {
                     break;
                 }
             },
             "$filter" => q.filter = Some(p.or()?),
+            "$search" => match p.peek().cloned() {
+                Some(Tok::Str(s)) => {
+                    q.search = Some(s).filter(|s| !s.trim().is_empty());
+                    p.at += 1;
+                }
+                _ => return p.fail("atteso un testo fra apici"),
+            },
             "$orderby" => loop {
                 let expr = p.or()?;
                 let desc = p.eat_word("desc");
@@ -568,7 +610,7 @@ pub fn parse(text: &str) -> Result<Query, AppError> {
             }
             _ => {
                 return Err(AppError::ExportInvalid(format!(
-                    "opzione non supportata: {name} (si usano $select, $filter, $compute, $orderby, $top, $count)"
+                    "opzione non supportata: {name} (si usano $select, $filter, $search, $compute, $orderby, $top, $count)"
                 )));
             }
         }
@@ -595,7 +637,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(q.entity, "persons");
-        assert_eq!(q.select[1], ["offer", "section", "name"]);
+        assert_eq!(q.select[1].path, ["offer", "section", "name"]);
         assert_eq!(q.compute[1].alias, "courses");
         assert!(
             matches!(&q.compute[0].expr, Expr::Aggregate { func, filter: Some(_), .. } if func == "sum")
@@ -620,6 +662,16 @@ mod tests {
                 value: Lit::Text("D'Angelo & figli".into())
             }
         );
+    }
+
+    #[test]
+    fn intestazioni_scelte_e_ricerca() {
+        let q = parse("persons?$select=birthDate as 'Nato il','N. rate'&$compute=installments/$count as 'N. rate'&$search='l''Aquila & c.'").unwrap();
+        assert_eq!(q.select[0].name.as_deref(), Some("Nato il"));
+        assert_eq!(q.select[1].path, ["N. rate"]);
+        assert_eq!(q.compute[0].alias, "N. rate");
+        assert_eq!(q.search.as_deref(), Some("l'Aquila & c."));
+        assert!(detail(parse("persons?$search=rossi").unwrap_err()).contains("apici"));
     }
 
     #[test]

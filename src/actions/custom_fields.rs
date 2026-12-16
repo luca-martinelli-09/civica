@@ -177,7 +177,7 @@ pub(crate) async fn checked(
     values: &Map<String, Value>,
 ) -> Result<Map<String, Value>, AppError> {
     let all = defs_of(&current.tenant.default_locale, entity).await?;
-    let visible = readable(current, all).await?;
+    let visible = readable(current.id, all).await?;
     let items = list_items().await?;
     let mut out = Map::new();
     for (key, value) in values {
@@ -199,7 +199,7 @@ pub(crate) async fn visible_values(
     entity: &str,
 ) -> Result<HashSet<String>, AppError> {
     let all = defs_of(&current.tenant.default_locale, entity).await?;
-    Ok(readable(current, all)
+    Ok(readable(current.id, all)
         .await?
         .into_iter()
         .filter(|f| f.privacy_class != PrivacyClass::Special)
@@ -221,23 +221,20 @@ pub(crate) async fn list_items() -> Result<HashMap<Uuid, Vec<String>>, AppError>
 
 /// Campi che l'account può leggere e scrivere: comuni per tutti, riservati e particolari solo
 /// con uno dei ruoli indicati, i particolari anche con `health_data.read`.
-pub(crate) async fn readable(
-    current: &CurrentAccount,
-    all: Vec<FieldDef>,
-) -> Result<Vec<FieldDef>, AppError> {
+pub(crate) async fn readable(account: Uuid, all: Vec<FieldDef>) -> Result<Vec<FieldDef>, AppError> {
     let roles: Vec<String> = db::table("role_assignment as ra")
         .join(
             "role as r",
             col("r.tenant_id").eq(col("ra.tenant_id")) & col("r.id").eq(col("ra.role_id")),
         )
-        .filter(col("ra.account_id").eq(current.id))
+        .filter(col("ra.account_id").eq(account))
         .filter(db::raw!(
             "(now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)"
         ))
         .distinct()
         .pluck("r.key")
         .await?;
-    let health = has(current.id, HEALTH_DATA_READ).await?;
+    let health = has(account, HEALTH_DATA_READ).await?;
     Ok(all
         .into_iter()
         .filter(|f| match f.privacy_class {

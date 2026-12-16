@@ -6,9 +6,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::error::AppError;
 use crate::sql::{Fetch as _, Jsonb};
-use crate::tabular::{Cell, Table};
 
 /// Tipi di attività del portale, con il nome nei file.
 pub(crate) const ACTIVITY_KINDS: &[(&str, &str)] = &[
@@ -26,21 +24,13 @@ pub(crate) const LEVELS: &[(&str, &str)] = &[
     ("international", "Internazionale"),
 ];
 
-const CLASSIFICATIONS: &[(&str, &str)] = &[
+pub(crate) const CLASSIFICATIONS: &[(&str, &str)] = &[
     ("sport_work", "Lavoro sportivo"),
     ("volunteer", "Volontario"),
     ("occasional", "Prestazione occasionale"),
     ("employee", "Dipendente"),
     ("vat", "Partita IVA"),
 ];
-
-/// Il nome di un codice nei file.
-fn label(list: &[(&str, &str)], code: &str) -> String {
-    list.iter()
-        .find(|(c, _)| *c == code)
-        .map_or(code, |(_, l)| l)
-        .to_owned()
-}
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct RasdCard {
@@ -247,130 +237,4 @@ pub(crate) async fn save_activity(
     .scalar_optional()
     .await?;
     Ok(id.is_some())
-}
-
-/// La tabella da scaricare: `rasd_cards`, `rasd_activities` o `rasd_workers`.
-pub(crate) async fn table(locale: &str, kind: RasdKind, f: RasdFilter) -> Result<Table, AppError> {
-    let (name, headers, rows): (&str, &[&str], Vec<Vec<Cell>>) = match kind {
-        RasdKind::Cards => (
-            "tesserati",
-            &[
-                "Codice fiscale",
-                "Cognome",
-                "Nome",
-                "Data di nascita",
-                "Organismo",
-                "Tipo tessera",
-                "Codice tessera",
-                "Data emissione",
-                "Data scadenza",
-                "Comunicato il",
-            ],
-            cards(f)
-                .await?
-                .into_iter()
-                .map(|r| {
-                    vec![
-                        r.tax_code.into(),
-                        Cell::Text(r.last_name),
-                        Cell::Text(r.first_name),
-                        r.birth_date.into(),
-                        Cell::Text(r.body),
-                        r.card_type.into(),
-                        r.card_number.into(),
-                        Cell::Date(r.valid_from),
-                        Cell::Date(r.valid_to),
-                        r.notified_on.into(),
-                    ]
-                })
-                .collect(),
-        ),
-        RasdKind::Activities => (
-            "attivita",
-            &[
-                "Organismo",
-                "Tipo attività",
-                "Denominazione",
-                "Livello",
-                "Data inizio",
-                "Data fine",
-                "Discipline",
-                "Società organizzatrice",
-                "Luogo",
-                "Numero partecipanti",
-                "Comunicato il",
-            ],
-            activities(locale, f)
-                .await?
-                .into_iter()
-                // senza i dati sportivi non è un'attività da comunicare
-                .filter_map(|r| r.data.as_ref().map(|d| d.0.clone()).map(|d| (r, d)))
-                .map(|(r, d)| {
-                    vec![
-                        Cell::Text(d.body),
-                        Cell::Text(label(ACTIVITY_KINDS, &d.kind)),
-                        Cell::Text(r.name),
-                        Cell::Text(label(LEVELS, &d.level)),
-                        r.starts_on.into(),
-                        r.ends_on.into(),
-                        Cell::Text(d.disciplines),
-                        Cell::Text(r.legal_entity_name),
-                        Cell::Text(d.place),
-                        Cell::Text(r.participants.to_string()),
-                        r.notified_on.into(),
-                    ]
-                })
-                .collect(),
-        ),
-        RasdKind::Workers => (
-            "collaboratori",
-            &[
-                "Codice fiscale",
-                "Cognome",
-                "Nome",
-                "Inquadramento",
-                "Mansione",
-                "Sezione",
-                "Data inizio",
-                "Data fine",
-                "Compenso",
-                "Importo",
-                "Comunicato il",
-            ],
-            workers(locale, f)
-                .await?
-                .into_iter()
-                .map(|r| {
-                    let rate = r.rate.unwrap_or_default();
-                    let per = match rate["kind"].as_str() {
-                        Some("hourly") => Cell::Text("a ora".into()),
-                        Some("per_lesson") => Cell::Text("a lezione".into()),
-                        Some("flat") => Cell::Text("forfettario".into()),
-                        _ => Cell::Empty,
-                    };
-                    vec![
-                        r.tax_code.into(),
-                        Cell::Text(r.last_name),
-                        Cell::Text(r.first_name),
-                        Cell::Text(label(CLASSIFICATIONS, &r.classification)),
-                        Cell::Text(r.role),
-                        Cell::Text(r.section_name),
-                        Cell::Date(r.valid_from),
-                        r.valid_to.into(),
-                        per,
-                        rate["amount_cents"]
-                            .as_i64()
-                            .map_or(Cell::Empty, Cell::Money),
-                        r.notified_on.into(),
-                    ]
-                })
-                .collect(),
-        ),
-    };
-    Ok(Table {
-        name: format!("rasd-{name}-{}", crate::tenancy::today_offline()),
-        headers: headers.iter().map(|h| (*h).to_owned()).collect(),
-        rows,
-        archival: false,
-    })
 }

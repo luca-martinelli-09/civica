@@ -97,34 +97,23 @@ pub(crate) fn custom_cell(
 }
 
 /// La tabella delle persone con le colonne, la ricerca e l'ordine dati, senza permessi né
-/// transazione: senza account solo le colonne di `COLUMNS`.
+/// transazione.
 pub(crate) async fn people_table(
-    current: Option<&CurrentAccount>,
+    current: &CurrentAccount,
     locale: &str,
     columns: Option<&str>,
     q: Option<&str>,
     sort: Option<&str>,
 ) -> Result<Table, AppError> {
     // campi personalizzati esportabili: quelli che l'account legge, mai i dati particolari
-    let custom: Vec<FieldDef> = match current {
-        Some(current) => {
-            let all = custom_fields::defs(locale).await?;
-            custom_fields::readable(current, all)
-                .await?
-                .into_iter()
-                .filter(|f| f.privacy_class != PrivacyClass::Special)
-                .collect()
-        }
-        None => vec![],
-    };
+    let all = custom_fields::defs(locale).await?;
+    let custom: Vec<FieldDef> = custom_fields::readable(current.id, all)
+        .await?
+        .into_iter()
+        .filter(|f| f.privacy_class != PrivacyClass::Special)
+        .collect();
     let columns: Vec<Column> = match columns.map(str::trim) {
         None | Some("") => COLUMNS.iter().map(|c| Column::Base(c)).collect(),
-        // tutte, anche i campi personalizzati che l'account legge (il catalogo delle esportazioni)
-        Some("*") => COLUMNS
-            .iter()
-            .map(|c| Column::Base(c))
-            .chain(custom.iter().map(Column::Custom))
-            .collect(),
         Some(list) => list
             .split(',')
             .map(|c| {

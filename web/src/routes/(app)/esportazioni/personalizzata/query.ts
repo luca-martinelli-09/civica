@@ -5,7 +5,18 @@ import type { Schemas } from '#lib/api.js';
 
 export type Kind = Schemas['QueryKind'];
 export type Op =
-	'eq' | 'ne' | 'gt' | 'ge' | 'lt' | 'le' | 'contains' | 'startswith' | 'null' | 'notnull';
+	| 'eq'
+	| 'ne'
+	| 'gt'
+	| 'ge'
+	| 'lt'
+	| 'le'
+	/** `not (campo lt valore)`: da quel valore in poi, o vuoto (es. un rapporto ancora aperto). */
+	| 'notlt'
+	| 'contains'
+	| 'startswith'
+	| 'null'
+	| 'notnull';
 export type Condition = { path: string; op: Op; value: string };
 /** `none`: nessuna riga collegata che rispetti le condizioni. */
 export type Link = { nav: string; none: boolean; where: Condition[] };
@@ -14,7 +25,11 @@ export type Computed = { nav: string; func: Agg; field: string; where: Condition
 export type Order = { key: string; desc: boolean };
 export type Form = {
 	entity: string;
+	/** Percorsi dei campi e nomi delle colonne calcolate, nell'ordine del file. */
 	select: string[];
+	/** L'intestazione scelta di una colonna, se non è quella del catalogo. */
+	names: Record<string, string>;
+	search: string;
 	where: Condition[];
 	links: Link[];
 	compute: Computed[];
@@ -25,6 +40,8 @@ export type Form = {
 export const emptyForm = (entity: string): Form => ({
 	entity,
 	select: [],
+	names: {},
+	search: '',
 	where: [],
 	links: [],
 	compute: [],
@@ -71,10 +88,12 @@ export function fields(catalog: Entity[], entity: string, depth = 3): FieldOptio
 export const manyNavs = (catalog: Entity[], entity: string) =>
 	catalog.find((x) => x.name === entity)?.navs.filter((n) => n.many) ?? [];
 
+const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
 function literal(value: string, kind: Kind): string {
 	switch (kind) {
 		case 'text':
-			return `'${value.replaceAll("'", "''")}'`;
+			return quoted(value);
 		case 'bool':
 			return value === 'true' ? 'true' : 'false';
 		case 'money':
@@ -93,6 +112,8 @@ function condition(c: Condition, kinds: Map<string, Kind>, prefix = ''): string 
 			return `${path} eq null`;
 		case 'notnull':
 			return `${path} ne null`;
+		case 'notlt':
+			return `not (${path} lt ${value})`;
 		case 'contains':
 		case 'startswith':
 			return `${c.op}(${path}, ${value})`;
@@ -109,12 +130,8 @@ const kindsOf = (opts: FieldOption[]) => new Map(opts.map((f) => [f.value, f.kin
 const targetOf = (catalog: Entity[], entity: string, nav: string) =>
 	catalog.find((x) => x.name === entity)?.navs.find((n) => n.name === nav)?.target ?? '';
 
-/** Il nome di una colonna calcolata come identificatore OData. */
-export const alias = (name: string) =>
-	name
-		.trim()
-		.replace(/[^\p{L}\p{N}_]+/gu, '_')
-		.replace(/^(\d)/, '_$1');
+/** Il nome di una colonna calcolata: un testo qualunque, nella richiesta fra apici. */
+export const alias = (name: string) => name.trim();
 
 /** Il modulo come testo OData. */
 export function toText(form: Form, catalog: Entity[]): string {
@@ -131,21 +148,31 @@ export function toText(form: Form, catalog: Entity[]): string {
 				return l.none ? `not ${any}` : any;
 			})
 	];
-	const compute = form.compute
-		.filter((c) => c.nav && alias(c.alias) && (c.func === 'count' || c.field))
-		.map((c) => {
-			const kinds = child(c.nav);
-			const body = c.where.filter(complete).map((w) => condition(w, kinds));
-			const filter = body.length ? `/$filter(${body.join(' and ')})` : '';
-			const tail = c.func === 'count' ? '$count' : `aggregate(${c.field} with ${c.func})`;
-			return `${c.nav}${filter}/${tail} as ${alias(c.alias)}`;
-		});
+	const computed = form.compute.filter(
+		(c) => c.nav && alias(c.alias) && (c.func === 'count' || c.field)
+	);
+	const names = new Set(computed.map((c) => alias(c.alias)));
+	const key = (k: string) => (names.has(k) ? quoted(k) : k);
+	const compute = computed.map((c) => {
+		const kinds = child(c.nav);
+		const body = c.where.filter(complete).map((w) => condition(w, kinds));
+		const filter = body.length ? `/$filter(${body.join(' and ')})` : '';
+		const tail = c.func === 'count' ? '$count' : `aggregate(${c.field} with ${c.func})`;
+		return `${c.nav}${filter}/${tail} as ${quoted(alias(c.alias))}`;
+	});
+	// una colonna calcolata tolta o a metà non si può nominare
+	const known = (k: string) => own.has(k) || names.has(k);
+	const select = form.select
+		.filter(known)
+		.map((k) => (form.names[k] ? `${key(k)} as ${quoted(form.names[k])}` : key(k)));
+	const orderby = form.orderby.filter((o) => known(o.key));
 	const options = [
-		form.select.length && `$select=${form.select.join(',')}`,
+		select.length && `$select=${select.join(',')}`,
+		compute.length && `$compute=${compute.join(',')}`,
 		where.length && `$filter=${where.join(' and ')}`,
-		compute.length && `$compute=${compute.join(', ')}`,
-		form.orderby.length &&
-			`$orderby=${form.orderby.map((o) => `${o.key}${o.desc ? ' desc' : ''}`).join(', ')}`,
+		form.search.trim() && `$search=${quoted(form.search.trim())}`,
+		orderby.length &&
+			`$orderby=${orderby.map((o) => `${key(o.key)}${o.desc ? ' desc' : ''}`).join(',')}`,
 		form.top.trim() && `$top=${form.top.trim()}`
 	].filter(Boolean);
 	return options.length ? `${form.entity}?${options.join('&')}` : form.entity;
@@ -164,9 +191,10 @@ type Expr =
 	| { kind: 'aggregate'; nav: string[]; filter: Expr | null; func: string; prop: string[] | null };
 type Parsed = {
 	entity: string;
-	select: string[][];
+	select: { path: string[]; name?: string | null }[];
 	compute: { expr: Expr; alias: string }[];
 	filter: Expr | null;
+	search?: string | null;
 	orderby: { expr: Expr; desc: boolean }[];
 	top: number | null;
 };
@@ -192,6 +220,10 @@ function readCondition(e: Expr, variable: string | null): Condition | null {
 		if (!p || b?.kind !== 'lit') return null;
 		return { path: p, op: e.name, value: litText(b.value) ?? '' };
 	}
+	if (e.kind === 'not' && e.expr.kind === 'bin' && e.expr.op === 'lt') {
+		const c = readCondition(e.expr, variable);
+		return c && { ...c, op: 'notlt' };
+	}
 	if (e.kind !== 'bin' || !['eq', 'ne', 'gt', 'ge', 'lt', 'le'].includes(e.op)) return null;
 	const p = path(e.left);
 	if (!p || e.right.kind !== 'lit') return null;
@@ -211,7 +243,11 @@ function readAll(list: Expr[], variable: string | null): Condition[] | null {
 /** Il modulo dalla richiesta letta, o `null` se va modificata come testo. */
 export function fromQuery(q: Parsed): Form | null {
 	const form = emptyForm(q.entity);
-	form.select = q.select.map((p) => p.join('/'));
+	form.select = q.select.map((c) => c.path.join('/'));
+	form.names = Object.fromEntries(
+		q.select.flatMap((c) => (c.name ? [[c.path.join('/'), c.name]] : []))
+	);
+	form.search = q.search ?? '';
 	form.top = q.top ? String(q.top) : '';
 	for (const e of ands(q.filter)) {
 		const none = e.kind === 'not' && e.expr.kind === 'lambda';
@@ -241,8 +277,15 @@ export function fromQuery(q: Parsed): Form | null {
 		});
 	}
 	for (const o of q.orderby) {
-		if (o.expr.kind !== 'path') return null;
-		form.orderby.push({ key: o.expr.path.join('/'), desc: o.desc });
+		// un nome fra apici è quello di una colonna calcolata
+		const key =
+			o.expr.kind === 'path'
+				? o.expr.path.join('/')
+				: o.expr.kind === 'lit'
+					? litText(o.expr.value)
+					: null;
+		if (!key) return null;
+		form.orderby.push({ key, desc: o.desc });
 	}
 	return form;
 }

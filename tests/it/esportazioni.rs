@@ -548,3 +548,120 @@ async fn richieste_odata_con_collegamenti_e_permessi(app: laravel::Application) 
     .await;
     assert_eq!(ledger.status, 403, "un elenco di cui non ha il permesso");
 }
+
+/// Ogni elenco è una richiesta che il motore esegue, con le stesse colonne dell'elenco, e ogni
+/// insieme del catalogo si interroga con tutti i suoi campi.
+#[laravel::test]
+async fn elenchi_e_insiemi_si_eseguono(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    structure(&ctx, &c).await;
+    let run = async |text: &str| {
+        let r = call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/queries/preview?q={}", q(text)),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, 200, "{text}: {}", r.body);
+        r.body
+    };
+    let lists = ok(call(&ctx, &c, "GET", "/api/lists", None).await);
+    assert_eq!(
+        lists.as_array().unwrap().len(),
+        17,
+        "chi amministra li ha tutti"
+    );
+    for l in lists.as_array().unwrap() {
+        let code = l["code"].as_str().unwrap();
+        let ready = run(l["q"].as_str().unwrap()).await;
+        if !l["required"].as_array().unwrap().is_empty() {
+            continue;
+        }
+        let path = format!("/api/lists/{code}/preview");
+        let preview = ok(call(&ctx, &c, "GET", &path, None).await);
+        assert_eq!(preview["q"], l["q"], "{code}");
+        assert_eq!(preview["headers"], ready["headers"], "{code}");
+        assert_eq!(preview["total"], ready["total"], "{code}");
+    }
+    let catalog = ok(call(&ctx, &c, "GET", "/api/queries/catalog", None).await);
+    for e in catalog
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["root"] == true)
+    {
+        let fields: Vec<&str> = e["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["name"].as_str().unwrap())
+            .collect();
+        let name = e["name"].as_str().unwrap();
+        run(&format!("{name}?$select={}&$search='x'", fields.join(","))).await;
+    }
+}
+
+/// Un'esportazione salvata col codice di un elenco diventa la richiesta che le corrisponde; chi
+/// non è convertita si scarica lo stesso.
+#[laravel::test]
+async fn esportazioni_di_prima_diventano_richieste(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/export-templates",
+        Some(
+            json!({"name": "Persone", "dataset": "people", "columns": ["Email", "Cognome"],
+            "filters": {"q": "x", "sort": "-Cognome"}, "format": "csv"}),
+        ),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let expected = "persons?$select=email,lastName&$filter=archived eq false&$search='x'&$orderby=lastName desc,firstName";
+    let saved = async || {
+        let all = ok(call(&ctx, &c, "GET", "/api/exports", None).await);
+        all["templates"][0].clone()
+    };
+    let t = saved().await;
+    assert_eq!(
+        (&t["dataset"], &t["filters"]["q"]),
+        (&json!("query"), &json!(expected))
+    );
+
+    // com'era salvata prima
+    let tenant = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        sql::query("update export_template set dataset = 'people', filters = $1")
+            .bind(json!({"q": "x", "sort": "-Cognome"}))
+            .exec()
+            .await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+    let path = format!("/api/export-templates/{id}/file");
+    let before = call(&ctx, &c, "GET", &path, None).await;
+    assert_eq!(before.status, 200);
+    let (done, left) = tenancy::run(tenant, app::actions::exports::to_queries)
+        .await
+        .unwrap();
+    assert_eq!((done, left.len()), (1, 0));
+    let t = saved().await;
+    assert_eq!(t["filters"]["q"], expected);
+    assert_eq!(t["filters"]["before"]["dataset"], "people");
+    let after = call(&ctx, &c, "GET", &path, None).await;
+    assert_eq!(after.raw, before.raw, "lo stesso file");
+}
