@@ -38,7 +38,7 @@
 	"reset_done_title": "Password cambiata",
 	"reset_done": "Ora puoi accedere con la nuova password.",
 	"invite_title": "Attiva il tuo account",
-	"invite_description": "Scegli la password con cui accederai.",
+	"invite_description": "Scegli la password con cui accederai. Se hai compilato la registrazione, qui si salvano anche i dati e i consensi inviati: li controlli dopo, nei tuoi dati.",
 	"invite_submit": "Attiva e accedi",
 	"link_missing": "Il link è incompleto: aprilo di nuovo dall'email.",
 	"error_auth_too_many_attempts": "Troppi tentativi non riusciti. Riprova tra 15 minuti oppure reimposta la password.",

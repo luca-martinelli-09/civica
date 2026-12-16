@@ -1,12 +1,14 @@
 //! I dati della registrazione di una famiglia oltre a nome, cognome ed email: si controllano subito,
 //! si tengono cifrati e si scrivono sulla scheda solo quando la persona apre il link dell'invito e
-//! sceglie la password. Così nessuno scrive dati o consensi a nome di un altro conoscendone l'email.
+//! sceglie la password. Chi conosce nome ed email di un altro può comunque inviarli al posto suo: per
+//! questo la pagina dell'invito dice che i dati e i consensi inviati si salvano lì.
 
 use std::collections::{HashMap, HashSet};
 
 use chrono::{Months, NaiveDate};
 use laravel::db::{self, col};
 use laravel::model::update;
+use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
@@ -21,15 +23,18 @@ use crate::actions::persons::{PersonInput, tax_code_taken, validate};
 use crate::actions::signup_flow::{Catalog, SignupField, SignupFlow, SignupItem};
 use crate::crypto;
 use crate::error::AppError;
-use crate::models::{Account, Notice, Person};
+use crate::models::{Account, Consent, Notice, Person};
 use crate::sql::savepoint;
-use crate::support::time::to_naive;
+use crate::support::time::{from_utc, to_naive};
 use crate::tenancy::logged;
 
 const CONTEXT: &str = "family_signup";
 
 /// Dopo quanti giorni si cancellano i dati di chi non ha aperto il link (che vale 7 giorni).
 const KEEP_DAYS: i32 = 30;
+
+/// I caratteri di un testo della scheda, come nei campi personalizzati di una riga.
+const MAX_TEXT: usize = 200;
 
 /// I dati inviati con la registrazione.
 #[derive(Serialize, Deserialize)]
@@ -114,6 +119,22 @@ pub fn check(
         Some(_) => "birth_date",
         None => "tax_code",
     };
+    let long: Vec<String> = [
+        ("first_name", Some(&sent.person.first_name)),
+        ("last_name", Some(&sent.person.last_name)),
+        ("birth_place", sent.person.birth_place.as_ref()),
+        ("street", sent.person.street.as_ref()),
+        ("postal_code", sent.person.postal_code.as_ref()),
+        ("city", sent.person.city.as_ref()),
+        ("province", sent.person.province.as_ref()),
+    ]
+    .into_iter()
+    .filter(|(_, v)| v.is_some_and(|v| v.chars().count() > MAX_TEXT))
+    .map(|(name, _)| name.to_owned())
+    .collect();
+    if !long.is_empty() {
+        return Err(refused("custom.value_invalid", long));
+    }
     let person = validate(sent.person, today)?;
     let adult_from = today.checked_sub_months(Months::new(18 * 12));
     let minor = |born: NaiveDate| adult_from.is_some_and(|limit| born > limit);
@@ -209,7 +230,7 @@ pub async fn apply(
     account: Uuid,
 ) -> Result<(), AppError> {
     let person = Account::find_or_fail(account).await?.person_id;
-    let Some(enc) = data::take(person).await? else {
+    let Some((enc, sent_at)) = data::take(person).await? else {
         return Ok(());
     };
     let read = async {
@@ -237,7 +258,7 @@ pub async fn apply(
         logged(
             tenant,
             "registrazione: consenso",
-            savepoint(async || consent(person, notice, account).await).await,
+            savepoint(async || consent(person, notice, account, from_utc(sent_at)).await).await,
         );
     }
     Ok(())
@@ -254,7 +275,12 @@ async fn fill_person(id: Uuid, sent: PersonInput) -> Result<(), AppError> {
             last_name: person.last_name.clone(),
             birth_date: person.birth_date.or(sent.birth_date),
             sex: person.sex.or(sent.sex),
-            tax_code: person.tax_code.clone().or(sent.tax_code.clone()),
+            // un codice ancora da verificare non smentisce gli altri dati
+            tax_code: person
+                .tax_code
+                .clone()
+                .filter(|_| person.tax_code_status == "valid")
+                .or(sent.tax_code.clone()),
             ..Default::default()
         },
         crate::tenancy::today_offline(),
@@ -369,12 +395,23 @@ async fn fill_custom(
 }
 
 /// Il consenso dato con la registrazione, a nome dell'account; un'informativa ritirata nel
-/// frattempo si salta.
-async fn consent(person: Uuid, notice_id: Uuid, account: Uuid) -> Result<(), AppError> {
+/// frattempo si salta, e così una su cui la persona si è già espressa dopo (per esempio un rifiuto
+/// allo sportello).
+async fn consent(
+    person: Uuid,
+    notice_id: Uuid,
+    account: Uuid,
+    sent_at: Timestamp,
+) -> Result<(), AppError> {
     let in_force = Notice::find(notice_id)
         .await?
         .is_some_and(|n| n.published_at.is_some() && n.retired_at.is_none());
-    if !in_force {
+    let decided = Consent::query()
+        .filter(Consent::person_id.eq(person) & Consent::notice_id.eq(notice_id))
+        .filter(Consent::recorded_at.gt(sent_at))
+        .exists()
+        .await?;
+    if !in_force || decided {
         return Ok(());
     }
     let act = ConsentInput {

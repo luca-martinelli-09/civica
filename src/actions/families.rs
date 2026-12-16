@@ -32,30 +32,55 @@ pub(crate) fn adult(
     Ok(input)
 }
 
-/// La persona con questa email, nome e cognome; se manca nasce. Così chi la segreteria ha già in
-/// anagrafica ritrova la sua scheda, e un'email di famiglia condivisa non confonde le persone.
+/// La scheda è di chi ha inviato questi dati? Decide il codice fiscale; se uno dei due manca, o quello
+/// della scheda è ancora da verificare (importato male), nome e cognome, purché la data di nascita non
+/// dica il contrario: padre e figlio possono chiamarsi allo stesso modo.
+pub(crate) fn is_same_person(card: &Person, sent: &PersonInput) -> bool {
+    same_tax_code(card, sent).unwrap_or_else(|| {
+        let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+        same(&card.first_name, &sent.first_name)
+            && same(&card.last_name, &sent.last_name)
+            && (card.birth_date.is_none()
+                || sent.birth_date.is_none()
+                || card.birth_date == sent.birth_date)
+    })
+}
+
+/// `None` se i due codici non si possono confrontare.
+fn same_tax_code(card: &Person, sent: &PersonInput) -> Option<bool> {
+    let same = card.tax_code.as_ref()? == sent.tax_code.as_ref()?;
+    (same || card.tax_code_status == "valid").then_some(same)
+}
+
+/// La scheda con questa email che è di questa persona (`is_same_person`); se manca nasce. Così chi la
+/// segreteria ha già in anagrafica ritrova la sua scheda, e un'email di famiglia condivisa non confonde
+/// le persone.
 ///
-/// Chi dà anche il codice fiscale è la persona con questa email e quel codice, comunque si scriva il
-/// nome; nome e cognome valgono solo se la scheda non ha un codice. Mai il codice da solo: chi
-/// conosce quello di un altro collegherebbe la propria email alla sua scheda. Sulla scheda nuova il
-/// codice non si scrive: lo fa chi chiama, quando si fida.
-pub(crate) async fn person_for(p: PersonInput, tax_code: Option<&str>) -> Result<Uuid, AppError> {
-    let (email, first, last) = (p.email.as_deref(), &p.first_name, &p.last_name);
-    let found = Person::query()
-        .filter(db::raw!(
-            "lower(email) = lower({email}) and (tax_code = {tax_code}
-             or ((tax_code is null or {tax_code}::text is null)
-                 and lower(first_name) = lower({first}) and lower(last_name) = lower({last})))"
-        ))
+/// Mai il codice fiscale da solo: chi conosce quello di un altro collegherebbe la propria email alla
+/// sua scheda. Sulla scheda nuova vanno solo nome, cognome ed email: il resto lo scrive chi chiama,
+/// quando si fida.
+pub(crate) async fn person_for(sent: &PersonInput) -> Result<Uuid, AppError> {
+    let email = sent.email.as_deref();
+    let cards = Person::query()
+        .filter(db::raw!("lower(email) = lower({email})"))
         .filter(Person::deleted_at.is_null() & Person::merged_into_person_id.is_null())
-        .order_by(db::raw!("coalesce(tax_code <> {tax_code}, true)"))
         .order_by(Person::created_at)
-        .value(Person::id)
+        .get()
         .await?;
-    if let Some(id) = found {
-        return Ok(id);
+    let found = cards
+        .iter()
+        .find(|c| same_tax_code(c, sent) == Some(true))
+        .or_else(|| cards.iter().find(|c| is_same_person(c, sent)));
+    if let Some(card) = found {
+        return Ok(card.id);
     }
-    let id = crate::actions::persons::insert(p).await?;
+    let id = crate::actions::persons::insert(PersonInput {
+        first_name: sent.first_name.clone(),
+        last_name: sent.last_name.clone(),
+        email: sent.email.clone(),
+        ..Default::default()
+    })
+    .await?;
     events::emit("person.created", "person", id, json!({"channel": "portal"})).await?;
     Ok(id)
 }

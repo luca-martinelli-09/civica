@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::actions::accounts::{account_of, invite_person, remind};
 use crate::actions::custom_fields::list_items;
-use crate::actions::families::{adult, email_is, person_for};
+use crate::actions::families::{adult, email_is, is_same_person, person_for};
 use crate::actions::family_signups::{Signup, check, keep};
 use crate::actions::persons::PersonInput;
 use crate::actions::signup_flow::{
@@ -225,8 +225,15 @@ pub async fn store(
         // account sospeso o chiuso: decide la segreteria
         Some(a) if a.status != "invited" => return Ok(NoContent),
         Some(a) => a.person_id,
-        None => person_for(input, signup.person.tax_code.as_deref()).await?,
+        None => person_for(&signup.person).await?,
     };
+    // la sua scheda può avere già un account attivo con un'altra email
+    if let Some(a) = account_of(person).await?
+        && a.status == "active"
+    {
+        remind(&tenant, a.id, &origin).await?;
+        return Ok(NoContent);
+    }
     if may_keep(person, &signup.person).await? {
         keep(&state, tenant.id, person, &signup).await?;
     }
@@ -234,18 +241,11 @@ pub async fn store(
     Ok(NoContent)
 }
 
-/// I dati si tengono per chi non è ancora entrato ed è quella persona, per codice fiscale o, se uno
-/// dei due manca, per nome e cognome: con un'email di famiglia l'invito in attesa può essere di un
-/// altro, e i dati non sono i suoi.
+/// I dati si tengono per chi non è ancora entrato ed è quella persona: con un'email di famiglia
+/// l'invito in attesa può essere di un altro, e i dati non sono i suoi.
 async fn may_keep(person: Uuid, sent: &PersonInput) -> laravel::Result<bool> {
     let waiting = account_of(person)
         .await?
         .is_none_or(|a| a.status == "invited");
-    let p = Person::find_or_fail(person).await?;
-    let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
-    let is_them = match (&p.tax_code, &sent.tax_code) {
-        (Some(known), Some(sent)) => known == sent,
-        _ => same(&p.first_name, &sent.first_name) && same(&p.last_name, &sent.last_name),
-    };
-    Ok(waiting && is_them)
+    Ok(waiting && is_same_person(&Person::find_or_fail(person).await?, sent))
 }

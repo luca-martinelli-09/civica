@@ -1,6 +1,7 @@
 //! Le query della registrazione delle famiglie: l'impostazione e il flusso dell'ente, le informative
 //! in vigore, i dati in attesa.
 
+use chrono::{DateTime, Utc};
 use laravel::db::{self, col, values};
 use serde_json::Value;
 use uuid::Uuid;
@@ -66,14 +67,14 @@ pub async fn keep(person: Uuid, payload: Vec<u8>) -> laravel::Result<()> {
     Ok(())
 }
 
-/// I dati in attesa della persona, che escono dall'attesa.
-pub async fn take(person: Uuid) -> laravel::Result<Option<Vec<u8>>> {
+/// I dati in attesa della persona e quando li ha inviati; escono dall'attesa.
+pub async fn take(person: Uuid) -> laravel::Result<Option<(Vec<u8>, DateTime<Utc>)>> {
     // SQL: `delete … returning`
     crate::sql::query(
-        "delete from family_signup_request where person_id = $1 returning payload_enc",
+        "delete from family_signup_request where person_id = $1 returning payload_enc, created_at at time zone 'UTC'",
     )
     .bind(person)
-    .scalar_optional()
+    .optional()
     .await
 }
 

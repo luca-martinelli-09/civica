@@ -99,7 +99,7 @@ pub async fn store(
     open_to_all(p.space_id).await?;
     let sp = space_of(p.space_id, &tenant.default_locale).await?;
     let who = crate::actions::families::adult(p.first_name, p.last_name, p.email)?;
-    let person = crate::actions::families::person_for(who, None).await?;
+    let person = crate::actions::families::person_for(&who).await?;
     let input = BookingInput {
         space_id: p.space_id,
         person_id: person,

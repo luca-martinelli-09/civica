@@ -66,7 +66,7 @@ pub async fn store(
     if !full {
         return Err(AppError::Forbidden("guardianship.limited").into());
     }
-    let guardian = person_for(input, None).await?;
+    let guardian = person_for(&input).await?;
     if guardian == current.person_id || guardian == ward {
         return Err(AppError::GuardianshipSelf.into());
     }

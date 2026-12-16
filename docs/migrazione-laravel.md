@@ -1584,6 +1584,10 @@ Report in `docs/lavori-2026-12-16-registrazione.md`. Migrazione `0121`.
   nome, cognome ed email. Il resto sta cifrato in `family_signup_request` e lo scrive
   `family_signups::apply` quando la persona sceglie la password, solo nei campi vuoti. Ogni parte ha il
   suo savepoint: un errore finisce nel log e non impedisce l'accesso.
+- **Di chi è la scheda**: `families::is_same_person`, usata da `person_for` fra le schede con la stessa
+  email e da `may_keep` quando l'email ha già un invito in attesa. Decide il codice fiscale; se manca a
+  uno dei due o è `to_verify`, il nome, purché la data di nascita non sia un'altra. Mai il codice senza
+  l'email: quella scheda non si tocca, e la nuova nasce senza codice (è unico nell'ente).
 - **Rotte senza accesso**: `/public/places` e `/public/tax-code` hanno un limite per IP e rispondono
   404 se la registrazione è spenta. `guard.rs` ora limita anche delle letture (`READ_LIMITS`).
 - **Test**: `tests/it/registrazione.rs`, `web/src/lib/signup.test.ts`.

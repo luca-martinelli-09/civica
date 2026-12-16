@@ -8,7 +8,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::actions::consent_kinds::ConsentKind;
-use crate::actions::custom_fields::FieldDef;
+use crate::actions::custom_fields::{FieldDef, PortalAccess};
 use crate::actions::data::family_signups as data;
 use crate::error::AppError;
 use crate::i18n::t;
@@ -151,7 +151,12 @@ pub fn default_flow(locale: &str, catalog: &Catalog) -> SignupFlow {
         items,
     };
     let field = |required: bool| move |field: F| SignupItem::Field { field, required };
-    let custom = catalog.fields.iter().filter(|(_, f)| f.required);
+    // solo quelli che l'ente fa già compilare dal portale: gli altri sono interni, e qui li leggerebbe
+    // chiunque. Chi compone il flusso può aggiungerli
+    let custom = catalog
+        .fields
+        .iter()
+        .filter(|(_, f)| f.required && f.portal == PortalAccess::Edit);
     let consents = catalog.kinds.iter().filter(|k| k.required);
     SignupFlow {
         steps: vec![

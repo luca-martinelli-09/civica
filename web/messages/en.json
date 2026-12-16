@@ -38,7 +38,7 @@
 	"reset_done_title": "Password changed",
 	"reset_done": "You can now sign in with your new password.",
 	"invite_title": "Activate your account",
-	"invite_description": "Choose the password you'll sign in with.",
+	"invite_description": "Choose the password you'll sign in with. If you filled in the registration form, the details and consents you sent are saved now too: you can check them afterwards in your details.",
 	"invite_submit": "Activate and sign in",
 	"link_missing": "The link is incomplete: open it again from the email.",
 	"error_auth_too_many_attempts": "Too many failed attempts. Try again in 15 minutes or reset your password.",

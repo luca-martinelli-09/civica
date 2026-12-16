@@ -272,6 +272,24 @@ async fn il_flusso_pubblico_mostra_solo_cio_che_c_e(app: laravel::Application) {
             "version": "1", "entity_name": "Banda"}])
     );
 
+    // dei campi obbligatori il predefinito mostra solo quelli che il portale fa già compilare
+    let catalog = ok(call(&ctx, &c, "GET", "/api/custom-fields", None).await);
+    let group = catalog[0]["id"].clone();
+    for (key, portal) in [("interno", "hidden"), ("patente", "edit")] {
+        let body = json!({"group_id": group, "key": key, "label": key, "type": "text",
+            "required": true, "portal": portal, "privacy_class": "common", "read_roles": ["admin"]});
+        ok(call(&ctx, &c, "POST", "/api/custom-fields", Some(body)).await);
+    }
+    let shown = ok(public(&ctx, "GET", "/api/public/family-signup", None).await);
+    let keys: Vec<&Value> = shown["steps"][1]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["type"] == "custom")
+        .map(|i| &i["definition"]["key"])
+        .collect();
+    assert_eq!(keys, [&json!("patente")]);
+
     // il consenso obbligatorio per l'ente lo è anche se il flusso dice di no; un campo spento dopo
     // il salvataggio non compare più
     let chosen = flow(&[
@@ -373,6 +391,11 @@ async fn i_dati_si_controllano_subito(app: laravel::Application) {
             with(json!({"tax_code": "RSSMIA15A41H501V"})),
             "person.tax_code_mismatch",
             vec!["tax_code".into()],
+        ),
+        (
+            with(json!({"street": "x".repeat(201)})),
+            "custom.value_invalid",
+            vec!["street".into()],
         ),
         (
             with(json!({"phone": "3331234567"})),
@@ -540,13 +563,14 @@ async fn i_dati_si_scrivono_con_la_password(app: laravel::Application) {
         .all()
         .await?;
         assert_eq!(acts, [("privacy".into(), "online".into(), true)]);
-        let traces: i64 = sql::query(
-            "select count(*) from audit_log where entity = 'family_signup_request'
-               and coalesce(before, after) ->> 'payload_enc' <> '[redatto]'",
+        let traces: Vec<bool> = sql::query(
+            "select coalesce(before, after) ->> 'payload_enc' = '[redatto]'
+             from audit_log where entity = 'family_signup_request'",
         )
-        .scalar_one()
+        .scalar_all()
         .await?;
-        assert_eq!(traces, 0, "l'audit non tiene i dati");
+        assert!(!traces.is_empty());
+        assert!(traces.iter().all(|t| *t), "l'audit non tiene i dati");
         Ok::<_, laravel::Error>(())
     })
     .await
@@ -576,6 +600,31 @@ async fn i_dati_si_scrivono_con_la_password(app: laravel::Application) {
     .unwrap();
     accept(&ctx, &last_link(&ctx, "ugo@example.org").await.unwrap()).await;
     assert_eq!(waiting(&ctx).await.len(), 1);
+
+    // un rifiuto registrato dopo l'invio vale più del consenso in attesa
+    let body = json!({"first_name": "Eva", "last_name": "Neri", "email": "eva@example.org",
+        "consents": [privacy]});
+    assert_eq!(signup(&ctx, body).await.status, 204);
+    let acts = async |change: &'static str| -> Vec<bool> {
+        tenancy::run(tenant, async || {
+            if !change.is_empty() {
+                sql::query(change).bind(&privacy).exec().await?;
+            }
+            sql::query(
+                "select c.granted from consent c join person p on p.id = c.person_id
+                 where p.email = 'eva@example.org'",
+            )
+            .scalar_all()
+            .await
+        })
+        .await
+        .unwrap()
+    };
+    let refusal = "insert into consent (person_id, notice_id, granted, channel)
+        select id, $1::uuid, false, 'desk' from person where email = 'eva@example.org'";
+    assert_eq!(acts(refusal).await, [false]);
+    accept(&ctx, &last_link(&ctx, "eva@example.org").await.unwrap()).await;
+    assert_eq!(acts("").await, [false]);
     app::actions::family_signups::expire().await.unwrap();
     assert!(waiting(&ctx).await.is_empty());
 }
@@ -700,6 +749,64 @@ async fn il_codice_fiscale_ritrova_la_scheda_solo_con_la_sua_email(app: laravel:
     assert_eq!((&altro[0].1, altro[0].2), (&None, false));
     assert_eq!(
         cards(&ctx, "ivo@example.org").await,
-        [(senza, Some(ivo), false)]
+        [(senza, Some(ivo.clone()), false)]
     );
+
+    // un codice importato male, da verificare, non fa della stessa persona un'altra: resta alla segreteria
+    let teo = tax_code(&ctx, "Teo", "Verdi", "1990-04-04").await;
+    let importata = person("Teo", "teo@example.org", None).await;
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        sql::query(
+            "update person set tax_code = 'SBAGLIATO', tax_code_status = 'to_verify' where id = $1",
+        )
+        .bind(importata)
+        .exec()
+        .await
+    })
+    .await
+    .unwrap();
+    send("Teo", "teo@example.org", &teo).await;
+    let wrong = Some("SBAGLIATO".to_owned());
+    assert_eq!(
+        cards(&ctx, "teo@example.org").await,
+        [(importata, wrong.clone(), true)]
+    );
+    accept(&ctx, &last_link(&ctx, "teo@example.org").await.unwrap()).await;
+    assert_eq!(
+        cards(&ctx, "teo@example.org").await,
+        [(importata, wrong, false)]
+    );
+    let path = format!("/api/persons/{importata}");
+    let card = ok(call(&ctx, &c, "GET", &path, None).await);
+    assert_eq!(card["birth_date"], "1990-04-04");
+
+    // padre e figlio con lo stesso nome e la stessa email: la data di nascita li distingue
+    let body = json!({"first_name": "Mario", "last_name": "Verdi", "email": "mario@example.org",
+        "birth_date": "2014-05-05"});
+    ok(call(&ctx, &c, "POST", "/api/persons", Some(body)).await);
+    let padre = tax_code(&ctx, "Mario", "Verdi", "1980-05-05").await;
+    send("Mario", "mario@example.org", &padre).await;
+    let two = cards(&ctx, "mario@example.org").await;
+    assert_eq!(two.len(), 2);
+    assert_eq!((two[0].2, two[1].2), (false, true), "i dati al padre");
+
+    // la scheda ha già un account con un'altra email: arriva il link di accesso, non si tiene niente
+    let body = json!({"first_name": "Ivo", "last_name": "Verdi", "email": "nuova@example.org",
+        "tax_code": ivo});
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/persons/{senza}"),
+        Some(body),
+    )
+    .await);
+    send("Ivo", "nuova@example.org", &ivo).await;
+    assert_eq!(
+        cards(&ctx, "nuova@example.org").await,
+        [(senza, Some(ivo.clone()), false)]
+    );
+    let link = last_link(&ctx, "ivo@example.org").await.unwrap();
+    assert!(link.contains("/accesso?token="), "{link}");
 }

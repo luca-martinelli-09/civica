@@ -38,7 +38,7 @@
 	"reset_done_title": "Passwort geändert",
 	"reset_done": "Sie können sich jetzt mit dem neuen Passwort anmelden.",
 	"invite_title": "Konto aktivieren",
-	"invite_description": "Wählen Sie das Passwort für Ihre Anmeldung.",
+	"invite_description": "Wählen Sie das Passwort für Ihre Anmeldung. Wenn Sie die Registrierung ausgefüllt haben, werden jetzt auch die gesendeten Daten und Einwilligungen gespeichert: Sie können sie danach in Ihren Daten prüfen.",
 	"invite_submit": "Aktivieren und anmelden",
 	"link_missing": "Der Link ist unvollständig: Öffnen Sie ihn erneut aus der E-Mail.",
 	"error_auth_too_many_attempts": "Zu viele fehlgeschlagene Versuche. Versuchen Sie es in 15 Minuten erneut oder setzen Sie das Passwort zurück.",
