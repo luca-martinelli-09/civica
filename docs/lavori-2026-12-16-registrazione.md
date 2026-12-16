@@ -60,10 +60,8 @@ predefinito, i codici «da verificare», gli omonimi con un'altra data di nascit
 altri (vedi sotto). Corretti anche tre minori: il link a chi ha l'account con un'altra email, un limite
 di 200 caratteri ai testi, un rifiuto registrato dopo l'invio che vale più del consenso in attesa.
 
-Non corretti, minori:
-- Due registrazioni nello stesso istante con la stessa email nuova: una riceve un errore e va ripetuta.
-  Succedeva anche prima, e nessun dato si rovina.
-- Se nell'editor si salva uno step vuoto, la spiegazione dell'errore è in italiano anche in inglese e tedesco.
+Corretti dopo: due registrazioni nello stesso istante con la stessa email nuova non danno più errore (la
+seconda usa la scheda della prima), e l'avviso per uno step vuoto nell'editor è nella lingua di chi lo usa.
 
 ## Da sapere
 
@@ -75,4 +73,6 @@ Non corretti, minori:
 ## Da fare prima di usarla
 
 La migrazione `0121` **non è ancora applicata** al database di sviluppo `gestionale`, che ha dati reali:
-le regole del progetto chiedono un backup e l'ok di Luca. Aggiunge solo una tabella e una colonna vuota.
+Luca ha dato l'ok e il backup è fatto
+(`storage/backup-dev/gestionale-2026-12-16-prima-della-registrazione.dump`): resta da lanciarla.
+Aggiunge solo una tabella e una colonna vuota.
