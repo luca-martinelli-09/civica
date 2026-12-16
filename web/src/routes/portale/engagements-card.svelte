@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { toCents } from '#lib/revenue.js';
-	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -8,10 +7,10 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import Choice from '#lib/components/app/choice.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import PayeeCard from '../(app)/persone/[id]/payee-card.svelte';
+	import ClaimFields, { type ClaimForm } from '../(app)/staff/claim-fields.svelte';
 
 	/** I miei incarichi: la lettera da leggere e confermare, e il conto per i compensi. */
 	let { person }: { person: string } = $props();
@@ -30,7 +29,7 @@
 	});
 	// rimborso spese e dichiarazione dei compensi presso altri enti (lavoro sportivo)
 	let claimOpen = $state(false);
-	let claim = $state({ kind: 'documented', description: '', euros: 0, on: '' });
+	let claim = $state<ClaimForm>({ kind: 'documented', description: '', euros: 0, on: '' });
 	const submitClaim = () =>
 		api(`/persons/${person}/expense-claims`, {
 			method: 'POST',
@@ -113,40 +112,7 @@
 	description={m.staff_claim_hint()}
 	onsubmit={submitClaim}
 >
-	<Field.FieldGroup>
-		<Field.Field>
-			<Field.FieldLabel for="cl-desc">{m.events_description()}</Field.FieldLabel>
-			<Input id="cl-desc" required bind:value={claim.description} />
-		</Field.Field>
-		<div class="grid gap-4 sm:grid-cols-3">
-			<Field.Field>
-				<Field.FieldLabel for="cl-kind">{m.economics_kind()}</Field.FieldLabel>
-				<Choice
-					id="cl-kind"
-					items={[
-						{ value: 'documented', label: m.staff_documented() },
-						{ value: 'self_certified', label: m.staff_self_certified() }
-					]}
-					bind:value={claim.kind}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="cl-amount">{m.events_amount()} (€)</Field.FieldLabel>
-				<Input
-					id="cl-amount"
-					type="number"
-					min="0.01"
-					step="0.01"
-					required
-					bind:value={claim.euros}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="cl-on">{m.economics_date()}</Field.FieldLabel>
-				<DatePicker id="cl-on" required bind:value={claim.on} />
-			</Field.Field>
-		</div>
-	</Field.FieldGroup>
+	<ClaimFields bind:claim />
 </FormDialog>
 
 <FormDialog

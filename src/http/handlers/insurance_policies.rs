@@ -1,8 +1,8 @@
 //! Polizze dell'ente, con cosa coprono.
 
 use crate::http::Valid;
-use laravel::http::{Created, Json};
-use laravel::prelude::Authorizable as _;
+use laravel::http::{Created, Json, NoContent};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -56,11 +56,58 @@ pub async fn store(
         p.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
     )
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
+    .map_err(invalid)?;
+    Ok(Created(Saved { id }))
+}
+
+/// Un vincolo violato è un dato sbagliato (`staff.invalid`).
+fn invalid(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
         Some(db) if db.is_check_violation() => {
             AppError::StaffInvalid("compagnia, numero, coperture e periodo".into())
         }
         _ => e.into(),
-    })?;
-    Ok(Created(Saved { id }))
+    }
+}
+
+/// Modifica una polizza, con il modulo della registrazione. Permesso `staff.manage`.
+#[utoipa::path(put, path = "/insurance-policies/{policy}", tag = "staff", params(("policy" = Uuid, Path)),
+    request_body = InsurancePolicyInput, security(("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn update(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(p): Valid<InsurancePolicyInput>,
+) -> laravel::Result<NoContent> {
+    current.authorize(StaffPolicy::manage, ()).await?;
+    let done = crate::actions::data::insurance_policies::update(
+        id,
+        p.legal_entity_id,
+        p.insurer.trim(),
+        p.number.trim(),
+        serde_json::json!(p.covers),
+        to_naive(p.valid_from),
+        to_naive(p.valid_to),
+        p.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
+    )
+    .await
+    .map_err(invalid)?;
+    if done == 0 {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
+}
+
+/// Elimina una polizza. Permesso `staff.manage`.
+#[utoipa::path(delete, path = "/insurance-policies/{policy}", tag = "staff", params(("policy" = Uuid, Path)),
+    security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(StaffPolicy::manage, ()).await?;
+    if crate::actions::data::insurance_policies::delete(id).await? == 0 {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
 }

@@ -166,7 +166,11 @@ impl utoipa::Modify for SessionCookie {
 fn staff_routes() -> Api {
     Api::new()
         .routes(routes!(engagements::index, engagements::store))
-        .routes(routes!(engagements::update))
+        .routes(routes!(
+            engagements::show,
+            engagements::update,
+            engagements::destroy
+        ))
         .routes(routes!(engagement_letters::store))
         .routes(routes!(engagement_letter_previews::store))
         .routes(routes!(portal_engagements::index))
@@ -174,6 +178,7 @@ fn staff_routes() -> Api {
         .routes(routes!(compensation_previews::show))
         .routes(routes!(engagement_compensations::store))
         .routes(routes!(compensations::index))
+        .routes(routes!(compensations::update, compensations::destroy))
         .routes(routes!(
             person_payee_accounts::show,
             person_payee_accounts::store
@@ -183,11 +188,16 @@ fn staff_routes() -> Api {
         .routes(routes!(payout_batch_xmls::show))
         .routes(routes!(staff_roles::index))
         .routes(routes!(expense_claims::index))
+        .routes(routes!(expense_claims::update, expense_claims::destroy))
         .routes(routes!(person_expense_claims::store))
         .routes(routes!(expense_claim_decisions::store))
         .routes(routes!(
             insurance_policies::index,
             insurance_policies::store
+        ))
+        .routes(routes!(
+            insurance_policies::update,
+            insurance_policies::destroy
         ))
         .routes(routes!(volunteer_coverage::show))
         .routes(routes!(staff_thresholds::index))

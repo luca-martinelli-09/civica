@@ -94,3 +94,41 @@ pub async fn sections(locale: &str) -> laravel::Result<Vec<FilterChoice>> {
     .all()
     .await
 }
+
+/// Un incarico, coi nomi nella lingua dell'ente.
+pub async fn find(locale: &str, id: Uuid) -> laravel::Result<Option<Engagement>> {
+    // SQL: `ENGAGEMENTS` per un id
+    crate::sql::query_built(&format!(
+        "select x.* from ({ENGAGEMENTS}) x where x.id = $2"
+    ))
+    .bind(locale)
+    .bind(id)
+    .optional()
+    .await
+}
+
+/// I compensi dell'incarico già in una distinta.
+pub async fn paid_compensations(id: Uuid) -> laravel::Result<i64> {
+    // SQL: conteggio dei compensi pagati dell'incarico
+    crate::sql::query(
+        "select count(*) from compensation where engagement_id = $1 and payout_batch_id is not null",
+    )
+    .bind(id)
+    .scalar_one()
+    .await
+}
+
+/// Toglie l'incarico e i suoi compensi non pagati; la lettera emessa resta nell'archivio.
+pub async fn delete(id: Uuid) -> laravel::Result<u64> {
+    // SQL: prima i compensi (chiave esterna), poi l'incarico
+    crate::sql::query(
+        "delete from compensation where engagement_id = $1 and payout_batch_id is null",
+    )
+    .bind(id)
+    .exec()
+    .await?;
+    crate::sql::query("delete from engagement where id = $1")
+        .bind(id)
+        .exec()
+        .await
+}

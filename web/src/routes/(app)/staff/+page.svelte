@@ -24,13 +24,12 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { allPages, filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { date as day, today as todayIso } from '#lib/format.js';
-	import { number } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money, toCents } from '#lib/revenue.js';
+	import { money } from '#lib/revenue.js';
+	import CompensationDialog from './compensation-dialog.svelte';
 	import Records from './records.svelte';
 	import BulkPayDialog from './bulk-pay-dialog.svelte';
 	import IssueDialog from './issue-dialog.svelte';
@@ -39,9 +38,7 @@
 		classes,
 		classLabel,
 		engagementsQuery,
-		failed,
 		isIssued,
-		lastMonth,
 		rateLabel,
 		type Rate
 	} from './staff.js';
@@ -96,40 +93,20 @@
 	let bulkPayOpen = $state(false);
 	let bulkPaying = $state<Engagement[]>([]);
 
-	// compenso
+	// compenso: nuovo per un incarico o modifica di uno registrato, con la stessa finestra
 	let payOpen = $state(false);
 	let paying = $state<Schemas['Engagement'] | null>(null);
-	let period = $state({ from: '', to: '', euros: null as number | null });
-	let preview = $state<Schemas['CompensationPreview'] | null>(null);
-	let previewError = $state<string | null>(null);
+	let editing = $state<Schemas['Compensation'] | null>(null);
 	function startPay(e: Schemas['Engagement']) {
 		paying = e;
-		period = { ...lastMonth(), euros: null };
-		preview = null;
-		previewError = null;
+		editing = null;
 		payOpen = true;
 	}
-	$effect(() => {
-		if (!paying || !period.from || !period.to) return;
-		previewError = null;
-		// cambiando periodo, l'anteprima del periodo di prima non scrive più
-		let stale = false;
-		api<Schemas['CompensationPreview']>(
-			`/engagements/${paying.id}/compensation-preview?${new URLSearchParams({ from: period.from, to: period.to })}`
-		)
-			.then((p) => !stale && (preview = p))
-			.catch((e) => !stale && ((preview = null), (previewError = failed(e))));
-		return () => (stale = true);
-	});
-	const compensate = () =>
-		api(`/engagements/${paying!.id}/compensations`, {
-			method: 'POST',
-			body: {
-				period_start: period.from,
-				period_end: period.to,
-				amount_cents: period.euros != null ? toCents(period.euros) : null
-			} satisfies Schemas['CompensationInput']
-		});
+	function editPay(c: Schemas['Compensation']) {
+		paying = null;
+		editing = c;
+		payOpen = true;
+	}
 
 	// distinta
 	let batchOpen = $state(false);
@@ -285,7 +262,12 @@
 {#snippet menu(e: Engagement)}
 	<RowMenu
 		name={e.person_name}
+		remove={{
+			run: () => api(`/engagements/${e.id}`, { method: 'DELETE' }),
+			hint: m.staff_delete_hint()
+		}}
 		actions={[
+			{ label: m.edit(), href: resolve('/(app)/staff/[id]/modifica', { id: e.id }) },
 			{ label: m.staff_compensate(), onselect: () => startPay(e) },
 			...(e.letter_document_id ? [{ label: m.staff_letter_view(), onselect: () => read(e) }] : []),
 			{
@@ -315,6 +297,16 @@
 	</Button>
 </PageHeader>
 
+{#snippet unpaidMenu(c: Unpaid)}
+	<RowMenu
+		name={c.person_name}
+		actions={[{ label: m.edit(), onselect: () => editPay(c) }]}
+		remove={{
+			run: () => api(`/compensations/${c.id}`, { method: 'DELETE' }),
+			hint: m.staff_compensation_delete_hint()
+		}}
+	/>
+{/snippet}
 {#snippet unpaidPerson(c: Unpaid)}<span class="font-medium">{c.person_name}</span>{/snippet}
 {#snippet unpaidPeriod(c: Unpaid)}{day(c.period_start)} – {day(c.period_end)}{/snippet}
 {#snippet unpaidAmount(c: Unpaid)}<span class="tabular-nums">{money(c.amount_cents)}</span
@@ -406,6 +398,7 @@
 			name={(c) => c.person_name}
 			label={m.staff_unpaid()}
 			columns={unpaidColumns}
+			menu={unpaidMenu}
 			sortParam="ordine_compensi"
 			empty={{ title: m.staff_nothing_unpaid() }}
 		/>
@@ -434,39 +427,7 @@
 <ReadDialog bind:open={readOpen} engagement={reading} />
 <BulkPayDialog bind:open={bulkPayOpen} bind:engagements={bulkPaying} ondone={unpick} />
 
-<FormDialog
-	bind:open={payOpen}
-	title={m.staff_compensate()}
-	description={paying?.person_name}
-	onsubmit={compensate}
->
-	<Field.FieldGroup>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="cp-from">{m.gov_from()}</Field.FieldLabel>
-				<DatePicker id="cp-from" required bind:value={period.from} />
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="cp-to">{m.staff_until()}</Field.FieldLabel>
-				<DatePicker id="cp-to" required bind:value={period.to} />
-			</Field.Field>
-		</div>
-		{#if previewError}<ErrorAlert message={previewError} />{/if}
-		{#if preview}
-			<p class="text-sm" role="status">
-				{m.staff_preview({
-					lessons: preview.lessons,
-					hours: number(preview.minutes / 60, 1),
-					amount: money(preview.amount_cents)
-				})}
-			</p>
-		{/if}
-		<Field.Field>
-			<Field.FieldLabel for="cp-amount">{m.staff_amount_override()}</Field.FieldLabel>
-			<Input id="cp-amount" type="number" min="0" step="0.01" bind:value={period.euros} />
-		</Field.Field>
-	</Field.FieldGroup>
-</FormDialog>
+<CompensationDialog bind:open={payOpen} engagement={paying} compensation={editing} />
 
 <FormDialog
 	bind:open={batchOpen}

@@ -24,6 +24,20 @@ pub struct ClaimInput {
     pub incurred_on: laravel::time::civil::Date,
 }
 
+/// Tipo, descrizione, importo positivo e spesa non futura (`staff.invalid`).
+pub(crate) fn check(c: &ClaimInput) -> Result<(), AppError> {
+    if !["documented", "self_certified"].contains(&c.kind.as_str())
+        || c.description.trim().is_empty()
+        || c.amount_cents <= 0
+        || to_naive(c.incurred_on) > crate::tenancy::today_offline()
+    {
+        return Err(AppError::StaffInvalid(
+            "tipo, descrizione, importo e data della spesa".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Chiede un rimborso spese. Lo staff o la persona stessa.
 #[utoipa::path(post, path = "/persons/{person}/expense-claims", tag = "staff", params(("person" = Uuid, Path)),
     request_body = ClaimInput, security(("session" = [])),
@@ -33,15 +47,7 @@ pub async fn store(
     Params(person): Params<Uuid>,
     Valid(c): Valid<ClaimInput>,
 ) -> laravel::Result<Created<Saved>> {
-    if !["documented", "self_certified"].contains(&c.kind.as_str())
-        || c.description.trim().is_empty()
-        || c.amount_cents <= 0
-        || to_naive(c.incurred_on) > crate::tenancy::today_offline()
-    {
-        return Err(
-            AppError::StaffInvalid("tipo, descrizione, importo e data della spesa".into()).into(),
-        );
-    }
+    check(&c)?;
     current.authorize(StaffPolicy::edit_person, &person).await?;
     let id = create!(models::ExpenseClaim {
         legal_entity_id: c.legal_entity_id,

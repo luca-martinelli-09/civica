@@ -17,7 +17,8 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { money, toCents } from '#lib/revenue.js';
+	import ClaimFields, { type ClaimForm } from './claim-fields.svelte';
 
 	/** Soglie del lavoro sportivo, rimborsi spese, polizze con la copertura dei volontari. */
 	let {
@@ -67,6 +68,8 @@
 		['third_party', m.staff_cover_third_party]
 	];
 	let policyOpen = $state(false);
+	// la polizza da modificare; senza, il modulo ne registra una nuova
+	let policyId = $state<string | null>(null);
 	let policy = $state({
 		entity: '',
 		insurer: '',
@@ -75,9 +78,33 @@
 		to: '',
 		covers: [] as string[]
 	});
+	function newPolicy() {
+		policyId = null;
+		policy = {
+			entity: entities[0]?.id ?? '',
+			insurer: '',
+			number: '',
+			from: '',
+			to: '',
+			covers: ['volunteers']
+		};
+		policyOpen = true;
+	}
+	function editPolicy(p: Policy) {
+		policyId = p.id;
+		policy = {
+			entity: p.legal_entity_id,
+			insurer: p.insurer,
+			number: p.number,
+			from: p.valid_from,
+			to: p.valid_to,
+			covers: [...p.covers]
+		};
+		policyOpen = true;
+	}
 	const savePolicy = () =>
-		api('/insurance-policies', {
-			method: 'POST',
+		api(policyId ? `/insurance-policies/${policyId}` : '/insurance-policies', {
+			method: policyId ? 'PUT' : 'POST',
 			body: {
 				legal_entity_id: policy.entity,
 				insurer: policy.insurer,
@@ -85,8 +112,34 @@
 				covers: policy.covers,
 				valid_from: policy.from,
 				valid_to: policy.to,
-				note: null
+				note: policyId ? (policies.find((p) => p.id === policyId)?.note ?? null) : null
 			} satisfies Schemas['InsurancePolicyInput']
+		});
+
+	// correzione di un rimborso non ancora pagato, con i campi della richiesta
+	let claimOpen = $state(false);
+	let editingClaim = $state<Schemas['ExpenseClaim'] | null>(null);
+	let claim = $state<ClaimForm>({ kind: 'documented', description: '', euros: 0, on: '' });
+	function editClaim(c: Schemas['ExpenseClaim']) {
+		editingClaim = c;
+		claim = {
+			kind: c.kind,
+			description: c.description,
+			euros: c.amount_cents / 100,
+			on: c.incurred_on
+		};
+		claimOpen = true;
+	}
+	const saveClaim = () =>
+		api(`/expense-claims/${editingClaim!.id}`, {
+			method: 'PUT',
+			body: {
+				legal_entity_id: editingClaim!.legal_entity_id,
+				kind: claim.kind,
+				description: claim.description,
+				amount_cents: toCents(claim.euros),
+				incurred_on: claim.on
+			} satisfies Schemas['ClaimInput']
 		});
 	const statusLabel: Record<string, () => string> = {
 		submitted: m.staff_claim_submitted,
@@ -139,18 +192,32 @@
 	</Badge>
 {/snippet}
 {#snippet claimMenu(c: Schemas['ExpenseClaim'])}
-	{#if c.status === 'submitted'}
+	<!-- un rimborso pagato non si tocca più -->
+	{#if !c.paid}
 		<RowMenu
 			name={c.person_name}
 			actions={[
-				{ label: m.staff_approve(), onselect: () => approve(c.id) },
-				{
-					label: m.staff_reject(),
-					onselect: () => ((rejecting = c.id), (reason = ''), (rejectOpen = true))
-				}
+				...(c.status === 'submitted'
+					? [
+							{ label: m.staff_approve(), onselect: () => approve(c.id) },
+							{
+								label: m.staff_reject(),
+								onselect: () => ((rejecting = c.id), (reason = ''), (rejectOpen = true))
+							}
+						]
+					: []),
+				{ label: m.edit(), onselect: () => editClaim(c) }
 			]}
+			remove={{ run: () => api(`/expense-claims/${c.id}`, { method: 'DELETE' }) }}
 		/>
 	{/if}
+{/snippet}
+{#snippet policyMenu(p: Policy)}
+	<RowMenu
+		name={`${p.insurer} · ${p.number}`}
+		actions={[{ label: m.edit(), onselect: () => editPolicy(p) }]}
+		remove={{ run: () => api(`/insurance-policies/${p.id}`, { method: 'DELETE' }) }}
+	/>
 {/snippet}
 
 {#snippet thresholdPerson(t: Threshold)}
@@ -213,21 +280,7 @@
 			{/if}
 		{/snippet}
 		{#snippet action()}
-			<Button
-				size="sm"
-				variant="outline"
-				onclick={() => (
-					(policy = {
-						entity: entities[0]?.id ?? '',
-						insurer: '',
-						number: '',
-						from: '',
-						to: '',
-						covers: ['volunteers']
-					}),
-					(policyOpen = true)
-				)}
-			>
+			<Button size="sm" variant="outline" onclick={newPolicy}>
 				{m.staff_add_policy()}
 			</Button>
 		{/snippet}
@@ -243,12 +296,17 @@
 			key={(p) => p.id}
 			label={m.staff_policies()}
 			columns={policyColumns}
+			menu={policyMenu}
 			empty={{ title: m.staff_no_policies() }}
 		/>
 	</PageSection>
 </div>
 
-<FormDialog bind:open={policyOpen} title={m.staff_add_policy()} onsubmit={savePolicy}>
+<FormDialog
+	bind:open={policyOpen}
+	title={policyId ? m.staff_policy_edit() : m.staff_add_policy()}
+	onsubmit={savePolicy}
+>
 	<Field.FieldGroup>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
@@ -303,4 +361,13 @@
 		<Field.FieldLabel for="rj-reason">{m.staff_reject_reason()}</Field.FieldLabel>
 		<Input id="rj-reason" required bind:value={reason} />
 	</Field.Field>
+</FormDialog>
+
+<FormDialog
+	bind:open={claimOpen}
+	title={m.staff_claim_edit()}
+	description={editingClaim?.person_name}
+	onsubmit={saveClaim}
+>
+	<ClaimFields bind:claim />
 </FormDialog>

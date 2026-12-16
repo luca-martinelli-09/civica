@@ -161,6 +161,37 @@ pub async fn store(
     Ok(Created(Saved { id }))
 }
 
+/// Un incarico, per il modulo di modifica. Permesso `person.read`.
+#[utoipa::path(get, path = "/engagements/{engagement}", tag = "staff", params(("engagement" = Uuid, Path)),
+    security(("session" = [])), responses((status = 200, body = Engagement), (status = 404, body = ErrorBody)))]
+pub async fn show(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Json<Engagement>> {
+    current.authorize(StaffPolicy::view_any, ()).await?;
+    let found = data::find(&current.tenant.default_locale, id).await?;
+    Ok(Json(found.ok_or(AppError::NotFound)?))
+}
+
+/// Elimina un incarico con i suoi compensi non ancora pagati; con un compenso già in una distinta
+/// no (`staff.paid`). La lettera emessa resta fra i documenti della persona. Permesso `staff.manage`.
+#[utoipa::path(delete, path = "/engagements/{engagement}", tag = "staff", params(("engagement" = Uuid, Path)),
+    security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "`staff.paid`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(StaffPolicy::manage, ()).await?;
+    if data::paid_compensations(id).await? > 0 {
+        return Err(AppError::StaffPaid.into());
+    }
+    if data::delete(id).await? == 0 {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
+}
+
 /// Modifica un incarico. Permesso `staff.manage`.
 #[utoipa::path(put, path = "/engagements/{engagement}", tag = "staff", params(("engagement" = Uuid, Path)), request_body = EngagementInput,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]

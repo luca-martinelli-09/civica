@@ -368,6 +368,141 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
         2,
         "novembre di Marco e ottobre di Sara: {unpaid}"
     );
+
+    // modifica ed eliminazione: un compenso già in una distinta non si tocca, né il suo incarico
+    let unpaid = unpaid.as_array().unwrap().clone();
+    let of = |e: &str| {
+        unpaid.iter().find(|x| x["engagement_id"] == e).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (sara_october, marco_november) = (of(&es), of(&em));
+    let all = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/compensations?person_id={marco}"),
+        None,
+    )
+    .await);
+    let paid_october = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["payout_batch_id"].is_string())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let paid_url = format!("/api/compensations/{paid_october}");
+    let change =
+        json!({"period_start": "2026-10-01", "period_end": "2026-10-31", "amount_cents": 1});
+    for r in [
+        call(&ctx, &c, "PUT", &paid_url, Some(change.clone())).await,
+        call(&ctx, &c, "DELETE", &paid_url, None).await,
+        call(&ctx, &c, "DELETE", &format!("/api/engagements/{em}"), None).await,
+    ] {
+        assert_eq!(
+            (r.status.as_u16(), &r.body["error"]["code"]),
+            (409, &json!("staff.paid"))
+        );
+    }
+    let sara_url = format!("/api/compensations/{sara_october}");
+    assert_eq!(
+        call(&ctx, &c, "PUT", &sara_url, Some(change)).await.status,
+        204
+    );
+    let amount = |rows: serde_json::Value, id: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == id)
+            .unwrap()["amount_cents"]
+            .clone()
+    };
+    let rows = ok(call(&ctx, &c, "GET", "/api/compensations?unpaid=true", None).await);
+    assert_eq!(amount(rows, &sara_october), 1);
+    // senza importo torna quello del registro: due lezioni a 20 €
+    let recount = json!({"period_start": "2026-10-01", "period_end": "2026-10-31"});
+    assert_eq!(
+        call(&ctx, &c, "PUT", &sara_url, Some(recount)).await.status,
+        204
+    );
+    let rows = ok(call(&ctx, &c, "GET", "/api/compensations?unpaid=true", None).await);
+    assert_eq!(amount(rows, &sara_october), 4000);
+    assert_eq!(
+        call(
+            &ctx,
+            &reader,
+            "DELETE",
+            &format!("/api/compensations/{marco_november}"),
+            None
+        )
+        .await
+        .status,
+        403
+    );
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "DELETE",
+            &format!("/api/compensations/{marco_november}"),
+            None
+        )
+        .await
+        .status,
+        204
+    );
+
+    // l'incarico di Sara: si legge, si modifica col modulo della creazione, si elimina coi compensi
+    let sara_engagement = format!("/api/engagements/{es}");
+    let shown = ok(call(&ctx, &c, "GET", &sara_engagement, None).await);
+    assert_eq!(
+        (
+            shown["person_name"].as_str(),
+            shown["rate"]["amount_cents"].as_i64()
+        ),
+        (Some("Sara Rossi"), Some(2000))
+    );
+    let mut edited = engage(&sara, json!({"kind": "flat", "amount_cents": 50000}));
+    edited["valid_to"] = json!("2027-06-30");
+    assert_eq!(
+        call(&ctx, &c, "PUT", &sara_engagement, Some(edited))
+            .await
+            .status,
+        204
+    );
+    let shown = ok(call(&ctx, &c, "GET", &sara_engagement, None).await);
+    assert_eq!(
+        (shown["rate"]["kind"].as_str(), shown["valid_to"].as_str()),
+        (Some("flat"), Some("2027-06-30"))
+    );
+    assert_eq!(
+        call(&ctx, &reader, "DELETE", &sara_engagement, None)
+            .await
+            .status,
+        403
+    );
+    assert_eq!(
+        call(&ctx, &c, "DELETE", &sara_engagement, None)
+            .await
+            .status,
+        204
+    );
+    assert_eq!(
+        call(&ctx, &c, "GET", &sara_engagement, None).await.status,
+        404
+    );
+    assert_eq!(
+        call(&ctx, &c, "DELETE", &sara_engagement, None)
+            .await
+            .status,
+        404
+    );
+    let unpaid = ok(call(&ctx, &c, "GET", "/api/compensations?unpaid=true", None).await);
+    assert_eq!(unpaid, json!([]), "via anche il compenso di Sara");
 }
 
 #[laravel::test]
@@ -488,6 +623,30 @@ async fn soglie_registro_dei_volontari_e_rimborsi(app: laravel::Application) {
         r.body["error"]["code"], "staff.invalid",
         "coperture dal catalogo"
     );
+    // una polizza si modifica con il modulo della registrazione e si elimina
+    let wrong = id(ok(call(&ctx, &c, "POST", "/api/insurance-policies", Some(json!({"legal_entity_id": entity, "insurer": "Sbagliata",
+        "number": "X", "covers": ["members"], "valid_from": "2026-01-01", "valid_to": "2026-01-31"}))).await));
+    let policy_url = format!("/api/insurance-policies/{wrong}");
+    assert_eq!(call(&ctx, &c, "PUT", &policy_url, Some(json!({"legal_entity_id": entity, "insurer": "Assicura",
+        "number": "VOL-0", "covers": ["volunteers"], "valid_from": "2025-01-01", "valid_to": "2025-12-31"}))).await.status, 204);
+    let policies = ok(call(&ctx, &c, "GET", "/api/insurance-policies", None).await);
+    assert_eq!(
+        (
+            policies[0]["number"].as_str(),
+            policies[0]["covers"][0].as_str()
+        ),
+        (Some("VOL-0"), Some("volunteers"))
+    );
+    assert_eq!(call(&ctx, &c, "PUT", &policy_url, Some(json!({"legal_entity_id": entity, "insurer": "Assicura",
+        "number": "VOL-0", "covers": ["volontari"], "valid_from": "2025-01-01", "valid_to": "2025-12-31"}))).await.body["error"]["code"], "staff.invalid");
+    assert_eq!(
+        call(&ctx, &c, "DELETE", &policy_url, None).await.status,
+        204
+    );
+    assert_eq!(
+        call(&ctx, &c, "DELETE", &policy_url, None).await.status,
+        404
+    );
     ok(call(&ctx, &c, "POST", "/api/insurance-policies", Some(json!({"legal_entity_id": entity, "insurer": "Assicura",
         "number": "VOL-1", "covers": ["volunteers", "activities"], "valid_from": "2026-01-01", "valid_to": "2099-12-31"}))).await);
     assert_eq!(
@@ -509,8 +668,64 @@ async fn soglie_registro_dei_volontari_e_rimborsi(app: laravel::Application) {
     );
 
     // rimborso spese: chiesto da Luca, approvato dal tesoriere, pagato nella distinta coi compensi
-    let claim = id(ok(call(&ctx, &l, "POST", &format!("/api/persons/{luca}/expense-claims"), Some(json!({"legal_entity_id": entity,
-        "kind": "documented", "description": "Trasferta alla gara di Verona", "amount_cents": 4550, "incurred_on": "2026-10-12"}))).await));
+    let claim_body = |description: &str, amount: i64| {
+        json!({"legal_entity_id": entity, "kind": "documented", "description": description,
+        "amount_cents": amount, "incurred_on": "2026-10-12"})
+    };
+    let claim = id(ok(call(
+        &ctx,
+        &l,
+        "POST",
+        &format!("/api/persons/{luca}/expense-claims"),
+        Some(claim_body("Trasferta a Verona", 4000)),
+    )
+    .await));
+    // la segreteria lo corregge prima di decidere; un altro, chiesto per sbaglio, si elimina
+    let claim_url = format!("/api/expense-claims/{claim}");
+    assert_eq!(
+        call(&ctx, &l, "PUT", &claim_url, Some(claim_body("x", 1)))
+            .await
+            .status,
+        403
+    );
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            &claim_url,
+            Some(claim_body("Trasferta alla gara di Verona", 4550))
+        )
+        .await
+        .status,
+        204
+    );
+    assert_eq!(
+        call(&ctx, &c, "PUT", &claim_url, Some(claim_body("Zero", 0)))
+            .await
+            .body["error"]["code"],
+        "staff.invalid"
+    );
+    let twice = id(ok(call(
+        &ctx,
+        &l,
+        "POST",
+        &format!("/api/persons/{luca}/expense-claims"),
+        Some(claim_body("Doppione", 100)),
+    )
+    .await));
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "DELETE",
+            &format!("/api/expense-claims/{twice}"),
+            None
+        )
+        .await
+        .status,
+        204
+    );
     assert_eq!(
         call(
             &ctx,
@@ -599,4 +814,14 @@ async fn soglie_registro_dei_volontari_e_rimborsi(app: laravel::Application) {
         String::from_utf8_lossy(&xml.raw)
             .contains("Rimborso spese Luca Bianchi: Trasferta alla gara di Verona")
     );
+    // pagato, non si tocca più
+    for r in [
+        call(&ctx, &c, "PUT", &claim_url, Some(claim_body("Dopo", 10))).await,
+        call(&ctx, &c, "DELETE", &claim_url, None).await,
+    ] {
+        assert_eq!(
+            (r.status.as_u16(), &r.body["error"]["code"]),
+            (409, &json!("staff.paid"))
+        );
+    }
 }

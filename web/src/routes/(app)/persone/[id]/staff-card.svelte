@@ -1,14 +1,20 @@
 <script lang="ts">
-	import type { Schemas } from '#lib/api.js';
+	import { resolve } from '$app/paths';
+	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
+	import CompensationDialog from '../../staff/compensation-dialog.svelte';
 	import { classLabel, rateLabel, type Rate } from '../../staff/staff.js';
 
-	/** Gli incarichi della persona, i compensi e i rimborsi spese; si gestiscono da Collaboratori. */
+	/**
+	 * Gli incarichi della persona, i compensi e i rimborsi spese. Incarichi e compensi non ancora
+	 * pagati si modificano e si eliminano anche da qui; il resto si gestisce da Collaboratori.
+	 */
 	let {
 		engagements,
 		compensations,
@@ -23,6 +29,8 @@
 		approved: m.staff_claim_approved,
 		rejected: m.staff_claim_rejected
 	};
+	let payOpen = $state(false);
+	let editing = $state<Schemas['Compensation'] | null>(null);
 	type E = Schemas['Engagement'];
 	type P = Schemas['Compensation'];
 	type C = Schemas['ExpenseClaim'];
@@ -54,6 +62,28 @@
 {/snippet}
 {#snippet rateCell(e: E)}{rateLabel(e.rate as Rate)}{/snippet}
 
+{#snippet engagementMenu(e: E)}
+	<RowMenu
+		name={e.role_label}
+		actions={[{ label: m.edit(), href: resolve('/(app)/staff/[id]/modifica', { id: e.id }) }]}
+		remove={{
+			run: () => api(`/engagements/${e.id}`, { method: 'DELETE' }),
+			hint: m.staff_delete_hint()
+		}}
+	/>
+{/snippet}
+{#snippet compensationMenu(c: P)}
+	{#if !c.payout_batch_id}
+		<RowMenu
+			name={c.person_name}
+			actions={[{ label: m.edit(), onselect: () => ((editing = c), (payOpen = true)) }]}
+			remove={{
+				run: () => api(`/compensations/${c.id}`, { method: 'DELETE' }),
+				hint: m.staff_compensation_delete_hint()
+			}}
+		/>
+	{/if}
+{/snippet}
 {#snippet compensationPeriodCell(c: P)}
 	{date(c.period_start)} – {date(c.period_end)}
 {/snippet}
@@ -85,6 +115,7 @@
 			key={(e) => e.id}
 			label={m.staff_engagements()}
 			columns={engagementColumns}
+			menu={engagementMenu}
 		/>
 	</PageSection>
 {/if}
@@ -96,6 +127,7 @@
 			key={(c) => c.id}
 			label={m.person_staff_compensations()}
 			columns={compensationColumns}
+			menu={compensationMenu}
 		/>
 	</PageSection>
 {/if}
@@ -105,3 +137,5 @@
 		<DataTable rows={claims} key={(c) => c.id} label={m.staff_claims()} columns={claimColumns} />
 	</PageSection>
 {/if}
+
+<CompensationDialog bind:open={payOpen} compensation={editing} />

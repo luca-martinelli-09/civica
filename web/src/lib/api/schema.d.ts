@@ -1793,6 +1793,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/compensations/{compensation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Modifica periodo e importo di un compenso non ancora in una distinta; senza importo si ricalcola
+         *     dal registro. Permesso `staff.manage`.
+         */
+        put: operations["compensations.update"];
+        post?: never;
+        /** Elimina un compenso non ancora in una distinta. Permesso `staff.manage`. */
+        delete: operations["compensations.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conditions/person": {
         parameters: {
             query?: never;
@@ -2556,11 +2577,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Un incarico, per il modulo di modifica. Permesso `person.read`. */
+        get: operations["engagements.show"];
         /** Modifica un incarico. Permesso `staff.manage`. */
         put: operations["engagements.update"];
         post?: never;
-        delete?: never;
+        /**
+         * Elimina un incarico con i suoi compensi non ancora pagati; con un compenso già in una distinta
+         *     no (`staff.paid`). La lettera emessa resta fra i documenti della persona. Permesso `staff.manage`.
+         */
+        delete: operations["engagements.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3057,6 +3083,27 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expense-claims/{expense_claim}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Modifica un rimborso non ancora pagato, con i dati della richiesta; la decisione resta.
+         *     Permesso `staff.manage`.
+         */
+        put: operations["expense_claims.update"];
+        post?: never;
+        /** Elimina un rimborso non ancora pagato. Permesso `staff.manage`. */
+        delete: operations["expense_claims.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3907,6 +3954,24 @@ export interface paths {
         /** Registra una polizza. Permesso `staff.manage`. */
         post: operations["insurance_policies.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insurance-policies/{policy}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifica una polizza, con il modulo della registrazione. Permesso `staff.manage`. */
+        put: operations["insurance_policies.update"];
+        post?: never;
+        /** Elimina una polizza. Permesso `staff.manage`. */
+        delete: operations["insurance_policies.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -25322,6 +25387,90 @@ export interface operations {
             };
         };
     };
+    "compensations.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                compensation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompensationInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `staff.paid` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "compensations.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                compensation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `staff.paid` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "person_conditions.index": {
         parameters: {
             query?: never;
@@ -27137,6 +27286,35 @@ export interface operations {
             };
         };
     };
+    "engagements.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Engagement"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "engagements.update": {
         parameters: {
             query?: never;
@@ -27167,6 +27345,42 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "engagements.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `staff.paid` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28302,6 +28516,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseClaim"][];
+                };
+            };
+        };
+    };
+    "expense_claims.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_claim: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `staff.paid` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "expense_claims.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_claim: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `staff.paid` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -30259,6 +30557,72 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "insurance_policies.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsurancePolicyInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "insurance_policies.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

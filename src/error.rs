@@ -327,6 +327,8 @@ pub enum AppError {
     InjuryInvalid(String),
     #[error("dati dello staff non validi: {0}")]
     StaffInvalid(String),
+    #[error("il compenso è già in una distinta dei bonifici")]
+    StaffPaid,
     #[error("dati della tutela non validi: {0}")]
     SafeguardingInvalid(String),
     #[error("dati della contabilità non validi: {0}")]
@@ -679,6 +681,7 @@ impl AppError {
             Self::SentEmailNotResendable => "sent_email.not_resendable",
             Self::GovernanceInvalid(_) => "governance.invalid",
             Self::StaffInvalid(_) => "staff.invalid",
+            Self::StaffPaid => "staff.paid",
             Self::AnnouncementInvalid(_) => "announcement.invalid",
             Self::InjuryInvalid(_) => "injury.invalid",
             Self::SafeguardingInvalid(_) => "safeguarding.invalid",
@@ -898,6 +901,7 @@ impl AppError {
             | Self::BookingPassInvalid(_)
             | Self::StaffBusy
             | Self::AssetOnLoan
+            | Self::StaffPaid
             | Self::SentEmailStatus => StatusCode::CONFLICT,
             Self::NoticeInvalid
             | Self::SentEmailNotResendable

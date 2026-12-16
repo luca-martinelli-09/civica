@@ -26,6 +26,16 @@ pub struct CompensationInput {
     pub amount_cents: Option<i64>,
 }
 
+/// Ore o lezioni dell'anteprima a due decimali (numeric(10,2)).
+pub(crate) fn units_of(
+    p: &crate::actions::staff::CompensationPreview,
+) -> Result<Option<laravel::numeric::Decimal>, AppError> {
+    p.units
+        .map(|u| format!("{u:.2}").parse::<laravel::numeric::Decimal>())
+        .transpose()
+        .map_err(|e| AppError::Internal(e.to_string()))
+}
+
 /// Registra il compenso di un periodo (una volta per periodo). Permesso `staff.manage`.
 #[utoipa::path(post, path = "/engagements/{engagement}/compensations", tag = "staff", params(("engagement" = Uuid, Path)),
     request_body = CompensationInput, security(("session" = [])),
@@ -40,12 +50,7 @@ pub async fn store(
     }
     current.authorize(StaffPolicy::manage, ()).await?;
     let p = preview_of(id, to_naive(c.period_start), to_naive(c.period_end)).await?;
-    // ore o lezioni a due decimali (numeric(10,2))
-    let units = p
-        .units
-        .map(|u| format!("{u:.2}").parse::<laravel::numeric::Decimal>())
-        .transpose()
-        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let units = units_of(&p)?;
     let saved = create!(Paid {
         engagement_id: id,
         period_start: c.period_start,

@@ -58,3 +58,42 @@ pub async fn insert(
     .scalar_one()
     .await
 }
+
+/// Riscrive una polizza; quante righe ha toccato.
+#[allow(clippy::too_many_arguments)]
+pub async fn update(
+    id: Uuid,
+    legal_entity_id: Uuid,
+    insurer: &str,
+    number: &str,
+    covers: serde_json::Value,
+    valid_from: NaiveDate,
+    valid_to: NaiveDate,
+    note: Option<&str>,
+) -> laravel::Result<u64> {
+    // SQL: `covers` è un jsonb, che i modelli e il query builder non scrivono
+    crate::sql::query(
+        "update insurance_policy set legal_entity_id = $2, insurer = $3, number = $4, covers = $5,
+                valid_from = $6, valid_to = $7, note = $8
+         where id = $1",
+    )
+    .bind(id)
+    .bind(legal_entity_id)
+    .bind(insurer)
+    .bind(number)
+    .bind(covers)
+    .bind(valid_from)
+    .bind(valid_to)
+    .bind(note)
+    .exec()
+    .await
+}
+
+/// Toglie una polizza; quante righe ha toccato.
+pub async fn delete(id: Uuid) -> laravel::Result<u64> {
+    // SQL: nessuno la richiama
+    crate::sql::query("delete from insurance_policy where id = $1")
+        .bind(id)
+        .exec()
+        .await
+}
