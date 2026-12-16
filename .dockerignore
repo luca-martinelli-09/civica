@@ -17,5 +17,4 @@ web/build
 web/src/lib/paraglide
 web/test-results
 web/playwright-report
-docs/mockup
 ops

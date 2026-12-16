@@ -1570,3 +1570,5 @@ Report in `docs/verifica-2026-12-16.md`. Nessuna migrazione.
 - **PDF**: Gotenberg ogni tanto riavvia Chromium e risponde 500 a chi arriva in quel momento;
   `pdf::render` riprova fino a due volte.
 - **Compilazioni vecchie**: `ops/dev.sh` toglie all'avvio quelle del programma ferme da più di 2 giorni.
+- **Script di allineamento**: quelli già applicati a `gestionale` (`ops/dev-db-*`, `anagrafica-unica`,
+  `banda-sona`, `annulla`), citati sopra, sono tolti; si ritrovano con `git show 49e40c4:ops/…`.

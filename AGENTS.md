@@ -24,8 +24,8 @@ prima di toccare un'area, e tenerlo aggiornato.
   vista `installment_status`, le FK con `on delete set null (colonna)`. Tipi dello standard:
   istanti `timestamp` in UTC (ora locale solo per `dtstart`), array come `jsonb`, IP come testo,
   durate in interi con l'unità nel nome, periodi in due colonne. In sviluppo si correggono sul
-  posto, niente migrazioni di rimozione; il database di sviluppo si allinea a mano (es.
-  `ops/dev-db-standard.sql`, `ops/dev-db-media.sql`, `ops/dev-db-consent-kinds.sql`), con un backup e l'ok dell'utente.
+  posto, niente migrazioni di rimozione; il database di sviluppo si allinea a mano con
+  uno script in `ops/` (esempi in git: `git show 49e40c4:ops/dev-db-media.sql`), con un backup e l'ok dell'utente; applicato, lo script si toglie.
   Una copia del database con gli stessi enti non va mai fatta girare con `ops/dev.sh` né
   `schedule:work`, a meno che non abbia la sua cartella dei file: la pulizia notturna dei media
   cancella dal disco condiviso (`storage/app/private/enti`) ciò che la sua tabella `media` non elenca.
