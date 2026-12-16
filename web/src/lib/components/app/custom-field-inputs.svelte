@@ -45,7 +45,7 @@
 				<Field.FieldLabel for={id} class="font-normal">{f.label}</Field.FieldLabel>
 			</Field.Field>
 		{:else if f.type === 'multi_choice'}
-			<Field.FieldSet>
+			<Field.FieldSet {id} tabindex={-1}>
 				<Field.FieldLegend variant="label">{f.label}</Field.FieldLegend>
 				<Field.FieldGroup class="gap-3">
 					{#each items(f) as item (item.code)}

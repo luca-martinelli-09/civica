@@ -42,7 +42,9 @@ export function markFields(root: HTMLElement, errors: [string, string][]) {
 		note.dataset.fieldError = '';
 		note.className = 'text-sm text-destructive';
 		note.textContent = text;
-		(control.closest('[data-slot=field]') ?? control.parentElement)?.append(note);
+		(control.closest('[data-slot=field], [data-slot=field-set]') ?? control.parentElement)?.append(
+			note
+		);
 		control.setAttribute('aria-invalid', 'true');
 		control.dataset.fieldMarked = control.getAttribute('aria-describedby') ?? '';
 		control.setAttribute('aria-describedby', `${control.dataset.fieldMarked} ${note.id}`.trim());

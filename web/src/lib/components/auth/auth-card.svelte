@@ -6,9 +6,17 @@
 	let {
 		title,
 		description,
+		wide = false,
 		children,
 		footer
-	}: { title: string; description?: string; children: Snippet; footer?: Snippet } = $props();
+	}: {
+		title: string;
+		description?: string;
+		/** Per i moduli con campi affiancati. */
+		wide?: boolean;
+		children: Snippet;
+		footer?: Snippet;
+	} = $props();
 </script>
 
 <svelte:head>
@@ -16,7 +24,7 @@
 </svelte:head>
 
 <main class="flex min-h-svh items-center justify-center p-4">
-	<Card.Root class="w-full max-w-sm">
+	<Card.Root class={['w-full', wide ? 'max-w-lg' : 'max-w-sm']}>
 		<Card.Header>
 			<Card.Title><h1>{title}</h1></Card.Title>
 			{#if description}<Card.Description>{description}</Card.Description>{/if}
