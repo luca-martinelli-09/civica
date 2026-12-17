@@ -20,7 +20,7 @@ dialoghi di conferma (`docs/interface-conventions.md`). Testi in it, en, de.
 | Accessi falliti | `/console/accessi-falliti` | Per indirizzo IP e per ente, ultime 24 ore |
 | Operatori | `/console/operatori` | Elenco, invito, modifica, disattivazione, azzera verifica, elimina |
 | Registro | `/console/registro` | Le azioni degli operatori, con i filtri |
-| (menu dell'account) | `/console/profilo` | Dati, password, verifica in due passaggi, sessioni |
+| (menu dell'account) | `/console/profilo` | Dati, password, verifica in due passaggi, passkey, sessioni |
 
 In fondo alla barra il menu dell'operatore: Profilo, Lingua, Tema, Esci, come nell'ente.
 
@@ -34,6 +34,9 @@ In fondo alla barra il menu dell'operatore: Profilo, Lingua, Tema, Esci, come ne
   `POST /invitation/accept` (pubblica, limite per IP).
 - Profilo: `GET|PUT /profile`, `POST /profile/password`, `POST /profile/recovery-codes`,
   `DELETE /profile/sessions/{id}`, `DELETE /profile/sessions` (le altre).
+- Passkey: `GET /passkeys`, `PUT|DELETE /passkeys/{id}`, `POST /passkeys/register/challenge` e
+  `/register/finish`; l'accesso (`POST /passkeys/login/challenge` e `/login/finish`) è pubblico, con
+  limite per IP.
 - Registro: `GET /operator-actions` (`operator`, `action`, `target_type`, `target_id`, `from`, `to`).
 
 ## Dati (migrazione 0029)
@@ -45,6 +48,9 @@ In fondo alla barra il menu dell'operatore: Profilo, Lingua, Tema, Esci, come ne
 - `platform.operator_invite`: token monouso (solo hash), scadenza 48 ore.
 - `platform.operator_action`: operatore, azione, tipo e id dell'oggetto, dettagli `jsonb` senza
   segreti, IP, istante. Lo scrive ogni scrittura della console.
+
+Migrazione 0124: `platform.operator_passkey` (come `account_passkey`) e
+`platform.operator_passkey_challenge` (cerimonie in corso, 5 minuti, si consumano all'uso).
 
 ## Scelte
 
@@ -63,6 +69,10 @@ In fondo alla barra il menu dell'operatore: Profilo, Lingua, Tema, Esci, come ne
 - **Operatore eliminato** = riga che resta per lo storico (sessioni, recuperi, registro), senza
   accesso, email liberata. Nessuno agisce su sé stesso (disattiva, elimina, azzera verifica): così
   resta sempre almeno un operatore attivo; un lucchetto della transazione evita le corse.
+- **Passkey dell'operatore**: apre subito la sessione `active`, senza il codice dell'app (il
+  dispositivo chiede già impronta, volto o PIN). Si crea solo dalla sessione completa. Azzerare la
+  verifica in due passaggi (anche con `operator-add --reset-2fa`) ed eliminare l'operatore tolgono
+  anche le sue passkey: chi ha perso il telefono può averle lì.
 - L'invito dell'operatore parte con un job della piattaforma (gli operatori non hanno un ente né
   il registro delle email dell'ente). Cambiare la password chiude le altre sessioni; nuovi codici
   di recupero vogliono un codice dell'app.

@@ -33,6 +33,9 @@ const LIMITS: &[(&str, i32, i32)] = &[
     ("/api/platform/login", 10, 900),
     ("/api/platform/2fa/confirmation", 10, 900),
     ("/api/platform/2fa/verification", 10, 900),
+    // più larga dell'accesso: conta anche chi chiude la finestra del dispositivo e riprova
+    ("/api/platform/passkeys/login/challenge", 30, 900),
+    ("/api/platform/passkeys/login/finish", 10, 900),
     // l'invito di un operatore: chi prova token a caso
     ("/api/platform/invitation/acceptance", 10, 900),
     ("/api/oauth/register", 20, 3600),

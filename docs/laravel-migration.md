@@ -1784,3 +1784,11 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
   `WEBHOOK_ALLOW_PRIVATE=1` (serve in sviluppo per provarlo con Mailpit).
 - I rimbalzi (`/webhooks/email`) arrivano solo dal fornitore dell'installazione: quelli del server
   dell'ente tornano alla casella del mittente.
+
+## Passkey degli operatori e codice a 6 cifre (17/12/2026)
+
+- **Passkey della console** (migrazione `0124`, `/api/platform/passkeys…`): vedi `docs/console-structure.md`.
+  Le cerimonie WebAuthn sono in comune con gli account (`actions::passkeys`); cambiano le tabelle.
+- **`PUT /auth/passkeys/{id}`** e **`PUT /platform/passkeys/{id}`** cambiano il nome di una passkey.
+- **Codice dell'app**: ogni campo è `lib/components/auth/code-input.svelte` (Input OTP di shadcn-svelte,
+  sole cifre); dove vale anche un codice di recupero, un collegamento passa al campo libero.

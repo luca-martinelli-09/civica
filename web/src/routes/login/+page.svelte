@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
+	import CodeInput from '#lib/components/auth/code-input.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -64,7 +65,7 @@
 
 	const passkeyLogin = () =>
 		run(async () => {
-			await signInWithPasskey();
+			await signInWithPasskey('/auth/passkeys');
 			await afterLogin();
 		});
 
@@ -85,17 +86,7 @@
 		<form id="code" onsubmit={submitCode}>
 			<Field.FieldGroup>
 				{#if error}<ErrorAlert message={error} />{/if}
-				<Field.Field data-invalid={error ? true : undefined}>
-					<Field.FieldLabel for="otp">{m.twofa_code_label()}</Field.FieldLabel>
-					<Input
-						id="otp"
-						autocomplete="one-time-code"
-						inputmode="text"
-						required
-						bind:value={code}
-						aria-invalid={error ? true : undefined}
-					/>
-				</Field.Field>
+				<CodeInput id="otp" recovery bind:value={code} invalid={!!error} />
 			</Field.FieldGroup>
 		</form>
 		{#snippet footer()}

@@ -197,6 +197,7 @@ pub async fn destroy(operator: Operator, Params(id): Params<Uuid>) -> laravel::R
         let email = crate::actions::data::platform_operators::soft_delete(id).await?;
         let email = email.ok_or(AppError::NotFound)?;
         crate::actions::data::platform_operators::close_sessions(id).await?;
+        crate::actions::data::platform_passkeys::delete_all(id).await?;
         crate::actions::data::platform_operators::delete_invites(id).await?;
         record(
             &operator,

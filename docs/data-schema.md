@@ -429,6 +429,10 @@ Regole del cestino:
 |---|---|---|
 | `operator.id`, `email`, `password_hash`, `totp_secret_enc` | `uuid`, `text`, `text`, `bytea` | Operatore con 2FA obbligatoria |
 
+**`platform.operator_passkey`** · migrazione 0124 — Passkey di un operatore, con le colonne di
+`account_passkey` e `operator_id` al posto di ente e account; `credential_id` è unico. Le cerimonie in corso
+stanno in **`platform.operator_passkey_challenge`** (`operator_id` facoltativo, `state jsonb`, 5 minuti).
+
 L'accesso di supporto (l'operatore che entra in un ente come un suo account, tabella
 `platform.support_access`) è stato tolto il 12/12/2026 (migrazione `0024`). Per aiutare un ente:
 un account che l'ente stesso crea per chi lo assiste (con il ruolo che serve, da togliere alla fine), oppure, se l'ente è rimasto senza amministratori, il recupero dell'accesso. `audit_log.operator_id` e l'azione `impersonate` restano per le righe passate.

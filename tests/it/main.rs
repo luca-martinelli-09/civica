@@ -28,6 +28,7 @@ mod consents;
 mod consistency_checks;
 mod console;
 mod console_operators;
+mod console_passkeys;
 mod console_profile;
 mod console_tenants;
 mod console_two_factor;

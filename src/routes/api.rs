@@ -81,32 +81,33 @@ use crate::http::handlers::{
     person_register, person_relation_endings, person_relations, person_relationship_customs,
     person_relationship_endings, person_relationships, person_restorations, person_standing_groups,
     person_summaries, person_tax_summary, person_tax_summary_documents, persons, places,
-    platform_operators, platform_other_sessions, platform_profile, platform_profile_passwords,
-    platform_profile_sessions, platform_recovery_codes, platform_sessions,
-    platform_tenant_archives, platform_tenant_exports, platform_tenant_restorations,
-    platform_tenant_statuses, platform_tenants, platform_two_factor_confirmations,
-    platform_two_factor_setups, platform_two_factor_verifications, portal_absences,
-    portal_announcements, portal_asset_categories, portal_asset_loans, portal_booking_needs,
-    portal_bookings, portal_card_pdfs, portal_cards, portal_conduct, portal_conduct_acceptances,
-    portal_consents, portal_contact_points, portal_custom_values, portal_document_files,
-    portal_document_requests, portal_documents, portal_engagement_acknowledgements,
-    portal_engagements, portal_enrollments, portal_family, portal_family_signups,
-    portal_fiscal_documents, portal_issued_document_signatures, portal_issued_documents,
-    portal_lesson_checkins, portal_lessons, portal_loan_requests, portal_notices,
-    portal_offer_notices, portal_offers, portal_payment_options, portal_payments, portal_people,
-    portal_person_documents, portal_person_photos, portal_primary_contact_points,
-    portal_profile_gaps, portal_profiles, portal_recoveries, portal_register,
-    portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
-    price_rule_catalog, price_rule_previews, price_rules, profile_applications, profiles,
-    project_images, project_statuses, project_tasks, projects, public_access_recoveries,
-    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
-    public_cards, public_checkin, public_documents, public_exports, public_offers, public_places,
-    public_space_slots, public_tax_codes, public_transparency, public_unsubscribes,
-    public_widget_origins, public_widgets, query_catalog, query_files, query_previews,
-    rasd_records, receipt_counters, recovery_grants, relation_types, relationship_types,
-    reminder_previews, report_lines, resolved_terms, revenue_categories, revenue_natures,
-    revenue_overview, role_assignment_endings, role_assignments, roles, safeguarding,
-    safeguarding_channels, safeguarding_officers, safeguarding_report_statuses,
+    platform_operators, platform_other_sessions, platform_passkey_challenges,
+    platform_passkey_login_challenges, platform_passkey_logins, platform_passkeys,
+    platform_profile, platform_profile_passwords, platform_profile_sessions,
+    platform_recovery_codes, platform_sessions, platform_tenant_archives, platform_tenant_exports,
+    platform_tenant_restorations, platform_tenant_statuses, platform_tenants,
+    platform_two_factor_confirmations, platform_two_factor_setups,
+    platform_two_factor_verifications, portal_absences, portal_announcements,
+    portal_asset_categories, portal_asset_loans, portal_booking_needs, portal_bookings,
+    portal_card_pdfs, portal_cards, portal_conduct, portal_conduct_acceptances, portal_consents,
+    portal_contact_points, portal_custom_values, portal_document_files, portal_document_requests,
+    portal_documents, portal_engagement_acknowledgements, portal_engagements, portal_enrollments,
+    portal_family, portal_family_signups, portal_fiscal_documents,
+    portal_issued_document_signatures, portal_issued_documents, portal_lesson_checkins,
+    portal_lessons, portal_loan_requests, portal_notices, portal_offer_notices, portal_offers,
+    portal_payment_options, portal_payments, portal_people, portal_person_documents,
+    portal_person_photos, portal_primary_contact_points, portal_profile_gaps, portal_profiles,
+    portal_recoveries, portal_register, portal_safeguarding_reports, portal_tax_summary,
+    practice_types, practices, price_lists, price_rule_catalog, price_rule_previews, price_rules,
+    profile_applications, profiles, project_images, project_statuses, project_tasks, projects,
+    public_access_recoveries, public_bookable_spaces, public_booking_payments,
+    public_booking_slots, public_bookings, public_cards, public_checkin, public_documents,
+    public_exports, public_offers, public_places, public_space_slots, public_tax_codes,
+    public_transparency, public_unsubscribes, public_widget_origins, public_widgets, query_catalog,
+    query_files, query_previews, rasd_records, receipt_counters, recovery_grants, relation_types,
+    relationship_types, reminder_previews, report_lines, resolved_terms, revenue_categories,
+    revenue_natures, revenue_overview, role_assignment_endings, role_assignments, roles,
+    safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_report_statuses,
     safeguarding_reports, search, seasons, section_revenue, section_revenue_exports,
     seen_notifications, sent_email_cancellations, sent_email_resends, sent_email_retries,
     sent_emails, sessions, signups, site, site_icon, site_manifest, space_booking_exports,
@@ -514,7 +515,7 @@ fn routes_1() -> Api {
         .routes(routes!(passkeys::index))
         .routes(routes!(passkey_challenges::store))
         .routes(routes!(passkeys::store))
-        .routes(routes!(passkeys::destroy))
+        .routes(routes!(passkeys::update, passkeys::destroy))
         .routes(routes!(passkey_login_challenges::store))
         .routes(routes!(passkey_logins::store))
         .routes(routes!(persons::index, persons::store))
@@ -1060,6 +1061,15 @@ fn platform_routes() -> Api {
         .routes(routes!(platform_recovery_codes::store))
         .routes(routes!(platform_profile_sessions::destroy))
         .routes(routes!(platform_other_sessions::destroy))
+        .routes(routes!(platform_passkeys::index))
+        .routes(routes!(platform_passkey_challenges::store))
+        .routes(routes!(platform_passkeys::store))
+        .routes(routes!(
+            platform_passkeys::update,
+            platform_passkeys::destroy
+        ))
+        .routes(routes!(platform_passkey_login_challenges::store))
+        .routes(routes!(platform_passkey_logins::store))
         .routes(routes!(operator_actions::index))
         .routes(routes!(login_failures::index))
         .routes(routes!(signups::store))

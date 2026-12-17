@@ -2768,6 +2768,54 @@
       }
     },
     "/auth/passkeys/{passkey}": {
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Cambia il nome di una passkey dell'account.",
+        "operationId": "passkeys.update",
+        "parameters": [
+          {
+            "name": "passkey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Nome cambiato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "delete": {
         "tags": [
           "auth"
@@ -32540,7 +32588,7 @@
         "tags": [
           "platform"
         ],
-        "summary": "Toglie la verifica in due passaggi a un altro operatore (telefono e codici persi) e ne chiude le\nsessioni: al prossimo accesso la riattiva.",
+        "summary": "Toglie la verifica in due passaggi e le passkey a un altro operatore (telefono e codici persi) e\nne chiude le sessioni: al prossimo accesso la riattiva.",
         "operationId": "operator_two_factor_resets.store",
         "parameters": [
           {
@@ -32669,6 +32717,275 @@
           },
           "409": {
             "description": "`console.self`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/passkeys": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Passkey dell'operatore.",
+        "operationId": "platform_passkeys.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PasskeyInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/passkeys/login/challenge": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Inizio dell'accesso alla console con una passkey.",
+        "operationId": "platform_passkey_login_challenges.store",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ceremony"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/passkeys/login/finish": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Fine dell'accesso: la passkey firmata apre la sessione della console.",
+        "operationId": "platform_passkey_logins.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginFinish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Accesso riuscito"
+          },
+          "400": {
+            "description": "`auth.passkey_failed`: passkey sconosciuta, revocata o firma non valida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/passkeys/register/challenge": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Inizio della creazione di una passkey per l'operatore.",
+        "operationId": "platform_passkey_challenges.store",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ceremony"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/passkeys/register/finish": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Fine della creazione: la passkey si salva sull'operatore.",
+        "operationId": "platform_passkeys.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterFinish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`auth.passkey_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/passkeys/{passkey}": {
+      "put": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Cambia il nome di una passkey dell'operatore.",
+        "operationId": "platform_passkeys.update",
+        "parameters": [
+          {
+            "name": "passkey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Rimuove una passkey dell'operatore.",
+        "operationId": "platform_passkeys.destroy",
+        "parameters": [
+          {
+            "name": "passkey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -65387,6 +65704,18 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "PasskeyRename": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Il nuovo nome, al più 60 caratteri."
           }
         }
       },

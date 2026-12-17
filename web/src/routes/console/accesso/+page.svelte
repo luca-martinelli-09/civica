@@ -9,9 +9,11 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { isCancelled, passkeysSupported, signInWithPasskey } from '#lib/passkey.js';
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import ConsoleTwoFactor from './console-two-factor.svelte';
 
-	/** L'accesso alla console: email e password, poi la verifica in due passaggi. */
+	/** L'accesso alla console: email e password, poi la verifica in due passaggi; o una passkey. */
 	let stage = $state<Schemas['OperatorStage'] | null>(null);
 	let checked = $state(false);
 	$effect(() => {
@@ -43,6 +45,19 @@
 			else stage = me.stage;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : m.error_internal();
+		} finally {
+			pending = false;
+		}
+	}
+	const passkeys = passkeysSupported();
+	async function passkeySignIn() {
+		error = null;
+		pending = true;
+		try {
+			await signInWithPasskey('/platform/passkeys');
+			await enter();
+		} catch (err) {
+			if (!isCancelled(err)) error = err instanceof ApiError ? err.message : m.error_internal();
 		} finally {
 			pending = false;
 		}
@@ -90,6 +105,12 @@
 				{#if pending}<Spinner data-icon="inline-start" />{/if}
 				{m.console_enter()}
 			</Button>
+			{#if passkeys}
+				<Button variant="outline" class="w-full" disabled={pending} onclick={passkeySignIn}>
+					<KeyRoundIcon data-icon="inline-start" />
+					{m.login_passkey()}
+				</Button>
+			{/if}
 		{/snippet}
 	</AuthCard>
 {/if}

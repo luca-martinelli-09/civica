@@ -5,8 +5,8 @@ use laravel::http::Json;
 use laravel::prelude::Inject;
 
 use crate::AppState;
-use crate::actions::passkeys::{save_challenge, webauthn};
-use crate::error::{AppError, ErrorBody};
+use crate::actions::passkeys::{save_challenge, start_login, webauthn};
+use crate::error::ErrorBody;
 use crate::http::handlers::passkeys::Ceremony;
 use crate::tenancy::Tenant;
 
@@ -19,13 +19,10 @@ pub async fn store(
     tenant: Tenant,
     headers: HeaderMap,
 ) -> laravel::Result<Json<Ceremony>> {
-    let webauthn = webauthn(&headers, &state, &tenant)?;
-    let (options, authentication) = webauthn
-        .start_discoverable_authentication()
-        .map_err(|e| AppError::Internal(format!("WebAuthn: {e}")))?;
-    let ceremony_id = save_challenge(None, "login", authentication).await?;
+    let (options, authentication) = start_login(&webauthn(&headers, &state, &tenant.slug)?)?;
+    let ceremony_id = save_challenge(None, "login", &authentication).await?;
     Ok(Json(Ceremony {
         ceremony_id,
-        options: serde_json::to_value(options).map_err(|e| AppError::Internal(e.to_string()))?,
+        options,
     }))
 }

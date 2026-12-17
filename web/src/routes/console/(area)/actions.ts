@@ -23,6 +23,9 @@ const labels: Record<string, () => string> = {
 	'profile.update': m.console_act_profile_update,
 	'profile.password': m.console_act_profile_password,
 	'profile.recovery_codes': m.console_act_profile_recovery_codes,
+	'profile.passkey_create': m.console_act_profile_passkey_create,
+	'profile.passkey_update': m.console_act_profile_passkey_update,
+	'profile.passkey_delete': m.console_act_profile_passkey_delete,
 	'session.revoke': m.console_act_session_revoke,
 	'session.revoke_others': m.console_act_session_revoke_others,
 	'session.login_without_2fa': m.console_act_login_without_2fa

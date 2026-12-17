@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
+	import CodeInput from '#lib/components/auth/code-input.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import RecoveryCodesList from '../recovery-codes-list.svelte';
@@ -80,16 +80,12 @@
 			<form id="op-code-form" onsubmit={submit}>
 				<Field.FieldGroup>
 					{#if error}<ErrorAlert message={error} />{/if}
-					<Field.Field data-invalid={error ? true : undefined}>
-						<Field.FieldLabel for="op-code">{m.twofa_code_label()}</Field.FieldLabel>
-						<Input
-							id="op-code"
-							autocomplete="one-time-code"
-							required
-							bind:value={code}
-							aria-invalid={error ? true : undefined}
-						/>
-					</Field.Field>
+					<CodeInput
+						id="op-code"
+						recovery={stage === 'challenge'}
+						bind:value={code}
+						invalid={!!error}
+					/>
 				</Field.FieldGroup>
 			</form>
 		</div>

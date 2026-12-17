@@ -7,6 +7,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
+	import CodeInput from '#lib/components/auth/code-input.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -15,10 +16,11 @@
 	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/toast.svelte.js';
+	import PasskeysSection from '#lib/components/auth/passkeys-section.svelte';
 	import RecoveryCodesList from '../../recovery-codes-list.svelte';
 	import type { PageProps } from './$types';
 
-	/** Il proprio profilo: dati, password, verifica in due passaggi e sessioni aperte. */
+	/** Il proprio profilo: dati, password, verifica in due passaggi, passkey e sessioni aperte. */
 	let { data }: PageProps = $props();
 	const p = $derived(data.profile);
 	type Session = Schemas['OperatorSessionRow'];
@@ -143,6 +145,12 @@
 	</li>
 {/snippet}
 
+<PasskeysSection
+	passkeys={data.passkeys}
+	base="/platform/passkeys"
+	description={m.console_passkeys_description()}
+/>
+
 <PageSection title={m.console_sessions()} count={p.sessions.length}>
 	{#snippet action()}
 		{#if others}
@@ -246,8 +254,5 @@
 	doneMessage={m.console_codes_generated()}
 	onsubmit={regenerate}
 >
-	<Field.Field>
-		<Field.FieldLabel for="pf-code">{m.twofa_code_label()}</Field.FieldLabel>
-		<Input id="pf-code" name="code" autocomplete="one-time-code" required bind:value={code} />
-	</Field.Field>
+	<CodeInput id="pf-code" bind:value={code} />
 </FormDialog>

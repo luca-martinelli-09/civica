@@ -149,6 +149,7 @@ pub mod person_standing_groups;
 pub mod person_summaries;
 pub mod persons;
 pub mod platform_operators;
+pub mod platform_passkeys;
 pub mod platform_profile;
 pub mod platform_sessions;
 pub mod platform_tenant_archives;

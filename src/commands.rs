@@ -28,7 +28,7 @@ pub async fn openapi(console: &mut Console) -> laravel::Result<()> {
 pub async fn operator_add(
     email: String,
     name: String,
-    /// Toglie la verifica in due passaggi (telefono e codici di recupero persi) e chiude le sue
+    /// Toglie la verifica in due passaggi e le passkey (telefono e codici di recupero persi) e chiude le sue
     /// sessioni: al prossimo accesso la riattiva.
     #[arg(long)]
     reset_2fa: bool,
@@ -65,6 +65,15 @@ pub async fn operator_add(
         crate::sql::owner()?
             .query(
                 "delete from platform.operator_session
+                 where operator_id = (select id from platform.operator where email = lower($1))",
+            )
+            .bind(email.trim())
+            .exec()
+            .await?;
+        // SQL: come sopra
+        crate::sql::owner()?
+            .query(
+                "delete from platform.operator_passkey
                  where operator_id = (select id from platform.operator where email = lower($1))",
             )
             .bind(email.trim())

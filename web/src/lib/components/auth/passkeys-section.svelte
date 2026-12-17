@@ -5,15 +5,21 @@
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { createPasskey, isCancelled, passkeysSupported } from '#lib/passkey.js';
+	import { createPasskey, isCancelled, passkeysSupported, type PasskeyBase } from '#lib/passkey.js';
 
-	let { passkeys }: { passkeys: Schemas['PasskeyInfo'][] } = $props();
+	/** Le proprie passkey, dell'account dell'ente o dell'operatore della console (`base`). */
+	let {
+		passkeys,
+		base,
+		description: intro
+	}: { passkeys: Schemas['PasskeyInfo'][]; base: PasskeyBase; description: string } = $props();
 
 	let name = $state('');
 	let pending = $state(false);
@@ -36,12 +42,20 @@
 	function add(event: SubmitEvent) {
 		event.preventDefault();
 		run(async () => {
-			await createPasskey(name);
+			await createPasskey(base, name);
 			name = '';
 		});
 	}
 
-	const remove = (id: string) => api(`/auth/passkeys/${id}`, { method: 'DELETE' });
+	const remove = (id: string) => api(`${base}/${id}`, { method: 'DELETE' });
+
+	let renaming = $state(false);
+	let renamed = $state({ id: '', name: '' });
+	const rename = () =>
+		api(`${base}/${renamed.id}`, {
+			method: 'PUT',
+			body: { name: renamed.name } satisfies Schemas['PasskeyRename']
+		});
 
 	const columns: Column<Schemas['PasskeyInfo']>[] = [
 		{ label: m.passkeys_col_name(), cell: nameCell, primary: true },
@@ -58,12 +72,18 @@
 {#snippet menu(p: Schemas['PasskeyInfo'])}
 	<RowMenu
 		name={p.name}
+		actions={[
+			{
+				label: m.passkeys_rename(),
+				onselect: () => ((renamed = { id: p.id, name: p.name }), (renaming = true))
+			}
+		]}
 		remove={{ run: () => remove(p.id), label: m.passkeys_remove({ name: p.name }) }}
 	/>
 {/snippet}
 
 <PageSection bare title={m.passkeys_title()}>
-	{#snippet description()}{m.passkeys_description()}{/snippet}
+	{#snippet description()}{intro}{/snippet}
 	{#if error}<ErrorAlert message={error} />{/if}
 
 	{#if passkeys.length > 0}
@@ -79,7 +99,7 @@
 
 	{#if supported}
 		<form id="passkey" onsubmit={add}>
-			<Field.Field>
+			<Field.Field class="max-w-sm">
 				<Field.FieldLabel for="passkey-name">{m.passkeys_name_label()}</Field.FieldLabel>
 				<Input
 					id="passkey-name"
@@ -97,3 +117,10 @@
 		<p class="text-sm text-muted-foreground">{m.passkeys_unsupported()}</p>
 	{/if}
 </PageSection>
+
+<FormDialog bind:open={renaming} title={m.passkeys_rename()} onsubmit={rename}>
+	<Field.Field>
+		<Field.FieldLabel for="passkey-rename">{m.passkeys_name_label()}</Field.FieldLabel>
+		<Input id="passkey-rename" name="name" required maxlength={60} bind:value={renamed.name} />
+	</Field.Field>
+</FormDialog>

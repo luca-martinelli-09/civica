@@ -9,7 +9,7 @@ use webauthn_authenticator_rs::softpasskey::SoftPasskey;
 use webauthn_rs::prelude::{PublicKeyCredential, Url};
 
 /// In https: l'autenticatore software accetta http solo per `localhost` esatto.
-fn origin(slug: &str) -> Url {
+pub(crate) fn origin(slug: &str) -> Url {
     Url::parse(&format!("https://{slug}.localhost:5173")).unwrap()
 }
 
@@ -153,6 +153,15 @@ async fn accesso_con_passkey(app: laravel::Application) {
     let res = finish(&ctx, &ctx.b, &ceremony, &credential).await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
     crate::common::assert_guest(&ctx, &ctx.b, res.session_cookie.as_deref()).await;
+
+    // si rinomina
+    let path = format!("/api/auth/passkeys/{passkey_id}");
+    let name = Some(json!({"name": "Portatile"}));
+    let res = send(&ctx.app, "PUT", &ctx.a, &path, Some(&cookie), name).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let path = "/api/auth/passkeys";
+    let list = send(&ctx.app, "GET", &ctx.a, path, Some(&cookie), None).await;
+    assert_eq!(list.body[0]["name"], "Portatile");
 
     // rimossa, non apre più nulla
     let res = send(

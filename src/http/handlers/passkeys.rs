@@ -1,8 +1,9 @@
-//! Le passkey dell'account: elenco, creazione e rimozione. Una passkey chiede sempre la verifica
+//! Le passkey dell'account: elenco, creazione, nome e rimozione. Una passkey chiede sempre la verifica
 //! dell'utente sul dispositivo (impronta, PIN), quindi vale già come accesso in due passaggi.
 
 use crate::http::Valid;
 use axum::http::HeaderMap;
+use laravel::db::values;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Inject, Params};
 use serde::Serialize;
@@ -10,7 +11,7 @@ use uuid::Uuid;
 use webauthn_rs::prelude::{PasskeyRegistration, RegisterPublicKeyCredential};
 
 use crate::AppState;
-use crate::actions::passkeys::{failed, take_challenge, webauthn};
+use crate::actions::passkeys::{failed, passkey_name, take_challenge, to_json, webauthn};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::AccountPasskey;
@@ -75,29 +76,49 @@ pub async fn store(
     // la credenziale si legge prima di tutto, come quando era nel corpo
     let credential: RegisterPublicKeyCredential = serde_json::from_value(req.credential)
         .map_err(|e| AppError::RequestInvalid(e.to_string()))?;
-    let webauthn = webauthn(&headers, &state, &account.tenant)?;
+    let webauthn = webauthn(&headers, &state, &account.tenant.slug)?;
     let registration: PasskeyRegistration =
         take_challenge(req.ceremony_id, Some(account.id), "register").await?;
     let passkey = webauthn
         .finish_passkey_registration(&credential, &registration)
         .map_err(failed)?;
-    let name: String = req.name.trim().chars().take(60).collect();
-    let name = if name.is_empty() {
-        "Passkey".into()
-    } else {
-        name
-    };
-    let credential =
-        serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?;
     let info = crate::actions::data::passkeys::insert(
         account.id,
         passkey.cred_id().to_vec(),
-        credential,
-        name,
+        to_json(&passkey)?,
+        passkey_name(&req.name),
     )
     .await?
     .ok_or(AppError::PasskeyFailed)?;
     Ok(Created(info))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct PasskeyRename {
+    /// Il nuovo nome, al più 60 caratteri.
+    pub name: String,
+}
+
+/// Cambia il nome di una passkey dell'account.
+#[utoipa::path(put, path = "/auth/passkeys/{passkey}", tag = "auth", security(("session" = [])),
+    params(("passkey" = Uuid, Path)), request_body = PasskeyRename,
+    responses((status = 204, description = "Nome cambiato"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn update(
+    account: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(req): Valid<PasskeyRename>,
+) -> laravel::Result<NoContent> {
+    let renamed = AccountPasskey::query()
+        .filter(AccountPasskey::id.eq(id) & AccountPasskey::account_id.eq(account.id))
+        .update_values(values! { name: passkey_name(&req.name) })
+        .await?;
+    if renamed == 0 {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
 }
 
 /// Rimuove una passkey dell'account.

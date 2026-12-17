@@ -3,18 +3,17 @@
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import CodeInput from '#lib/components/auth/code-input.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import PasskeysSection from '#lib/components/auth/passkeys-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ConnectedAppsCard from './connected-apps-card.svelte';
-	import PasskeysCard from './passkeys-card.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -108,111 +107,116 @@
 <div class="flex flex-col gap-4">
 	<PageHeader title={m.security_title()} />
 
-	{#if data.me.two_factor_setup_required && !recoveryCodes}
-		<Alert.Root>
-			<ShieldAlertIcon />
-			<Alert.Description>{m.security_required()}</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<!-- contenuto stretto: pochi campi corti, su uno schermo largo resterebbero persi nel vuoto -->
+	<div
+		class={[
+			'mx-auto flex w-full flex-col gap-4',
+			data.me.two_factor_setup_required ? 'max-w-xl' : 'max-w-5xl'
+		]}
+	>
+		{#if data.me.two_factor_setup_required && !recoveryCodes}
+			<Alert.Root>
+				<ShieldAlertIcon />
+				<Alert.Description>{m.security_required()}</Alert.Description>
+			</Alert.Root>
+		{/if}
 
-	<div class={['grid items-start gap-4', !data.me.two_factor_setup_required && 'lg:grid-cols-2']}>
-		<PageSection title={m.twofa_title()}>
-			{#snippet description()}
-				{#if recoveryCodes}
-					{m.twofa_on({ count: recoveryCodes.length })}
-				{:else if data.twoFactor.enabled}
-					{m.twofa_on({ count: data.twoFactor.recovery_codes_left })}
-				{:else}
-					{m.twofa_off()}
-				{/if}
-			{/snippet}
-			{#if error}<ErrorAlert message={error} />{/if}
-
-			{#if recoveryCodes}
-				<Alert.Root>
-					<ShieldCheckIcon />
-					<Alert.Title>{m.twofa_recovery_title()}</Alert.Title>
-					<Alert.Description>{m.twofa_recovery_description()}</Alert.Description>
-				</Alert.Root>
-				<ul class="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
-					{#each recoveryCodes as recovery (recovery)}<li>{recovery}</li>{/each}
-				</ul>
-				<div class="flex flex-wrap gap-2">
-					<Button variant="outline" onclick={copyCodes}>
-						{copied ? m.twofa_recovery_copied() : m.twofa_recovery_copy()}
-					</Button>
-					<Button variant="outline" onclick={downloadCodes}>{m.twofa_recovery_download()}</Button>
-					<Button onclick={closeRecovery}>{m.twofa_recovery_done()}</Button>
-				</div>
-			{:else if setup}
-				<p class="text-sm">{m.twofa_scan()}</p>
-				<div class="mx-auto w-48 rounded-md bg-white p-2 [&_svg]:h-auto [&_svg]:w-full">
-					<!-- SVG generato dal nostro backend dall'indirizzo otpauth: nessun contenuto esterno -->
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html setup.qr_svg}
-				</div>
-				<p class="text-sm text-muted-foreground">
-					{m.twofa_manual()} <code class="break-all">{setup.secret}</code>
-				</p>
-				<form
-					id="enable"
-					onsubmit={(e) => {
-						e.preventDefault();
-						submitCode('/auth/2fa/activation');
-					}}
-				>
-					<Field.Field>
-						<Field.FieldLabel for="code">{m.twofa_code_label()}</Field.FieldLabel>
-						<Input
-							id="code"
-							autocomplete="one-time-code"
-							inputmode="numeric"
-							required
-							bind:value={code}
-						/>
-					</Field.Field>
-				</form>
-				<Button class="self-start" type="submit" form="enable" disabled={pending}>
-					{#if pending}<Spinner data-icon="inline-start" />{/if}
-					{m.twofa_enable()}
-				</Button>
-			{:else if !data.twoFactor.enabled}
-				<Button class="self-start" onclick={start} disabled={pending}>
-					{#if pending}<Spinner data-icon="inline-start" />{/if}
-					{m.twofa_start()}
-				</Button>
-			{:else}
-				<form id="manage" class="flex flex-col gap-3" onsubmit={manage}>
-					<Field.Field>
-						<Field.FieldLabel for="manage-code">{m.twofa_code_label()}</Field.FieldLabel>
-						<Input id="manage-code" autocomplete="one-time-code" required bind:value={code} />
-						<Field.FieldDescription>{m.twofa_confirm_code()}</Field.FieldDescription>
-					</Field.Field>
-					<div class="flex flex-wrap gap-2">
-						<Button type="submit" value="regenerate" variant="outline" disabled={pending}>
-							{m.twofa_regenerate()}
-						</Button>
-						{#if !data.twoFactor.mandatory}
-							<Button type="submit" value="disable" variant="destructive" disabled={pending}>
-								{m.twofa_disable()}
-							</Button>
-						{/if}
-					</div>
-					{#if data.twoFactor.mandatory}
-						<p class="text-sm text-muted-foreground">{m.twofa_mandatory()}</p>
+		<div class={['grid items-start gap-4', !data.me.two_factor_setup_required && 'lg:grid-cols-2']}>
+			<PageSection title={m.twofa_title()}>
+				{#snippet description()}
+					{#if recoveryCodes}
+						{m.twofa_on({ count: recoveryCodes.length })}
+					{:else if data.twoFactor.enabled}
+						{m.twofa_on({ count: data.twoFactor.recovery_codes_left })}
+					{:else}
+						{m.twofa_off()}
 					{/if}
-				</form>
+				{/snippet}
+				{#if error}<ErrorAlert message={error} />{/if}
+
+				{#if recoveryCodes}
+					<Alert.Root>
+						<ShieldCheckIcon />
+						<Alert.Title>{m.twofa_recovery_title()}</Alert.Title>
+						<Alert.Description>{m.twofa_recovery_description()}</Alert.Description>
+					</Alert.Root>
+					<ul class="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
+						{#each recoveryCodes as recovery (recovery)}<li>{recovery}</li>{/each}
+					</ul>
+					<div class="flex flex-wrap gap-2">
+						<Button variant="outline" onclick={copyCodes}>
+							{copied ? m.twofa_recovery_copied() : m.twofa_recovery_copy()}
+						</Button>
+						<Button variant="outline" onclick={downloadCodes}>{m.twofa_recovery_download()}</Button>
+						<Button onclick={closeRecovery}>{m.twofa_recovery_done()}</Button>
+					</div>
+				{:else if setup}
+					<div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+						<div
+							class="w-40 shrink-0 self-center rounded-md bg-white p-2 [&_svg]:h-auto [&_svg]:w-full"
+						>
+							<!-- SVG generato dal nostro backend dall'indirizzo otpauth: nessun contenuto esterno -->
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html setup.qr_svg}
+						</div>
+						<div class="flex min-w-0 flex-col gap-2 text-sm">
+							<p>{m.twofa_scan()}</p>
+							<p class="text-muted-foreground">
+								{m.twofa_manual()} <code class="block break-all">{setup.secret}</code>
+							</p>
+						</div>
+					</div>
+					<form
+						id="enable"
+						onsubmit={(e) => {
+							e.preventDefault();
+							submitCode('/auth/2fa/activation');
+						}}
+					>
+						<CodeInput id="code" bind:value={code} invalid={!!error} />
+					</form>
+					<Button class="self-start" type="submit" form="enable" disabled={pending}>
+						{#if pending}<Spinner data-icon="inline-start" />{/if}
+						{m.twofa_enable()}
+					</Button>
+				{:else if !data.twoFactor.enabled}
+					<Button class="self-start" onclick={start} disabled={pending}>
+						{#if pending}<Spinner data-icon="inline-start" />{/if}
+						{m.twofa_start()}
+					</Button>
+				{:else}
+					<form id="manage" class="flex flex-col gap-3" onsubmit={manage}>
+						<CodeInput id="manage-code" recovery bind:value={code} hint={m.twofa_confirm_code()} />
+						<div class="flex flex-wrap gap-2">
+							<Button type="submit" value="regenerate" variant="outline" disabled={pending}>
+								{m.twofa_regenerate()}
+							</Button>
+							{#if !data.twoFactor.mandatory}
+								<Button type="submit" value="disable" variant="destructive" disabled={pending}>
+									{m.twofa_disable()}
+								</Button>
+							{/if}
+						</div>
+						{#if data.twoFactor.mandatory}
+							<p class="text-sm text-muted-foreground">{m.twofa_mandatory()}</p>
+						{/if}
+					</form>
+				{/if}
+			</PageSection>
+
+			{#if !data.me.two_factor_setup_required}
+				<PasskeysSection
+					passkeys={data.passkeys}
+					base="/auth/passkeys"
+					description={m.passkeys_description()}
+				/>
 			{/if}
-		</PageSection>
+		</div>
 
 		{#if !data.me.two_factor_setup_required}
-			<PasskeysCard passkeys={data.passkeys} />
+			<ConnectedAppsCard apps={data.apps} />
 		{/if}
 	</div>
-
-	{#if !data.me.two_factor_setup_required}
-		<ConnectedAppsCard apps={data.apps} />
-	{/if}
 </div>
 
 <ConfirmDialog bind:confirmation />

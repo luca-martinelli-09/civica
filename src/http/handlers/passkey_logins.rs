@@ -6,10 +6,10 @@ use axum_extra::extract::CookieJar;
 use laravel::db::{self, values};
 use laravel::prelude::Inject;
 use uuid::Uuid;
-use webauthn_rs::prelude::{DiscoverableAuthentication, Passkey, PublicKeyCredential};
+use webauthn_rs::prelude::{DiscoverableAuthentication, PublicKeyCredential};
 
 use crate::AppState;
-use crate::actions::passkeys::{failed, take_challenge, webauthn};
+use crate::actions::passkeys::{failed, take_challenge, verify_login, webauthn};
 use crate::error::{AppError, ErrorBody};
 use crate::http::Valid;
 use crate::models::AccountPasskey;
@@ -41,7 +41,7 @@ pub async fn store(
     // la credenziale si legge prima di tutto, come quando era nel corpo
     let signed: PublicKeyCredential = serde_json::from_value(req.credential)
         .map_err(|e| AppError::RequestInvalid(e.to_string()))?;
-    let webauthn = webauthn(&headers, &state, &tenant)?;
+    let webauthn = webauthn(&headers, &state, &tenant.slug)?;
     let authentication: DiscoverableAuthentication =
         take_challenge(req.ceremony_id, None, "login").await?;
     let (account_id, credential_id) = webauthn
@@ -51,16 +51,11 @@ pub async fn store(
         crate::actions::data::passkey_logins::find_active(credential_id, account_id)
             .await?
             .ok_or(AppError::PasskeyFailed)?;
-    let mut passkey: Passkey =
-        serde_json::from_value(credential).map_err(|e| AppError::Internal(e.to_string()))?;
-    let result = webauthn
-        .finish_discoverable_authentication_v2(&signed, authentication, &passkey)
-        .map_err(failed)?;
-    passkey.update_credential(&result);
+    let credential = verify_login(&webauthn, &signed, authentication, credential)?;
     AccountPasskey::query()
         .filter(AccountPasskey::id.eq(passkey_id))
         .update_values(values! {
-            credential: serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?,
+            credential: credential,
             last_used_at: db::raw!("now()"),
         })
         .await?;
