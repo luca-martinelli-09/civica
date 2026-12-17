@@ -1,7 +1,8 @@
 //! I file degli enti (documenti delle persone, file dei beni, allegati delle spese, esportazioni,
-//! file da importare, loghi) sul filesystem di Laravel (`laravel::storage`, disco `local`), fuori
-//! dal database. Sul disco sono sempre cifrati con la chiave dati dell'ente: una copia del disco,
-//! come una del database, senza `MASTER_KEY` non si legge. Nel database resta il percorso.
+//! file da importare, loghi) sul filesystem di Laravel (`laravel::storage`, disco `local` o, con
+//! `FILESYSTEM_DISK=s3`, un bucket), fuori dal database. Sono sempre cifrati con la chiave dati
+//! dell'ente: una copia del disco, come una del database, senza `MASTER_KEY` non si legge. Nel
+//! database resta il percorso.
 
 use uuid::Uuid;
 

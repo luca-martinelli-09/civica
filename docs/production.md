@@ -86,6 +86,29 @@ Si aggiungono allo stesso `.env` solo se servono.
 | `LOG_LEVEL` | `info` | dettaglio dei log |
 | `DB_MAX_CONNECTIONS` | 20 | connessioni al database per processo |
 
+### File su S3 o Cloudflare R2
+
+I file degli enti stanno nel volume `storage`; per tenerli in un bucket S3 o compatibile si aggiunge
+al `.env`:
+
+```ini
+FILESYSTEM_DISK=s3
+AWS_ACCESS_KEY_ID=…
+AWS_SECRET_ACCESS_KEY=…
+AWS_DEFAULT_REGION=auto
+AWS_BUCKET=civica
+AWS_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com
+```
+
+Questo è l'esempio di R2. Per Amazon S3 si toglie `AWS_ENDPOINT` e si mette la regione vera; per
+MinIO serve anche `AWS_USE_PATH_STYLE_ENDPOINT=true`.
+
+- Il bucket resta **privato**: i file sono cifrati e li serve sempre l'API, mai un link diretto.
+- Un bucket per installazione: la pulizia notturna cancella i file che il suo database non conosce.
+- Su un'installazione già in uso i file non si spostano da soli: prima si copia il contenuto di
+  `app/private/` del volume `storage` nella radice del bucket (es. con `rclone`), ad app ferma.
+- I backup notturni restano nel volume `storage`, vanno copiati fuori come sotto.
+
 Se il primo avvio del database si ferma (nei log di `db`: `00-roles.sh: Permission denied` o un
 errore di `psql`), la cartella dei dati resta inizializzata senza i ruoli e `db-init` non ripartirà
 più: correggere la causa (lo script deve essere leggibile da tutti, `chmod 755 db-init/00-roles.sh`),
@@ -160,7 +183,7 @@ delle azioni annota ogni accesso fatto senza (`session.login_without_2fa`).
 | Volume | Contenuto |
 |---|---|
 | `db-data` | PostgreSQL 18 |
-| `storage` | file degli enti (`app/`) e backup notturni di ogni ente (`backup/`, `BACKUP_KEEP_DAYS` giorni) |
+| `storage` | file degli enti (`app/`, se non sono su S3) e backup notturni di ogni ente (`backup/`, `BACKUP_KEEP_DAYS` giorni) |
 | `caddy-data` | certificati |
 
 Lo scheduler scrive i backup per ente ogni notte, ma restano sul server: vanno copiati fuori sede
