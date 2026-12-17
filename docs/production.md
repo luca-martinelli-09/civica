@@ -19,6 +19,9 @@ l'argomento.
 - a mano da GitHub (Actions → Immagini Docker → Run workflow);
 - nelle pull request che toccano Dockerfile o workflow le immagini si costruiscono soltanto.
 
+Ogni immagine vale per server Intel/AMD (`linux/amd64`) e ARM (`linux/arm64`): Docker scarica da solo
+quella giusta.
+
 Il workflow usa il `GITHUB_TOKEN` del repository, nessun segreto da configurare. Al primo push i
 pacchetti su GHCR nascono **privati**: sul server serve `docker login ghcr.io` con un token
 personale con il permesso `read:packages`, oppure si rendono pubblici dalle impostazioni del

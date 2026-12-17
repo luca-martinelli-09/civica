@@ -6,6 +6,9 @@ name: Immagini Docker
 # Parte da una release, cioè dal suo tag git v1.2.3: pubblica `1.2.3`, `1.2`, `latest` (non per le
 # versioni di prova, es. v1.2.3-rc.1) e `sha-<commit>`. A mano da un branch: il nome del branch e
 # `sha-<commit>`. Nelle pull request costruisce soltanto, senza pubblicare.
+#
+# Ogni immagine si costruisce per Intel/AMD e per ARM, ognuna su una macchina del suo tipo; `publish`
+# le unisce sotto gli stessi tag, e Docker sceglie da solo quella del server.
 
 on:
   push:
@@ -23,8 +26,8 @@ concurrency:
 
 jobs:
   image:
-    name: Image ${{ matrix.target }}
-    runs-on: ubuntu-latest
+    name: Image ${{ matrix.target }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
@@ -32,6 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         target: [api, web]
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +53,69 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tags and labels
+      - name: Build
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          platforms: linux/${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.title=civica-${{ matrix.target }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          # senza tag: li mette `publish` quando ci sono tutte e due
+          outputs: ${{ github.event_name != 'pull_request' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=cacheonly' }}
+          # gli strati già compilati stanno accanto all'immagine (tag `buildcache-…`): la cache di GitHub
+          # è separata per tag, e una release non vedrebbe quella della precedente
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.arch }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=registry,mode=max,ref={0}:buildcache-{1}', env.IMAGE, matrix.arch) || '' }}
+
+      - name: Digest
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: mkdir -p /tmp/digests && touch "/tmp/digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: digest-${{ matrix.target }}-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish ${{ matrix.target }}
+    if: github.event_name != 'pull_request'
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [api, web]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-${{ matrix.target }}-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - name: Image's name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-${{ matrix.target }}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: GHCR Access
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -59,19 +125,10 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,format=short
-          labels: |
-            org.opencontainers.image.title=gestionale-${{ matrix.target }}
 
-      - name: Build and publication
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: ${{ matrix.target }}
-          platforms: linux/amd64
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          # gli strati già compilati stanno accanto all'immagine (tag `buildcache`): la cache di GitHub
-          # è separata per tag, e una release non vedrebbe quella della precedente
-          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
-          cache-to: ${{ github.event_name != 'pull_request' && format('type=registry,mode=max,ref={0}:buildcache', env.IMAGE) || '' }}
+      - name: Publication
+        working-directory: /tmp/digests
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "$IMAGE@sha256:%s " *)
