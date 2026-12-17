@@ -36,8 +36,8 @@ export default defineConfig(
 		}
 	},
 	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
+		// Da sola prende quattro quinti del controllo, e cerca store di Svelte letti senza `$`: qui non
+		// ce ne sono, lo stato è nelle rune.
+		rules: { 'svelte/require-store-reactive-access': 'off' }
 	}
 );
