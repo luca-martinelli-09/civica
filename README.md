@@ -1,4 +1,6 @@
-# Gestionale per associazioni
+# 🏛️ Gestionale per associazioni
+
+**Soci, iscrizioni, pagamenti e prenotazioni della tua associazione, in un posto solo.**
 
 Piattaforma web per gestire un'associazione: soci, iscrizioni, pagamenti, attività, prenotazioni e
 adempimenti. È pensata per ASD e polisportive, APS e Pro Loco, bande e scuole di musica, oratori.
@@ -8,9 +10,30 @@ Non è un programma su misura per un tipo di associazione: è fatto di blocchi g
 offerte, regole di prezzo, registro, spazi, inventario, organi) che ogni ente configura senza
 scrivere codice, partendo da un profilo pronto.
 
-> Progetto in sviluppo. Il nome del prodotto non è ancora deciso.
+> 🚧 Progetto in sviluppo. Il nome del prodotto non è ancora deciso.
 
-## Chi lo usa
+![Home del gestionale: cose da fare, incassi, soci attivi e scadenze](docs/images/home.webp)
+
+## 📸 Uno sguardo
+
+| Iscritti, con quanto resta da pagare | Inventario, con strumenti e divise in consegna |
+|---|---|
+| ![Elenco degli iscritti di una polisportiva](docs/images/enrollments.webp) | ![Inventario degli strumenti di una banda](docs/images/inventory.webp) |
+
+<table>
+  <tr>
+    <th>Portale di soci e famiglie</th>
+    <th>Lo stesso, dal telefono</th>
+  </tr>
+  <tr>
+    <td width="74%"><img src="docs/images/portal.webp" alt="Attività disponibili nel portale, dal computer"></td>
+    <td><img src="docs/images/portal-phone.webp" alt="Attività disponibili nel portale, dal telefono"></td>
+  </tr>
+</table>
+
+Enti, persone e importi delle immagini sono inventati.
+
+## 👥 Chi lo usa
 
 | Chi | Dove | Per fare cosa |
 |---|---|---|
@@ -20,29 +43,29 @@ scrivere codice, partendo da un profilo pronto.
 | Chi non è socio | Pagine pubbliche e widget | Vedere le attività, registrarsi, prenotare uno spazio |
 | Chi gestisce la piattaforma | Console (`/console`) | Creare e archiviare enti, operatori, registro delle azioni |
 
-## Cosa fa
+## ✨ Cosa fa
 
-- **Persone e soci**: famiglie e tutori, organizzazioni, campi personalizzati, unione dei doppioni,
+- 🧑‍🤝‍🧑 **Persone e soci**: famiglie e tutori, organizzazioni, campi personalizzati, unione dei doppioni,
   import guidato da Excel o CSV, stati del socio calcolati da regole, libro soci, tessere con QR.
-- **Attività**: corsi, squadre, grest ed eventi, con requisiti, posti, opzioni, gruppi e registro
+- 🏐 **Attività**: corsi, squadre, grest ed eventi, con requisiti, posti, opzioni, gruppi e registro
   delle presenze.
-- **Pagamenti**: listini, sconti a regola, rate e solleciti; incassi allo sportello, bonifici,
+- 💶 **Pagamenti**: listini, sconti a regola, rate e solleciti; incassi allo sportello, bonifici,
   Stripe e PayPal con le chiavi di ogni entità; ricevute numerate e riepilogo per il 730.
-- **Contabilità**: cassa, estratto conto, prima nota, rendiconti, dati per il commercialista.
+- 📒 **Contabilità**: cassa, estratto conto, prima nota, rendiconti, dati per il commercialista.
   Le fatture elettroniche si scaricano in XML: l'invio allo SdI si fa a mano.
-- **Prenotazioni**: spazi ed eventi, tariffari, controllo degli ingressi con QR.
-- **Vita associativa**: organi e cariche, collaboratori e volontari, contributi e sponsor, progetti,
+- 📅 **Prenotazioni**: spazi ed eventi, tariffari, controllo degli ingressi con QR.
+- 🗳️ **Vita associativa**: organi e cariche, collaboratori e volontari, contributi e sponsor, progetti,
   inventario e prestiti.
-- **Adempimenti**: consensi e informative, documenti a scadenza, tutela dei minori, infortuni, dati
+- 🛡️ **Adempimenti**: consensi e informative, documenti a scadenza, tutela dei minori, infortuni, dati
   per il RASD.
-- **Comunicazioni e documenti**: avvisi, promemoria, modelli di email e PDF con l'identità dell'ente.
-- **Integrazioni**: API con chiavi, webhook, widget per siti esterni, esportazioni e un server MCP
+- ✉️ **Comunicazioni e documenti**: avvisi, promemoria, modelli di email e PDF con l'identità dell'ente.
+- 🔌 **Integrazioni**: API con chiavi, webhook, widget per siti esterni, esportazioni e un server MCP
   per collegare un assistente, con permessi separati per area.
 
 L'interfaccia è in italiano, inglese e tedesco. Il perimetro completo, comprese le parti ancora da
 fare, è nell'[analisi funzionale](docs/functional-analysis.md).
 
-## Com'è fatto
+## 🧱 Com'è fatto
 
 | Parte | Tecnologia |
 |---|---|
@@ -64,7 +87,7 @@ soggetto alla Row Level Security e ogni richiesta gira in una transazione legata
 | `ops/` | Script di sviluppo ed esempio di produzione |
 | `docs/` | Documentazione |
 
-## Avvio in locale
+## 🚀 Avvio in locale
 
 Servono Docker e Node 24. Rust non va installato: `ops/cargo.sh` lancia cargo in un container.
 
@@ -113,7 +136,7 @@ Si entra su <http://ente-a.localhost:5180> con `DEV_SEED_EMAIL` e `DEV_SEED_PASS
 Le porte di API (3110) e pagine (5180) si cambiano in `.env`; il database è sulla 5434, i PDF sulla
 3201.
 
-### Enti d'esempio
+### 🎭 Enti d'esempio
 
 Quattro enti inventati, uno per profilo. Il secondo comando li riempie di dati e vuole l'API accesa:
 
@@ -126,7 +149,7 @@ Si aprono con le stesse credenziali su <http://esempio-sport.localhost:5180>,
 <http://esempio-banda.localhost:5180>, <http://esempio-aps.localhost:5180> e
 <http://esempio-oratorio.localhost:5180>.
 
-## Test e controlli
+## ✅ Test e controlli
 
 I test usano il database `gestionale_test`, creato insieme a quello di sviluppo. Serve un
 `.env.testing`: una copia di `.env` con questi valori cambiati.
@@ -154,7 +177,7 @@ ops/cargo.sh run -q -- openapi > web/src/lib/api/openapi.json
 npm --prefix web run gen:api
 ```
 
-## Produzione con Docker
+## 🐳 Produzione con Docker
 
 Il [`Dockerfile`](Dockerfile) costruisce due immagini, una per l'API e una per le pagine; GitHub
 Actions le pubblica su GitHub Container Registry a ogni push su `main` e a ogni tag di versione. In
@@ -162,7 +185,7 @@ Actions le pubblica su GitHub Container Registry a ogni push su `main` e a ogni 
 variante per Cloudflare Tunnel. Installazione, aggiornamenti e backup sono nella
 [guida alla produzione](docs/production.md).
 
-## Documentazione
+## 📚 Documentazione
 
 - [Analisi funzionale](docs/functional-analysis.md): che cosa deve fare il prodotto e perché
 - [Schema dei dati](docs/data-schema.md)
