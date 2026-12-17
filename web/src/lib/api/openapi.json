@@ -14693,7 +14693,7 @@
         "tags": [
           "imports"
         ],
-        "summary": "Gli import dell'ente, dai più recenti, a pagine. Permesso `data.import`.",
+        "summary": "Gli import dell'ente, dai più recenti, a pagine, compresi i file caricati e mai importati. Permesso `data.import`.",
         "operationId": "imports.index",
         "parameters": [
           {
@@ -14789,6 +14789,56 @@
           },
           "400": {
             "description": "`import.unreadable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/imports/{import}": {
+      "delete": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Elimina un file caricato e mai importato (o un import già annullato), col file: può contenere\ndati personali. Un import fatto si annulla prima. Permesso `data.import`.",
+        "operationId": "imports.destroy",
+        "parameters": [
+          {
+            "name": "import",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`import.done`: si annulla prima",
             "content": {
               "application/json": {
                 "schema": {
@@ -21121,6 +21171,54 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Toglie dal libro un socio ammesso per errore: solo se non ha periodi coperti (si eliminano\nprima, con le loro quote); lo storico degli stati va con lui, l'eliminazione resta nell'audit.\nUn socio vero che se ne va si fa cessare. Permesso `structure.manage`.",
+        "operationId": "memberships.destroy",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`membership.has_periods`",
             "content": {
               "application/json": {
                 "schema": {

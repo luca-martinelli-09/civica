@@ -45,7 +45,7 @@ pub async fn page(page: &PageQuery) -> laravel::Result<(Vec<ImportRunSummary>, i
                     "select id, kind, file_name, status, created_at, imported_at, undone_at,
                             case when status = 'done' then imported_at + make_interval(days => $1) end as undo_until, report,
                             count(*) over () as total
-                     from import_run where status <> 'ready' or report is not null
+                     from import_run
                      order by created_at desc, id limit $2 offset $3",
                 )
                 .bind(UNDO_DAYS as i32)

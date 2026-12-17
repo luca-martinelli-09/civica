@@ -1212,6 +1212,33 @@ async fn quote_e_tessere_correggibili(app: laravel::Application) {
         free["period"]["id"].as_str().unwrap().to_owned(),
     );
     let detail_path = format!("/api/memberships/{member}");
+    // con i periodi coperti non si elimina: si fa cessare
+    let blocked = call(&ctx, &c, "DELETE", &detail_path, None).await;
+    assert_eq!(blocked.status, StatusCode::CONFLICT);
+    assert_eq!(blocked.body["error"]["code"], "membership.has_periods");
+    // ammesso per errore, senza periodi: si elimina
+    let ada = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ada", "last_name": "Errore"})),
+    )
+    .await));
+    let wrong = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity,
+        "party_id": ada, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10",
+        "admission_ref": "Delibera 1/2025"}))).await));
+    let gone = call(
+        &ctx,
+        &c,
+        "DELETE",
+        &format!("/api/memberships/{wrong}"),
+        None,
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+    let after = call(&ctx, &c, "GET", &format!("/api/memberships/{wrong}"), None).await;
+    assert_eq!(after.status, StatusCode::NOT_FOUND);
     let detail = || call(&ctx, &c, "GET", &detail_path, None);
     let d = ok(detail().await);
     let row = |d: &Value, p: &str| {

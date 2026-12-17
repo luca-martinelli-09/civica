@@ -221,6 +221,12 @@
 			name={r.file_name}
 			actions={[{ label: m.imp_undo({ date: when(r.undo_until!) }), onselect: () => undo(r) }]}
 		/>
+	{:else if r.status !== 'done'}
+		<!-- un file mai importato (o un import annullato) si elimina, col file -->
+		<RowMenu
+			name={r.file_name}
+			remove={{ run: () => api(`/imports/${r.id}`, { method: 'DELETE' }) }}
+		/>
 	{/if}
 {/snippet}
 

@@ -8,8 +8,8 @@
 //! giorni finché quelle righe non sono servite ad altro (un pagamento sulla rata, una ricevuta).
 
 use crate::http::Query;
-use laravel::http::{Created, Json};
-use laravel::prelude::Authorizable as _;
+use laravel::http::{Created, Json, NoContent};
+use laravel::prelude::{Authorizable as _, Params};
 use std::collections::HashMap;
 
 use axum::body::Bytes;
@@ -22,7 +22,7 @@ use crate::actions::data::imports::ImportRunSummary;
 use crate::actions::imports::{ImportKind, guess, table};
 use crate::actions::person_io::text;
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
 use crate::models::{ImportPolicy, ImportRun as Upload};
 use crate::pagination::{Page, PageQuery};
 
@@ -105,7 +105,7 @@ pub async fn store(
     }))
 }
 
-/// Gli import dell'ente, dai più recenti, a pagine. Permesso `data.import`.
+/// Gli import dell'ente, dai più recenti, a pagine, compresi i file caricati e mai importati. Permesso `data.import`.
 #[utoipa::path(get, path = "/imports", tag = "imports", params(PageQuery), security(("session" = [])),
     responses((status = 200, body = Page<ImportRunSummary>)))]
 pub async fn index(
@@ -115,6 +115,31 @@ pub async fn index(
     current.authorize(ImportPolicy::import, ()).await?;
     let (rows, total) = crate::actions::data::imports::page(&page).await?;
     Ok(Json(page.wrap(rows, total)))
+}
+
+/// Elimina un file caricato e mai importato (o un import già annullato), col file: può contenere
+/// dati personali. Un import fatto si annulla prima. Permesso `data.import`.
+#[utoipa::path(delete, path = "/imports/{import}", tag = "imports", params(("import" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"), (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`import.done`: si annulla prima")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(ImportPolicy::import, ()).await?;
+    let run = Upload::query()
+        .filter(Upload::id.eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if run.status == "done" {
+        return Err(AppError::ImportDone.into());
+    }
+    let path = run.path.clone();
+    run.delete().await?;
+    crate::files::forget(path).await?;
+    Ok(NoContent)
 }
 
 #[cfg(test)]

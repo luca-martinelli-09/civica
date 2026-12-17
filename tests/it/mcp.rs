@@ -357,6 +357,30 @@ async fn mcp_con_oauth(app: laravel::Application) {
         assert_eq!(u["rows"], 3, "{u}");
         assert_eq!(u["sample"][0][0], "Rossì", "{u}");
         assert_eq!(u["sample"][2][2], "Piazza Erbe, Verona", "{u}");
+        // il file mai importato si vede fra gli import e si elimina
+        let path = format!("/imports/{}", u["id"].as_str().unwrap());
+        let listed = tool(
+            &ctx,
+            &write,
+            "read_operation",
+            json!({ "path": "/imports" }),
+        )
+        .await;
+        assert!(
+            listed["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains(u["id"].as_str().unwrap()),
+            "{listed}"
+        );
+        let gone = tool(
+            &ctx,
+            &write,
+            "write_operation",
+            json!({ "method": "DELETE", "path": path }),
+        )
+        .await;
+        assert_eq!(gone["isError"], false, "{gone}");
     }
     // le letture da read_operation, le scritture da write_operation
     let read_op = tool(

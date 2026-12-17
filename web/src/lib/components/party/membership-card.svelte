@@ -393,6 +393,19 @@
 							{m.ms_change_status()}
 						</DropdownMenu.Item>
 					{/if}
+					{#if detail?.can_edit_number && detail.periods.length === 0}
+						<DropdownMenu.Item
+							variant="destructive"
+							onSelect={() =>
+								(confirmation = {
+									title: m.ms_delete_member(),
+									detail: m.ms_delete_member_detail(),
+									run: () => api(`/memberships/${id}`, { method: 'DELETE' }).then(refresh)
+								})}
+						>
+							{m.ms_delete_member()}
+						</DropdownMenu.Item>
+					{/if}
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 		{/if}

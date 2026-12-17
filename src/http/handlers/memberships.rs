@@ -4,7 +4,7 @@
 use crate::http::Query;
 use crate::http::Valid;
 use chrono::Utc;
-use laravel::http::{Created, Json};
+use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
@@ -145,6 +145,29 @@ pub async fn store(
         member_number: row.member_number,
         status_code: row.status_code,
     }))
+}
+
+/// Toglie dal libro un socio ammesso per errore: solo se non ha periodi coperti (si eliminano
+/// prima, con le loro quote); lo storico degli stati va con lui, l'eliminazione resta nell'audit.
+/// Un socio vero che se ne va si fa cessare. Permesso `structure.manage`.
+#[utoipa::path(delete, path = "/memberships/{membership}", tag = "members", params(("membership" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminato"), (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`membership.has_periods`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    membership: Membership,
+) -> laravel::Result<NoContent> {
+    current.authorize(MembershipPolicy::manage, ()).await?;
+    let periods = crate::models::MembershipPeriod::query()
+        .filter(crate::models::MembershipPeriod::membership_id.eq(membership.id))
+        .exists()
+        .await?;
+    if periods {
+        return Err(AppError::MembershipHasPeriods.into());
+    }
+    membership.delete().await?;
+    Ok(NoContent)
 }
 
 #[derive(Serialize, utoipa::ToSchema)]

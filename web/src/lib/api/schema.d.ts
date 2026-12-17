@@ -3867,7 +3867,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gli import dell'ente, dai più recenti, a pagine. Permesso `data.import`. */
+        /** Gli import dell'ente, dai più recenti, a pagine, compresi i file caricati e mai importati. Permesso `data.import`. */
         get: operations["imports.index"];
         put?: never;
         /**
@@ -3876,6 +3876,26 @@ export interface paths {
          */
         post: operations["imports.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{import}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Elimina un file caricato e mai importato (o un import già annullato), col file: può contenere
+         *     dati personali. Un import fatto si annulla prima. Permesso `data.import`.
+         */
+        delete: operations["imports.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5265,7 +5285,12 @@ export interface paths {
         get: operations["memberships.show"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Toglie dal libro un socio ammesso per errore: solo se non ha periodi coperti (si eliminano
+         *     prima, con le loro quote); lo storico degli stati va con lui, l'eliminazione resta nell'audit.
+         *     Un socio vero che se ne va si fa cessare. Permesso `structure.manage`.
+         */
+        delete: operations["memberships.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -31488,6 +31513,44 @@ export interface operations {
             };
         };
     };
+    "imports.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `import.done`: si annulla prima */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "import_reversals.store": {
         parameters: {
             query?: never;
@@ -35162,6 +35225,44 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "memberships.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `membership.has_periods` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -542,6 +542,7 @@ fn routes_1() -> Api {
         .routes(routes!(person_labels::index))
         .routes(routes!(person_imports::store))
         .routes(routes!(imports::store, imports::index))
+        .routes(routes!(imports::destroy))
         .routes(routes!(import_runs::store))
         .routes(routes!(import_reversals::store))
         .routes(routes!(import_mappings::index, import_mappings::update))
@@ -588,7 +589,7 @@ fn routes_2() -> Api {
         .routes(routes!(membership_status_rules::index))
         .routes(routes!(membership_status_rules::update))
         .routes(routes!(memberships::index, memberships::store))
-        .routes(routes!(memberships::show))
+        .routes(routes!(memberships::show, memberships::destroy))
         .routes(routes!(membership_periods::store))
         .routes(routes!(
             membership_periods::update,

@@ -384,6 +384,8 @@ pub enum AppError {
     ImportInvalid(String),
     #[error("l'import non si può più annullare: {0}")]
     ImportUndoBlocked(String),
+    #[error("l'import è fatto: si annulla prima")]
+    ImportDone,
     #[error("lingua non disponibile")]
     LocaleUnsupported,
     #[error("troppe richieste con questa chiave")]
@@ -430,6 +432,8 @@ pub enum AppError {
     MemberNumberTaken,
     #[error("il periodo coperto ha già la sua quota")]
     MembershipPeriodCharged,
+    #[error("il socio ha periodi coperti")]
+    MembershipHasPeriods,
     #[error("configurazione non valida: {0}")]
     ConfigInvalid(String),
     #[error("il backup è di un formato vecchio e non si ripristina")]
@@ -642,6 +646,7 @@ impl AppError {
             Self::AlreadyMember => "membership.already_member",
             Self::MemberNumberTaken => "membership.number_taken",
             Self::MembershipPeriodCharged => "membership.period_charged",
+            Self::MembershipHasPeriods => "membership.has_periods",
             Self::ResolutionRequired => "membership.resolution_required",
             Self::SignaturesMissing => "membership.signatures_missing",
             Self::EntityMembersNotAdmitted => "membership.entities_not_admitted",
@@ -717,6 +722,7 @@ impl AppError {
             Self::RecoveryObjected => "recovery.objected",
             Self::ImportInvalid(_) => "import.invalid",
             Self::ImportUndoBlocked(_) => "import.undo_blocked",
+            Self::ImportDone => "import.done",
             Self::LocaleUnsupported => "locale.unsupported",
             Self::RateLimited => "api_key.rate_limited",
             Self::EraseNotConfirmed => "person.erase_not_confirmed",
@@ -767,7 +773,8 @@ impl AppError {
             | Self::ConsoleEmailTaken
             | Self::RecoveryWaiting
             | Self::RecoveryObjected
-            | Self::ImportUndoBlocked(_) => StatusCode::CONFLICT,
+            | Self::ImportUndoBlocked(_)
+            | Self::ImportDone => StatusCode::CONFLICT,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::AccountAlreadyActive | Self::TwoFactorAlreadyEnabled => StatusCode::CONFLICT,
             Self::NoPassword | Self::EmailTaken => StatusCode::CONFLICT,
@@ -953,9 +960,10 @@ impl AppError {
             | Self::BookingDeclarationRequired
             | Self::BookingConsentRequired(_)
             | Self::BookingSignaturesMissing => StatusCode::BAD_REQUEST,
-            Self::AlreadyMember | Self::MemberNumberTaken | Self::MembershipPeriodCharged => {
-                StatusCode::CONFLICT
-            }
+            Self::AlreadyMember
+            | Self::MemberNumberTaken
+            | Self::MembershipPeriodCharged
+            | Self::MembershipHasPeriods => StatusCode::CONFLICT,
             Self::CheckBlocked(_) => StatusCode::CONFLICT,
             Self::ConsoleSlugMismatch | Self::ConsoleWrongPassword => StatusCode::BAD_REQUEST,
             Self::TokenInvalid
