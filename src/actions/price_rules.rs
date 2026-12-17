@@ -324,10 +324,10 @@ pub(crate) async fn enrollment_facts(enrollment: Uuid, day: NaiveDate) -> Result
                    and wo.season_id is not distinct from o.season_id and ws.legal_entity_id = s.legal_entity_id
                    and (exists (select 1 from guardianship g join guardianship w on w.tenant_id = g.tenant_id and w.guardian_id = g.guardian_id
                                 where g.ward_id = e.person_id and w.ward_id = we.person_id and g.valid_to is null and w.valid_to is null)
-                        -- stessa residenza: CAP e via col civico, senza badare a maiuscole e punteggiatura
+                        -- stessa residenza: CAP e via col civico, senza badare a maiuscole, punteggiatura e «via» iniziale
                         or (p.street ~ '[0-9]' and wp.postal_code = p.postal_code
-                            and trim(regexp_replace(lower(wp.street), '[^[:alnum:]]+', ' ', 'g'))
-                              = trim(regexp_replace(lower(p.street), '[^[:alnum:]]+', ' ', 'g'))))),
+                            and regexp_replace(trim(regexp_replace(lower(wp.street), '[^[:alnum:]]+', ' ', 'g')), '^via ', '')
+                              = regexp_replace(trim(regexp_replace(lower(p.street), '[^[:alnum:]]+', ' ', 'g')), '^via ', '')))),
                 (select count(*) from enrollment pe
                  join offer po on po.tenant_id = pe.tenant_id and po.id = pe.offer_id
                  join section ps on ps.tenant_id = po.tenant_id and ps.id = po.section_id

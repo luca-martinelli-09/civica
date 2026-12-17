@@ -1871,6 +1871,8 @@ async fn sconto_familiari_stessa_stagione_e_residenza(app: laravel::Application)
         ("Figlio", Some("via roma 12"), Some("37060"), 1),
         // stessa residenza, scritta in un altro modo, stessa stagione
         ("Padre", Some("VIA ROMA  12"), Some("37060"), 1),
+        // senza «via» davanti
+        ("Zia", Some("Roma 12"), Some("37060"), 1),
         // altro civico, altro CAP, via senza civico, niente indirizzo
         ("Vicino", Some("Via Roma 1/2"), Some("37060"), 1),
         ("Lontano", Some("Via Roma 12"), Some("37100"), 1),
@@ -1887,7 +1889,11 @@ async fn sconto_familiari_stessa_stagione_e_residenza(app: laravel::Application)
         amounts.push((name, e["amount_cents"].as_i64().unwrap()));
     }
     let discounted: Vec<_> = amounts.iter().filter(|a| a.1 != 10000).collect();
-    assert_eq!(discounted, [&("Padre", 8000)], "{amounts:?}");
+    assert_eq!(
+        discounted,
+        [&("Padre", 8000), &("Zia", 8000)],
+        "{amounts:?}"
+    );
 }
 
 #[laravel::test]
