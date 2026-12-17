@@ -71,5 +71,7 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+          # gli strati già compilati stanno accanto all'immagine (tag `buildcache`): la cache di GitHub
+          # è separata per tag, e una release non vedrebbe quella della precedente
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=registry,mode=max,ref={0}:buildcache', env.IMAGE) || '' }}

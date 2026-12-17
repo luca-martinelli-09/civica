@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # non sui tag: il commit di una release è già passato dal suo branch
   push:
+    branches: ["**"]
   pull_request:
 
 jobs:
@@ -57,8 +59,6 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-      - name: Contratto OpenAPI aggiornato
-        run: cargo run -q -- openapi | diff - web/src/lib/api/openapi.json
 
   web:
     name: Frontend SvelteKit

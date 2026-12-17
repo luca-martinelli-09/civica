@@ -187,3 +187,20 @@ async fn documentazione_e_contratto_senza_ente(app: laravel::Application) {
     let docs = send(&ctx.app, "GET", "nessun-ente", "/api/docs", None, None).await;
     assert_eq!(docs.status, StatusCode::OK);
 }
+
+/// Il contratto salvato per il web è quello del codice, byte per byte.
+#[test]
+fn contratto_aggiornato() {
+    let saved = std::fs::read_to_string("web/src/lib/api/openapi.json").unwrap();
+    let current = app::openapi().to_pretty_json().unwrap() + "\n";
+    let line = saved
+        .lines()
+        .zip(current.lines())
+        .position(|(a, b)| a != b)
+        .map(|i| i + 1);
+    assert!(
+        saved == current,
+        "contratto cambiato (prima riga diversa: {line:?}): \
+         ops/cargo.sh run -q -- openapi > web/src/lib/api/openapi.json"
+    );
+}
