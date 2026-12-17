@@ -123,7 +123,7 @@ Aggiornamento: `docker compose pull && docker compose up -d`. Il servizio `migra
 API, worker e scheduler e applica le migrazioni nuove; se fallisce, gli altri non ripartono con il
 codice nuovo. Per fissare una versione, `APP_VERSION=1.2.3` in `.env`.
 
-#### Dai file della `v0.0.1`
+#### Dai file della `v0.0.1` o `v0.0.2`
 
 Lì i dati stavano in volumi di Docker e Caddy era il servizio `caddy`. Con i file nuovi il database
 partirebbe vuoto, quindi prima si copiano i dati (i volumi restano come copia di riserva). Nel
