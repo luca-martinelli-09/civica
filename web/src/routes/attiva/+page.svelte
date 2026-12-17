@@ -5,6 +5,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import PlatformLogo from '#lib/components/app/platform-logo.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -83,6 +84,7 @@
 
 <div class="min-h-dvh bg-background">
 	<main class="mx-auto flex max-w-xl flex-col gap-6 px-4 py-10">
+		<PlatformLogo full class="h-12 self-start" />
 		<header class="flex flex-col gap-1">
 			<h1 class="type-page">{m.signup_title()}</h1>
 			<p class="text-muted-foreground">{m.signup_description()}</p>

@@ -1,0 +1,19 @@
+{
+	"id": "/console",
+	"name": "Civica",
+	"start_url": "/console",
+	"scope": "/console",
+	"display": "standalone",
+	"theme_color": "#1f45b4",
+	"background_color": "#f5f0e4",
+	"icons": [
+		{ "src": "/platform/icon-192.png", "type": "image/png", "sizes": "192x192" },
+		{ "src": "/platform/icon-512.png", "type": "image/png", "sizes": "512x512" },
+		{
+			"src": "/platform/maskable-512.png",
+			"type": "image/png",
+			"sizes": "512x512",
+			"purpose": "maskable"
+		}
+	]
+}

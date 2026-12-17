@@ -17,6 +17,8 @@
 <svelte:head>
 	{#if platform}
 		<link rel="icon" href={favicon} />
+		<link rel="manifest" href="/platform/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="/platform/apple-touch-icon.png" />
 	{:else}
 		<!-- ogni ente è un'app a sé: nome, icona e colore vengono dalle sue impostazioni -->
 		<link rel="icon" href={icon} />

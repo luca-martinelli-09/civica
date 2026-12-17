@@ -14,6 +14,7 @@
 	import UserIcon from '@lucide/svelte/icons/user';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import { api, type Schemas } from '#lib/api.js';
+	import PlatformLogo from '#lib/components/app/platform-logo.svelte';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
@@ -96,10 +97,7 @@
 <Sidebar.Root>
 	<Sidebar.Header>
 		<div class="flex items-center gap-2.5 px-2 py-1.5">
-			<span
-				class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground"
-				aria-hidden="true">C</span
-			>
+			<PlatformLogo class="size-8 shrink-0" />
 			<div class="flex min-w-0 flex-1 flex-col">
 				<span class="truncate text-[15px] leading-tight font-semibold text-primary"
 					>{m.console_title()}</span
