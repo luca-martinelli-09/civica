@@ -2986,7 +2986,7 @@
 	"ms_none": "None",
 	"prule_field_person_age": "Age",
 	"prule_field_person_birth_year": "Year of birth",
-	"prule_field_siblings": "Siblings already enrolled",
+	"prule_field_siblings": "Family members already enrolled this season",
 	"prule_field_person_enrollments": "Other enrolments of the person",
 	"prule_field_choices": "Choices in “{name}”",
 	"booking_settings_access_hint": "Applies to bookings from the portal; the office can book for anyone.",

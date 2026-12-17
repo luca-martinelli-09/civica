@@ -2986,7 +2986,7 @@
 	"ms_none": "Nessuna",
 	"prule_field_person_age": "Età",
 	"prule_field_person_birth_year": "Anno di nascita",
-	"prule_field_siblings": "Fratelli già iscritti",
+	"prule_field_siblings": "Familiari già iscritti nella stagione",
 	"prule_field_person_enrollments": "Altre iscrizioni della persona",
 	"prule_field_choices": "Scelte in «{name}»",
 	"booking_settings_access_hint": "Vale per chi prenota dal portale; la segreteria prenota per chiunque.",

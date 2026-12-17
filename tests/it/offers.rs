@@ -1831,6 +1831,66 @@ async fn regole_di_prezzo_fratelli_e_cumulabili(app: laravel::Application) {
 }
 
 #[laravel::test]
+async fn sconto_familiari_stessa_stagione_e_residenza(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let rule = json!({"code": "familiari", "name": "Familiari", "combinable": true,
+        "condition": {"field": "enrollment.siblings", "op": "gte", "value": 1}, "effect": {"amount": -2000}});
+    let saved = call(&ctx, &c, "PUT", "/api/price-rules", Some(rule)).await;
+    assert_eq!(saved.status, 204, "{}", saved.body);
+    let (unit, kind) = structure(&ctx, &c).await;
+    let mut offers = vec![];
+    for year in [2025, 2026] {
+        let season = json!({"code": format!("{year}"), "starts_on": format!("{year}-09-01"),
+            "ends_on": format!("{}-08-31", year + 1), "status": "open"});
+        let season = ok(call(&ctx, &c, "POST", "/api/seasons", Some(season)).await)["id"].clone();
+        let offer = json!({"code": format!("corso-{year}"), "name": "Corso", "offer_type_id": kind,
+            "section_id": unit, "season_id": season, "status": "published"});
+        let offer = ok(call(&ctx, &c, "POST", "/api/offers", Some(offer)).await)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        ok(call(
+            &ctx,
+            &c,
+            "PUT",
+            &format!("/api/offers/{offer}/prices"),
+            Some(json!([{"code": "corso",
+            "label": "Corso", "amount_cents": 10000, "revenue_nature": "specific_consideration"}])),
+        )
+        .await);
+        offers.push(offer);
+    }
+    let mut amounts = vec![];
+    for (name, street, postal_code, offer) in [
+        ("Madre", Some("Via Roma, 12"), Some("37060"), 0),
+        // la madre è iscritta solo l'anno prima
+        ("Figlio", Some("via roma 12"), Some("37060"), 1),
+        // stessa residenza, scritta in un altro modo, stessa stagione
+        ("Padre", Some("VIA ROMA  12"), Some("37060"), 1),
+        // altro civico, altro CAP, via senza civico, niente indirizzo
+        ("Vicino", Some("Via Roma 1/2"), Some("37060"), 1),
+        ("Lontano", Some("Via Roma 12"), Some("37100"), 1),
+        ("Vago", Some("Via Verdi"), Some("37060"), 1),
+        ("Vaga", Some("Via Verdi"), Some("37060"), 1),
+        ("Ignoto", None, None, 1),
+        ("Ignota", None, None, 1),
+    ] {
+        let person = json!({"first_name": name, "last_name": name, "birth_date": "1980-01-01",
+            "street": street, "postal_code": postal_code});
+        let person = ok(call(&ctx, &c, "POST", "/api/persons", Some(person)).await)["id"].clone();
+        let path = format!("/api/offers/{}/enrollments", offers[offer]);
+        let e = ok(call(&ctx, &c, "POST", &path, Some(json!({"person_id": person}))).await);
+        amounts.push((name, e["amount_cents"].as_i64().unwrap()));
+    }
+    let discounted: Vec<_> = amounts.iter().filter(|a| a.1 != 10000).collect();
+    assert_eq!(discounted, [&("Padre", 8000)], "{amounts:?}");
+}
+
+#[laravel::test]
 async fn trasferimento_a_meta_anno(app: laravel::Application) {
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
