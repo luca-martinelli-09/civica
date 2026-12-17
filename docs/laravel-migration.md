@@ -1814,3 +1814,12 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
   secondo al posto di `{{ body }}`, anche nei modelli dell'ente, con gli stili scritti sui tag.
 - **Informative**: si scrivono in `/impostazioni/informative/nuova` e `/impostazioni/informative/{id}`, non più in
   una finestra; quelle pubblicate si rileggono lì.
+
+## Risposte e header delle email (17/12/2026)
+
+- **Risposte**: `platform.tenant.reply_to` (migrazione `0126`), con `PUT /mail-server/reply-to`, sta sull'ente e
+  non in `mail_server` perché serve soprattutto a chi usa il server dell'installazione, il cui mittente
+  spesso non si legge. Vuoto = niente `Reply-To`, le risposte vanno al mittente.
+- **Header**: ogni email ha un `Message-ID` col dominio del mittente; quelle degli enti anche
+  `X-Civica-Tenant` (slug), `X-Civica-Template` e `X-Civica-Email-Id`, la riga del registro
+  (`/impostazioni/email-inviate/<id>`), che è pure la prima parte del `Message-ID`. Niente dati personali.

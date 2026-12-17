@@ -7,7 +7,7 @@ use laravel::prelude::Inject;
 use serde::Serialize;
 
 use crate::AppState;
-use crate::actions::mail_server::{Sender, save, sender};
+use crate::actions::mail_server::{Sender, save, sender, slug_and_reply_to};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::MailServer;
@@ -23,6 +23,8 @@ pub struct MailServerSettings {
     pub server: Option<MailServerView>,
     /// Il mittente dell'installazione, es. `Civica <noreply@esempio.it>`.
     pub default_from: String,
+    /// A chi arrivano le risposte; assente = al mittente.
+    pub reply_to: Option<String>,
 }
 
 /// Il server dell'ente; la password non si rilegge.
@@ -71,6 +73,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<MailServerSet
     Ok(Json(MailServerSettings {
         server,
         default_from: laravel::config().mail.from.to_string(),
+        reply_to: slug_and_reply_to(current.tenant.id).await?.1,
     }))
 }
 
@@ -114,7 +117,7 @@ pub async fn update(
         return Err(invalid("senza cifratura la password viaggerebbe in chiaro").into());
     }
     let from_address = input.from_address.trim().to_lowercase();
-    if !crate::actions::persons::valid_email(&from_address) {
+    if !crate::smtp::valid_address(&from_address) {
         return Err(AppError::ContactEmailInvalid.into());
     }
     let from_name = input.from_name.trim();

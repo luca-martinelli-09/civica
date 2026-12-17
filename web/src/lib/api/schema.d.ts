@@ -4832,6 +4832,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mail-server/reply-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Imposta o toglie l'indirizzo delle risposte (`Reply-To`), col server dell'ente o con quello
+         *     dell'installazione. Permesso `role.manage`.
+         */
+        put: operations["mail_reply_tos.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mail-server/tests": {
         parameters: {
             query?: never;
@@ -16781,6 +16801,10 @@ export interface components {
             email: string;
             password: string;
         };
+        MailReplyToInput: {
+            /** @description Assente = le risposte vanno al mittente. */
+            address?: string | null;
+        };
         MailServerInput: {
             /** @description `tls` (di solito porta 465), `starttls` (587) o `none` (solo senza nome utente). */
             encryption: string;
@@ -16798,6 +16822,8 @@ export interface components {
         MailServerSettings: {
             /** @description Il mittente dell'installazione, es. `Civica <noreply@esempio.it>`. */
             default_from: string;
+            /** @description A chi arrivano le risposte; assente = al mittente. */
+            reply_to?: string | null;
             server?: null | components["schemas"]["MailServerView"];
         };
         MailServerTest: {
@@ -34184,6 +34210,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "mail_reply_tos.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailReplyToInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `contact.email_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             403: {
                 headers: {

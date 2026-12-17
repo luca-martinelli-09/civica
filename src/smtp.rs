@@ -118,6 +118,11 @@ impl Transport for TenantSmtp {
     }
 }
 
+/// Un indirizzo che si può scrivere in un'email: uno sbagliato le fermerebbe tutte.
+pub fn valid_address(address: &str) -> bool {
+    crate::actions::persons::valid_email(address) && address.parse::<lettre::Address>().is_ok()
+}
+
 fn mailbox(address: impl std::fmt::Display) -> laravel::Result<Mailbox> {
     address
         .to_string()
@@ -125,11 +130,25 @@ fn mailbox(address: impl std::fmt::Display) -> laravel::Result<Mailbox> {
         .map_err(|e| laravel::Error::msg(format!("indirizzo non valido: {e}")))
 }
 
+/// L'header con la riga del registro «Email inviate».
+pub const EMAIL_ID: &str = "X-Civica-Email-Id";
+
 /// Il messaggio MIME dell'email già composta da Laravel, con gli allegati (un PDF inviato).
 pub async fn message(email: &Email) -> laravel::Result<Message> {
+    let from = mailbox(email.from())?;
+    // lo stesso a ogni tentativo, così chi riceve due volte la stessa email la riconosce
+    let id = email
+        .headers()
+        .iter()
+        .find(|(name, _)| name == EMAIL_ID)
+        .map_or_else(|| uuid::Uuid::new_v4().to_string(), |(_, id)| id.clone());
     let mut builder = Message::builder()
-        .from(mailbox(email.from())?)
+        .message_id(Some(format!("<{id}@{}>", from.email.domain())))
+        .from(from)
         .subject(email.subject());
+    for address in email.reply_to() {
+        builder = builder.reply_to(mailbox(address)?);
+    }
     for to in email.to() {
         builder = builder.to(mailbox(to)?);
     }

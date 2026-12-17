@@ -73,6 +73,11 @@ async fn put(ctx: &Ctx, c: &str, body: Value) -> (u16, Value) {
 
 /// Accoda e manda un'email dell'ente; restituisce lo stato del messaggio.
 async fn deliver(tenant: uuid::Uuid, to: &str) -> String {
+    deliver_logged(tenant, to).await.0
+}
+
+/// Come `deliver`, con l'id nel registro.
+async fn deliver_logged(tenant: uuid::Uuid, to: &str) -> (String, uuid::Uuid) {
     let to = to.to_owned();
     let payload = json!({"name": "Ugo", "tenant": "Ente", "description": "Quota", "amount": "10,00 €", "date": "1/1"});
     let (id, _) = tenancy::run(tenant, async || {
@@ -89,14 +94,15 @@ async fn deliver(tenant: uuid::Uuid, to: &str) -> String {
     .await
     .unwrap();
     app::delivery::send_message(tenant, id).await.unwrap();
-    tenancy::run(tenant, async || {
+    let status = tenancy::run(tenant, async || {
         sql::query("select status from message where id = $1")
             .bind(id)
             .scalar_one()
             .await
     })
     .await
-    .unwrap()
+    .unwrap();
+    (status, id)
 }
 
 #[laravel::test]
@@ -219,4 +225,65 @@ async fn solo_chi_gestisce_i_ruoli(app: laravel::Application) {
         assert_eq!(r.status, 403, "{method} {path}");
     }
     assert_eq!(put(&ctx, &c, input(25, Some("x"))).await.0, 403);
+    let body = Some(json!({"address": "altro@example.org"}));
+    let r = call(&ctx, &c, "PUT", "/api/mail-server/reply-to", body).await;
+    assert_eq!(r.status, 403);
+}
+
+/// Le risposte vanno dove dice l'ente; gli header dicono da quale riga del registro viene l'email.
+#[laravel::test]
+async fn risposte_e_header_di_tracciamento(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let a = ctx.tenant(&ctx.a).await;
+    let slug = ctx.a.split('.').next().unwrap();
+    let (port, received) = fake_smtp("posta", "segreta-1").await;
+    assert_eq!(put(&ctx, &c, input(port, Some("segreta-1"))).await.0, 204);
+    let reply = async |address: Value| {
+        let body = Some(json!({ "address": address }));
+        let r = call(&ctx, &c, "PUT", "/api/mail-server/reply-to", body).await;
+        r.status.as_u16()
+    };
+    let shown = async || {
+        let r = call(&ctx, &c, "GET", "/api/mail-server", None).await;
+        r.body["reply_to"].clone()
+    };
+
+    // di serie le risposte vanno al mittente
+    assert_eq!(shown().await, Value::Null);
+    received.lock().unwrap().clear();
+    let (status, id) = deliver_logged(a, "ugo@example.org").await;
+    assert_eq!(status, "sent");
+    let mail = received.lock().unwrap().clone();
+    assert!(!mail.contains("Reply-To:"), "{mail}");
+    for line in [
+        format!("Message-ID: <{id}@banda.example>\n"),
+        format!("X-Civica-Tenant: {slug}\n"),
+        format!("X-Civica-Email-Id: {id}\n"),
+        "X-Civica-Template: installment-due\n".to_owned(),
+    ] {
+        assert!(mail.contains(&line), "{line} in {mail}");
+    }
+
+    assert_eq!(reply(json!("segreteria")).await, 400);
+    assert_eq!(reply(json!("a>b@c.it")).await, 400);
+    assert_eq!(reply(json!("a@b.it\r\nBcc: x@y.it")).await, 400);
+    assert_eq!(reply(json!(" Info@banda.example ")).await, 204);
+    assert_eq!(shown().await, json!("info@banda.example"));
+    received.lock().unwrap().clear();
+    assert_eq!(deliver(a, "ugo@example.org").await, "sent");
+    let sent = call(&ctx, &c, "POST", "/api/mail-server/tests", None).await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    let mail = received.lock().unwrap().clone();
+    assert_eq!(mail.matches("Reply-To: info@banda.example\n").count(), 2);
+    assert_eq!(mail.matches("@banda.example>\nFrom:").count(), 2, "{mail}");
+
+    // resta anche senza un server dell'ente, e si toglie
+    call(&ctx, &c, "DELETE", "/api/mail-server", None).await;
+    assert_eq!(shown().await, json!("info@banda.example"));
+    assert_eq!(reply(Value::Null).await, 204);
+    assert_eq!(shown().await, Value::Null);
 }

@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::AppState;
 use crate::auth::CurrentAccount;
-use crate::delivery::{TenantEmail, deliver};
+use crate::delivery::{TenantEmail, Tracking, deliver};
 use crate::error::{AppError, ErrorBody};
 use crate::i18n::t;
 use crate::models::Account;
@@ -33,6 +33,8 @@ pub async fn store(
     let recipient = Account::find_or_fail(current.id).await?.email;
     let locale = &current.tenant.default_locale;
     let args = [("tenant", current.tenant.name.as_str())];
+    let (slug, reply_to) =
+        crate::actions::mail_server::slug_and_reply_to(current.tenant.id).await?;
     let email = TenantEmail {
         subject: t(locale, "mail-server-test-title", &args),
         text: t(locale, "mail-server-test-text", &args),
@@ -40,6 +42,12 @@ pub async fn store(
         unsubscribe: None,
         attachment: None,
         sender: crate::actions::mail_server::sender(&state).await?,
+        reply_to,
+        tracking: Some(Tracking {
+            tenant: slug,
+            template: "mail-server-test".into(),
+            id: None,
+        }),
     };
     // la richiesta tiene una transazione aperta: non più di mezzo minuto
     tokio::time::timeout(Duration::from_secs(30), deliver(&recipient, email))

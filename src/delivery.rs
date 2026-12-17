@@ -24,6 +24,19 @@ pub struct TenantEmail {
     pub attachment: Option<Attachment>,
     /// Server e mittente dell'ente; `None` = quelli dell'installazione.
     pub sender: Option<Sender>,
+    /// A chi arrivano le risposte; `None` = al mittente.
+    pub reply_to: Option<String>,
+    pub tracking: Option<Tracking>,
+}
+
+/// Da dove viene un'email, negli header `X-Civica-*`: per ritrovarla dal messaggio ricevuto, senza
+/// dati personali.
+pub struct Tracking {
+    /// Lo slug dell'ente.
+    pub tenant: String,
+    pub template: String,
+    /// La riga del registro «Email inviate», se c'è; è anche la prima parte del `Message-ID`.
+    pub id: Option<Uuid>,
 }
 
 /// La chiave del payload col PDF allegato, in base64: un segreto, tolto dopo l'invio.
@@ -46,6 +59,17 @@ impl Mailable for TenantEmail {
             message = message
                 .from(sender.from.clone())
                 .with(sender.server.clone());
+        }
+        if let Some(address) = &self.reply_to {
+            message = message.reply_to(address.as_str());
+        }
+        if let Some(t) = &self.tracking {
+            message = message
+                .header("X-Civica-Tenant", t.tenant.as_str())
+                .header("X-Civica-Template", t.template.as_str());
+            if let Some(id) = t.id {
+                message = message.header(crate::smtp::EMAIL_ID, id.to_string());
+            }
         }
         if let Some(url) = &self.unsubscribe {
             message = message
@@ -111,12 +135,20 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
             .await?;
         let state = laravel::resolve::<AppState>().await?;
         let sender = mail_server::sender(&state).await?;
+        let (slug, reply_to) = mail_server::slug_and_reply_to(tenant).await?;
+        let tracking = Tracking {
+            tenant: slug,
+            template,
+            id: Some(id),
+        };
         Ok(Some((
-            channel, recipient, subject, text, html, payload, sender,
+            channel, recipient, subject, text, html, payload, sender, reply_to, tracking,
         )))
     })
     .await?;
-    let Some((channel, recipient, subject, text, html, payload, sender)) = composed else {
+    let Some((channel, recipient, subject, text, html, payload, sender, reply_to, tracking)) =
+        composed
+    else {
         return Ok(());
     };
     if channel != "email" {
@@ -152,6 +184,8 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
             unsubscribe,
             attachment,
             sender,
+            reply_to,
+            tracking: Some(tracking),
         },
     )
     .await;

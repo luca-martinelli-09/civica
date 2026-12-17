@@ -5329,5 +5329,12 @@
 	"rt_redo": "Änderung wiederholen",
 	"notices_section_consent": "Wer entscheidet",
 	"notices_body_hint": "Sie können aus Word oder einer Webseite einfügen: Überschriften, Listen, Links und Tabellen bleiben erhalten.",
-	"notices_locked_hint": "Eine veröffentlichte Information ändert sich nicht mehr: Für Korrekturen eine neue Version anlegen."
+	"notices_locked_hint": "Eine veröffentlichte Information ändert sich nicht mehr: Für Korrekturen eine neue Version anlegen.",
+	"mail_reply_title": "Antworten",
+	"mail_reply_hint": "Wohin die Post geht, wenn jemand auf eine E-Mail antwortet.",
+	"mail_reply_to": "Antwortadresse",
+	"mail_reply_default": "Wie die Absenderadresse",
+	"mail_reply_set": "Adresse festlegen",
+	"mail_reply_delete_confirm": "Antwortadresse entfernen?",
+	"mail_reply_delete_hint": "Antworten gehen dann an den Absender der E-Mails."
 }

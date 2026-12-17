@@ -5329,5 +5329,12 @@
 	"rt_redo": "Ripeti la modifica",
 	"notices_section_consent": "Chi decide",
 	"notices_body_hint": "Puoi incollare da Word o da una pagina web: titoli, elenchi, link e tabelle restano.",
-	"notices_locked_hint": "Un'informativa pubblicata non cambia più: per correggerla se ne fa una nuova versione."
+	"notices_locked_hint": "Un'informativa pubblicata non cambia più: per correggerla se ne fa una nuova versione.",
+	"mail_reply_title": "Risposte",
+	"mail_reply_hint": "Dove arriva la posta quando qualcuno risponde a un'email dell'ente.",
+	"mail_reply_to": "Indirizzo per le risposte",
+	"mail_reply_default": "Lo stesso indirizzo del mittente",
+	"mail_reply_set": "Imposta un indirizzo",
+	"mail_reply_delete_confirm": "Togliere l'indirizzo per le risposte?",
+	"mail_reply_delete_hint": "Le risposte arriveranno al mittente delle email."
 }

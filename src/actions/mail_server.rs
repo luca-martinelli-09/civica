@@ -1,6 +1,7 @@
 //! Il server di posta e il mittente dell'ente (`mail_server`), con la password cifrata con la chiave
 //! dell'ente. Senza, le email partono dal server dell'installazione (`SMTP_URL`, `MAIL_FROM_ADDRESS`).
 
+use laravel::db::{self, col, values};
 use laravel::mail::Address;
 use uuid::Uuid;
 
@@ -45,6 +46,24 @@ pub async fn sender(state: &AppState) -> Result<Option<Sender>, AppError> {
         },
         from: Address::new(s.from_address).with_name(s.from_name),
     }))
+}
+
+/// Lo slug dell'ente, per gli header di tracciamento, e l'indirizzo delle risposte se l'ha impostato.
+pub async fn slug_and_reply_to(tenant: Uuid) -> laravel::Result<(String, Option<String>)> {
+    db::table("platform.tenant")
+        .select(["slug", "reply_to"])
+        .filter(col("id").eq(tenant))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("ente sconosciuto"))
+}
+
+pub async fn set_reply_to(tenant: Uuid, address: Option<&str>) -> laravel::Result<()> {
+    db::table("platform.tenant")
+        .filter(col("id").eq(tenant))
+        .update(values! { reply_to: address })
+        .await?;
+    Ok(())
 }
 
 /// Salva server e mittente, già provati.

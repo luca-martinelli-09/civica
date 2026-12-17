@@ -11,6 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { toast } from '#lib/toast.svelte.js';
 	import { encryptions } from './encryptions.js';
+	import ReplyDialog from './reply-dialog.svelte';
 	import ServerDialog from './server-dialog.svelte';
 	import type { PageProps } from './$types';
 
@@ -19,7 +20,10 @@
 
 	const server = $derived(data.mail.server);
 
+	const replyTo = $derived(data.mail.reply_to);
+
 	let dialog: ServerDialog;
+	let replyDialog: ReplyDialog;
 	let confirmation = $state<Confirmation | null>(null);
 	let testing = $state(false);
 	let failed = $state<string | null>(null);
@@ -91,5 +95,34 @@
 	{#if failed}<ErrorAlert message={failed} />{/if}
 </PageSection>
 
+<PageSection title={m.mail_reply_title()}>
+	{#snippet description()}{m.mail_reply_hint()}{/snippet}
+	{#snippet action()}
+		<div class="flex flex-wrap gap-2">
+			<Button variant="outline" size="sm" onclick={() => replyDialog.edit(replyTo)}>
+				{replyTo ? m.edit() : m.mail_reply_set()}
+			</Button>
+			{#if replyTo}
+				<Button
+					variant="ghost"
+					size="sm"
+					onclick={() =>
+						(confirmation = {
+							title: m.mail_reply_delete_confirm(),
+							detail: m.mail_reply_delete_hint(),
+							run: () =>
+								api('/mail-server/reply-to', {
+									method: 'PUT',
+									body: { address: null } satisfies Schemas['MailReplyToInput']
+								})
+						})}>{m.delete()}</Button
+				>
+			{/if}
+		</div>
+	{/snippet}
+	<DescList items={[{ label: m.mail_reply_to(), value: replyTo ?? m.mail_reply_default() }]} />
+</PageSection>
+
+<ReplyDialog bind:this={replyDialog} />
 <ServerDialog bind:this={dialog} />
 <ConfirmDialog bind:confirmation />

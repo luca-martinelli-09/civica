@@ -95,6 +95,8 @@ impl SendPlatformEmail {
                 unsubscribe: None,
                 attachment: None,
                 sender: None,
+                reply_to: None,
+                tracking: None,
             })
             .await?;
         Ok(())

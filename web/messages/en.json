@@ -5329,5 +5329,12 @@
 	"rt_redo": "Redo change",
 	"notices_section_consent": "Who decides",
 	"notices_body_hint": "You can paste from Word or a web page: headings, lists, links and tables are kept.",
-	"notices_locked_hint": "A published notice can no longer change: to correct it, create a new version."
+	"notices_locked_hint": "A published notice can no longer change: to correct it, create a new version.",
+	"mail_reply_title": "Replies",
+	"mail_reply_hint": "Where mail goes when someone replies to one of your emails.",
+	"mail_reply_to": "Reply address",
+	"mail_reply_default": "Same as the sender address",
+	"mail_reply_set": "Set an address",
+	"mail_reply_delete_confirm": "Remove the reply address?",
+	"mail_reply_delete_hint": "Replies will go to the sender of the emails."
 }

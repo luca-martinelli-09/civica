@@ -19526,6 +19526,55 @@
         ]
       }
     },
+    "/mail-server/reply-to": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Imposta o toglie l'indirizzo delle risposte (`Reply-To`), col server dell'ente o con quello\ndell'installazione. Permesso `role.manage`.",
+        "operationId": "mail_reply_tos.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailReplyToInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`contact.email_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/mail-server/tests": {
       "post": {
         "tags": [
@@ -59848,6 +59897,18 @@
           }
         }
       },
+      "MailReplyToInput": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assente = le risposte vanno al mittente."
+          }
+        }
+      },
       "MailServerInput": {
         "type": "object",
         "required": [
@@ -59902,6 +59963,13 @@
           "default_from": {
             "type": "string",
             "description": "Il mittente dell'installazione, es. `Civica <noreply@esempio.it>`."
+          },
+          "reply_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A chi arrivano le risposte; assente = al mittente."
           },
           "server": {
             "oneOf": [
