@@ -4,7 +4,6 @@
 x-app: &app
   image: ${APP_IMAGE:-ghcr.io/luca-martinelli-09/civica}-api:${APP_VERSION:-latest}
   restart: unless-stopped
-  networks: [internal]
   volumes:
     - storage:/app/storage
   # le variabili facoltative (SSO_*, LOG_LEVEL, BACKUP_KEEP_DAYS…) passano da .env senza elencarle;
@@ -22,8 +21,9 @@ x-app: &app
     DATABASE_URL: postgres://app_user:${DB_PASSWORD:?manca DB_PASSWORD in .env}@db:5432/gestionale
     OWNER_DATABASE_URL: postgres://app_owner:${DB_PASSWORD}@db:5432/gestionale
     PDF_SERVICE_URL: http://pdf:3000
-    # solo Caddy, dalla rete interna, può dichiarare l'IP del client (X-Forwarded-For)
-    TRUST_PROXY: ${INTERNAL_SUBNET:-172.30.0.0/24}
+    # l'IP del client (X-Forwarded-For) lo dichiara Caddy, da un indirizzo privato di Docker: l'API non
+    # espone porte, quindi la raggiungono solo gli altri container
+    TRUST_PROXY: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
   depends_on:
     db:
       condition: service_healthy
@@ -34,7 +34,6 @@ services:
   db:
     image: postgres:18-alpine
     restart: unless-stopped
-    networks: [internal]
     environment:
       POSTGRES_DB: gestionale
       # solo al primo avvio: db-init/00-roles.sh la dà ai due ruoli dell'applicazione e la toglie a postgres
@@ -54,7 +53,6 @@ services:
   pdf:
     image: gotenberg/gotenberg:8
     restart: unless-stopped
-    networks: [internal]
     command:
       - gotenberg
       - --chromium-disable-javascript=true
@@ -102,7 +100,6 @@ services:
   web:
     image: ${APP_IMAGE:-ghcr.io/luca-martinelli-09/civica}-web:${APP_VERSION:-latest}
     restart: unless-stopped
-    networks: [internal]
     depends_on:
       api:
         condition: service_healthy
@@ -110,7 +107,6 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    networks: [internal]
     ports:
       - "80:80"
       - "443:443"
@@ -122,12 +118,6 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on: [api, web]
-
-networks:
-  internal:
-    ipam:
-      config:
-        - subnet: ${INTERNAL_SUBNET:-172.30.0.0/24}
 
 volumes:
   db-data:
