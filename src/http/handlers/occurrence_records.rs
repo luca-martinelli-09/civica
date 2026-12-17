@@ -7,6 +7,7 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::actions::checks::enforce_attendance;
 use crate::actions::register::{roster, staff_busy, states_of};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -60,13 +61,17 @@ pub async fn update(
         .iter()
         .find(|s| s.code == r.state)
         .ok_or_else(|| AppError::OccurrenceInvalid(format!("stato {}", r.state)))?;
-    let roster: Vec<Uuid> = roster(id).await?.into_iter().map(|p| p.person_id).collect();
+    let roster = roster(id).await?;
     for a in &r.attendances {
-        if !attendance_states.iter().any(|s| s.code == a.status) {
+        let Some(state) = attendance_states.iter().find(|s| s.code == a.status) else {
             return Err(AppError::OccurrenceInvalid(format!("presenza {}", a.status)).into());
-        }
-        if !roster.contains(&a.person_id) {
+        };
+        let Some(entry) = roster.iter().find(|p| p.person_id == a.person_id) else {
             return Err(AppError::OccurrenceInvalid("persona fuori dall'elenco".into()).into());
+        };
+        // il registro si salva tutto insieme: si controlla solo chi cambia
+        if entry.status.as_deref() != Some(a.status.as_str()) {
+            enforce_attendance(a.person_id, state.counts_as_present).await?;
         }
     }
     let content = r

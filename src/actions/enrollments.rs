@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::checks;
 use crate::actions::conditions::{self, Facts};
 use crate::actions::offers::{ALIVE, Choice, OfferOption, options_of, requirements_of};
 use crate::actions::signatures;
@@ -309,7 +310,13 @@ pub async fn enroll(
         .participant_category
         .as_deref()
         .filter(|c| !c.is_empty());
-    let mut warnings = vec![];
+    // i controlli di coerenza dell'ente: il loro testo è per chi lavora, online non si mostra
+    let findings = checks::enforce(input.person_id, "enrollment").await?;
+    let mut warnings: Vec<String> = findings
+        .into_iter()
+        .filter(|f| !online && f.severity != "approval")
+        .map(|f| f.message)
+        .collect();
     let mut to_waitlist = false;
     let requirements = requirements_of(locale, offer).await?;
     // le regole scritte vedono anche le scelte: si valutano dopo averle controllate
@@ -484,7 +491,8 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
             }
         }
     }
-    let needs_approval = requires_approval || {
+    let findings = checks::person_findings(locale, person, Some("enrollment")).await?;
+    let needs_approval = requires_approval || checks::needs_approval(&findings) || {
         let mut approval = false;
         for r in requirements_of(locale, offer).await? {
             let applies = r

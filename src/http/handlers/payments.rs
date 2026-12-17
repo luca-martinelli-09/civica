@@ -114,6 +114,9 @@ pub async fn store(
     if to_naive(p.received_on) > crate::tenancy::today().await? {
         return Err(invalid("data dell'incasso nel futuro").into());
     }
+    if let Some(payer) = p.payer_person_id {
+        crate::actions::checks::enforce(payer, "payment").await?;
+    }
     // residuo di ogni rata, bloccata per l'incasso; prima le più vecchie
     let open = crate::actions::data::payments::lock_open(&p.installment_ids).await?;
     if open.len() != p.installment_ids.len() {

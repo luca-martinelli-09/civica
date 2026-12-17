@@ -1687,8 +1687,26 @@ Report in `docs/reports/work-2026-12-16-edit-delete.md`.
 Tolta su richiesta di Luca: la rete di enti (capofila, inviti, aggregati concessi) non serviva. Via le
 rotte `/network`, `/network/invitations` e `/network-memberships`, il permesso `network.manage`, il
 codice `network.invalid`, la pagina Impostazioni › Rete e le tabelle `platform.network` e
-`platform.network_member` (migrazioni `0001` e `0011` corrette sul posto). Un database già creato si
-allinea con `ops/dev-db-network.sql`.
+`platform.network_member` (migrazioni `0001` e `0011` corrette sul posto). Il database di sviluppo è
+allineato dal 17/12/2026; per un altro lo script è in git: `git show 5b5adb4:ops/dev-db-network.sql`.
 
 Le risposte HTML di `document_templates::file` (anteprime) hanno `Content-Security-Policy: sandbox`:
 un modello aperto da solo nel browser non esegue script col dominio dell'ente.
+
+## Controlli di coerenza nelle operazioni (17/12/2026)
+
+`checks::enforce` era chiamata solo dai test: un controllo a «Blocca» non fermava niente. Ora la chiamano:
+
+- `enrollment`: `enrollments::enroll` (sportello, portale, trasferimenti); `approval` si decide in `settle`.
+- `attendance` (solo chi risulta presente) e `register` (ogni riga che cambia): registro, scheda
+  dell'iscrizione e QR del portale. Togliere una presenza è sempre ammesso.
+- `booking`: `booking_flow::create`, per chi prenota e i partecipanti; `approval` mette in attesa le
+  prenotazioni fatte dal portale, non quelle della segreteria.
+- `payment`: incassi a mano, quote, donazioni e avvio di un pagamento online, sulla persona che paga.
+  Non i movimenti della banca né le notifiche dei provider: quel denaro è già arrivato.
+- `refund`: rimborsi, sulla persona che aveva pagato. `document`: emissione di un documento, non il
+  caricamento (bloccherebbe proprio il certificato che manca).
+
+Dove non c'è un'attesa, `approval` vale come avviso. Gli avvisi si vedono nella scheda della persona e,
+per le iscrizioni allo sportello, nell'esito. A chi prenota o paga senza accesso il blocco non dice il
+motivo: la persona si ritrova da nome ed email, che chiunque può scrivere.

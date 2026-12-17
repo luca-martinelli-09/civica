@@ -14,7 +14,10 @@ export class ApiError extends Error {
 		/** Input non valido: il codice di ogni campo sbagliato. */
 		readonly fields?: Record<string, string>
 	) {
-		super(translateErrorCode(code));
+		// il motivo di un controllo che blocca sta nel dettaglio: serve ovunque si mostri l'errore
+		const blocked = code === 'check.blocked' && detail;
+		super(blocked ? `${translateErrorCode(code)} ${detail}` : translateErrorCode(code));
+		if (blocked) this.detail = undefined;
 	}
 }
 

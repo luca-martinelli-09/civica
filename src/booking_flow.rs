@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::actions::bookings::{
     BookingInput, Space, day_slots, invalid, rules_of, run_of, run_price,
 };
+use crate::actions::checks;
 use crate::error::AppError;
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{self, Booking, BookingParticipant};
@@ -86,6 +87,15 @@ pub(crate) async fn create(
     others: &[Uuid],
     via: &Via<'_>,
 ) -> Result<Uuid, AppError> {
+    let mut check_approval = false;
+    for person in std::iter::once(&b.person_id).chain(others) {
+        let findings = if via.office || via.account.is_some() {
+            checks::enforce(*person, "booking").await?
+        } else {
+            checks::enforce_anonymous(*person, "booking").await?
+        };
+        check_approval |= checks::needs_approval(&findings);
+    }
     let rules = rules_of(b.space_id).await?;
     let asked = to_utc(b.starts_at);
     // col tariffario chi prenota sceglie le tariffe, e le persone sono la loro somma
@@ -199,8 +209,8 @@ pub(crate) async fn create(
         }
     }
     let split = b.split && !others.is_empty();
-    let needs_approval =
-        (!via.office && rules.default_status == "pending") || via.awaiting_signature;
+    let needs_approval = (!via.office && (rules.default_status == "pending" || check_approval))
+        || via.awaiting_signature;
     let status = if waitlist {
         "waitlist"
     } else if amount > 0 && method == "online" {

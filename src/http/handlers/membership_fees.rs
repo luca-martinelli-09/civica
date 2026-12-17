@@ -191,6 +191,9 @@ pub(crate) async fn fee_charge(
     // l'ente socio paga da sé, a meno che non paghi una persona per lui
     let payer_person = pay.payer_person_id.or(payer.person);
     let payer_organization = payer.organization.filter(|_| payer_person.is_none());
+    if let Some(person) = payer_person {
+        crate::actions::checks::enforce(person, "payment").await?;
+    }
     let payment = create!(models::Payment {
         legal_entity_id: payer.entity,
         payer_person_id: payer_person,

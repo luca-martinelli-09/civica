@@ -786,6 +786,7 @@ pub(crate) async fn store(
     extra: Option<Value>,
     origin: Option<&str>,
 ) -> Result<Uuid, AppError> {
+    crate::actions::checks::enforce(person, "document").await?;
     let verification = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
     let (version, mut data) = latest_with_data(current, code, person, extra, &verification).await?;
     if let Some(origin) = origin {
