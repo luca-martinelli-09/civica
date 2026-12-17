@@ -76,7 +76,7 @@ pub(crate) async fn check_in(o: &Occurrence, person: Uuid) -> Result<(), AppErro
         .find(|s| s.counts_as_present)
         .ok_or_else(|| invalid("nessuno stato di presenza"))?;
     // SQL: `on conflict do nothing` sulla chiave (ente, lezione, persona)
-    crate::sql::query(
+    let added = crate::sql::query(
         "insert into attendance (occurrence_id, person_id, status, checked_in_at)
          values ($1, $2, $3, (now() at time zone 'utc')) on conflict (tenant_id, occurrence_id, person_id) do nothing",
     )
@@ -85,5 +85,9 @@ pub(crate) async fn check_in(o: &Occurrence, person: Uuid) -> Result<(), AppErro
     .bind(&present.code)
     .exec()
     .await?;
+    // un errore annulla la richiesta, e con lei la presenza appena scritta
+    if added > 0 {
+        crate::actions::checks::enforce_attendance(person, true).await?;
+    }
     Ok(())
 }

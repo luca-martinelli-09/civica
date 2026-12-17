@@ -16,6 +16,7 @@ use laravel::db::{self, col, values};
 use laravel::model::{create, update};
 
 use crate::AppState;
+use crate::actions::checks;
 use crate::actions::provider_accounts::keys_of;
 use crate::error::AppError;
 use crate::models;
@@ -49,6 +50,11 @@ pub(crate) async fn start(
     let invalid = |d: &str| AppError::PaymentInvalid(d.into());
     if installment_ids.is_empty() {
         return Err(invalid("rate"));
+    }
+    if by_account.is_some() {
+        checks::enforce(payer, "payment").await?;
+    } else {
+        checks::enforce_anonymous(payer, "payment").await?;
     }
     // un pagamento online lasciato a metà (si è tornati indietro dal provider) lascia il posto al
     // nuovo: se poi arrivasse lo stesso, lo tratta l'esito in ritardo (la parte in più a credito)

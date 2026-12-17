@@ -89,16 +89,44 @@ pub async fn person_findings(
         .collect())
 }
 
-/// Da chiamare in ogni operazione elencata in `enforce_on` (presenze, convocazioni…): un controllo
-/// a `block` ferma l'operazione, gli altri tornano come avvisi da mostrare.
-pub async fn enforce(
-    locale: &str,
-    person: Uuid,
-    operation: &str,
-) -> Result<Vec<Finding>, AppError> {
-    let findings = person_findings(locale, person, Some(operation)).await?;
+/// Da chiamare in ogni operazione di `enforce_on`: un controllo a `block` la ferma, gli altri
+/// tornano a chi chiama (`approval` mette in attesa dove c'è un'attesa: iscrizioni e prenotazioni).
+pub async fn enforce(person: Uuid, operation: &str) -> Result<Vec<Finding>, AppError> {
+    // SQL: la lingua dell'ente, dalla tabella della piattaforma
+    let locale: String =
+        crate::sql::query("select default_locale from platform.tenant where id = app_tenant()")
+            .scalar_one()
+            .await?;
+    let findings = person_findings(&locale, person, Some(operation)).await?;
     if let Some(block) = findings.iter().find(|f| f.severity == "block") {
-        return Err(AppError::CheckBlocked(block.message.clone()));
+        let who = crate::models::Person::find_or_fail(person).await?;
+        return Err(AppError::CheckBlocked(format!(
+            "{} {}: {}",
+            who.first_name, who.last_name, block.message
+        )));
     }
     Ok(findings)
+}
+
+/// Come `enforce`, per chi non ha un accesso: la persona si ritrova da nome ed email, che chiunque
+/// può scrivere, quindi il blocco non dice il motivo.
+pub async fn enforce_anonymous(person: Uuid, operation: &str) -> Result<Vec<Finding>, AppError> {
+    enforce(person, operation).await.map_err(|e| match e {
+        AppError::CheckBlocked(_) => AppError::CheckBlocked(String::new()),
+        other => other,
+    })
+}
+
+/// Le righe del registro di una persona (`register`) e, se risulta presente, la presenza
+/// (`attendance`): un'assenza si segna anche a chi non può frequentare.
+pub(crate) async fn enforce_attendance(person: Uuid, present: bool) -> Result<(), AppError> {
+    enforce(person, "register").await?;
+    if present {
+        enforce(person, "attendance").await?;
+    }
+    Ok(())
+}
+
+pub(crate) fn needs_approval(findings: &[Finding]) -> bool {
+    findings.iter().any(|f| f.severity == "approval")
 }

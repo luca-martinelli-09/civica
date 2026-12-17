@@ -67,6 +67,7 @@ pub async fn store(
         .map(to_naive)
         .unwrap_or_else(crate::tenancy::today_offline);
     current.authorize(PaymentPolicy::record, ()).await?;
+    crate::actions::checks::enforce(d.donor_person_id, "payment").await?;
     let charge = create!(models::Charge {
         legal_entity_id: d.legal_entity_id,
         person_id: d.donor_person_id,

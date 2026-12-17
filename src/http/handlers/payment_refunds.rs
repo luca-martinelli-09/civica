@@ -57,6 +57,9 @@ pub async fn store(
         crate::actions::data::payment_refunds::lock_free_part(payment)
             .await?
             .ok_or(AppError::NotFound)?;
+    if let Some(payer) = payer {
+        crate::actions::checks::enforce(payer, "refund").await?;
+    }
     if r.amount_cents <= 0 || r.amount_cents > available {
         return Err(invalid("importo oltre la parte libera dell'incasso").into());
     }

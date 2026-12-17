@@ -607,9 +607,10 @@ pub(crate) async fn mark(
             .await?;
         return Ok(());
     };
-    if !attendance_states.iter().any(|s| s.code == status) {
+    let Some(chosen) = attendance_states.iter().find(|s| s.code == status) else {
         return Err(AppError::OccurrenceInvalid(format!("presenza {status}")).into());
-    }
+    };
+    crate::actions::checks::enforce_attendance(person, chosen.counts_as_present).await?;
     match &o.state {
         Some(code) if !states.iter().any(|s| &s.code == code && s.counts_as_held) => {
             return Err(AppError::OccurrenceInvalid("la lezione non è stata svolta".into()).into());
