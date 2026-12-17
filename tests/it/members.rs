@@ -670,6 +670,8 @@ async fn quota_registrata_come_incasso(app: laravel::Application) {
     );
     assert_eq!(paid["period"]["source"], "payment");
     assert!(paid["receipt"]["number"].is_string(), "{paid}");
+    // nessun conto accoglie i contanti nell'ente di prova: l'avviso lo dice
+    assert_eq!(paid["warnings"], json!(["cash_account.missing"]), "{paid}");
     let charges = ok(call(
         &ctx,
         &c,
@@ -1180,8 +1182,13 @@ async fn quote_e_tessere_correggibili(app: laravel::Application) {
         Some(json!({"first_name": "Leo", "last_name": "Sole"})),
     )
     .await));
-    let member = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity,
-        "party_id": leo, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await));
+    let admitted = ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity,
+        "party_id": leo, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10",
+        "admission_ref": "Delibera 1/2025", "member_number": 41}))).await);
+    // il numero delle tessere di prima, e lo stato, nella stessa risposta
+    assert_eq!(admitted["member_number"], 41, "{admitted}");
+    assert!(admitted.get("status_code").is_some(), "{admitted}");
+    let member = id(admitted);
     let fees = format!("/api/memberships/{member}/fees");
     let paid = ok(call(
         &ctx,

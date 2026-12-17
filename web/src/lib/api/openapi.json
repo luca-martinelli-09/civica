@@ -20613,7 +20613,7 @@
         "tags": [
           "members"
         ],
-        "summary": "Ammette un socio con il primo numero libero dell'entità. Permesso `membership.admit`.",
+        "summary": "Ammette un socio con il primo numero libero dell'entità, o con `member_number`. Dà numero e\nstato. Permesso `membership.admit`.",
         "operationId": "memberships.store",
         "requestBody": {
           "content": {
@@ -20631,7 +20631,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Saved"
+                  "$ref": "#/components/schemas/Admitted"
                 }
               }
             }
@@ -20647,7 +20647,7 @@
             }
           },
           "409": {
-            "description": "`membership.already_member`",
+            "description": "`membership.already_member`, `membership.number_taken`",
             "content": {
               "application/json": {
                 "schema": {
@@ -47047,6 +47047,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "member_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Numero socio da dare (es. per riprendere le tessere di prima); assente = il primo libero.\nVuole anche il permesso `structure.manage`."
+          },
           "membership_type_id": {
             "type": "string",
             "format": "uuid"
@@ -47063,6 +47071,30 @@
             ],
             "format": "uuid",
             "description": "Chi vota e firma per l'ente: obbligatorio per un'organizzazione."
+          }
+        }
+      },
+      "Admitted": {
+        "type": "object",
+        "required": [
+          "id",
+          "member_number"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "member_number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo stato calcolato all'ammissione."
           }
         }
       },
@@ -55927,6 +55959,9 @@
       },
       "FeeSaved": {
         "type": "object",
+        "required": [
+          "warnings"
+        ],
         "properties": {
           "payment_id": {
             "type": [
@@ -55955,6 +55990,13 @@
                 "$ref": "#/components/schemas/Receipt"
               }
             ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Avvisi che non fermano la registrazione: `cash_account.missing` se nessun conto\ndell'entità accoglie il metodo, e l'incasso non compare in nessun conto della prima nota."
           }
         }
       },
@@ -73501,7 +73543,7 @@
               "string",
               "null"
             ],
-            "description": "Assente = senza fine."
+            "description": "Come `start_anchor`; assente = senza fine. Il giorno di fine è compreso: «per 3 mesi\ndall'ammissione» è `admission` con 3 mesi e −1 giorno."
           },
           "end_offset": {
             "$ref": "#/components/schemas/Offset"

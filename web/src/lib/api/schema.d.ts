@@ -5106,7 +5106,10 @@ export interface paths {
         /** Libro soci, per numero. Permesso `person.read`. */
         get: operations["memberships.index"];
         put?: never;
-        /** Ammette un socio con il primo numero libero dell'entità. Permesso `membership.admit`. */
+        /**
+         * Ammette un socio con il primo numero libero dell'entità, o con `member_number`. Dà numero e
+         *     stato. Permesso `membership.admit`.
+         */
         post: operations["memberships.store"];
         delete?: never;
         options?: never;
@@ -12332,6 +12335,12 @@ export interface components {
             category: string;
             /** Format: uuid */
             legal_entity_id: string;
+            /**
+             * Format: int32
+             * @description Numero socio da dare (es. per riprendere le tessere di prima); assente = il primo libero.
+             *     Vuole anche il permesso `structure.manage`.
+             */
+            member_number?: number | null;
             /** Format: uuid */
             membership_type_id: string;
             /**
@@ -12344,6 +12353,14 @@ export interface components {
              * @description Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
              */
             representative_person_id?: string | null;
+        };
+        Admitted: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            member_number: number;
+            /** @description Lo stato calcolato all'ammissione. */
+            status_code?: string | null;
         };
         AffiliationBody: {
             code: string;
@@ -15446,6 +15463,11 @@ export interface components {
             payment_id?: string | null;
             period?: null | components["schemas"]["Period"];
             receipt?: null | components["schemas"]["Receipt"];
+            /**
+             * @description Avvisi che non fermano la registrazione: `cash_account.missing` se nessun conto
+             *     dell'entità accoglie il metodo, e l'incasso non compare in nessun conto della prima nota.
+             */
+            warnings: string[];
         };
         FieldDef: {
             active: boolean;
@@ -21315,7 +21337,10 @@ export interface components {
             card_valid?: boolean;
             code: string;
             counts_as_member?: boolean;
-            /** @description Assente = senza fine. */
+            /**
+             * @description Come `start_anchor`; assente = senza fine. Il giorno di fine è compreso: «per 3 mesi
+             *     dall'ammissione» è `admission` con 3 mesi e −1 giorno.
+             */
             end_anchor?: string | null;
             end_offset?: components["schemas"]["Offset"];
             end_reason_code?: string | null;
@@ -34892,7 +34917,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Saved"];
+                    "application/json": components["schemas"]["Admitted"];
                 };
             };
             /** @description `membership.invalid` */
@@ -34904,7 +34929,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `membership.already_member` */
+            /** @description `membership.already_member`, `membership.number_taken` */
             409: {
                 headers: {
                     [name: string]: unknown;

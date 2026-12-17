@@ -27,7 +27,8 @@ pub struct StatusRule {
     pub start_anchor: Option<String>,
     #[serde(default)]
     pub start_offset: Offset,
-    /// Assente = senza fine.
+    /// Come `start_anchor`; assente = senza fine. Il giorno di fine è compreso: «per 3 mesi
+    /// dall'ammissione» è `admission` con 3 mesi e −1 giorno.
     pub end_anchor: Option<String>,
     #[serde(default)]
     pub end_offset: Offset,

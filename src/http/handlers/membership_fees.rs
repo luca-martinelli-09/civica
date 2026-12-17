@@ -1,6 +1,7 @@
 //! La quota associativa pagata dalla scheda del socio: periodo, addebito, incasso e ricevuta.
 
 use crate::http::Valid;
+use crate::sql::Fetch as _;
 use chrono::{Datelike, NaiveDate};
 use laravel::http::Created;
 use laravel::model::{create, update};
@@ -43,6 +44,9 @@ pub struct FeeSaved {
     pub period: Option<Period>,
     pub payment_id: Option<Uuid>,
     pub receipt: Option<crate::actions::receipts::Receipt>,
+    /// Avvisi che non fermano la registrazione: `cash_account.missing` se nessun conto
+    /// dell'entità accoglie il metodo, e l'incasso non compare in nessun conto della prima nota.
+    pub warnings: Vec<String>,
 }
 
 /// La quota associativa pagata: il periodo coperto (se non c'è già), l'addebito «Quota associativa»
@@ -105,6 +109,7 @@ pub async fn store(
         period,
         payment_id: None,
         receipt: None,
+        warnings: vec![],
     };
     if paying {
         let payer = FeePayer {
@@ -140,10 +145,28 @@ pub async fn store(
                 Some(crate::actions::receipts::issue(&current.tenant, payment, &origin).await?);
         }
         saved.payment_id = payment;
+        saved.warnings = fee_warnings(entity, &f.method).await?;
     }
     let today = crate::tenancy::today().await?;
     membership::recompute(Some(id), today, "pagamento della quota").await?;
     Ok(Created(saved))
+}
+
+/// Gli avvisi di un incasso della quota: nessun conto dell'entità che accoglie il metodo.
+pub(crate) async fn fee_warnings(entity: Uuid, method: &str) -> laravel::Result<Vec<String>> {
+    // SQL: stesso confronto dei conti della prima nota (`ledger`), su `methods` in jsonb
+    let found: bool = crate::sql::query(
+        "select exists (select 1 from cash_account where legal_entity_id = $1 and methods @> jsonb_build_array($2::text))",
+    )
+    .bind(entity)
+    .bind(method)
+    .scalar_one()
+    .await?;
+    Ok(if found {
+        vec![]
+    } else {
+        vec!["cash_account.missing".into()]
+    })
 }
 
 /// Un metodo con cui si registra a mano la quota: credito e voucher passano dalla loro funzione.

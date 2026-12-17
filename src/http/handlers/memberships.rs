@@ -72,19 +72,37 @@ pub struct AdmitInput {
     pub admitted_on: laravel::time::civil::Date,
     /// Delibera del consiglio.
     pub admission_ref: Option<String>,
+    /// Numero socio da dare (es. per riprendere le tessere di prima); assente = il primo libero.
+    /// Vuole anche il permesso `structure.manage`.
+    pub member_number: Option<i32>,
 }
 
-/// Ammette un socio con il primo numero libero dell'entità. Permesso `membership.admit`.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct Admitted {
+    pub id: Uuid,
+    pub member_number: i32,
+    /// Lo stato calcolato all'ammissione.
+    pub status_code: Option<String>,
+}
+
+/// Ammette un socio con il primo numero libero dell'entità, o con `member_number`. Dà numero e
+/// stato. Permesso `membership.admit`.
 #[utoipa::path(post, path = "/memberships", tag = "members", request_body = AdmitInput,
     security(("session" = [])),
-    responses((status = 201, body = Saved),
+    responses((status = 201, body = Admitted),
               (status = 400, body = ErrorBody, description = "`membership.invalid`"),
-              (status = 409, body = ErrorBody, description = "`membership.already_member`")))]
+              (status = 409, body = ErrorBody, description = "`membership.already_member`, `membership.number_taken`")))]
 pub async fn store(
     current: CurrentAccount,
     Valid(a): Valid<AdmitInput>,
-) -> laravel::Result<Created<Saved>> {
+) -> laravel::Result<Created<Admitted>> {
     current.authorize(MembershipPolicy::admit, ()).await?;
+    if let Some(n) = a.member_number {
+        if !(1..=9_999_999).contains(&n) {
+            return Err(AppError::MembershipInvalid.into());
+        }
+        current.authorize(MembershipPolicy::manage, ()).await?;
+    }
     let admission_ref = a
         .admission_ref
         .as_deref()
@@ -109,7 +127,24 @@ pub async fn store(
         application_id: None,
     })
     .await?;
-    Ok(Created(Saved { id }))
+    let mut row = Membership::query()
+        .filter(Membership::id.eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if let Some(n) = a.member_number {
+        laravel::model::update!(row { member_number: n })
+            .await
+            .map_err(|e| match crate::sql::db_error(&e) {
+                Some(db) if db.is_unique_violation() => AppError::MemberNumberTaken,
+                _ => e.into(),
+            })?;
+    }
+    Ok(Created(Admitted {
+        id,
+        member_number: row.member_number,
+        status_code: row.status_code,
+    }))
 }
 
 #[derive(Serialize, utoipa::ToSchema)]

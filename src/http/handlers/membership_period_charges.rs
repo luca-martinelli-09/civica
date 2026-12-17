@@ -10,7 +10,9 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::http::handlers::membership_fees::{FeePay, FeePayer, FeeSaved, fee_charge, fee_method};
+use crate::http::handlers::membership_fees::{
+    FeePay, FeePayer, FeeSaved, fee_charge, fee_method, fee_warnings,
+};
 use crate::http::handlers::membership_periods::locked;
 use crate::http::handlers::memberships::Period;
 use crate::models::MembershipPolicy;
@@ -157,6 +159,10 @@ pub async fn store(
         period: Some(Period::from(row)),
         payment_id: payment,
         receipt: None,
+        warnings: match pay {
+            Some((_, method)) if payment.is_some() => fee_warnings(entity, method).await?,
+            _ => vec![],
+        },
     };
     if let Some(payment) = payment
         && f.issue_receipt
