@@ -327,6 +327,19 @@ const ENTITIES: &[Entity] = &[
                 "{t}.end_reason",
             ),
             f("admissionRef", "Delibera", Text, "{t}.admission_ref"),
+            f(
+                "coveredUntil",
+                "Coperto fino al",
+                Date,
+                "(select max(x.ends_on) from membership_period x where x.membership_id = {t}.id)",
+            ),
+            // come la scheda del socio (`MEMBER_SELECT`): la regola del tipo prima di quella generale
+            f(
+                "canVote",
+                "Ha diritto di voto",
+                Bool,
+                "coalesce((select r.can_vote from membership_status_rule r where r.legal_entity_id = {t}.legal_entity_id and r.code = {t}.status_code and (r.membership_type_id is null or r.membership_type_id = {t}.membership_type_id) order by r.membership_type_id is null limit 1), false)",
+            ),
             // la data, o il solo anno per i soci di cui non si sa il giorno
             f(
                 "admission",
@@ -396,6 +409,62 @@ const ENTITIES: &[Entity] = &[
                 "Tipo di tessera",
                 "membershipTypes",
                 "{c}.id = {t}.membership_type_id",
+            ),
+            many(
+                "periods",
+                "Periodi coperti",
+                "membershipPeriods",
+                "{c}.membership_id = {t}.id",
+            ),
+        ],
+        ..BASE
+    },
+    Entity {
+        name: "membershipPeriods",
+        label: "Periodi coperti dei soci",
+        root: true,
+        table: "membership_period",
+        keep: "true",
+        permission: PERSON_READ,
+        fields: &[
+            f("startsOn", "Dal", Date, "{t}.starts_on"),
+            f("endsOn", "Al", Date, "{t}.ends_on"),
+            codes(
+                "source",
+                "Origine",
+                "{t}.source",
+                &[
+                    ("payment", "Pagamento"),
+                    ("manual", "A mano"),
+                    ("import", "Import"),
+                ],
+            ),
+            f(
+                "hasCharge",
+                "Ha l'addebito della quota",
+                Bool,
+                "({t}.charge_id is not null)",
+            ),
+            f(
+                "inEnrollment",
+                "Quota compresa in un corso",
+                Bool,
+                "({t}.enrollment_id is not null)",
+            ),
+        ],
+        navs: &[
+            one(
+                "membership",
+                "Socio",
+                "memberships",
+                "{c}.id = {t}.membership_id",
+            ),
+            one("charge", "Addebito", "charges", "{c}.id = {t}.charge_id"),
+            one(
+                "enrollment",
+                "Iscrizione",
+                "enrollments",
+                "{c}.id = {t}.enrollment_id",
             ),
         ],
         ..BASE
@@ -649,6 +718,18 @@ const ENTITIES: &[Entity] = &[
                 "({t}.list_amount_cents / 100.0)",
             ),
             f("source", "Origine", Text, "{t}.source"),
+            f(
+                "paid",
+                "Incassato",
+                Money,
+                "(coalesce((select sum(pa.amount_cents) from installment i join payment_allocation pa on pa.installment_id = i.id join payment p on p.id = pa.payment_id where i.charge_id = {t}.id and p.status = 'succeeded'), 0) / 100.0)",
+            ),
+            f(
+                "paymentId",
+                "Ultimo incasso",
+                Text,
+                "(select p.id::text from installment i join payment_allocation pa on pa.installment_id = i.id join payment p on p.id = pa.payment_id where i.charge_id = {t}.id and p.status = 'succeeded' order by p.received_on desc, p.id limit 1)",
+            ),
         ],
         navs: &[
             one(

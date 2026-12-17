@@ -605,6 +605,9 @@ async fn elenchi_e_insiemi_si_eseguono(app: laravel::Application) {
         let name = e["name"].as_str().unwrap();
         run(&format!("{name}?$select={}&$search='x'", fields.join(","))).await;
     }
+    // i soci coperti senza quota, con gli id per agire, in una sola richiesta
+    let periods = run("membershipPeriods?$select=id,membership/id,membership/coveredUntil,membership/canVote,charge/paid,charge/paymentId&$filter=hasCharge eq false").await;
+    assert_eq!(periods["headers"].as_array().unwrap().len(), 6, "{periods}");
 }
 
 /// Un'esportazione salvata col codice di un elenco diventa la richiesta che le corrisponde; chi

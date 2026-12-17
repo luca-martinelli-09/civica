@@ -52,6 +52,10 @@ async fn fields(
     custom: &[dynamic::DynamicField],
 ) -> Result<Vec<QueryField>, AppError> {
     let mut out = vec![];
+    // ogni insieme ha il suo `id` (vedi `odata::compile`)
+    if e.fields.iter().all(|f| f.name != "id") {
+        out.push(field("id", "Identificativo", Kind::Text, vec![]));
+    }
     for f in e.fields {
         let values = if f.choices.is_empty() {
             f.values

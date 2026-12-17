@@ -162,7 +162,18 @@ impl Ctx<'_> {
                 .dynamic
                 .iter()
                 .find(|f| ent.dynamic == Some(f.of) && f.name == *last)
-                .map(|f| (f.label.clone(), f.kind, f.sql.as_str(), f.values.clone())),
+                .map(|f| (f.label.clone(), f.kind, f.sql.as_str(), f.values.clone()))
+                // ogni insieme ha il suo `id`, anche dove il catalogo non lo elenca
+                .or_else(|| {
+                    (last == "id").then(|| {
+                        (
+                            "Identificativo".to_owned(),
+                            Kind::Text,
+                            "{t}.id::text",
+                            vec![],
+                        )
+                    })
+                }),
         };
         let Some((name, kind, sql, values)) = found else {
             if ent.navs.iter().any(|n| n.name == last) {
