@@ -53,6 +53,7 @@ pub mod ledger;
 pub mod lesson_checkins;
 pub mod lists;
 pub mod loans;
+pub mod mail_server;
 pub mod media;
 pub mod membership_cards;
 pub mod memberships;

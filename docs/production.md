@@ -82,7 +82,7 @@ Si aggiungono allo stesso `.env` solo se servono.
 | `APP_IMAGE` | `ghcr.io/luca-martinelli-09/civica` | immagini di un altro repository, senza `-api` e `-web` |
 | `DB_NAME` | `civica` | nome del database |
 | `DB_USER`, `DB_OWNER` | `civica`, `civica_owner` | utente dell'API (soggetto alla Row Level Security) e utente che possiede le tabelle e fa le migrazioni: due nomi diversi |
-| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `noreply@BASE_DOMAIN`, `Civica` | mittente delle email |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `noreply@BASE_DOMAIN`, `Civica` | mittente delle email; un ente può usare server e mittente suoi (Impostazioni → Server di posta) |
 | `DOMAIN_CNAME_TARGET` | `BASE_DOMAIN` | nome a cui gli enti puntano il CNAME dei loro domini propri |
 | `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET` | nessuno | accesso con Google; indirizzo di ritorno `https://BASE_DOMAIN/api/sso/callback` |
 | `SSO_MICROSOFT_CLIENT_ID`, `SSO_MICROSOFT_CLIENT_SECRET` | nessuno | accesso con Microsoft, stesso indirizzo; nell'app attivare il claim facoltativo `xms_edov` nell'id token |

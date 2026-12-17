@@ -19368,6 +19368,162 @@
         ]
       }
     },
+    "/mail-server": {
+      "get": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Da dove partono le email dell'ente. Permesso `role.manage`.",
+        "operationId": "mail_servers.show",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailServerSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Imposta server e mittente dell'ente, dopo aver provato il collegamento. Permesso `role.manage`.",
+        "operationId": "mail_servers.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailServerInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`mail_server.invalid` (con `detail`): dati non validi o server che non risponde; `contact.email_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Toglie server e mittente dell'ente: le email tornano a partire da quelli dell'installazione.\nPermesso `role.manage`.",
+        "operationId": "mail_servers.destroy",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/mail-server/tests": {
+      "post": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Manda un'email di prova a chi la chiede, al suo indirizzo di accesso. Permesso `role.manage`.",
+        "operationId": "mail_server_tests.store",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailServerTest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`mail_server.invalid` (con `detail`): il server non l'ha accettata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/me": {
       "get": {
         "tags": [
@@ -59276,6 +59432,121 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "MailServerInput": {
+        "type": "object",
+        "required": [
+          "host",
+          "port",
+          "encryption",
+          "from_address",
+          "from_name"
+        ],
+        "properties": {
+          "encryption": {
+            "type": "string",
+            "description": "`tls` (di solito porta 465), `starttls` (587) o `none` (solo senza nome utente)."
+          },
+          "from_address": {
+            "type": "string"
+          },
+          "from_name": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string",
+            "description": "Es. `smtp.esempio.it`."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assente = resta quella salvata, se server e nome utente non cambiano."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assente = il server non chiede l'accesso."
+          }
+        }
+      },
+      "MailServerSettings": {
+        "type": "object",
+        "required": [
+          "default_from"
+        ],
+        "properties": {
+          "default_from": {
+            "type": "string",
+            "description": "Il mittente dell'installazione, es. `Civica <noreply@esempio.it>`."
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MailServerView",
+                "description": "Assente = le email partono dal server dell'installazione."
+              }
+            ]
+          }
+        }
+      },
+      "MailServerTest": {
+        "type": "object",
+        "required": [
+          "recipient"
+        ],
+        "properties": {
+          "recipient": {
+            "type": "string",
+            "description": "A chi è andata: l'indirizzo con cui si accede."
+          }
+        }
+      },
+      "MailServerView": {
+        "type": "object",
+        "description": "Il server dell'ente; la password non si rilegge.",
+        "required": [
+          "host",
+          "port",
+          "encryption",
+          "from_address",
+          "from_name"
+        ],
+        "properties": {
+          "encryption": {
+            "type": "string"
+          },
+          "from_address": {
+            "type": "string"
+          },
+          "from_name": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

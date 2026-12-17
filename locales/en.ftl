@@ -420,3 +420,9 @@ operator-invite-body =
 family-signup-step-who = About you
 family-signup-step-data = Your details
 family-signup-step-consents = Consents
+
+mail-server-test-title = Test email · { $tenant }
+mail-server-test-text =
+    This is a test email from { $tenant }.
+
+    If you can read it, sending works.

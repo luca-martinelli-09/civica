@@ -2,12 +2,13 @@
 //! partono come `TenantEmail`, un mailable di Laravel.
 
 use base64::Engine as _;
-use laravel::mail::{Attachment, Mailable, Message};
+use laravel::mail::{Attachment, Mailable, Message, SentMessage};
 use uuid::Uuid;
 
 use laravel::db::{self, values};
 
 use crate::AppState;
+use crate::actions::mail_server::{self, Sender};
 use crate::error::AppError;
 use crate::messages::{SECRET_PREFIX, render};
 use crate::models::Message as Queued;
@@ -21,6 +22,8 @@ pub struct TenantEmail {
     pub unsubscribe: Option<String>,
     /// Il PDF di un documento inviato (fattura, nota di credito, preventivo).
     pub attachment: Option<Attachment>,
+    /// Server e mittente dell'ente; `None` = quelli dell'installazione.
+    pub sender: Option<Sender>,
 }
 
 /// La chiave del payload col PDF allegato, in base64: un segreto, tolto dopo l'invio.
@@ -39,6 +42,11 @@ impl Mailable for TenantEmail {
         if let Some(file) = &self.attachment {
             message = message.attach(file.clone());
         }
+        if let Some(sender) = &self.sender {
+            message = message
+                .from(sender.from.clone())
+                .with(sender.server.clone());
+        }
         if let Some(url) = &self.unsubscribe {
             message = message
                 .header("List-Unsubscribe", format!("<{url}>"))
@@ -46,6 +54,15 @@ impl Mailable for TenantEmail {
         }
         Ok(message)
     }
+}
+
+/// Manda l'email dal server dell'ente, se ne ha uno, o da quello dell'installazione.
+pub async fn deliver(recipient: &str, email: TenantEmail) -> laravel::Result<SentMessage> {
+    let mut mail = laravel::mail::to(recipient);
+    if email.sender.is_some() {
+        mail = mail.mailer(crate::smtp::TENANT_MAILER);
+    }
+    mail.send(email).await
 }
 
 /// I provider per il controllo degli incassi online, con le chiavi di ogni entità.
@@ -92,10 +109,14 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
                 subject: subject.as_str(),
             })
             .await?;
-        Ok(Some((channel, recipient, subject, text, html, payload)))
+        let state = laravel::resolve::<AppState>().await?;
+        let sender = mail_server::sender(&state).await?;
+        Ok(Some((
+            channel, recipient, subject, text, html, payload, sender,
+        )))
     })
     .await?;
-    let Some((channel, recipient, subject, text, html, payload)) = composed else {
+    let Some((channel, recipient, subject, text, html, payload, sender)) = composed else {
         return Ok(());
     };
     if channel != "email" {
@@ -122,15 +143,18 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
         ),
         None => None,
     };
-    let sent = laravel::mail::to(recipient.as_str())
-        .send(TenantEmail {
+    let sent = deliver(
+        &recipient,
+        TenantEmail {
             subject,
             text,
             html,
             unsubscribe,
             attachment,
-        })
-        .await;
+            sender,
+        },
+    )
+    .await;
     let sent = match sent {
         Ok(sent) => sent,
         Err(e) => {

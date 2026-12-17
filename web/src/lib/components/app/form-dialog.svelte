@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { clearFieldErrors, formError } from '#lib/field-errors.js';
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { reload } from '#lib/reload.js';
 	import LeaveGuard from '#lib/components/app/leave-guard.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -77,6 +77,9 @@
 			await reload();
 		} catch (e) {
 			error = formError(e, form);
+			await tick();
+			// in un modulo lungo l'errore in cima resterebbe fuori vista
+			form.querySelector('[role=alert]')?.scrollIntoView({ block: 'center' });
 		} finally {
 			pending = false;
 		}

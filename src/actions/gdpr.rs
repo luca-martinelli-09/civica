@@ -26,6 +26,7 @@ pub(crate) const SKIP_COLUMNS: &[&str] = &[
     "handoff_hash",
     "key_enc",
     "payload_enc",
+    "secret_enc",
 ];
 
 /// L'esportazione resta nel registro.

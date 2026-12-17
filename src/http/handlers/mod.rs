@@ -200,6 +200,8 @@ pub mod loan_requests;
 pub mod login_failures;
 pub mod magic_link_confirmations;
 pub mod magic_links;
+pub mod mail_server_tests;
+pub mod mail_servers;
 pub mod me;
 pub mod members;
 pub mod membership_application_decisions;

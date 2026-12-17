@@ -81,21 +81,31 @@ async fn resolve_public(url: &str) -> Result<(String, Vec<std::net::SocketAddr>)
         return Err("solo http e https".into());
     }
     let host = parsed.host_str().ok_or("indirizzo senza host")?.to_owned();
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    let addrs = public_addrs(&host, port).await?;
+    Ok((host, addrs))
+}
+
+/// Gli IP di un host scritto dall'ente (webhook, server di posta), tutti pubblici; vuoto se gli
+/// indirizzi privati sono ammessi.
+pub(crate) async fn public_addrs(
+    host: &str,
+    port: u16,
+) -> Result<Vec<std::net::SocketAddr>, String> {
     if laravel::resolve::<crate::AppState>()
         .await
         .is_ok_and(|s| s.webhook_allow_private)
     {
-        return Ok((host, vec![]));
+        return Ok(vec![]);
     }
-    let port = parsed.port_or_known_default().unwrap_or(443);
-    let addrs: Vec<_> = tokio::net::lookup_host((host.as_str(), port))
+    let addrs: Vec<_> = tokio::net::lookup_host((host, port))
         .await
         .map_err(|e| format!("host irraggiungibile: {e}"))?
         .collect();
     if addrs.is_empty() || addrs.iter().any(|a| !is_public(a.ip())) {
         return Err("indirizzo privato o locale: non si chiama".into());
     }
-    Ok((host, addrs))
+    Ok(addrs)
 }
 
 /// La firma di un corpo: `t=<secondi>,v1=<hex>`.

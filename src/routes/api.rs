@@ -50,9 +50,9 @@ use crate::http::handlers::{
     issued_document_pdfs, issued_document_previews, issued_document_signatures,
     lapsing_memberships, legal_entities, lesson_checkin_codes, list_files, list_previews, lists,
     loan_request_decisions, loan_requests, login_failures, magic_link_confirmations, magic_links,
-    me, members, membership_application_decisions, membership_application_payments,
-    membership_application_signatures, membership_applications, membership_book,
-    membership_categories, membership_fees, membership_numbers,
+    mail_server_tests, mail_servers, me, members, membership_application_decisions,
+    membership_application_payments, membership_application_signatures, membership_applications,
+    membership_book, membership_categories, membership_fees, membership_numbers,
     membership_period_charge_candidates, membership_period_charges, membership_periods,
     membership_ratifications, membership_renewals, membership_status_rules, membership_statuses,
     membership_types, memberships, merge_reversals, merges, movement_classifications,
@@ -769,6 +769,12 @@ fn routes_3() -> Api {
         .routes(routes!(webhooks::index, webhooks::store))
         .routes(routes!(webhooks::update, webhooks::destroy))
         .routes(routes!(webhook_tests::store))
+        .routes(routes!(
+            mail_servers::show,
+            mail_servers::update,
+            mail_servers::destroy
+        ))
+        .routes(routes!(mail_server_tests::store))
         .routes(routes!(sent_emails::index))
         .routes(routes!(sent_emails::show))
         .routes(routes!(sent_email_retries::store))

@@ -420,3 +420,9 @@ operator-invite-body =
 family-signup-step-who = Wer du bist
 family-signup-step-data = Deine Daten
 family-signup-step-consents = Einwilligungen
+
+mail-server-test-title = Test-E-Mail · { $tenant }
+mail-server-test-text =
+    Das ist eine Test-E-Mail von { $tenant }.
+
+    Wenn du sie liest, funktioniert der Versand.

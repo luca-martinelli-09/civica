@@ -346,6 +346,8 @@ pub enum AppError {
     NotificationInvalid(String),
     #[error("webhook non valido: {0}")]
     WebhookInvalid(String),
+    #[error("server di posta: {0}")]
+    MailServerInvalid(String),
     #[error("chiave API non valida: {0}")]
     ApiKeyInvalid(String),
     #[error("richiesta della console non valida: {0}")]
@@ -499,6 +501,7 @@ impl AppError {
             | Self::RequestInvalid(d)
             | Self::NotificationInvalid(d)
             | Self::WebhookInvalid(d)
+            | Self::MailServerInvalid(d)
             | Self::ApiKeyInvalid(d)
             | Self::ConsoleInvalid(d)
             | Self::SignupInvalid(d)
@@ -692,6 +695,7 @@ impl AppError {
             Self::RequestInvalid(_) => "request.invalid",
             Self::NotificationInvalid(_) => "notification.invalid",
             Self::WebhookInvalid(_) => "webhook.invalid",
+            Self::MailServerInvalid(_) => "mail_server.invalid",
             Self::ApiKeyInvalid(_) => "api_key.invalid",
             Self::ConsoleInvalid(_) => "console.invalid",
             Self::TenantReadOnly => "tenant.read_only",
@@ -927,6 +931,7 @@ impl AppError {
             | Self::RequestInvalid(_)
             | Self::NotificationInvalid(_)
             | Self::WebhookInvalid(_)
+            | Self::MailServerInvalid(_)
             | Self::ApiKeyInvalid(_)
             | Self::ConsoleInvalid(_)
             | Self::SignupInvalid(_)

@@ -4809,6 +4809,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mail-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Da dove partono le email dell'ente. Permesso `role.manage`. */
+        get: operations["mail_servers.show"];
+        /** Imposta server e mittente dell'ente, dopo aver provato il collegamento. Permesso `role.manage`. */
+        put: operations["mail_servers.update"];
+        post?: never;
+        /**
+         * Toglie server e mittente dell'ente: le email tornano a partire da quelli dell'installazione.
+         *     Permesso `role.manage`.
+         */
+        delete: operations["mail_servers.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail-server/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manda un'email di prova a chi la chiede, al suo indirizzo di accesso. Permesso `role.manage`. */
+        post: operations["mail_server_tests.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -16593,6 +16632,39 @@ export interface components {
         LoginRequest: {
             email: string;
             password: string;
+        };
+        MailServerInput: {
+            /** @description `tls` (di solito porta 465), `starttls` (587) o `none` (solo senza nome utente). */
+            encryption: string;
+            from_address: string;
+            from_name: string;
+            /** @description Es. `smtp.esempio.it`. */
+            host: string;
+            /** @description Assente = resta quella salvata, se server e nome utente non cambiano. */
+            password?: string | null;
+            /** Format: int32 */
+            port: number;
+            /** @description Assente = il server non chiede l'accesso. */
+            username?: string | null;
+        };
+        MailServerSettings: {
+            /** @description Il mittente dell'installazione, es. `Civica <noreply@esempio.it>`. */
+            default_from: string;
+            server?: null | components["schemas"]["MailServerView"];
+        };
+        MailServerTest: {
+            /** @description A chi è andata: l'indirizzo con cui si accede. */
+            recipient: string;
+        };
+        /** @description Il server dell'ente; la password non si rilegge. */
+        MailServerView: {
+            encryption: string;
+            from_address: string;
+            from_name: string;
+            host: string;
+            /** Format: int32 */
+            port: number;
+            username?: string | null;
         };
         Maintenance: {
             /** Format: int64 */
@@ -33828,6 +33900,132 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "mail_servers.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailServerSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "mail_servers.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailServerInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `mail_server.invalid` (con `detail`): dati non validi o server che non risponde; `contact.email_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "mail_servers.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "mail_server_tests.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailServerTest"];
+                };
+            };
+            /** @description `mail_server.invalid` (con `detail`): il server non l'ha accettata */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

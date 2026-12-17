@@ -235,6 +235,11 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 				needs: ['person.read', 'structure.manage']
 			},
 			{
+				route: '/(app)/impostazioni/server-posta',
+				label: m.mail_server_title,
+				needs: ['role.manage']
+			},
+			{
 				route: '/(app)/impostazioni/email-inviate',
 				label: m.nav_sent_emails,
 				needs: ['email_log.manage']

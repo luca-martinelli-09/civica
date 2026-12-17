@@ -76,7 +76,10 @@ pub fn configure() -> ApplicationBuilder {
                     .map_err(|e| laravel::Error::msg(e.to_string()))
             });
             app.mail()
-                .extend("smtp", async |_, _| crate::smtp::Smtp::from_env());
+                .extend("smtp", async |_, _| crate::smtp::Smtp::from_env())
+                .extend(crate::smtp::TENANT_MAILER, async |_, _| {
+                    Ok(crate::smtp::TenantSmtp)
+                });
         })
         .with_config(|config, env| {
             // La connessione predefinita è `app_user` (DATABASE_URL), soggetta alla RLS; `owner`
@@ -96,9 +99,11 @@ pub fn configure() -> ApplicationBuilder {
                 ConnectionConfig::new(env.get::<String>("OWNER_DATABASE_URL").unwrap_or_default())
                     .max_connections(2),
             );
-            config
-                .mail
-                .add_mailer("smtp", laravel::config::mail::MailerConfig::custom("smtp"));
+            for name in ["smtp", crate::smtp::TENANT_MAILER] {
+                config
+                    .mail
+                    .add_mailer(name, laravel::config::mail::MailerConfig::custom(name));
+            }
         })
 }
 

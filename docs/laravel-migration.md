@@ -1767,3 +1767,20 @@ motivo: la persona si ritrova da nome ed email, che chiunque può scrivere.
 stagione (anche senza stagione, se l'offerta non ne ha) e ha un tutore in comune o la stessa residenza: stesso
 CAP e stessa via col civico, senza badare a maiuscole, punteggiatura e «via» iniziale. Vale anche fra adulti;
 una via senza numero non basta. Il nome del campo resta, per non rompere le regole salvate.
+
+## Server di posta dell'ente (17/12/2026)
+
+- **Tabella `mail_server`** (migrazione `0123`, una riga al più per ente): server SMTP, password cifrata con
+  la chiave dell'ente e mittente. Senza riga valgono `SMTP_URL` e `MAIL_FROM_ADDRESS`. Server e mittente
+  vanno insieme: un mittente scelto dall'ente sul server dell'installazione finirebbe nello spam, o
+  spedirebbe a nome di altri.
+- **Invio**: `delivery::deliver` passa dal mailer `tenant_smtp` (`smtp::TenantSmtp`), che legge il server
+  dalle opzioni dell'email. Se il server dell'ente non risponde l'email si ritenta e poi resta fra le non
+  partite, senza ripiegare su quello dell'installazione. Le email della console non cambiano.
+- **`GET/PUT/DELETE /mail-server`, `POST /mail-server/tests`** con `role.manage`, non `structure.manage`: da
+  lì passano i link di accesso e di recupero password di tutti. Si salva solo se il collegamento riesce;
+  la password salvata non si riusa con un altro server o utente.
+- L'host lo scrive l'ente: come per i webhook gli indirizzi privati si rifiutano, salvo
+  `WEBHOOK_ALLOW_PRIVATE=1` (serve in sviluppo per provarlo con Mailpit).
+- I rimbalzi (`/webhooks/email`) arrivano solo dal fornitore dell'installazione: quelli del server
+  dell'ente tornano alla casella del mittente.

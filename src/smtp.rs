@@ -1,10 +1,16 @@
 //! Il trasporto SMTP che Laravel non ha: le email passano da lettre (Mailpit in sviluppo).
 //! Si sceglie con `MAIL_MAILER=smtp` e `SMTP_URL` (es. `smtp://localhost:1025`,
 //! `smtps://utente:password@smtp.esempio.it`); il mittente è `MAIL_FROM_ADDRESS`/`MAIL_FROM_NAME`.
+//! Un ente con il suo server (`actions::mail_server`) passa dal mailer `TENANT_MAILER`, che lo legge
+//! dall'email.
 
-use laravel::mail::{Email, SentMessage, Transport};
+use std::time::Duration;
+
+use laravel::mail::{Email, SentMessage, Transport, TransportOption};
 use lettre::message::header::{ContentType, HeaderName, HeaderValue};
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
+use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 pub struct Smtp {
@@ -19,6 +25,96 @@ impl Smtp {
             .map_err(|e| laravel::Error::msg(format!("SMTP_URL non valida: {e}")))?
             .build();
         Ok(Self { transport })
+    }
+}
+
+/// Il mailer delle email con il server dell'ente (`Server`) fra le opzioni.
+pub const TENANT_MAILER: &str = "tenant_smtp";
+
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Encryption {
+    Tls,
+    StartTls,
+    None,
+}
+
+impl Encryption {
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::Tls, Self::StartTls, Self::None]
+            .into_iter()
+            .find(|e| e.as_str() == value)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tls => "tls",
+            Self::StartTls => "starttls",
+            Self::None => "none",
+        }
+    }
+}
+
+/// Il server di un ente, con la password in chiaro: viaggia con l'email solo in memoria.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct Server {
+    pub host: String,
+    pub port: u16,
+    pub encryption: Encryption,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+impl TransportOption for Server {
+    const NAME: &'static str = "tenant_smtp.server";
+}
+
+impl Server {
+    async fn transport(&self) -> Result<AsyncSmtpTransport<Tokio1Executor>, String> {
+        // l'host lo scrive l'ente: ci si collega all'IP appena controllato, mai alla rete interna;
+        // il certificato resta quello del nome
+        let address = crate::actions::webhooks::public_addrs(&self.host, self.port)
+            .await?
+            .first()
+            .map_or_else(|| self.host.clone(), |a| a.ip().to_string());
+        let tls = || TlsParameters::new(self.host.clone()).map_err(|e| e.to_string());
+        let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(address)
+            .port(self.port)
+            .timeout(Some(Duration::from_secs(15)))
+            .tls(match self.encryption {
+                Encryption::Tls => Tls::Wrapper(tls()?),
+                Encryption::StartTls => Tls::Required(tls()?),
+                Encryption::None => Tls::None,
+            });
+        if let (Some(user), Some(password)) = (&self.username, &self.password) {
+            builder = builder.credentials(Credentials::new(user.clone(), password.clone()));
+        }
+        Ok(builder.build())
+    }
+
+    /// Prova collegamento, cifratura e accesso, senza mandare niente.
+    pub async fn check(&self) -> Result<(), String> {
+        let transport = self.transport().await?;
+        match tokio::time::timeout(Duration::from_secs(30), transport.test_connection()).await {
+            Ok(Ok(true)) => Ok(()),
+            Ok(Err(e)) => Err(e.to_string()),
+            Ok(Ok(false)) | Err(_) => Err("il server non risponde".into()),
+        }
+    }
+}
+
+/// Il trasporto delle email degli enti con un server proprio.
+pub struct TenantSmtp;
+
+impl Transport for TenantSmtp {
+    async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
+        let server = email
+            .option::<Server>()?
+            .ok_or_else(|| laravel::Error::msg("email senza il server dell'ente"))?;
+        deliver(
+            &server.transport().await.map_err(laravel::Error::msg)?,
+            email,
+        )
+        .await
     }
 }
 
@@ -70,15 +166,21 @@ pub async fn message(email: &Email) -> laravel::Result<Message> {
 
 impl Transport for Smtp {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
-        let response = self
-            .transport
-            .send(message(email).await?)
-            .await
-            .map_err(|e| laravel::Error::msg(e.to_string()))?;
-        Ok(response
-            .message()
-            .next()
-            .map(SentMessage::new)
-            .unwrap_or_default())
+        deliver(&self.transport, email).await
     }
+}
+
+async fn deliver(
+    transport: &AsyncSmtpTransport<Tokio1Executor>,
+    email: &Email,
+) -> laravel::Result<SentMessage> {
+    let response = transport
+        .send(message(email).await?)
+        .await
+        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    Ok(response
+        .message()
+        .next()
+        .map(SentMessage::new)
+        .unwrap_or_default())
 }

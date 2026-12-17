@@ -61,6 +61,7 @@ mod languages;
 mod ledger;
 mod limited_roles;
 mod limits;
+mod mail_server;
 mod mcp;
 mod media;
 mod members;
