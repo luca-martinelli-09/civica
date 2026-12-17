@@ -102,11 +102,11 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
     let before = counts(&ctx).await;
 
     // soci: tre righe buone, una con un tipo di tessera che non c'è
-    let members = "Cognome;Nome;Codice fiscale;Tipo tessera;Categoria;Data ammissione;Numero socio;Quota dal;Quota al;ID\n\
-        Rossi;Mario;RSSMRA80A01L781K;socio;ordinario;10/01/2020;12;01/01/2026;31/12/2026;S1\n\
-        Bianchi;Lia;BNCLIA05E41L781Z;Socio;allievo;15/09/2024;;;;S2\n\
-        Verdi;Ugo;;socio;;01/02/2025;;;;S3\n\
-        Neri;Ada;;vip;;01/02/2025;;;;S4\n";
+    let members = "Cognome;Nome;Codice fiscale;Tipo tessera;Categoria;Data ammissione;Numero socio;Delibera;Quota dal;Quota al;ID\n\
+        Rossi;Mario;RSSMRA80A01L781K;socio;ordinario;10/01/2020;12;Verbale 3/2020;01/01/2026;31/12/2026;S1\n\
+        Bianchi;Lia;BNCLIA05E41L781Z;Socio;allievo;15/09/2024;;;;;S2\n\
+        Verdi;Ugo;;socio;;01/02/2025;;;;;S3\n\
+        Neri;Ada;;vip;;01/02/2025;;;;;S4\n";
     let (dry_id, mapping, dry) = import(&ctx, &c, "members", members, true).await;
     assert_eq!(
         (
@@ -167,6 +167,16 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
     assert!(
         numbers.contains(&12),
         "il numero del file resta: {numbers:?}"
+    );
+    let mario = book
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["member_number"] == 12)
+        .unwrap();
+    assert_eq!(
+        mario["admission_ref"], "Verbale 3/2020",
+        "la delibera del file resta"
     );
 
     // rate aperte: Mario c'è già, Lia pure; due righe scartate con il loro importo

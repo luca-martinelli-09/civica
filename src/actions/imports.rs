@@ -72,6 +72,7 @@ impl ImportKind {
                     "admitted_on",
                     "category",
                     "member_number",
+                    "admission_ref",
                     "period_start",
                     "period_end",
                     "external_ref",
@@ -125,6 +126,7 @@ pub fn guess(kind: ImportKind, header: &str) -> Option<&'static str> {
         "numero socio" | "n socio" | "numero tessera" | "matricola" | "member number" => {
             "member_number"
         }
+        "delibera" | "delibera di ammissione" | "rif delibera" | "admission ref" => "admission_ref",
         "quota dal" | "inizio periodo" | "valida dal" | "period start" => "period_start",
         "quota al" | "fine periodo" | "valida al" | "scadenza tessera" | "period end" => {
             "period_end"
@@ -369,6 +371,7 @@ async fn member(
     let admitted = row
         .date("admitted_on")?
         .ok_or_else(|| invalid("admitted_on mancante"))?;
+    let admission_ref = row.text("admission_ref");
     let id = crate::actions::memberships::insert_membership(
         &crate::actions::memberships::NewMembership {
             legal_entity_id: legal_entity,
@@ -376,7 +379,7 @@ async fn member(
             membership_type_id: type_id,
             category: &category,
             admitted_on: admitted,
-            admission_ref: None,
+            admission_ref: admission_ref.as_deref(),
             ratified_on: Some(admitted),
             application_id: None,
         },

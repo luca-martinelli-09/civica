@@ -39,6 +39,7 @@
 		admitted_on: m.imp_field_admitted_on,
 		category: m.imp_field_category,
 		member_number: m.imp_field_member_number,
+		admission_ref: m.imp_field_admission_ref,
 		period_start: m.imp_field_period_start,
 		period_end: m.imp_field_period_end,
 		external_ref: m.imp_field_external_ref,

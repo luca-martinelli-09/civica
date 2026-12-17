@@ -2603,6 +2603,7 @@
 	"imp_field_admitted_on": "Admission date",
 	"imp_field_category": "Category",
 	"imp_field_member_number": "Member number",
+	"imp_field_admission_ref": "Admission resolution",
 	"imp_field_period_start": "Fee from",
 	"imp_field_period_end": "Fee until",
 	"imp_field_external_ref": "External reference",

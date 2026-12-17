@@ -2603,6 +2603,7 @@
 	"imp_field_admitted_on": "Aufnahmedatum",
 	"imp_field_category": "Kategorie",
 	"imp_field_member_number": "Mitgliedsnummer",
+	"imp_field_admission_ref": "Aufnahmebeschluss",
 	"imp_field_period_start": "Beitrag ab",
 	"imp_field_period_end": "Beitrag bis",
 	"imp_field_external_ref": "Externe Referenz",

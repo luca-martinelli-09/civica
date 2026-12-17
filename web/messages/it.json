@@ -2603,6 +2603,7 @@
 	"imp_field_admitted_on": "Data di ammissione",
 	"imp_field_category": "Categoria",
 	"imp_field_member_number": "Numero socio",
+	"imp_field_admission_ref": "Delibera di ammissione",
 	"imp_field_period_start": "Quota dal",
 	"imp_field_period_end": "Quota al",
 	"imp_field_external_ref": "Riferimento esterno",
