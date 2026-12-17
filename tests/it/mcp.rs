@@ -326,6 +326,78 @@ async fn mcp_con_oauth(app: laravel::Application) {
     )
     .await;
     assert_eq!(bad["isError"], true, "{bad}");
+    // un CSV com'è, col tool e con call_operation: righe e colonne, accenti e virgole compresi
+    let csv = "Cognome;Nome;Indirizzo\nRossì;Lucia;Via Roma 1, Verona\nBianchi;Ugo;Via Po 2, Sona\nVerdi;Ada;Piazza Erbe, Verona\n";
+    let upload = |r: Value| -> Value {
+        assert_eq!(r["isError"], false, "{r}");
+        serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    for r in [
+        tool(
+            &ctx,
+            &write,
+            "import_file",
+            json!({ "kind": "members", "file_name": "soci.csv", "content": csv }),
+        )
+        .await,
+        tool(
+            &ctx,
+            &write,
+            "call_operation",
+            json!({ "method": "POST", "path": "/imports",
+            "query": { "kind": "members", "file_name": "soci.csv" }, "body": csv }),
+        )
+        .await,
+    ] {
+        let u = upload(r);
+        assert_eq!(u["headers"], json!(["Cognome", "Nome", "Indirizzo"]), "{u}");
+        assert_eq!(u["rows"], 3, "{u}");
+        assert_eq!(u["sample"][0][0], "Rossì", "{u}");
+        assert_eq!(u["sample"][2][2], "Piazza Erbe, Verona", "{u}");
+    }
+    // metodo e parametri che il contratto non prevede si dicono, non si ignorano
+    let wrong = tool(
+        &ctx,
+        &write,
+        "call_operation",
+        json!({ "method": "GET", "path": format!("/memberships/{}/periods", Uuid::nil()) }),
+    )
+    .await;
+    assert!(
+        wrong["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("HTTP 405"),
+        "{wrong}"
+    );
+    let unknown = tool(
+        &ctx,
+        &write,
+        "call_operation",
+        json!({ "method": "GET", "path": "/memberships", "query": { "per_page": 100 } }),
+    )
+    .await;
+    assert_eq!(unknown["isError"], true);
+    assert!(
+        unknown["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("per_page"),
+        "{unknown}"
+    );
+    // la descrizione dà i codici d'errore, non lo schema ripetuto
+    let fees = tool(
+        &ctx,
+        &write,
+        "describe_operation",
+        json!({ "method": "POST", "path": "/memberships/{membership}/fees" }),
+    )
+    .await;
+    let fees: Value = serde_json::from_str(fees["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        fees["responses"]["409"], "`membership.period_charged`",
+        "{fees}"
+    );
     let catalog = tool(&ctx, &write, "query_catalog", json!({})).await;
     assert!(
         catalog["content"][0]["text"]
@@ -334,6 +406,16 @@ async fn mcp_con_oauth(app: laravel::Application) {
             .contains("enrollments"),
         "{catalog}"
     );
+    let members = tool(
+        &ctx,
+        &write,
+        "query_catalog",
+        json!({ "entity": "memberships" }),
+    )
+    .await;
+    let members: Value =
+        serde_json::from_str(members["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(members[0]["fields"][0]["name"], "id", "{members}");
     let ops = tool(
         &ctx,
         &write,
@@ -680,7 +762,13 @@ async fn livelli_per_area_del_consenso(app: laravel::Application) {
     assert_eq!(bad.status, StatusCode::BAD_REQUEST);
 
     // list_operations mostra solo ciò che il consenso permette
-    let ops = tool(&ctx, &token, "list_operations", json!({})).await;
+    let areas = tool(&ctx, &token, "list_operations", json!({})).await;
+    let areas: Value = serde_json::from_str(areas["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(
+        areas["areas"]["persons"].as_u64().unwrap() > 0,
+        "senza filtri solo le aree: {areas}"
+    );
+    let ops = tool(&ctx, &token, "list_operations", json!({ "query": "/" })).await;
     let ops: Vec<Value> =
         serde_json::from_str(ops["content"][0]["text"].as_str().unwrap()).unwrap();
     assert!(

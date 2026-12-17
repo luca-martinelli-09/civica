@@ -216,7 +216,23 @@ pub(crate) async fn handle(
 
 const INSTRUCTIONS: &str = "Gestionale di un'associazione (soci, iscrizioni, rate, eventi). \
 Per cose comuni ci sono tool dedicati; per il resto list_operations trova l'operazione, \
-describe_operation ne dà i parametri e call_operation la esegue con i permessi dell'account.";
+describe_operation ne dà i parametri e call_operation la esegue con i permessi dell'account.
+
+Errori: {\"error\": {\"code\", \"detail\"}}; la validazione aggiunge \"fields\" col codice di ogni campo.
+
+Ricette:
+- Ammettere un socio: POST /persons, poi POST /memberships (tipo, categoria, ammissione, delibera); \
+le quote dopo, come sotto.
+- Registrare la quota pagata: POST /memberships/{membership}/fees con paid_on, amount_cents e \
+method. Se il giorno è già coperto (un rinnovo, un import) la quota si collega a quel periodo; \
+se quel periodo ha già la sua quota la risposta è 409 membership.period_charged. Per un periodo \
+che si conosce: POST /memberships/{membership}/periods/{period}/charge.
+- Rinnovare più soci lo stesso giorno: POST /memberships/renewal; salta chi è già coperto.
+- Correggere uno stato: PUT /memberships/{membership}/status con code e reason \
+(senza code torna al calcolo automatico).
+- Importare soci o persone da un file: import_file carica il file e propone l'abbinamento delle \
+colonne, POST /imports/{import}/runs con dry_run true dà il report, poi con dry_run false importa. \
+Un import si annulla con POST /imports/{import}/reversal.";
 
 async fn authorize(
     _state: &AppState,
@@ -253,6 +269,84 @@ async fn record(
     Ok(())
 }
 
+/// Il corpo di una richiesta interna.
+enum Payload<'a> {
+    Json(&'a Value),
+    Bytes(Vec<u8>),
+}
+
+/// Il percorso del contratto (`/persons/{person}`) che corrisponde a uno con i valori.
+fn template_of(path: &str) -> Option<&'static str> {
+    let segments: Vec<&str> = path.split('/').collect();
+    let paths = SPEC["paths"].as_object()?;
+    // a parità di forma vince il percorso con meno segnaposto (`/memberships/renewal`)
+    paths
+        .keys()
+        .filter(|p| {
+            let template: Vec<&str> = p.split('/').collect();
+            template.len() == segments.len()
+                && template
+                    .iter()
+                    .zip(&segments)
+                    .all(|(t, s)| t == s || t.starts_with('{'))
+        })
+        .min_by_key(|p| p.matches('{').count())
+        .map(String::as_str)
+}
+
+/// L'operazione vuole il file così com'è (`application/octet-stream`), non JSON.
+fn wants_bytes(method: &Method, path: &str) -> bool {
+    template_of(path).is_some_and(|t| {
+        SPEC["paths"][t][method.as_str().to_lowercase()]["requestBody"]["content"]
+            .get("application/octet-stream")
+            .is_some()
+    })
+}
+
+/// Metodo e parametri della query che il contratto non prevede: chi usa l'API crederebbe attivo un
+/// filtro che il gestionale ignora.
+fn unexpected(method: &Method, path: &str, query: &Value) -> Option<String> {
+    let item = &SPEC["paths"][template_of(path)?];
+    let op = &item[method.as_str().to_lowercase()];
+    if op.is_null() {
+        let allowed: Vec<String> = item
+            .as_object()?
+            .keys()
+            .filter(|k| *k != "parameters")
+            .map(|k| k.to_uppercase())
+            .collect();
+        return Some(format!(
+            "HTTP 405: {path} ammette solo {}",
+            allowed.join(", ")
+        ));
+    }
+    let known: Vec<&str> = op["parameters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| p["in"] == "query")
+        .filter_map(|p| p["name"].as_str())
+        .collect();
+    let unknown: Vec<&str> = query
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(k, _)| k.as_str())
+        .filter(|k| !known.contains(k))
+        .collect();
+    (!unknown.is_empty()).then(|| {
+        format!(
+            "HTTP 400: parametri sconosciuti {}; ammessi: {}",
+            unknown.join(", "),
+            if known.is_empty() {
+                "nessuno".into()
+            } else {
+                known.join(", ")
+            }
+        )
+    })
+}
+
 enum Outcome {
     Done {
         text: String,
@@ -276,7 +370,7 @@ impl Ctx<'_> {
         method: Method,
         path: &str,
         query: &str,
-        body: Option<&Value>,
+        body: Option<Payload<'_>>,
     ) -> (u16, Value) {
         // le rotte di Laravel stanno sotto `/api`, i percorsi del contratto no
         let uri = if query.is_empty() {
@@ -295,9 +389,12 @@ impl Ctx<'_> {
             }
         }
         let mut req = match body {
-            Some(b) => req
+            Some(Payload::Json(b)) => req
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(b.to_string())),
+            Some(Payload::Bytes(b)) => req
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .body(Body::from(b)),
             None => req.body(Body::empty()),
         }
         .expect("richiesta interna valida");
@@ -365,6 +462,22 @@ impl Ctx<'_> {
                 .to_owned()
         };
         Ok(match name {
+            "list_operations" if text("query").is_empty() && text("tag").is_empty() => {
+                // senza filtri solo le aree: l'elenco intero pesa decine di migliaia di caratteri
+                let mut areas = std::collections::BTreeMap::<String, usize>::new();
+                for op in operations("", "", &self.grant.levels) {
+                    for tag in op["tags"].as_array().into_iter().flatten() {
+                        *areas
+                            .entry(tag.as_str().unwrap_or_default().to_owned())
+                            .or_default() += 1;
+                    }
+                }
+                Outcome::Done {
+                    text: json!({ "areas": areas, "note": "Filtra per tag o per testo (query) per avere le operazioni." }).to_string(),
+                    error: false,
+                    audit: json!({}),
+                }
+            }
             "list_operations" => {
                 let found = operations(&text("query"), &text("tag"), &self.grant.levels);
                 Outcome::Done {
@@ -382,7 +495,8 @@ impl Ctx<'_> {
                 {
                     return Err(format!("operazione sconosciuta: {method} {path}"));
                 }
-                let mut op = resolve(op, 0);
+                let mut op = compact_errors(op);
+                op = resolve(op, 0);
                 if let Some(params) = SPEC["paths"][&path].get("parameters") {
                     op["path_parameters"] = resolve(params.clone(), 0);
                 }
@@ -410,11 +524,52 @@ impl Ctx<'_> {
                 if let Some(no) = self.denied(&method, &path) {
                     return Ok(no);
                 }
-                let body = args.get("body").filter(|b| !b.is_null());
+                if let Some(text) = unexpected(&method, &path, &args["query"]) {
+                    return Ok(Outcome::Done {
+                        text,
+                        error: true,
+                        audit: json!({ "method": method.as_str(), "path": path, "status": 400 }),
+                    });
+                }
+                let body = args.get("body").filter(|b| !b.is_null()).map(|b| {
+                    // un file (es. POST /imports) va com'è: riscritto come JSON arriverebbe tra
+                    // virgolette e con gli a capo come `\n`
+                    match (b.as_str(), wants_bytes(&method, &path)) {
+                        (Some(text), true) => Payload::Bytes(text.as_bytes().to_vec()),
+                        _ => Payload::Json(b),
+                    }
+                });
                 let (status, value) = self
                     .call(method.clone(), &path, &query_string(&args["query"]), body)
                     .await;
                 done(method.as_str(), &path, status, value)
+            }
+            "import_file" => {
+                if let Some(no) = self.denied(&Method::POST, "/imports") {
+                    return Ok(no);
+                }
+                let content = args["content"].as_str().unwrap_or_default();
+                let bytes = match text("encoding").as_str() {
+                    "" | "text" => content.as_bytes().to_vec(),
+                    "base64" => {
+                        use base64::Engine as _;
+                        base64::engine::general_purpose::STANDARD
+                            .decode(content.trim())
+                            .map_err(|_| "content non è base64 valido".to_owned())?
+                    }
+                    _ => return Err("encoding: text o base64".into()),
+                };
+                let query =
+                    query_string(&json!({ "kind": text("kind"), "file_name": text("file_name") }));
+                let (status, value) = self
+                    .call(
+                        Method::POST,
+                        "/imports",
+                        &query,
+                        Some(Payload::Bytes(bytes)),
+                    )
+                    .await;
+                done("POST", "/imports", status, value)
             }
             "search_persons" => {
                 self.get("/persons", &query_string(&json!({ "q": text("q") })))
@@ -454,7 +609,31 @@ impl Ctx<'_> {
                 .await
             }
             "list_bookable_spaces" => self.get("/bookable-spaces", "").await,
-            "query_catalog" => self.get("/queries/catalog", "").await,
+            "query_catalog" => {
+                let entity = text("entity");
+                let mut out = self.get("/queries/catalog", "").await;
+                if let Outcome::Done {
+                    text, error: false, ..
+                } = &mut out
+                    && let Ok(Value::Array(sets)) = serde_json::from_str::<Value>(text)
+                {
+                    // un insieme intero; senza, solo nomi ed etichette
+                    let picked: Vec<Value> = if entity.is_empty() {
+                        sets.iter()
+                            .map(|e| json!({ "name": e["name"], "label": e["label"], "root": e["root"] }))
+                            .collect()
+                    } else {
+                        sets.into_iter()
+                            .filter(|e| e["name"] == entity.as_str())
+                            .collect()
+                    };
+                    if !entity.is_empty() && picked.is_empty() {
+                        return Err(format!("insieme sconosciuto: {entity}"));
+                    }
+                    *text = Value::Array(picked).to_string();
+                }
+                out
+            }
             "query_data" => {
                 let rows = args["rows"].as_i64().unwrap_or(200).clamp(1, 1000);
                 let query = query_string(&json!({ "q": text("q"), "rows": rows }));
@@ -564,6 +743,19 @@ fn operations(query: &str, tag: &str, levels: &Levels) -> Vec<Value> {
     found
 }
 
+/// Le risposte d'errore col solo codice (`404: not_found`): il corpo è sempre `ErrorBody`, descritto
+/// una volta nelle istruzioni del server.
+fn compact_errors(mut op: Value) -> Value {
+    if let Some(responses) = op.get_mut("responses").and_then(Value::as_object_mut) {
+        for (status, response) in responses.iter_mut() {
+            if !status.starts_with('2') {
+                *response = response["description"].clone();
+            }
+        }
+    }
+    op
+}
+
 /// Sostituisce i `$ref` agli schemi con gli schemi stessi, fino a qualche livello.
 fn resolve(value: Value, depth: usize) -> Value {
     match value {
@@ -619,8 +811,19 @@ static TOOLS: LazyLock<Value> = LazyLock::new(|| {
                 "method": { "type": "string" },
                 "path": { "type": "string", "description": "Percorso con i valori al posto dei segnaposto, senza query" },
                 "query": { "type": "object", "description": "Parametri della query" },
-                "body": { "description": "Corpo JSON della richiesta" } } },
+                "body": { "description": "Corpo JSON della richiesta; per un'operazione che vuole un file (application/octet-stream) il testo del file, che va com'è" } } },
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
+        },
+        {
+            "name": "import_file",
+            "title": "Carica un file da importare",
+            "description": "Carica un CSV o XLSX (prima riga: intestazioni) per un import e restituisce le colonne lette, le prime righe e l'abbinamento proposto. Non importa nulla: poi POST /imports/{import}/runs con dry_run true per il report, e con dry_run false per importare. Un CSV va come testo (encoding text), un XLSX in base64.",
+            "inputSchema": { "type": "object", "required": ["kind", "file_name", "content"], "properties": {
+                "kind": { "type": "string", "enum": ["members", "installments", "loans"], "description": "Soci e persone, rate o prestiti" },
+                "file_name": { "type": "string", "description": "Nome del file, es. soci.csv" },
+                "content": { "type": "string", "description": "Il contenuto del file" },
+                "encoding": { "type": "string", "enum": ["text", "base64"], "description": "text (CSV, predefinito) o base64 (XLSX)" } } },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
         },
         {
             "name": "search_persons",
@@ -653,8 +856,9 @@ static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         {
             "name": "query_catalog",
             "title": "Dati interrogabili",
-            "description": "Insiemi, campi (con tipo e codici ammessi) e collegamenti che query_data può usare, secondo i permessi dell'account. Le richieste già scritte degli elenchi del gestionale (persone, soci, iscritti, prima nota, detrazioni, RASD…) sono nel campo q di GET /lists: si usano così o si modificano.",
-            "inputSchema": { "type": "object", "properties": {} },
+            "description": "Gli insiemi che query_data può usare, secondo i permessi dell'account; con entity i campi (con tipo e codici ammessi) e i collegamenti di quell'insieme. Ogni insieme ha il campo id. Le richieste già scritte degli elenchi del gestionale (persone, soci, iscritti, prima nota, detrazioni, RASD…) sono nel campo q di GET /lists: si usano così o si modificano.",
+            "inputSchema": { "type": "object", "properties": {
+                "entity": { "type": "string", "description": "Nome dell'insieme, es. memberships; assente = solo l'elenco degli insiemi" } } },
             "annotations": read,
         },
         {
