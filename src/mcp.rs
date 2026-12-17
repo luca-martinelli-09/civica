@@ -216,7 +216,7 @@ pub(crate) async fn handle(
 
 const INSTRUCTIONS: &str = "Gestionale di un'associazione (soci, iscrizioni, rate, eventi). \
 Per cose comuni ci sono tool dedicati; per il resto list_operations trova l'operazione, \
-describe_operation ne dà i parametri e call_operation la esegue con i permessi dell'account.
+describe_operation ne dà i parametri, read_operation (GET) e write_operation (il resto) la eseguono con i permessi dell'account.
 
 Errori: {\"error\": {\"code\", \"detail\"}}; la validazione aggiunge \"fields\" col codice di ogni campo.
 
@@ -506,11 +506,19 @@ impl Ctx<'_> {
                     audit: json!({}),
                 }
             }
-            "call_operation" => {
-                let method: Method = text("method")
-                    .to_uppercase()
-                    .parse()
-                    .map_err(|_| "metodo non valido".to_owned())?;
+            // `call_operation` resta per i client configurati prima della divisione
+            "call_operation" | "read_operation" | "write_operation" => {
+                let method: Method = if name == "read_operation" {
+                    Method::GET
+                } else {
+                    text("method")
+                        .to_uppercase()
+                        .parse()
+                        .map_err(|_| "metodo non valido".to_owned())?
+                };
+                if name == "write_operation" && method == Method::GET {
+                    return Err("le letture passano da read_operation".into());
+                }
                 let path = text("path");
                 if !path.starts_with('/')
                     || path.contains(['?', '#'])
@@ -804,11 +812,20 @@ static TOOLS: LazyLock<Value> = LazyLock::new(|| {
             "annotations": read,
         },
         {
-            "name": "call_operation",
-            "title": "Esegue un'operazione",
-            "description": "Esegue un'operazione dell'API con i permessi dell'account. Le GET vogliono la lettura dell'area, le altre la scrittura.",
+            "name": "read_operation",
+            "title": "Legge con un'operazione",
+            "description": "Esegue un'operazione GET dell'API con i permessi dell'account: vuole la lettura dell'area.",
+            "inputSchema": { "type": "object", "required": ["path"], "properties": {
+                "path": { "type": "string", "description": "Percorso con i valori al posto dei segnaposto, senza query" },
+                "query": { "type": "object", "description": "Parametri della query" } } },
+            "annotations": read,
+        },
+        {
+            "name": "write_operation",
+            "title": "Scrive con un'operazione",
+            "description": "Esegue un'operazione POST, PUT, PATCH o DELETE dell'API con i permessi dell'account: vuole la scrittura dell'area.",
             "inputSchema": { "type": "object", "required": ["method", "path"], "properties": {
-                "method": { "type": "string" },
+                "method": { "type": "string", "enum": ["POST", "PUT", "PATCH", "DELETE"] },
                 "path": { "type": "string", "description": "Percorso con i valori al posto dei segnaposto, senza query" },
                 "query": { "type": "object", "description": "Parametri della query" },
                 "body": { "description": "Corpo JSON della richiesta; per un'operazione che vuole un file (application/octet-stream) il testo del file, che va com'è" } } },

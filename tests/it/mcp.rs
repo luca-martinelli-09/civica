@@ -289,7 +289,10 @@ async fn mcp_con_oauth(app: laravel::Application) {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert!(
-        names.contains(&"call_operation") && names.contains(&"search_persons"),
+        names.contains(&"read_operation")
+            && names.contains(&"write_operation")
+            && !names.contains(&"call_operation")
+            && names.contains(&"search_persons"),
         "{names:?}"
     );
     let created = tool(
@@ -355,6 +358,29 @@ async fn mcp_con_oauth(app: laravel::Application) {
         assert_eq!(u["sample"][0][0], "Rossì", "{u}");
         assert_eq!(u["sample"][2][2], "Piazza Erbe, Verona", "{u}");
     }
+    // le letture da read_operation, le scritture da write_operation
+    let read_op = tool(
+        &ctx,
+        &write,
+        "read_operation",
+        json!({ "path": "/persons", "query": { "q": "rossi" } }),
+    )
+    .await;
+    assert_eq!(read_op["isError"], false, "{read_op}");
+    let (_, _, get_write) = rpc(
+        &ctx,
+        &write,
+        "tools/call",
+        json!({ "name": "write_operation", "arguments": { "method": "GET", "path": "/persons" } }),
+    )
+    .await;
+    assert!(
+        get_write["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("read_operation"),
+        "{get_write}"
+    );
     // metodo e parametri che il contratto non prevede si dicono, non si ignorano
     let wrong = tool(
         &ctx,
