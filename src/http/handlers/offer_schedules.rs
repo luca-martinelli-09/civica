@@ -27,7 +27,7 @@ pub struct ScheduleInput {
     pub staff_person_id: Option<Uuid>,
 }
 
-/// Calendari di un'offerta. Permesso `person.read`.
+/// Calendari di un'offerta. Permesso `person.read` o `offer.read`.
 #[utoipa::path(get, path = "/offers/{offer}/schedules", tag = "register", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Schedule>)))]
 pub async fn index(
@@ -35,7 +35,7 @@ pub async fn index(
     offer: crate::models::Offer,
 ) -> laravel::Result<Json<Vec<Schedule>>> {
     let offer = offer.id;
-    current.authorize(OfferPolicy::view_any, ()).await?;
+    current.authorize(OfferPolicy::view, &offer).await?;
     let rows =
         crate::actions::data::offer_schedules::list(offer, &current.tenant.default_locale).await?;
     Ok(Json(rows))
@@ -61,7 +61,8 @@ fn rule(c: &ScheduleInput) -> Option<&str> {
     c.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty())
 }
 
-/// Aggiunge un calendario all'offerta. Permesso `offer.manage`.
+/// Aggiunge un calendario all'offerta. Permesso `offer.manage` o
+/// `assignment.write` su tutto l'ente.
 #[utoipa::path(post, path = "/offers/{offer}/schedules", tag = "register", params(("offer" = Uuid, Path)),
     request_body = ScheduleInput, security(("session" = [])),
     responses((status = 201, body = Saved),
@@ -90,7 +91,8 @@ pub async fn store(
 }
 
 /// Modifica un calendario: le occorrenze future non registrate si rifanno con i nuovi orari, fino al
-/// giorno dell'ultima che c'era; quelle passate o registrate restano. Permesso `offer.manage`.
+/// giorno dell'ultima che c'era; quelle passate o registrate restano. Permesso `offer.manage` o
+/// `assignment.write` su tutto l'ente.
 #[utoipa::path(put, path = "/offer-schedules/{offer_schedule}", tag = "register", params(("offer_schedule" = Uuid, Path)),
     request_body = ScheduleInput, security(("session" = [])),
     responses((status = 200, body = Generated),
@@ -102,7 +104,7 @@ pub async fn update(
     Valid(c): Valid<ScheduleInput>,
 ) -> laravel::Result<Json<Generated>> {
     let dtstart = check(&c)?;
-    current.authorize(OfferPolicy::manage, ()).await?;
+    current.authorize(OfferPolicy::schedule, ()).await?;
     let offer = crate::actions::data::offer_schedules::update(
         id,
         dtstart,
@@ -140,14 +142,15 @@ async fn remove_future(schedule: Uuid) -> laravel::Result<Option<chrono::DateTim
 }
 
 /// Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.
-/// Permesso `offer.manage`.
+/// Permesso `offer.manage` o
+/// `assignment.write` su tutto l'ente.
 #[utoipa::path(delete, path = "/offer-schedules/{offer_schedule}", tag = "register", params(("offer_schedule" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn destroy(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
-    current.authorize(OfferPolicy::manage, ()).await?;
+    current.authorize(OfferPolicy::schedule, ()).await?;
     remove_future(id).await?;
     let done = crate::actions::data::offer_schedules::delete(id).await?;
     if done == 0 {

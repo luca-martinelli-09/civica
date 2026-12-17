@@ -15,7 +15,7 @@ use crate::actions::register::{
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Occurrence, OccurrencePolicy, RecoveryCredit};
-use crate::permissions::{PERSON_READ, has};
+use crate::permissions::{OFFER_READ, PERSON_READ, beyond_own, has};
 use crate::support::time::to_utc;
 
 #[laravel::query]
@@ -33,7 +33,7 @@ pub struct ListQuery {
     pub mine: bool,
 }
 
-/// Occorrenze di un periodo: chi ha `person.read` le vede tutte, gli altri solo le proprie
+/// Occorrenze di un periodo: chi ha `person.read` o `offer.read` le vede tutte, gli altri solo le proprie
 /// come insegnante.
 #[utoipa::path(get, path = "/occurrences", tag = "register", params(ListQuery),
     security(("session" = [])), responses((status = 200, body = Vec<OccurrenceRow>)))]
@@ -41,7 +41,7 @@ pub async fn index(
     current: CurrentAccount,
     Query(q): Query<ListQuery>,
 ) -> laravel::Result<Json<Vec<OccurrenceRow>>> {
-    let all = has(current.id, PERSON_READ).await?;
+    let all = beyond_own(current.id, &[PERSON_READ, OFFER_READ]).await?;
     let rows = crate::actions::data::occurrences::list(
         &current.tenant.default_locale,
         to_utc(q.from),
@@ -76,8 +76,8 @@ pub struct OccurrenceDetail {
     pub recovers: Option<Uuid>,
 }
 
-/// Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`
-/// tutte.
+/// Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read` o
+/// `offer.read` tutte.
 #[utoipa::path(get, path = "/occurrences/{occurrence}", tag = "register", params(("occurrence" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = OccurrenceDetail), (status = 404, body = ErrorBody)))]
 pub async fn show(

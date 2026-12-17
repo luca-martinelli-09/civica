@@ -12,7 +12,11 @@
 	 * Chi insegna nel corso anche senza calendario: tiene le lezioni del corso, con tutti gli
 	 * iscritti fra presenti e assenti, e ne mette l'orario da sé.
 	 */
-	let { offer, teachers }: { offer: string; teachers: Schemas['Teacher'][] } = $props();
+	let {
+		offer,
+		teachers,
+		editable
+	}: { offer: string; teachers: Schemas['Teacher'][]; editable: boolean } = $props();
 
 	let picked = $state<Schemas['PersonRow'] | null>(null);
 	let error = $state<string | null>(null);
@@ -65,9 +69,11 @@
 			name={(t) => t.name}
 			label={m.teachers_title()}
 			{columns}
-			{menu}
+			menu={editable ? menu : undefined}
 			empty={{ title: m.teachers_none() }}
 		/>
-		<PersonPicker id="teacher-add" label={m.teachers_add()} bind:person={picked} />
+		{#if editable}
+			<PersonPicker id="teacher-add" teacher label={m.teachers_add()} bind:person={picked} />
+		{/if}
 	</div>
 </PageSection>

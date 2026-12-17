@@ -11,7 +11,7 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
 use crate::models::Enrollment;
-use crate::permissions::{OCCURRENCE_RECORD, has};
+use crate::permissions::{OCCURRENCE_RECORD, beyond_own};
 use crate::support::time::to_naive_datetime;
 
 #[laravel::input]
@@ -52,7 +52,7 @@ pub async fn store(
     let individual = delivery.as_deref() == Some("individual");
     let staff = match x.staff_person_id {
         Some(s) => Some(s),
-        None if !has(current.id, OCCURRENCE_RECORD).await? => Some(current.person_id),
+        None if !beyond_own(current.id, &[OCCURRENCE_RECORD]).await? => Some(current.person_id),
         None => None,
     };
     may_add(&current, offer, staff).await?;

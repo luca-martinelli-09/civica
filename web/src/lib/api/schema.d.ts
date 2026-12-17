@@ -2913,7 +2913,7 @@ export interface paths {
         };
         /**
          * Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.
-         *     Permesso `person.read`.
+         *     Permesso `person.read` o `offer.read`.
          */
         get: operations["enrollment_assignments.index"];
         put?: never;
@@ -5683,7 +5683,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Occorrenze di un periodo: chi ha `person.read` le vede tutte, gli altri solo le proprie
+         * Occorrenze di un periodo: chi ha `person.read` o `offer.read` le vede tutte, gli altri solo le proprie
          *     come insegnante.
          */
         get: operations["occurrences.index"];
@@ -5704,7 +5704,7 @@ export interface paths {
         };
         /**
          * Le occorrenze di un periodo a pagine, per ora e offerta, coi filtri del registro: chi ha
-         *     `person.read` le vede tutte, gli altri solo le proprie come insegnante.
+         *     `person.read` o `offer.read` le vede tutte, gli altri solo le proprie come insegnante.
          */
         get: operations["occurrence_pages.index"];
         put?: never;
@@ -5723,8 +5723,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`
-         *     tutte.
+         * Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read` o
+         *     `offer.read` tutte.
          */
         get: operations["occurrences.show"];
         put?: never;
@@ -5810,7 +5810,7 @@ export interface paths {
         put?: never;
         /**
          * Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla
-         *     regola. Permesso `recovery.grant`.
+         *     regola. Permesso `recovery.grant`, su una lezione che può registrare.
          */
         post: operations["recovery_grants.store"];
         delete?: never;
@@ -5829,13 +5829,15 @@ export interface paths {
         get?: never;
         /**
          * Modifica un calendario: le occorrenze future non registrate si rifanno con i nuovi orari, fino al
-         *     giorno dell'ultima che c'era; quelle passate o registrate restano. Permesso `offer.manage`.
+         *     giorno dell'ultima che c'era; quelle passate o registrate restano. Permesso `offer.manage` o
+         *     `assignment.write` su tutto l'ente.
          */
         put: operations["offer_schedules.update"];
         post?: never;
         /**
          * Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.
-         *     Permesso `offer.manage`.
+         *     Permesso `offer.manage` o
+         *     `assignment.write` su tutto l'ente.
          */
         delete: operations["offer_schedules.destroy"];
         options?: never;
@@ -5923,7 +5925,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Offerte dell'ente, non nel cestino. Permesso `person.read`. */
+        /**
+         * Offerte dell'ente, non nel cestino. Permesso `person.read` o `offer.read`; con un ruolo che arriva
+         *     solo a chi segue, quelle in cui insegna.
+         */
         get: operations["offers.index"];
         put?: never;
         /** Nuova offerta. Permesso `offer.manage`. */
@@ -5941,7 +5946,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read`. */
+        /** Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read` o `offer.read`. */
         get: operations["offers.show"];
         /** Modifica un'offerta. Permesso `offer.manage`. */
         put: operations["offers.update"];
@@ -5997,7 +6002,8 @@ export interface paths {
         };
         /**
          * Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
-         *     Permesso `person.read`.
+         *     Permesso `person.read`, o `offer.read`: senza pagamenti, città, tessera e mancanze. Con un ruolo
+         *     che arriva solo a chi segue, i soli allievi di chi guarda.
          */
         get: operations["offer_enrollments.index"];
         put?: never;
@@ -6094,7 +6100,7 @@ export interface paths {
         /**
          * Genera le occorrenze dei calendari dall'inizio dell'offerta (o da oggi). Ripetibile: quelle
          *     che ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.
-         *     Permesso `offer.manage`.
+         *     Permesso `offer.manage` o `assignment.write` su tutto l'ente.
          */
         post: operations["offer_occurrence_generations.store"];
         delete?: never;
@@ -6206,10 +6212,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Calendari di un'offerta. Permesso `person.read`. */
+        /** Calendari di un'offerta. Permesso `person.read` o `offer.read`. */
         get: operations["offer_schedules.index"];
         put?: never;
-        /** Aggiunge un calendario all'offerta. Permesso `offer.manage`. */
+        /**
+         * Aggiunge un calendario all'offerta. Permesso `offer.manage` o
+         *     `assignment.write` su tutto l'ente.
+         */
         post: operations["offer_schedules.store"];
         delete?: never;
         options?: never;
@@ -6224,11 +6233,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gli insegnanti del corso. Permesso `person.read`. */
+        /** Gli insegnanti del corso. Permesso `person.read` o `offer.read`. */
         get: operations["offer_teachers.index"];
         /**
          * Sostituisce gli insegnanti del corso: tengono le lezioni del corso (tutti gli iscritti fra
-         *     presenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`.
+         *     presenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`, o
+         *     `assignment.write` su tutto l'ente.
          */
         put: operations["offer_teachers.update"];
         post?: never;
@@ -11189,7 +11199,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`. */
+        /** Tutta la struttura dell'ente. Permesso `person.read`; l'IBAN solo con `structure.manage`. */
         get: operations["structure.show"];
         put?: never;
         post?: never;
@@ -11389,6 +11399,26 @@ export interface paths {
         };
         /** Detrazioni del catalogo della piattaforma in vigore oggi. Permesso `person.read`. */
         get: operations["tax_rules.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teachers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi può insegnare (incarico in corso, o insegna già), solo col nome: per scegliere l'insegnante
+         *     senza vedere l'anagrafica. Permesso `person.read` o `offer.read`.
+         */
+        get: operations["teaching.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16670,6 +16700,8 @@ export interface components {
             locale?: string | null;
             /** @description La nuova email di accesso chiesta e non ancora confermata dal link mandato lì. */
             pending_email?: string | null;
+            /** @description Permessi di oggi, dai ruoli: le pagine mostrano solo ciò che si può usare. */
+            permissions: string[];
             /** @description L'ente è in sola lettura per un abbonamento non pagato. */
             read_only: boolean;
             /** @description Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi). */
@@ -49243,6 +49275,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaxRule"][];
+                };
+            };
+        };
+    };
+    "teaching.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Teacher"][];
                 };
             };
         };

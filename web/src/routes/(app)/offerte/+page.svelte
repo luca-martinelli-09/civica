@@ -128,7 +128,8 @@
 			value: (o) => o.starts_on
 		}
 	];
-	const canCreate = $derived(data.types.length > 0 && data.units.length > 0);
+	const manages = $derived(data.me.permissions.includes('offer.manage'));
+	const canCreate = $derived(manages && data.types.length > 0 && data.units.length > 0);
 </script>
 
 {#snippet nameCell(o: Offer)}
@@ -159,9 +160,11 @@
 		name={o.name}
 		actions={[
 			{ label: m.row_open(), href: resolve('/(app)/offerte/[id]', { id: o.id }) },
-			{ label: m.edit(), href: resolve('/(app)/offerte/[id]/modifica', { id: o.id }) }
+			...(manages
+				? [{ label: m.edit(), href: resolve('/(app)/offerte/[id]/modifica', { id: o.id }) }]
+				: [])
 		]}
-		remove={{ run: () => api(`/offers/${o.id}`, { method: 'DELETE' }) }}
+		remove={manages ? { run: () => api(`/offers/${o.id}`, { method: 'DELETE' }) } : undefined}
 	/>
 {/snippet}
 {#snippet create()}
@@ -174,10 +177,12 @@
 <svelte:head><title>{m.offers_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.offers_title()} count={rows.length} description={m.offers_description()}>
-	<Button size="sm" href={resolve('/(app)/offerte/nuova')} disabled={!canCreate}>
-		<PlusIcon data-icon="inline-start" />
-		{m.offers_new()}
-	</Button>
+	{#if manages}
+		<Button size="sm" href={resolve('/(app)/offerte/nuova')} disabled={!canCreate}>
+			<PlusIcon data-icon="inline-start" />
+			{m.offers_new()}
+		</Button>
+	{/if}
 </PageHeader>
 
 <FilterBar {fields} />

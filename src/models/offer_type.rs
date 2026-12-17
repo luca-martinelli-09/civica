@@ -4,7 +4,7 @@ use laravel::str::Uuid;
 use serde_json::Value;
 
 use crate::auth::CurrentAccount;
-use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
+use crate::permissions::{OFFER_READ, PERSON_READ, STRUCTURE_MANAGE};
 
 /// Tipo di offerta (corso, squadra, turno, tesseramento…) con gli stati del registro e le
 /// politiche che le sue offerte ereditano.
@@ -34,7 +34,7 @@ pub struct OfferTypePolicy;
 #[policy]
 impl OfferTypePolicy {
     pub async fn view_any(account: &CurrentAccount) -> laravel::Result<Access> {
-        account.permits(PERSON_READ).await
+        account.permits_any(&[PERSON_READ, OFFER_READ]).await
     }
 
     pub async fn manage(account: &CurrentAccount) -> laravel::Result<Access> {

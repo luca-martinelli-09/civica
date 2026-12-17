@@ -3,11 +3,14 @@
 //! (`enrollment_assignments::store`, `offer_schedules::store`).
 
 use laravel::http::Json;
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::data::teaching::{TaughtCourse, TaughtPupil};
+use crate::actions::offers::Teacher;
 use crate::auth::CurrentAccount;
+use crate::models::OfferPolicy;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Teaching {
@@ -30,4 +33,13 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Teaching>> {
         pupils,
         courses,
     }))
+}
+
+/// Chi può insegnare (incarico in corso, o insegna già), solo col nome: per scegliere l'insegnante
+/// senza vedere l'anagrafica. Permesso `person.read` o `offer.read`.
+#[utoipa::path(get, path = "/teachers", tag = "register", security(("session" = [])),
+    responses((status = 200, body = Vec<Teacher>)))]
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Teacher>>> {
+    current.authorize(OfferPolicy::browse, ()).await?;
+    Ok(Json(crate::actions::data::teaching::teachers().await?))
 }

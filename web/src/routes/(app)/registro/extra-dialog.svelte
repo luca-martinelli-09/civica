@@ -3,6 +3,7 @@
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -125,7 +126,9 @@
 				/>
 			</Field.Field>
 		</div>
-		<PersonPicker id="extra-staff" label={m.schedules_staff()} bind:person={staff} />
-		<Field.FieldDescription>{m.extra_staff_hint()}</Field.FieldDescription>
+		{#if page.data.me?.permissions.includes('occurrence.record')}
+			<PersonPicker id="extra-staff" teacher label={m.schedules_staff()} bind:person={staff} />
+			<Field.FieldDescription>{m.extra_staff_hint()}</Field.FieldDescription>
+		{/if}
 	</Field.FieldGroup>
 </FormDialog>

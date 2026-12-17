@@ -4,7 +4,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import SortableList from '#lib/components/app/sortable-list.svelte';
-	import { shown } from '#lib/modules.js';
+	import { opens } from '#lib/modules.js';
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -105,24 +105,26 @@
 
 <!-- le tre cose che si fanno più spesso allo sportello -->
 <nav aria-label={m.home_quick()} class="flex flex-wrap gap-2">
-	<Button variant="outline" onclick={openSearch}>
-		<SearchIcon data-icon="inline-start" />
-		{m.home_quick_search()}
-		<kbd class="ml-1 hidden text-xs text-muted-foreground sm:inline">{searchShortcut()}</kbd>
-	</Button>
-	{#if shown('/(app)/persone', data.me.hidden_modules)}
+	{#if data.me.permissions.includes('person.read')}
+		<Button variant="outline" onclick={openSearch}>
+			<SearchIcon data-icon="inline-start" />
+			{m.home_quick_search()}
+			<kbd class="ml-1 hidden text-xs text-muted-foreground sm:inline">{searchShortcut()}</kbd>
+		</Button>
+	{/if}
+	{#if data.me.permissions.includes('person.write')}
 		<Button variant="outline" href={resolve('/(app)/persone/nuova')}>
 			<UserPlusIcon data-icon="inline-start" />
 			{m.person_new()}
 		</Button>
 	{/if}
-	{#if shown('/(app)/offerte', data.me.hidden_modules)}
+	{#if opens('/(app)/offerte', data.me) && data.me.permissions.includes('enrollment.write')}
 		<Button variant="outline" href={resolve('/(app)/offerte')}>
 			<ClipboardPenIcon data-icon="inline-start" />
 			{m.home_quick_enroll()}
 		</Button>
 	{/if}
-	{#if shown('/(app)/cassa', data.me.hidden_modules)}
+	{#if opens('/(app)/cassa', data.me)}
 		<Button variant="outline" href={resolve('/(app)/cassa')}>
 			<HandCoinsIcon data-icon="inline-start" />
 			{m.home_quick_cash()}
@@ -190,7 +192,7 @@
 			<PageSection title={m.home_widget_payments()}>
 				{#snippet description()}{m.home_payments_count({ count: pay.count })}{/snippet}
 				{#snippet action()}
-					{#if shown('/(app)/cassa', data.me.hidden_modules)}
+					{#if opens('/(app)/cassa', data.me)}
 						<Button size="sm" variant="ghost" href={resolve('/(app)/cassa')}>{m.nav_cash()}</Button>
 					{/if}
 				{/snippet}
@@ -200,7 +202,7 @@
 			<PageSection title={m.home_widget_members()}>
 				{#snippet description()}{m.home_members_hint()}{/snippet}
 				{#snippet action()}
-					{#if shown('/(app)/soci', data.me.hidden_modules)}
+					{#if opens('/(app)/soci', data.me)}
 						<Button size="sm" variant="ghost" href={resolve('/(app)/soci')}
 							>{m.nav_members()}</Button
 						>
@@ -213,9 +215,11 @@
 			<PageSection title={m.home_widget_revenue()}>
 				{#snippet description()}{m.home_revenue_hint()}{/snippet}
 				{#snippet action()}
-					<Button size="sm" variant="ghost" href={resolve('/(app)/contabilita')}
-						>{m.nav_ledger()}</Button
-					>
+					{#if opens('/(app)/contabilita', data.me)}
+						<Button size="sm" variant="ghost" href={resolve('/(app)/contabilita')}
+							>{m.nav_ledger()}</Button
+						>
+					{/if}
 				{/snippet}
 				<dl class="flex flex-wrap gap-x-8 gap-y-2">
 					{#each [[m.home_revenue_month(), home.revenue.month_cents], [m.home_revenue_year(), home.revenue.year_cents]] as const as [label, cents] (label)}

@@ -15,6 +15,8 @@
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+	// la ricerca trova persone e organizzazioni
+	const searches = $derived(data.me.permissions.includes('person.read'));
 	$effect(() => applyAccountLanguage(data.me));
 
 	// cambiando pagina il focus va al titolo, come la lettura di una pagina nuova; non quando
@@ -48,16 +50,18 @@
 				<span class="min-w-0 flex-1 truncate text-sm font-medium"
 					>{page.data.site?.name || data.me.tenant_slug}</span
 				>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={m.search_open()}
-					onclick={() => (searchDialog.open = true)}
-				>
-					<SearchIcon />
-				</Button>
+				{#if searches}
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.search_open()}
+						onclick={() => (searchDialog.open = true)}
+					>
+						<SearchIcon />
+					</Button>
+				{/if}
 			</header>
-			<GlobalSearch />
+			{#if searches}<GlobalSearch />{/if}
 		{/if}
 		<!-- un contenitore (`@container`): la barra dei moduli prende tutta la sua larghezza -->
 		<div

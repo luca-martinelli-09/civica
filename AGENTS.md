@@ -79,7 +79,7 @@ Rust 1.99 è solo nel container: `ops/cargo.sh <comando cargo>`.
 
 ## Dati
 
-Il database di sviluppo `gestionale` contiene dati reali dell'ente `banda-sona` (anche minori): mai
+Il database di sviluppo `gestionale` contiene dati reali dell'ente `bandadisona` (anche minori): mai
 usarlo per test o schermate. Prove nel browser solo sugli enti `esempio-*`.
 
 ## Convenzioni

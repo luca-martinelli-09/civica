@@ -24,12 +24,14 @@
 		offer,
 		startsOn,
 		schedules,
-		spaces
+		spaces,
+		editable
 	}: {
 		offer: string;
 		startsOn: string | null | undefined;
 		schedules: Schemas['Schedule'][];
 		spaces: Schemas['Space'][];
+		editable: boolean;
 	} = $props();
 
 	let open = $state(false);
@@ -145,14 +147,21 @@
 <PageSection bare title={m.schedules_title()}>
 	{#snippet description()}{m.schedules_description()}{/snippet}
 	{#snippet action()}
-		<Button size="sm" variant="outline" onclick={add}>
-			<PlusIcon data-icon="inline-start" />
-			{m.schedules_new()}
-		</Button>
-		<Button size="sm" variant="ghost" disabled={busy || schedules.length === 0} onclick={generate}>
-			{#if busy}<Spinner data-icon="inline-start" />{/if}
-			{m.schedules_generate()}
-		</Button>
+		{#if editable}
+			<Button size="sm" variant="outline" onclick={add}>
+				<PlusIcon data-icon="inline-start" />
+				{m.schedules_new()}
+			</Button>
+			<Button
+				size="sm"
+				variant="ghost"
+				disabled={busy || schedules.length === 0}
+				onclick={generate}
+			>
+				{#if busy}<Spinner data-icon="inline-start" />{/if}
+				{m.schedules_generate()}
+			</Button>
+		{/if}
 	{/snippet}
 	<div class="flex flex-col gap-3">
 		<DataTable
@@ -161,7 +170,7 @@
 			name={describe}
 			label={m.schedules_title()}
 			{columns}
-			{menu}
+			menu={editable ? menu : undefined}
 			empty={{ title: m.schedules_empty() }}
 		/>
 		{#if outcome}
@@ -231,6 +240,6 @@
 				bind:value={form.space}
 			/>
 		</Field.Field>
-		<PersonPicker id="schedule-staff" label={m.schedules_staff()} bind:person={staff} />
+		<PersonPicker id="schedule-staff" teacher label={m.schedules_staff()} bind:person={staff} />
 	</Field.FieldGroup>
 </FormDialog>

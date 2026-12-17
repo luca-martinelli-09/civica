@@ -68,7 +68,11 @@ export function shown(route: string, hidden: string[]) {
 	return !modules.some((mod) => hidden.includes(mod.key) && mod.routes.includes(route));
 }
 
-type Tab = { route: string; label: () => string; advanced?: boolean };
+/**
+ * `needs`: i permessi senza i quali la pagina risponde con un rifiuto o, nelle impostazioni, non si
+ * può cambiare niente. Servono tutti; `a|b` vuol dire uno dei due.
+ */
+type Tab = { route: string; label: () => string; advanced?: boolean; needs?: string[] };
 
 /**
  * Le voci del menu. Una voce con più pagine le mostra come schede in cima a ognuna; la voce porta
@@ -80,9 +84,9 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 	{
 		label: m.nav_parties,
 		tabs: [
-			{ route: '/(app)/anagrafica', label: m.nav_parties },
-			{ route: '/(app)/persone/doppioni', label: m.dup_title },
-			{ route: '/(app)/richieste', label: m.nav_requests }
+			{ route: '/(app)/anagrafica', label: m.nav_parties, needs: ['person.read'] },
+			{ route: '/(app)/persone/doppioni', label: m.dup_title, needs: ['person.merge'] },
+			{ route: '/(app)/richieste', label: m.nav_requests, needs: ['person.read'] }
 		],
 		// le schede di persone e organizzazioni e le loro pagine stanno sotto Anagrafica
 		also: ['/(app)/persone', '/(app)/organizzazioni']
@@ -90,90 +94,199 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 	{
 		label: m.nav_members,
 		tabs: [
-			{ route: '/(app)/soci', label: m.nav_members },
-			{ route: '/(app)/tessere', label: m.nav_cards },
-			{ route: '/(app)/organi', label: m.nav_governance },
-			{ route: '/(app)/rasd', label: m.nav_rasd }
+			{ route: '/(app)/soci', label: m.nav_members, needs: ['person.read'] },
+			{ route: '/(app)/tessere', label: m.nav_cards, needs: ['person.read'] },
+			{ route: '/(app)/organi', label: m.nav_governance, needs: ['person.read'] },
+			{ route: '/(app)/rasd', label: m.nav_rasd, needs: ['person.read'] }
 		]
 	},
 	{
 		label: m.nav_activities,
 		tabs: [
-			{ route: '/(app)/offerte', label: m.nav_offers },
-			{ route: '/(app)/iscritti', label: m.nav_enrolled },
-			{ route: '/(app)/gruppi', label: m.nav_groups },
-			{ route: '/(app)/registro', label: m.nav_register },
-			{ route: '/(app)/infortuni', label: m.nav_injuries }
+			{ route: '/(app)/offerte', label: m.nav_offers, needs: ['person.read|offer.read'] },
+			{ route: '/(app)/iscritti', label: m.nav_enrolled, needs: ['person.read'] },
+			{ route: '/(app)/gruppi', label: m.nav_groups, needs: ['person.read'] },
+			{
+				route: '/(app)/registro',
+				label: m.nav_register,
+				needs: ['person.read|offer.read|occurrence.record|recovery.grant']
+			},
+			{ route: '/(app)/infortuni', label: m.nav_injuries, needs: ['injury.manage'] }
 		]
 	},
 	{
 		label: m.nav_booking_office,
 		tabs: [
-			{ route: '/(app)/prenotazioni', label: m.nav_bookings },
-			{ route: '/(app)/prenotazioni/spazi', label: m.nav_bookable },
-			{ route: '/(app)/prenotazioni/tariffari', label: m.nav_price_lists },
-			{ route: '/(app)/prenotazioni/ingresso', label: m.booking_entry }
+			{ route: '/(app)/prenotazioni', label: m.nav_bookings, needs: ['payment.record'] },
+			{ route: '/(app)/prenotazioni/spazi', label: m.nav_bookable, needs: ['person.read'] },
+			{ route: '/(app)/prenotazioni/tariffari', label: m.nav_price_lists, needs: ['person.read'] },
+			{ route: '/(app)/prenotazioni/ingresso', label: m.booking_entry, needs: ['person.read'] }
 		]
 	},
-	{ label: m.nav_announcements, tabs: [{ route: '/(app)/avvisi', label: m.nav_announcements }] },
-	{ label: m.nav_inventory, tabs: [{ route: '/(app)/inventario', label: m.nav_inventory }] },
+	{
+		label: m.nav_announcements,
+		tabs: [{ route: '/(app)/avvisi', label: m.nav_announcements, needs: ['communication.send'] }]
+	},
+	{
+		label: m.nav_inventory,
+		tabs: [{ route: '/(app)/inventario', label: m.nav_inventory, needs: ['person.read'] }]
+	},
 	{
 		label: m.nav_staff,
 		tabs: [
-			{ route: '/(app)/staff', label: m.nav_staff },
-			{ route: '/(app)/tutela', label: m.nav_safeguarding }
+			{ route: '/(app)/staff', label: m.nav_staff, needs: ['person.read'] },
+			{ route: '/(app)/tutela', label: m.nav_safeguarding, needs: ['safeguarding.manage'] }
 		]
 	},
 	{
 		label: m.nav_accounting,
 		tabs: [
-			{ route: '/(app)/contabilita', label: m.nav_ledger },
-			{ route: '/(app)/contabilita/documenti', label: m.nav_documents },
-			{ route: '/(app)/contabilita/commercialista', label: m.nav_accountant },
-			{ route: '/(app)/contabilita/rendiconti', label: m.nav_statements },
-			{ route: '/(app)/scadenze', label: m.nav_due },
-			{ route: '/(app)/banca', label: m.nav_bank },
-			{ route: '/(app)/cassa', label: m.nav_cash },
-			{ route: '/(app)/pratiche', label: m.nav_practices },
-			{ route: '/(app)/incassi-sezioni', label: m.nav_section_revenue }
+			{ route: '/(app)/contabilita', label: m.nav_ledger, needs: ['person.read', 'ledger.manage'] },
+			{ route: '/(app)/contabilita/documenti', label: m.nav_documents, needs: ['person.read'] },
+			{
+				route: '/(app)/contabilita/commercialista',
+				label: m.nav_accountant,
+				needs: ['person.read', 'payment.record']
+			},
+			{
+				route: '/(app)/contabilita/rendiconti',
+				label: m.nav_statements,
+				needs: ['person.read', 'ledger.manage']
+			},
+			{ route: '/(app)/scadenze', label: m.nav_due, needs: ['person.read'] },
+			{ route: '/(app)/banca', label: m.nav_bank, needs: ['person.read', 'payment.record'] },
+			{ route: '/(app)/cassa', label: m.nav_cash, needs: ['person.read', 'payment.record'] },
+			{ route: '/(app)/pratiche', label: m.nav_practices, needs: ['practice.manage'] },
+			{
+				route: '/(app)/incassi-sezioni',
+				label: m.nav_section_revenue,
+				needs: ['person.read', 'payment.record']
+			}
 		]
 	},
 	{
 		label: m.nav_projects,
 		tabs: [
-			{ route: '/(app)/progetti', label: m.nav_projects },
+			{ route: '/(app)/progetti', label: m.nav_projects, needs: ['project.read'] },
 			{ route: '/(app)/cose-da-fare', label: m.nav_my_tasks }
 		]
 	},
-	{ label: m.nav_exports, tabs: [{ route: '/(app)/esportazioni', label: m.nav_exports }] },
+	{
+		label: m.nav_exports,
+		tabs: [{ route: '/(app)/esportazioni', label: m.nav_exports, needs: ['person.read'] }]
+	},
 	{
 		label: m.nav_settings,
 		tabs: [
-			{ route: '/(app)/impostazioni/organizzazione', label: m.nav_organization },
-			{ route: '/(app)/impostazioni/registrazione', label: m.nav_family_signup },
-			{ route: '/(app)/impostazioni/campi', label: m.nav_fields },
-			{ route: '/(app)/impostazioni/tesseramento', label: m.nav_membership },
-			{ route: '/(app)/impostazioni/regole', label: m.nav_rules },
-			{ route: '/(app)/impostazioni/modelli', label: m.nav_templates },
-			{ route: '/(app)/impostazioni/informative', label: m.nav_notices },
-			{ route: '/(app)/impostazioni/entrate', label: m.nav_revenue },
-			{ route: '/(app)/impostazioni/metodi-pagamento', label: m.pm_title },
-			{ route: '/(app)/impostazioni/ruoli', label: m.nav_roles },
-			{ route: '/(app)/impostazioni/promemoria', label: m.nav_reminders },
-			{ route: '/(app)/impostazioni/email-inviate', label: m.nav_sent_emails },
-			{ route: '/(app)/impostazioni/configurazione', label: m.nav_config, advanced: true },
-			{ route: '/(app)/impostazioni/import', label: m.nav_import, advanced: true },
-			{ route: '/(app)/impostazioni/domini', label: m.nav_domains, advanced: true },
-			{ route: '/(app)/impostazioni/widget', label: m.nav_widgets, advanced: true },
-			{ route: '/(app)/impostazioni/webhook', label: m.nav_webhooks, advanced: true },
-			{ route: '/(app)/impostazioni/api', label: m.nav_api_keys, advanced: true }
+			{
+				route: '/(app)/impostazioni/organizzazione',
+				label: m.nav_organization,
+				needs: ['person.read', 'structure.manage']
+			},
+			{
+				route: '/(app)/impostazioni/registrazione',
+				label: m.nav_family_signup,
+				needs: ['structure.manage']
+			},
+			{
+				route: '/(app)/impostazioni/campi',
+				label: m.nav_fields,
+				needs: ['person.read', 'structure.manage']
+			},
+			{
+				route: '/(app)/impostazioni/tesseramento',
+				label: m.nav_membership,
+				needs: ['person.read', 'structure.manage']
+			},
+			{
+				route: '/(app)/impostazioni/regole',
+				label: m.nav_rules,
+				needs: ['person.read', 'structure.manage']
+			},
+			{
+				route: '/(app)/impostazioni/modelli',
+				label: m.nav_templates,
+				needs: ['person.read', 'template.edit|template.code']
+			},
+			{
+				route: '/(app)/impostazioni/informative',
+				label: m.nav_notices,
+				needs: ['person.read', 'structure.manage']
+			},
+			{
+				route: '/(app)/impostazioni/entrate',
+				label: m.nav_revenue,
+				needs: ['person.read', 'structure.manage|offer.manage']
+			},
+			{
+				route: '/(app)/impostazioni/metodi-pagamento',
+				label: m.pm_title,
+				needs: ['structure.manage']
+			},
+			{ route: '/(app)/impostazioni/ruoli', label: m.nav_roles, needs: ['role.manage'] },
+			{
+				route: '/(app)/impostazioni/promemoria',
+				label: m.nav_reminders,
+				needs: ['person.read', 'structure.manage']
+			},
+			{
+				route: '/(app)/impostazioni/email-inviate',
+				label: m.nav_sent_emails,
+				needs: ['email_log.manage']
+			},
+			{
+				route: '/(app)/impostazioni/configurazione',
+				label: m.nav_config,
+				needs: ['person.read', 'config.export|config.import'],
+				advanced: true
+			},
+			{
+				route: '/(app)/impostazioni/import',
+				label: m.nav_import,
+				needs: ['data.import'],
+				advanced: true
+			},
+			{
+				route: '/(app)/impostazioni/domini',
+				label: m.nav_domains,
+				needs: ['domain.manage'],
+				advanced: true
+			},
+			{
+				route: '/(app)/impostazioni/widget',
+				label: m.nav_widgets,
+				needs: ['domain.manage'],
+				advanced: true
+			},
+			{
+				route: '/(app)/impostazioni/webhook',
+				label: m.nav_webhooks,
+				needs: ['person.read', 'webhook.manage'],
+				advanced: true
+			},
+			{
+				route: '/(app)/impostazioni/api',
+				label: m.nav_api_keys,
+				needs: ['api_key.manage'],
+				advanced: true
+			}
 		]
 	}
 ];
 
-/** Le schede visibili di una voce, con questi moduli nascosti. */
-export const visibleTabs = (tabs: Tab[], hidden: string[]) =>
-	tabs.filter((t) => shown(t.route, hidden));
+type Viewer = { hidden_modules: string[]; permissions: string[] };
+
+/** Le schede di una voce che l'utente può aprire, senza quelle dei moduli nascosti dell'ente. */
+export const visibleTabs = (tabs: Tab[], me: Viewer | undefined) =>
+	tabs.filter(
+		(t) =>
+			shown(t.route, me?.hidden_modules ?? []) &&
+			(t.needs ?? []).every((n) => n.split('|').some((p) => me?.permissions.includes(p)))
+	);
+
+/** Questa pagina del menu è fra quelle che l'utente può aprire? */
+export const opens = (route: string, me: Viewer | undefined) =>
+	sections.some((s) => visibleTabs(s.tabs, me).some((t) => t.route === route));
 
 /**
  * I gruppi del menu laterale, per la prima scheda di ogni voce; il primo è senza etichetta. Le

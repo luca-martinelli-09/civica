@@ -6,7 +6,7 @@ use laravel::time::civil::{Date, DateTime};
 use serde_json::Value;
 
 use crate::auth::CurrentAccount;
-use crate::permissions::{OCCURRENCE_RECORD, PERSON_READ, has};
+use crate::permissions::{OCCURRENCE_RECORD, OFFER_READ, PERSON_READ, beyond_own};
 
 /// Lezione del registro: dal calendario dell'offerta, da un'assegnazione, un recupero o fuori
 /// calendario. Occupa insegnante (vincolo di esclusione) e spazio.
@@ -85,13 +85,15 @@ pub struct OccurrencePolicy;
 
 #[policy]
 impl OccurrencePolicy {
-    /// L'insegnante della lezione o `person.read`; per gli altri non c'è.
+    /// L'insegnante della lezione, `person.read` o `offer.read`; per gli altri non c'è.
     pub async fn view(
         account: &CurrentAccount,
         occurrence: &Occurrence,
     ) -> laravel::Result<Access> {
         Ok(
-            if Self::records(account, occurrence).await? || has(account.id, PERSON_READ).await? {
+            if Self::records(account, occurrence).await?
+                || beyond_own(account.id, &[PERSON_READ, OFFER_READ]).await?
+            {
                 Access::allow()
             } else {
                 Access::deny_as_not_found()
@@ -113,12 +115,13 @@ impl OccurrencePolicy {
 }
 
 impl OccurrencePolicy {
-    /// Può registrare: è l'insegnante dell'occorrenza o ha `occurrence.record`.
+    /// Può registrare: è l'insegnante dell'occorrenza o ha `occurrence.record` (in un ruolo che
+    /// arriva solo a chi segue, le sue lezioni e basta).
     pub async fn records(
         account: &CurrentAccount,
         occurrence: &Occurrence,
     ) -> laravel::Result<bool> {
         Ok(occurrence.staff_person_id == Some(account.person_id)
-            || has(account.id, OCCURRENCE_RECORD).await?)
+            || beyond_own(account.id, &[OCCURRENCE_RECORD]).await?)
     }
 }

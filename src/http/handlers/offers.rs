@@ -19,17 +19,23 @@ use crate::actions::removals;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, OfferPolicy};
+use crate::permissions::{OFFER_READ, PERSON_READ, beyond_own};
 
 const STATUSES: [&str; 4] = ["draft", "published", "closed", "archived"];
 
 pub use crate::actions::data::offers::Offer;
 
-/// Offerte dell'ente, non nel cestino. Permesso `person.read`.
+/// Offerte dell'ente, non nel cestino. Permesso `person.read` o `offer.read`; con un ruolo che arriva
+/// solo a chi segue, quelle in cui insegna.
 #[utoipa::path(get, path = "/offers", tag = "offers", security(("session" = [])),
     responses((status = 200, body = Vec<Offer>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Offer>>> {
-    current.authorize(OfferPolicy::view_any, ()).await?;
-    let rows = crate::actions::data::offers::list(&current.tenant.default_locale).await?;
+    current.authorize(OfferPolicy::browse, ()).await?;
+    let mut rows = crate::actions::data::offers::list(&current.tenant.default_locale).await?;
+    if !beyond_own(current.id, &[PERSON_READ, OFFER_READ]).await? {
+        let taught = crate::actions::data::teaching::offers(current.person_id).await?;
+        rows.retain(|o| taught.contains(&o.id));
+    }
     Ok(Json(rows))
 }
 
@@ -198,7 +204,7 @@ pub struct OfferDetail {
     pub requirements: Vec<Requirement>,
 }
 
-/// Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read`.
+/// Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read` o `offer.read`.
 #[utoipa::path(get, path = "/offers/{offer}", tag = "offers", params(("offer" = Uuid, Path)), security(("session" = [])),
     responses((status = 200, body = OfferDetail), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn show(
@@ -206,7 +212,7 @@ pub async fn show(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Json<OfferDetail>> {
     let locale = &current.tenant.default_locale;
-    current.authorize(OfferPolicy::view_any, ()).await?;
+    current.authorize(OfferPolicy::view, &id).await?;
     let offer = crate::actions::data::offers::find(locale, id)
         .await?
         .ok_or(AppError::NotFound)?;

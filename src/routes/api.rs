@@ -741,6 +741,7 @@ fn routes_3() -> Api {
         .routes(routes!(offer_occurrences::store))
         .routes(routes!(offer_teachers::index, offer_teachers::update))
         .routes(routes!(teaching::show))
+        .routes(routes!(teaching::index))
         .routes(routes!(holidays::index, holidays::store))
         .routes(routes!(national_holidays::store))
         .routes(routes!(holidays::update, holidays::destroy))

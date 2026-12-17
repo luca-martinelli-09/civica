@@ -14,7 +14,8 @@ use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::seasons::{Season, all_seasons};
 use crate::http::handlers::unit_types::UnitType;
 use crate::http::handlers::units::{Unit, sections};
-use crate::models::{self, LegalEntityPolicy};
+use crate::models;
+use crate::permissions::{STRUCTURE_MANAGE, has};
 
 pub(crate) fn valid_code(code: &str) -> Result<String, AppError> {
     let code = code.trim().to_lowercase();
@@ -134,11 +135,15 @@ pub struct Structure {
     pub seasons: Vec<Season>,
 }
 
-/// Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`.
+/// Tutta la struttura dell'ente. Permesso `person.read`; l'IBAN solo con `structure.manage`.
 #[utoipa::path(get, path = "/structure", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Structure), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
-    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    // la leggono anche inventario, staff, banca, organi…: serve per scegliere entità e unità
+    current
+        .authorize(models::PersonPolicy::view_any, ())
+        .await?;
+    let manages = has(current.id, STRUCTURE_MANAGE).await?;
     let locale = &current.tenant.default_locale;
     let legal_forms = crate::actions::data::structure::legal_forms(locale).await?;
     let entities = models::LegalEntity::query()
@@ -187,7 +192,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
             stamp_duty: e.stamp_duty,
             stamp_duty_text: e.stamp_duty_text,
             credit_validity_months: e.credit_validity_months,
-            sepa_iban: e.sepa_iban,
+            sepa_iban: e.sepa_iban.filter(|_| manages),
             admits_entity_members: e.admits_entity_members,
             payment_instructions: e.payment_instructions,
         });

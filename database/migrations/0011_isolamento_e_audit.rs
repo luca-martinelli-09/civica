@@ -112,7 +112,11 @@ end $$;"#,
     sections as (select section_id from live where reach = 'section'),
     own_offers as (
         select offer_id from offer_staff where person_id = (select person_id from me)
-        union select offer_id from offer_teacher where person_id = (select person_id from me)),
+        union select offer_id from offer_teacher where person_id = (select person_id from me)
+        union select offer_id from offer_schedule where staff_person_id = (select person_id from me)
+        -- una lezione collettiva sua, anche da supplente: chi c'è, per registrarla
+        union select offer_id from occurrence where staff_person_id = (select person_id from me)
+            and assignment_id is null and enrollment_id is null),
     own_groups as (
         select standing_group_id from standing_group_membership
         where person_id = (select person_id from me) and (valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date)),
@@ -134,6 +138,8 @@ end $$;"#,
         where exists (select 1 from live where reach = 'own') and e.offer_id in (select offer_id from own_offers)
         union select e.person_id from assignment a join enrollment e on e.tenant_id = a.tenant_id and e.id = a.enrollment_id
         where exists (select 1 from live where reach = 'own') and a.staff_person_id = (select person_id from me)
+        union select e.person_id from occurrence l join enrollment e on e.tenant_id = l.tenant_id and e.id = l.enrollment_id
+        where exists (select 1 from live where reach = 'own') and l.staff_person_id = (select person_id from me)
         union select person_id from standing_group_membership
         where exists (select 1 from live where reach = 'own') and standing_group_id in (select standing_group_id from own_groups)),
     base as (

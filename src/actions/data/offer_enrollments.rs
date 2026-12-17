@@ -52,6 +52,22 @@ pub struct Enrollment {
     pub missing: Vec<String>,
 }
 
+impl Enrollment {
+    /// Per chi vede le attività ma non i dati delle persone (`offer.read`).
+    pub fn without_private(self) -> Self {
+        Self {
+            due_cents: 0,
+            paid_cents: 0,
+            open_cents: 0,
+            overdue: false,
+            member: false,
+            city: None,
+            missing: vec![],
+            ..self
+        }
+    }
+}
+
 /// Le iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
 pub async fn list(offer: Uuid, locale: &str) -> laravel::Result<Vec<Enrollment>> {
     // SQL: dovuto, insegnante e mancanze dalle sottoquery laterali, add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate

@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use serde_json::Value;
 
 use crate::auth::CurrentAccount;
-use crate::permissions::{OFFER_MANAGE, PERSON_READ};
+use crate::permissions::{OFFER_MANAGE, OFFER_READ, PERSON_READ, beyond_own};
 
 /// Offerta (corso, squadra, turno, gita, tesseramento, evento) di un'unità, con posti, lista
 /// d'attesa e finestre d'iscrizione; le politiche assenti vengono dal tipo.
@@ -66,6 +66,36 @@ pub struct OfferPolicy;
 impl OfferPolicy {
     pub async fn view_any(account: &CurrentAccount) -> laravel::Result<Access> {
         account.permits(PERSON_READ).await
+    }
+
+    /// L'elenco, l'attività e i suoi insegnanti, orari e iscritti: `person.read` o `offer.read`.
+    pub async fn browse(account: &CurrentAccount) -> laravel::Result<Access> {
+        account.permits_any(&[PERSON_READ, OFFER_READ]).await
+    }
+
+    /// Come `browse`; con un ruolo che arriva solo a chi segue, le sole attività in cui insegna.
+    pub async fn view(account: &CurrentAccount, offer: &Uuid) -> laravel::Result<Access> {
+        let access = Self::browse(account).await?;
+        if !access.allowed() || beyond_own(account.id, &[PERSON_READ, OFFER_READ]).await? {
+            return Ok(access);
+        }
+        let taught = crate::actions::data::teaching::offers(account.person_id).await?;
+        Ok(if taught.contains(offer) {
+            access
+        } else {
+            Access::deny_as_not_found()
+        })
+    }
+
+    /// Insegnanti e calendari: `offer.manage`, o `assignment.write` su tutto l'ente.
+    pub async fn schedule(account: &CurrentAccount) -> laravel::Result<Access> {
+        if account.tenant.backoffice
+            && crate::permissions::everywhere(account.id, crate::permissions::ASSIGNMENT_WRITE)
+                .await?
+        {
+            return Ok(Access::allow());
+        }
+        account.permits(OFFER_MANAGE).await
     }
 
     pub async fn manage(account: &CurrentAccount) -> laravel::Result<Access> {
