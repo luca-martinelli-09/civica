@@ -50,10 +50,18 @@
 				href={resolve('/portale')}
 				class={cn('flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1', link)}
 			>
-				<span
-					class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 font-display text-xl text-primary"
-					aria-hidden="true">{data.site.name.trim()[0]?.toUpperCase()}</span
-				>
+				{#if data.site.theme?.icon}
+					<img
+						src="/api/site/icon?v={data.site.theme.icon}"
+						alt=""
+						class="size-10 shrink-0 rounded-lg"
+					/>
+				{:else}
+					<span
+						class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 font-display text-xl text-primary"
+						aria-hidden="true">{data.site.name.trim()[0]?.toUpperCase()}</span
+					>
+				{/if}
 				<span class="line-clamp-2 text-sm leading-tight font-semibold">{data.site.name}</span>
 			</a>
 			{#if !mobile.current}<NotificationBell />{/if}

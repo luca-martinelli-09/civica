@@ -90,6 +90,8 @@
 	let toggled = $state<Record<string, boolean>>({});
 	const isOpen = (item: Item) => toggled[item.key] ?? isActive(item.routes);
 
+	/** L'icona caricata dall'ente; senza, c'è l'iniziale. */
+	const siteIcon = $derived(page.data.site?.theme?.icon);
 	const sidebar = Sidebar.useSidebar();
 	const initials = $derived(`${me.first_name[0] ?? ''}${me.last_name[0] ?? ''}`.toUpperCase());
 
@@ -182,10 +184,14 @@
 <Sidebar.Root>
 	<Sidebar.Header>
 		<div class="flex items-center gap-2.5 px-2 py-1.5">
-			<span
-				class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground uppercase"
-				aria-hidden="true">{orgName.slice(0, 1)}</span
-			>
+			{#if siteIcon}
+				<img src="/api/site/icon?v={siteIcon}" alt="" class="size-8 shrink-0 rounded-lg" />
+			{:else}
+				<span
+					class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground uppercase"
+					aria-hidden="true">{orgName.slice(0, 1)}</span
+				>
+			{/if}
 			<div class="flex min-w-0 flex-1 flex-col">
 				<span class="truncate text-[15px] leading-tight font-semibold text-primary" title={orgName}
 					>{orgName}</span
