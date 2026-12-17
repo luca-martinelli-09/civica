@@ -7,7 +7,7 @@
 # Guida: docs/production.md, «Con Cloudflare Zero Trust (tunnel)».
 
 services:
-  caddy:
+  civica:
     ports: !reset []
     volumes:
       - ./Caddyfile.cloudflare:/etc/caddy/Caddyfile:ro
@@ -15,7 +15,13 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    command: ["tunnel", "--no-autoupdate", "run"]
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?manca CLOUDFLARE_TUNNEL_TOKEN}
-    depends_on: [caddy]
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?}
+    depends_on:
+      - civica
+    networks:
+      - civica

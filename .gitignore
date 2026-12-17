@@ -5,3 +5,7 @@ web/node_modules/
 web/.svelte-kit/
 web/build/
 storage/
+# dati di una produzione avviata da qui
+ops/production/db-data/
+ops/production/caddy-data/
+ops/production/caddy-config/

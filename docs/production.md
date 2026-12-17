@@ -30,10 +30,10 @@ In [`ops/production/`](../ops/production/) c'è tutto quello che va sul server:
 
 | File | A cosa serve |
 |---|---|
-| `compose.yaml` | database, PDF (Gotenberg), migrazioni, API, worker, scheduler, pagine, Caddy |
+| `compose.yaml` | database, PDF (Gotenberg), migrazioni, API, worker, scheduler, pagine, Caddy (servizio `civica`); rete Docker `civica` |
 | `Caddyfile` | HTTPS automatico; `/api/*` all'API, il resto alle pagine |
 | `compose.cloudflare.yaml`, `Caddyfile.cloudflare` | variante dietro Cloudflare Tunnel (sotto) |
-| `db-init/00-roles.sh` | al primo avvio del database crea i ruoli `app_owner` e `app_user` |
+| `db-init/00-roles.sh` | al primo avvio del database crea i due utenti dell'applicazione |
 
 ### Prima installazione
 
@@ -55,7 +55,7 @@ EOF
 |---|---|
 | `BASE_DOMAIN` | dominio principale: console e attivazione; ogni ente sta su `<ente>.BASE_DOMAIN` |
 | `SMTP_URL` | `smtps://utente:password@host:465`, o `smtp://utente:password@host:587?tls=required` per STARTTLS |
-| `DB_PASSWORD` | password dei due ruoli dell'applicazione, solo lettere e cifre (finisce in un URL). Vale dal primo avvio: per cambiarla dopo serve anche `alter role` |
+| `DB_PASSWORD` | password dei due utenti del database, solo lettere e cifre (finisce in un URL). Vale dal primo avvio: per cambiarla dopo serve anche `alter role` |
 | `APP_KEY` | chiave di Laravel |
 | `MASTER_KEY` | cifra le chiavi degli enti. **Da conservare anche fuori dal server**: senza, i dati cifrati e i backup non si leggono più |
 
@@ -77,6 +77,8 @@ Si aggiungono allo stesso `.env` solo se servono.
 |---|---|---|
 | `APP_VERSION` | `latest` | versione delle immagini, es. `1.2.3` |
 | `APP_IMAGE` | `ghcr.io/luca-martinelli-09/civica` | immagini di un altro repository, senza `-api` e `-web` |
+| `DB_NAME` | `gestionale` | nome del database |
+| `DB_USER`, `DB_OWNER` | `app_user`, `app_owner` | utente dell'API (soggetto alla Row Level Security) e utente che possiede le tabelle e fa le migrazioni: due nomi diversi |
 | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `noreply@BASE_DOMAIN`, `Civica` | mittente delle email |
 | `DOMAIN_CNAME_TARGET` | `BASE_DOMAIN` | nome a cui gli enti puntano il CNAME dei loro domini propri |
 | `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET` | nessuno | accesso con Google; indirizzo di ritorno `https://BASE_DOMAIN/api/sso/callback` |
@@ -88,7 +90,7 @@ Si aggiungono allo stesso `.env` solo se servono.
 
 ### File su S3 o Cloudflare R2
 
-I file degli enti stanno nel volume `storage`; per tenerli in un bucket S3 o compatibile si aggiunge
+I file degli enti stanno nella cartella `storage/`; per tenerli in un bucket S3 o compatibile si aggiunge
 al `.env`:
 
 ```ini
@@ -106,17 +108,36 @@ MinIO serve anche `AWS_USE_PATH_STYLE_ENDPOINT=true`.
 - Il bucket resta **privato**: i file sono cifrati e li serve sempre l'API, mai un link diretto.
 - Un bucket per installazione: la pulizia notturna cancella i file che il suo database non conosce.
 - Su un'installazione già in uso i file non si spostano da soli: prima si copia il contenuto di
-  `app/private/` del volume `storage` nella radice del bucket (es. con `rclone`), ad app ferma.
-- I backup notturni restano nel volume `storage`, vanno copiati fuori come sotto.
+  `storage/app/private/` nella radice del bucket (es. con `rclone`), ad app ferma.
+- I backup notturni restano in `storage/backup/`, vanno copiati fuori come sotto.
+
+`DB_NAME`, `DB_USER` e `DB_OWNER` si scelgono prima del primo avvio, solo lettere minuscole, cifre e
+`_`: dopo, cambiarli nel `.env` non rinomina nulla e l'app non si collega più.
 
 Se il primo avvio del database si ferma (nei log di `db`: `00-roles.sh: Permission denied` o un
 errore di `psql`), la cartella dei dati resta inizializzata senza i ruoli e `db-init` non ripartirà
 più: correggere la causa (lo script deve essere leggibile da tutti, `chmod 755 db-init/00-roles.sh`),
-poi `docker compose down` e `docker volume rm <progetto>_db-data` (è vuoto) e ripartire.
+poi `docker compose down`, togliere la cartella `db-data/` (è ancora senza dati) e ripartire.
 
 Aggiornamento: `docker compose pull && docker compose up -d`. Il servizio `migrate` parte prima di
 API, worker e scheduler e applica le migrazioni nuove; se fallisce, gli altri non ripartono con il
 codice nuovo. Per fissare una versione, `APP_VERSION=1.2.3` in `.env`.
+
+#### Dai file della `v0.0.1`
+
+Lì i dati stavano in volumi di Docker e Caddy era il servizio `caddy`. Con i file nuovi il database
+partirebbe vuoto, quindi prima si copiano i dati (i volumi restano come copia di riserva):
+
+```bash
+docker compose down                        # ancora con i file vecchi; mai con -v
+# poi si copiano i file nuovi; <progetto> è il prefisso in `docker volume ls`
+for v in db-data storage caddy-data caddy-config; do
+  docker run --rm -v "<progetto>_$v:/from:ro" -v "$PWD/$v:/to" alpine cp -a /from/. /to/
+done
+docker compose up -d
+```
+
+Con il tunnel, anche i *public hostname* passano da `caddy:80` a `civica:80`.
 
 ### DNS e certificati
 
@@ -144,7 +165,7 @@ certificati (`Caddyfile.cloudflare`).
 1. Il dominio deve essere su Cloudflare (DNS gestito lì).
 2. Zero Trust → Networks → Tunnels → crea un tunnel di tipo `cloudflared` e copia il token in
    `CLOUDFLARE_TUNNEL_TOKEN` nel `.env`.
-3. Nel tunnel, due *public hostname* verso il servizio HTTP `caddy:80`: `BASE_DOMAIN` e
+3. Nel tunnel, due *public hostname* verso il servizio HTTP `civica:80`: `BASE_DOMAIN` e
    `*.BASE_DOMAIN`. Cloudflare crea i record DNS proxied; il certificato Universal copre un solo
    livello di sottodominio, cioè proprio `<ente>.BASE_DOMAIN`.
 4. Avvio: `docker compose -f compose.yaml -f compose.cloudflare.yaml up -d`, oppure
@@ -180,14 +201,16 @@ delle azioni annota ogni accesso fatto senza (`session.login_without_2fa`).
 
 ### Dati e backup
 
-| Volume | Contenuto |
+Sono cartelle accanto a `compose.yaml`, create al primo avvio:
+
+| Cartella | Contenuto |
 |---|---|
-| `db-data` | PostgreSQL 18 |
-| `storage` | file degli enti (`app/`, se non sono su S3) e backup notturni di ogni ente (`backup/`, `BACKUP_KEEP_DAYS` giorni) |
-| `caddy-data` | certificati |
+| `db-data/` | PostgreSQL 18. Non si copia ad app accesa: per il backup si usa `pg_dump` |
+| `storage/` | file degli enti (`app/`, se non sono su S3) e backup notturni di ogni ente (`backup/`, `BACKUP_KEEP_DAYS` giorni) |
+| `caddy-data/`, `caddy-config/` | certificati e stato di Caddy |
 
 Lo scheduler scrive i backup per ente ogni notte, ma restano sul server: vanno copiati fuori sede
-(es. `restic` o `rclone` sul volume `storage`), insieme a un `pg_dump` completo del database.
+(es. `restic` o `rclone` sulla cartella `storage/`), insieme a un `pg_dump` completo del database.
 Senza `MASTER_KEY` i dati cifrati e i backup non si leggono: va conservata fuori dal server.
 
 ## Prima dei dati reali

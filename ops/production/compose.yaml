@@ -5,21 +5,23 @@ x-app: &app
   image: ${APP_IMAGE:-ghcr.io/luca-martinelli-09/civica}-api:${APP_VERSION:-latest}
   restart: unless-stopped
   volumes:
-    - storage:/app/storage
+    - ./storage:/app/storage
+  networks:
+    - civica
   # le variabili facoltative (SSO_*, LOG_LEVEL, BACKUP_KEEP_DAYS…) passano da .env senza elencarle;
   # i valori fissi di produzione sono nell'immagine (Dockerfile)
   env_file: .env
   environment:
-    BASE_DOMAIN: ${BASE_DOMAIN:?manca BASE_DOMAIN in .env}
-    APP_KEY: ${APP_KEY:?manca APP_KEY in .env}
-    MASTER_KEY: ${MASTER_KEY:?manca MASTER_KEY in .env}
-    SMTP_URL: ${SMTP_URL:?manca SMTP_URL in .env}
+    BASE_DOMAIN: ${BASE_DOMAIN:?}
+    APP_KEY: ${APP_KEY:?}
+    MASTER_KEY: ${MASTER_KEY:?}
+    SMTP_URL: ${SMTP_URL:?}
     MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@${BASE_DOMAIN}}
     APP_URL: https://${BASE_DOMAIN}
     SSO_CALLBACK_BASE: https://${BASE_DOMAIN}
     DOMAIN_CNAME_TARGET: ${DOMAIN_CNAME_TARGET:-${BASE_DOMAIN}}
-    DATABASE_URL: postgres://app_user:${DB_PASSWORD:?manca DB_PASSWORD in .env}@db:5432/gestionale
-    OWNER_DATABASE_URL: postgres://app_owner:${DB_PASSWORD}@db:5432/gestionale
+    DATABASE_URL: postgres://${DB_USER:-app_user}:${DB_PASSWORD:?}@db:5432/${DB_NAME:-gestionale}
+    OWNER_DATABASE_URL: postgres://${DB_OWNER:-app_owner}:${DB_PASSWORD}@db:5432/${DB_NAME:-gestionale}
     PDF_SERVICE_URL: http://pdf:3000
     # l'IP del client (X-Forwarded-For) lo dichiara Caddy, da un indirizzo privato di Docker: l'API non
     # espone porte, quindi la raggiungono solo gli altri container
@@ -35,16 +37,29 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: gestionale
-      # solo al primo avvio: db-init/00-roles.sh la dà ai due ruoli dell'applicazione e la toglie a postgres
+      # nomi e password valgono solo al primo avvio; i due utenti li crea db-init/00-roles.sh
+      POSTGRES_DB: ${DB_NAME:-gestionale}
+      DB_USER: ${DB_USER:-app_user}
+      DB_OWNER: ${DB_OWNER:-app_owner}
+      # va ai due utenti, e viene tolta a postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
       - ./db-init:/docker-entrypoint-initdb.d:ro
-      - db-data:/var/lib/postgresql
+      - ./db-data:/var/lib/postgresql
+    networks:
+      - civica
     healthcheck:
       # su TCP: al primo avvio il server temporaneo di db-init ascolta solo sul socket, e le
       # migrazioni non devono partire prima che abbia creato i ruoli
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "gestionale"]
+      test:
+        - CMD
+        - pg_isready
+        - -h
+        - 127.0.0.1
+        - -U
+        - postgres
+        - -d
+        - ${DB_NAME:-gestionale}
       interval: 5s
       retries: 30
     shm_size: 256m
@@ -60,18 +75,40 @@ services:
       - --api-timeout=30s
       - --libreoffice-disable-routes=true
       - --webhook-disable=true
+    networks:
+      - civica
     mem_limit: 1g
+
+  # La cartella ./storage la crea Docker come root: qui passa all'utente dell'applicazione.
+  storage-owner:
+    image: ${APP_IMAGE:-ghcr.io/luca-martinelli-09/civica}-api:${APP_VERSION:-latest}
+    user: root
+    entrypoint:
+      - chown
+      - gestionale:gestionale
+      - /app/storage
+    healthcheck:
+      disable: true
+    network_mode: none
+    volumes:
+      - ./storage:/app/storage
 
   # Migrazioni a ogni avvio (idempotenti), prima di API, worker e scheduler.
   migrate:
     <<: *app
     restart: "no"
-    command: ["migrate", "--force", "--database", "owner"]
+    command:
+      - migrate
+      - --force
+      - --database
+      - owner
     healthcheck:
       disable: true
     depends_on:
       db:
         condition: service_healthy
+      storage-owner:
+        condition: service_completed_successfully
 
   api:
     <<: *app
@@ -85,7 +122,8 @@ services:
 
   worker:
     <<: *app
-    command: ["queue:work"]
+    command:
+      - queue:work
     healthcheck:
       disable: true
 
@@ -93,18 +131,22 @@ services:
   # Uno solo: non va scalato.
   scheduler:
     <<: *app
-    command: ["schedule:work"]
+    command:
+      - schedule:work
     healthcheck:
       disable: true
 
   web:
     image: ${APP_IMAGE:-ghcr.io/luca-martinelli-09/civica}-web:${APP_VERSION:-latest}
     restart: unless-stopped
+    networks:
+      - civica
     depends_on:
       api:
         condition: service_healthy
 
-  caddy:
+  # Caddy: HTTPS e smistamento, l'unico servizio con le porte aperte
+  civica:
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
@@ -115,12 +157,14 @@ services:
       BASE_DOMAIN: ${BASE_DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on: [api, web]
+      - ./caddy-data:/data
+      - ./caddy-config:/config
+    depends_on:
+      - api
+      - web
+    networks:
+      - civica
 
-volumes:
-  db-data:
-  storage:
-  caddy-data:
-  caddy-config:
+networks:
+  civica:
+    name: civica
