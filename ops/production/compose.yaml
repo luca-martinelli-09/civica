@@ -20,8 +20,8 @@ x-app: &app
     APP_URL: https://${BASE_DOMAIN}
     SSO_CALLBACK_BASE: https://${BASE_DOMAIN}
     DOMAIN_CNAME_TARGET: ${DOMAIN_CNAME_TARGET:-${BASE_DOMAIN}}
-    DATABASE_URL: postgres://${DB_USER:-app_user}:${DB_PASSWORD:?}@db:5432/${DB_NAME:-gestionale}
-    OWNER_DATABASE_URL: postgres://${DB_OWNER:-app_owner}:${DB_PASSWORD}@db:5432/${DB_NAME:-gestionale}
+    DATABASE_URL: postgres://${DB_USER:-app_user}:${DB_PASSWORD:?}@db:5432/${DB_NAME:-civica}
+    OWNER_DATABASE_URL: postgres://${DB_OWNER:-app_owner}:${DB_PASSWORD}@db:5432/${DB_NAME:-civica}
     PDF_SERVICE_URL: http://pdf:3000
     # l'IP del client (X-Forwarded-For) lo dichiara Caddy, da un indirizzo privato di Docker: l'API non
     # espone porte, quindi la raggiungono solo gli altri container
@@ -38,7 +38,7 @@ services:
     restart: unless-stopped
     environment:
       # nomi e password valgono solo al primo avvio; i due utenti li crea db-init/00-roles.sh
-      POSTGRES_DB: ${DB_NAME:-gestionale}
+      POSTGRES_DB: ${DB_NAME:-civica}
       DB_USER: ${DB_USER:-app_user}
       DB_OWNER: ${DB_OWNER:-app_owner}
       # va ai due utenti, e viene tolta a postgres
@@ -59,7 +59,7 @@ services:
         - -U
         - postgres
         - -d
-        - ${DB_NAME:-gestionale}
+        - ${DB_NAME:-civica}
       interval: 5s
       retries: 30
     shm_size: 256m
