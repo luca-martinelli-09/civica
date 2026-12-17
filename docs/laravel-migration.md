@@ -1738,3 +1738,11 @@ motivo: la persona si ritrova da nome ed email, che chiunque può scrivere.
   «non hai i permessi» o «non trovata», dentro il gestionale col menu (`(app)/+error.svelte`).
 - `GET /structure` si legge con `person.read` (prima `structure.manage`): la caricano inventario, staff,
   banca, organi ed esportazioni, che alla segreteria davano errore. L'IBAN resta a `structure.manage`.
+
+## «Nessuno» nei filtri (17/12/2026)
+
+- Un filtro a scelta su un valore che può mancare ha `nullable: true` (`web/src/lib/filters.ts`): fra le
+  scelte c'è «Nessuno», nell'indirizzo `nessuno`. All'API va `empty=nome,nome` coi nomi dei suoi
+  parametri (`emptyParams`); ogni elenco accetta solo i suoi (`pagination::empty_filters`), un altro è un 400.
+- Per gli articoli delle iscrizioni `empty_options=<id>`; per i campi personalizzati `custom=chiave:`.
+- Non ce l'hanno le colonne obbligatorie né gli intervalli di date e importi.

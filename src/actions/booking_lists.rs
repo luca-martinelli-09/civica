@@ -107,6 +107,9 @@ pub struct PagedQuery {
     /// Entrate col codice (o no).
     #[param(nullable)]
     pub checked_in: Option<bool>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `tag` (né la prenotazione né lo spazio ne ha).
+    #[param(nullable)]
+    pub empty: Option<String>,
     /// Cerca in persona e spazio (ogni parola).
     #[param(nullable)]
     pub q: Option<String>,
@@ -167,6 +170,7 @@ pub async fn page(locale: &str, q: &PagedQuery, page: &PageQuery) -> laravel::Re
         .as_deref()
         .map(|t| t.trim().to_lowercase())
         .filter(|t| !t.is_empty());
+    let empty = crate::pagination::empty_filters(q.empty.as_deref(), &["tag"])?;
     let (from, to) = (to_utc(q.from), to_utc(q.to));
     // SQL: la query delle prenotazioni del periodo, filtri sulle sue colonne, conteggio a finestra
     let (rows, total) = page
@@ -182,6 +186,7 @@ pub async fn page(locale: &str, q: &PagedQuery, page: &PageQuery) -> laravel::Re
            and ($8::bool is null or x.paid = $8)
            and ($9::bool is null or $9 = (x.checked_in_at is not null))
            and concat_ws(' ', x.person_name, x.space_name) ilike all($10::text[])
+           and ('tag' <> all($13::text[]) or (x.tags || x.space_tags) = '[]'::jsonb)
          order by {order}
          limit $11 offset $12",
         bookings_sql()
@@ -198,6 +203,7 @@ pub async fn page(locale: &str, q: &PagedQuery, page: &PageQuery) -> laravel::Re
     .bind(crate::actions::persons::search_words(q.q.as_deref()))
     .bind(limit)
     .bind(offset)
+    .bind(empty.clone())
         },
         |r: &Counted| r.total,
     )

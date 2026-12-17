@@ -22912,6 +22912,8 @@ export interface operations {
                 on_loan?: boolean | null;
                 /** @description Dismessi (o no). */
                 disposed?: boolean | null;
+                /** @description Filtri chiesti vuoti, coi nomi separati da virgola: `location`. */
+                empty?: string | null;
                 /** @description `code` (predefinito), `name`, `location`, `status`, `holder`; `-` davanti per l'inverso. */
                 sort?: string | null;
                 /** @description Da 1 (predefinito 1). */
@@ -24256,6 +24258,8 @@ export interface operations {
                 amount_max?: number | null;
                 /** @description Inviati (o no) per email. */
                 emailed?: boolean | null;
+                /** @description Filtri chiesti vuoti, coi nomi separati da virgola: `party_id` (senza un soggetto dell'anagrafica). */
+                empty?: string | null;
                 /** @description Cerca in numero e destinatario (ogni parola). */
                 q?: string | null;
                 /**
@@ -24611,6 +24615,8 @@ export interface operations {
                 paid?: boolean | null;
                 /** @description Entrate col codice (o no). */
                 checked_in?: boolean | null;
+                /** @description Filtri chiesti vuoti, coi nomi separati da virgola: `tag` (né la prenotazione né lo spazio ne ha). */
+                empty?: string | null;
                 /** @description Cerca in persona e spazio (ogni parola). */
                 q?: string | null;
                 /** @description `when` (predefinito), `space`, `person`, `status`; `-` davanti per l'inverso. */
@@ -25124,6 +25130,8 @@ export interface operations {
                 valid_to_to?: string | null;
                 /** @description Solo senza numero (`true`) o solo con (`false`). */
                 without_number?: boolean;
+                /** @description Filtri chiesti vuoti, coi nomi separati da virgola: `card_type`. */
+                empty?: string | null;
                 /** @description Ordine; predefinito `name` (per ente e cognome). */
                 sort?: null | ("name" | "-name" | "number" | "-number" | "type" | "-type" | "valid_to" | "-valid_to");
                 /** @description Da 1 (predefinito 1). */
@@ -28624,6 +28632,16 @@ export interface operations {
                 missing?: null | ("certificate" | "consents" | "kit" | "signature");
                 /** @description Comune di residenza (uguale, senza maiuscole). */
                 city?: string;
+                /**
+                 * @description Filtri chiesti vuoti, coi nomi separati da virgola: `season`, `offer_type`, `teacher`, `weekday`,
+                 *     `category`, `city`, `missing` (non manca niente).
+                 */
+                empty?: string | null;
+                /**
+                 * @description Opzioni (id) senza nessuna scelta, separate da virgola: solo iscrizioni dell'offerta
+                 *     dell'opzione. Un'opzione che l'ente non ha è un 400.
+                 */
+                empty_options?: string;
                 /** @description Ordine; predefinito `name`. */
                 sort?: null | ("name" | "-name" | "offer" | "-offer" | "since" | "-since" | "open" | "-open");
                 /** @description Da 1 (predefinito 1). */
@@ -33594,6 +33612,11 @@ export interface operations {
                 matched?: boolean;
                 /** @description Prima nota: incassi con (o senza) ricevuta o fattura. */
                 has_document?: boolean;
+                /**
+                 * @description Prima nota: filtri chiesti vuoti, coi nomi separati da virgola (`cash_account_id`,
+                 *     `tag_id`, `cost_center_id`, `method`, `party_id`, `category`).
+                 */
+                empty?: string;
                 from?: string;
                 to?: string;
                 year?: number;
@@ -33671,6 +33694,11 @@ export interface operations {
                 matched?: boolean;
                 /** @description Prima nota: incassi con (o senza) ricevuta o fattura. */
                 has_document?: boolean;
+                /**
+                 * @description Prima nota: filtri chiesti vuoti, coi nomi separati da virgola (`cash_account_id`,
+                 *     `tag_id`, `cost_center_id`, `method`, `party_id`, `category`).
+                 */
+                empty?: string;
                 from?: string;
                 to?: string;
                 year?: number;
@@ -33946,6 +33974,8 @@ export interface operations {
                 relation?: null | ("active" | "ended" | "all");
                 /** @description Codice dello stato. */
                 status?: string;
+                /** @description Filtri chiesti vuoti, coi nomi separati da virgola: `status` (soci senza uno stato). */
+                empty?: string;
                 /** @description Codice della categoria. */
                 category?: string;
                 /** @description Quota pagata: coperti oggi (`true`) o no (`false`). */
@@ -34406,6 +34436,8 @@ export interface operations {
                 relation?: null | ("active" | "ended" | "all");
                 /** @description Codice dello stato. */
                 status?: string;
+                /** @description Filtri chiesti vuoti, coi nomi separati da virgola: `status` (soci senza uno stato). */
+                empty?: string;
                 /** @description Codice della categoria. */
                 category?: string;
                 /** @description Quota pagata: coperti oggi (`true`) o no (`false`). */
@@ -35109,6 +35141,11 @@ export interface operations {
                 /** @description Incassi con (o senza) ricevuta o fattura. */
                 has_document?: boolean | null;
                 /**
+                 * @description Filtri chiesti vuoti, coi nomi separati da virgola: `cash_account_id`, `tag_id`, `cost_center_id`,
+                 *     `method`, `party_id`, `category`.
+                 */
+                empty?: string | null;
+                /**
                  * @description `date` (predefinito), `subject`, `description`, `account`, `amount` (in valore assoluto);
                  *     `-` davanti per l'ordine inverso.
                  */
@@ -35776,6 +35813,8 @@ export interface operations {
                 staff_person_id?: string | null;
                 /** @description Solo le registrate (o solo quelle da registrare). */
                 recorded?: boolean | null;
+                /** @description Filtri chiesti vuoti, coi nomi separati da virgola: `staff_person_id` (senza insegnante). */
+                empty?: string | null;
                 /** @description Da 1 (predefinito 1). */
                 page?: number;
                 /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
@@ -37631,7 +37670,7 @@ export interface operations {
                 group?: string | null;
                 /**
                  * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
-                 *     devono valere). Solo i campi che l'account può leggere, niente dati particolari.
+                 *     devono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.
                  */
                 custom?: string | null;
                 /** @description Inserito dal giorno (italiano), compreso. */
@@ -37644,6 +37683,12 @@ export interface operations {
                 without_email?: boolean | null;
                 /** @description Senza telefono (`false`: con il telefono). */
                 without_phone?: boolean | null;
+                /**
+                 * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
+                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi
+                 *     quattro solo sulle persone.
+                 */
+                empty?: string | null;
                 /** @description Da 1 (predefinito 1). */
                 page?: number;
                 /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
@@ -38247,7 +38292,7 @@ export interface operations {
                 group?: string | null;
                 /**
                  * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
-                 *     devono valere). Solo i campi che l'account può leggere, niente dati particolari.
+                 *     devono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.
                  */
                 custom?: string | null;
                 /** @description Inserito dal giorno (italiano), compreso. */
@@ -38260,6 +38305,12 @@ export interface operations {
                 without_email?: boolean | null;
                 /** @description Senza telefono (`false`: con il telefono). */
                 without_phone?: boolean | null;
+                /**
+                 * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
+                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi
+                 *     quattro solo sulle persone.
+                 */
+                empty?: string | null;
                 /** @description Da 1 (predefinito 1). */
                 page?: number;
                 /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
@@ -39225,7 +39276,7 @@ export interface operations {
                 group?: string | null;
                 /**
                  * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
-                 *     devono valere). Solo i campi che l'account può leggere, niente dati particolari.
+                 *     devono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.
                  */
                 custom?: string | null;
                 /** @description Inserito dal giorno (italiano), compreso. */
@@ -39238,6 +39289,12 @@ export interface operations {
                 without_email?: boolean | null;
                 /** @description Senza telefono (`false`: con il telefono). */
                 without_phone?: boolean | null;
+                /**
+                 * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
+                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi
+                 *     quattro solo sulle persone.
+                 */
+                empty?: string | null;
                 /** @description Da 1 (predefinito 1). */
                 page?: number;
                 /** @description Righe per pagina, da 1 a 200 (predefinito 25). */

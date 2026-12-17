@@ -129,6 +129,7 @@
 			label: m.lc_register_staff(),
 			icon: GraduationCapIcon,
 			kind: 'select',
+			nullable: true,
 			options: data.occurrences.teachers.map((t) => ({ value: t.id, label: t.name }))
 		},
 		{ key: 'registrata', label: m.lc_register_recorded(), icon: ClipboardCheckIcon, kind: 'bool' }

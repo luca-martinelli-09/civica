@@ -82,6 +82,9 @@ pub struct BillingDocumentQuery {
     /// Inviati (o no) per email.
     #[param(nullable)]
     pub emailed: Option<bool>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `party_id` (senza un soggetto dell'anagrafica).
+    #[param(nullable)]
+    pub empty: Option<String>,
     /// Cerca in numero e destinatario (ogni parola).
     #[param(nullable)]
     pub q: Option<String>,
@@ -156,6 +159,7 @@ pub async fn page(
     order: &str,
 ) -> laravel::Result<(Vec<BillingDocumentRow>, (i64, i64))> {
     let text = |v: &Option<String>| v.as_deref().filter(|s| !s.is_empty()).map(str::to_owned);
+    let empty = crate::pagination::empty_filters(q.empty.as_deref(), &["party_id"])?;
     // SQL: unione delle tre tabelle, contata e sommata con una finestra, ordinata da un elenco fisso
     let (rows, aggregates) = page
         .fetch(
@@ -173,6 +177,7 @@ pub async fn page(
            and ($8::bigint is null or abs(x.total_cents) <= $8)
            and ($9::bool is null or $9 = (x.emailed_at is not null))
            and concat_ws(' ', x.number, x.party_name) ilike all($10::text[])
+           and ('party_id' <> all($13::text[]) or x.party_id is null)
          order by {order}
          limit $11 offset $12"
                 ))
@@ -188,6 +193,7 @@ pub async fn page(
                 .bind(crate::actions::persons::search_words(q.q.as_deref()))
                 .bind(limit)
                 .bind(offset)
+                .bind(empty.clone())
             },
             |r: &Counted| (r.total, r.sum_cents),
         )

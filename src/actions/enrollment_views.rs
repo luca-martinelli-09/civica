@@ -10,7 +10,7 @@ use crate::actions::enrollments::{RequirementCheck, requirement_checks};
 use crate::actions::offers::Teacher;
 use crate::actions::persons::like_escape;
 use crate::models::Charge;
-use crate::pagination::PageQuery;
+use crate::pagination::{PageQuery, empty_filters};
 use crate::sql::Fetch as _;
 
 /// Quanto chiede e quanto ha incassato ogni iscrizione: le rate vive dei suoi addebiti vivi.
@@ -286,10 +286,28 @@ pub struct EnrollmentsQuery {
     pub missing: Option<MissingFilter>,
     /// Comune di residenza (uguale, senza maiuscole).
     pub city: Option<String>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `season`, `offer_type`, `teacher`, `weekday`,
+    /// `category`, `city`, `missing` (non manca niente).
+    #[param(nullable)]
+    pub empty: Option<String>,
+    /// Opzioni (id) senza nessuna scelta, separate da virgola: solo iscrizioni dell'offerta
+    /// dell'opzione. Un'opzione che l'ente non ha è un 400.
+    pub empty_options: Option<String>,
     /// Ordine; predefinito `name`.
     #[param(nullable, inline)]
     pub sort: Option<EnrollmentSort>,
 }
+
+/// I filtri di `EnrollmentsQuery` che si possono chiedere vuoti.
+const EMPTY_FILTERS: &[&str] = &[
+    "season",
+    "offer_type",
+    "teacher",
+    "weekday",
+    "category",
+    "city",
+    "missing",
+];
 
 /// Una pagina dell'elenco delle iscrizioni con i filtri dati, e il totale.
 pub async fn page(
@@ -307,9 +325,12 @@ pub async fn page(
     let no_choices = uuid_list(q.no_choices.as_deref())?;
     let addons = uuid_list(q.addons.as_deref())?;
     let no_addons = uuid_list(q.no_addons.as_deref())?;
+    let empty = empty_filters(q.empty.as_deref(), EMPTY_FILTERS)?;
+    let empty_options = uuid_list(q.empty_options.as_deref())?;
     known_options(
         &[&choices[..], &no_choices[..]].concat(),
         &[&addons[..], &no_addons[..]].concat(),
+        &empty_options,
     )
     .await?;
     // `?status=` vuoto è nessun filtro, non «nessuno stato»
@@ -388,6 +409,21 @@ pub async fn page(
                               or exists (select 1 from enrollment ad where ad.parent_enrollment_id = e.id
                                          and ad.offer_id = a.id
                                          and ad.status not in ('withdrawn', 'rejected', 'transferred')))
+           and ('season' <> all($28::text[]) or o.season_id is null)
+           and ('offer_type' <> all($28) or o.offer_type_id is null)
+           and ('teacher' <> all($28) or cardinality(t.teacher_ids) = 0)
+           and ('weekday' <> all($28) or cardinality(t.weekdays) = 0)
+           and ('category' <> all($28) or coalesce(e.participant_category, '') = '')
+           and ('city' <> all($28) or coalesce(trim(p.city), '') = '')
+           and ('missing' <> all($28) or cardinality(f.missing) = 0)
+           and not exists (select 1 from offer_option oo
+                           where oo.id = any($29::uuid[])
+                             and (oo.offer_id <> e.offer_id
+                                  or exists (select 1 from enrollment_option x
+                                             join offer_option_choice c on c.tenant_id = x.tenant_id
+                                                  and c.id = x.offer_option_choice_id
+                                             where x.enrollment_id = e.id and x.removed_at is null
+                                               and c.offer_option_id = oo.id)))
          order by {order}
          limit $7 offset $8"
     ))
@@ -418,6 +454,8 @@ pub async fn page(
     .bind(no_choices.clone())
     .bind(addons.clone())
     .bind(no_addons.clone())
+    .bind(empty.clone())
+    .bind(empty_options.clone())
         },
         |r: &Counted| r.total,
     )
@@ -438,22 +476,24 @@ fn uuid_list(raw: Option<&str>) -> laravel::Result<Vec<Uuid>> {
         .collect()
 }
 
-/// Le scelte e gli add-on dei filtri devono esistere nell'ente (la RLS nasconde gli altri).
-async fn known_options(choices: &[Uuid], addons: &[Uuid]) -> laravel::Result<()> {
-    if choices.is_empty() && addons.is_empty() {
+/// Le scelte, gli add-on e le opzioni dei filtri devono esistere nell'ente (la RLS nasconde gli altri).
+async fn known_options(choices: &[Uuid], addons: &[Uuid], options: &[Uuid]) -> laravel::Result<()> {
+    if choices.is_empty() && addons.is_empty() && options.is_empty() {
         return Ok(());
     }
     // SQL: quanti degli id chiesti ci sono, contati senza doppioni
-    let (found_c, found_a): (i64, i64) = crate::sql::query(
+    let (found_c, found_a, found_o): (i64, i64, i64) = crate::sql::query(
         "select (select count(*) from offer_option_choice where id = any($1)),
-                (select count(distinct addon_offer_id) from offer_addon where addon_offer_id = any($2))",
+                (select count(distinct addon_offer_id) from offer_addon where addon_offer_id = any($2)),
+                (select count(*) from offer_option where id = any($3))",
     )
     .bind(choices)
     .bind(addons)
+    .bind(options)
     .one()
     .await?;
     let distinct = |v: &[Uuid]| v.iter().collect::<std::collections::HashSet<_>>().len() as i64;
-    if found_c != distinct(choices) || found_a != distinct(addons) {
+    if found_c != distinct(choices) || found_a != distinct(addons) || found_o != distinct(options) {
         return Err(laravel::abort_with(
             StatusCode::BAD_REQUEST,
             "request.invalid",

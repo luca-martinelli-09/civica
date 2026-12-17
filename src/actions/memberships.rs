@@ -169,6 +169,8 @@ pub struct MemberFilters {
     pub relation: Option<MemberRelation>,
     /// Codice dello stato.
     pub status: Option<String>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `status` (soci senza uno stato).
+    pub empty: Option<String>,
     /// Codice della categoria.
     pub category: Option<String>,
     /// Quota pagata: coperti oggi (`true`) o no (`false`).
@@ -192,7 +194,7 @@ const COVERED: &str = "(select max(ends_on) from membership_period x where x.ten
 
 impl MemberFilters {
     /// Le condizioni sul socio `m` (con la persona `p` e l'ente `o`), legate da `bind` ai
-    /// parametri da `$from` a `$from + 8`.
+    /// parametri da `$from` a `$from + 9`.
     pub(crate) fn sql(from: usize) -> String {
         let n = |i: usize| from + i;
         format!(
@@ -206,7 +208,8 @@ impl MemberFilters {
              and (${f}::date is null or m.admitted_on >= ${f})
              and (${g}::date is null or m.admitted_on <= ${g})
              and (${h}::date is null or {COVERED} >= ${h})
-             and (${i}::date is null or {COVERED} <= ${i})",
+             and (${i}::date is null or {COVERED} <= ${i})
+             and (not ${j}::bool or m.status_code is null)",
             a = n(0),
             b = n(1),
             c = n(2),
@@ -216,7 +219,13 @@ impl MemberFilters {
             g = n(6),
             h = n(7),
             i = n(8),
+            j = n(9),
         )
+    }
+
+    /// Se si chiedono i soci senza uno stato (`empty=status`).
+    pub(crate) fn without_status(&self) -> laravel::Result<bool> {
+        Ok(!crate::pagination::empty_filters(self.empty.as_deref(), &["status"])?.is_empty())
     }
 
     /// I valori dei parametri di `sql`, in ordine; `relation` assente vale `default`.
@@ -224,6 +233,7 @@ impl MemberFilters {
         &self,
         query: crate::sql::Query,
         default: MemberRelation,
+        without_status: bool,
     ) -> crate::sql::Query {
         let text = |v: &Option<String>| {
             v.as_deref()
@@ -247,6 +257,7 @@ impl MemberFilters {
             .bind(day(self.admitted_to))
             .bind(day(self.covered_from))
             .bind(day(self.covered_to))
+            .bind(without_status)
     }
 }
 
@@ -276,9 +287,10 @@ pub(crate) async fn members_book_table(
         MemberFilters::sql(2)
     ))
     .bind(legal_entity_id);
+    let filters = filters.unwrap_or(&all);
+    let without_status = filters.without_status()?;
     let members: Vec<BookRow> = filters
-        .unwrap_or(&all)
-        .bind(query, MemberRelation::All)
+        .bind(query, MemberRelation::All, without_status)
         .all()
         .await?;
     let text = |v: Option<String>| v.map_or(Cell::Empty, Cell::Text);

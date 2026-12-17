@@ -134,6 +134,7 @@
 			icon: LandmarkIcon,
 			group: group.movement,
 			kind: 'select',
+			nullable: true,
 			options: data.accounts.accounts.map((a) => ({ value: a.id, label: a.name }))
 		},
 		{
@@ -142,6 +143,7 @@
 			icon: CreditCardIcon,
 			group: group.movement,
 			kind: 'select',
+			nullable: true,
 			options: Object.entries(methods).map(([value, label]) => ({ value, label: label() }))
 		},
 		...(data.categories.length
@@ -152,6 +154,7 @@
 						icon: FolderIcon,
 						group: group.classification,
 						kind: 'select' as const,
+						nullable: true,
 						options: data.categories.map((c) => ({ value: c.code, label: c.name }))
 					}
 				]
@@ -162,6 +165,7 @@
 			icon: TagIcon,
 			group: group.classification,
 			kind: 'select',
+			nullable: true,
 			options: data.tags.map((t) => ({ value: t.id, label: t.name }))
 		},
 		{
@@ -170,6 +174,7 @@
 			icon: TargetIcon,
 			group: group.classification,
 			kind: 'select' as const,
+			nullable: true,
 			options: data.centers.map((c) => ({ value: c.id, label: c.name }))
 		},
 		{
@@ -178,6 +183,7 @@
 			icon: UserIcon,
 			group: group.subject,
 			kind: 'select',
+			nullable: true,
 			options: subjects
 		},
 		{

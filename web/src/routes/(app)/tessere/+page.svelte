@@ -63,6 +63,7 @@
 			label: m.cards_type(),
 			icon: ShapesIcon,
 			kind: 'select',
+			nullable: true,
 			options: data.types.map((t) => ({ value: t, label: t }))
 		},
 		{

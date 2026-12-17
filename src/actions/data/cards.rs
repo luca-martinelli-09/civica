@@ -84,6 +84,7 @@ pub struct CardFilters<'a> {
     pub valid_to_from: Option<NaiveDate>,
     pub valid_to_to: Option<NaiveDate>,
     pub without_number: Option<bool>,
+    pub without_type: bool,
     pub sort: CardSort,
 }
 
@@ -113,7 +114,8 @@ pub async fn list(q: &CardFilters<'_>, page: &PageQuery) -> laravel::Result<(Vec
                              when 'future' then c.valid_from > (select d from today) else true end
            and ($7::date is null or c.valid_to >= $7)
            and ($8::date is null or c.valid_to <= $8)
-           and ($9::bool is null or (c.card_number is null) = $9)) x
+           and ($9::bool is null or (c.card_number is null) = $9)
+           and (not $12 or coalesce(c.card_type, '') = '')) x
          order by {order}
          limit $10 offset $11"
     ))
@@ -128,6 +130,7 @@ pub async fn list(q: &CardFilters<'_>, page: &PageQuery) -> laravel::Result<(Vec
     .bind(q.without_number)
     .bind(limit)
     .bind(offset)
+    .bind(q.without_type)
         },
         |r: &Counted| r.total,
     )

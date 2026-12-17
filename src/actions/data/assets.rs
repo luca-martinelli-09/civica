@@ -68,6 +68,7 @@ pub struct AssetFilters<'a> {
     pub section_id: Option<Uuid>,
     pub on_loan: Option<bool>,
     pub disposed: Option<bool>,
+    pub without_location: bool,
     /// `code`, `name`, `location`, `status`, `holder`; `-` davanti per l'inverso.
     pub sort: Option<&'a str>,
 }
@@ -108,6 +109,7 @@ pub async fn list(
                     and ($8::uuid is null or a.section_id = $8)
                     and ($9::bool is null or $9 = (l.id is not null))
                     and ($10::bool is null or $10 = (a.disposed_on is not null))
+                    and (not $13 or coalesce(a.location, '') = '')
          order by {order} limit $11 offset $12",
         ASSETS.replacen("select ", "select count(*) over () as total, ", 1)
     ))
@@ -123,6 +125,7 @@ pub async fn list(
     .bind(f.disposed)
     .bind(limit)
     .bind(offset)
+    .bind(f.without_location)
         },
         |r: &CountedAsset| r.total,
     )

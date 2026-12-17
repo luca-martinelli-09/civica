@@ -78,6 +78,7 @@
 			label: m.docs_recipient(),
 			icon: UserIcon,
 			kind: 'select',
+			nullable: true,
 			options: data.documents.recipients.map((r) => ({ value: r.id, label: r.name }))
 		},
 		{

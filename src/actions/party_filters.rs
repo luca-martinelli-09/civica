@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::actions::custom_fields::{FieldType, PrivacyClass, defs_of, readable};
 use crate::auth::CurrentAccount;
+use crate::pagination::empty_filters;
 
 #[derive(
     Clone, Copy, PartialEq, Eq, Serialize, Deserialize, laravel::prelude::Enum, utoipa::ToSchema,
@@ -55,7 +56,7 @@ pub struct PartyFilters {
     #[param(nullable)]
     pub group: Option<Uuid>,
     /// Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
-    /// devono valere). Solo i campi che l'account può leggere, niente dati particolari.
+    /// devono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.
     #[param(nullable)]
     pub custom: Option<String>,
     /// Inserito dal giorno (italiano), compreso.
@@ -74,7 +75,22 @@ pub struct PartyFilters {
     /// Senza telefono (`false`: con il telefono).
     #[param(nullable)]
     pub without_phone: Option<bool>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
+    /// è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi
+    /// quattro solo sulle persone.
+    #[param(nullable)]
+    pub empty: Option<String>,
 }
+
+/// I filtri che si possono chiedere vuoti.
+const EMPTY_FILTERS: &[&str] = &[
+    "member_status",
+    "member_category",
+    "age",
+    "city",
+    "offer",
+    "group",
+];
 
 /// Un valore che non si usa (un campo personalizzato che non c'è o non si legge) è un 400 come
 /// gli altri valori illeggibili della query.
@@ -169,8 +185,47 @@ pub async fn conditions(
                     and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date))"
         ).into());
     }
+    for name in empty_filters(f.empty.as_deref(), EMPTY_FILTERS)? {
+        out.push(
+            match name.as_str() {
+                "member_status" => db::raw!(
+                    "id not in (select m.party_id from membership m where m.ended_on is null and m.status_code is not null)"
+                ),
+                "member_category" => db::raw!(
+                    "id not in (select m.party_id from membership m where m.ended_on is null)"
+                ),
+                "age" => db::raw!("id in (select p.id from person p where p.birth_date is null)"),
+                "city" => db::raw!(
+                    "id in (select p.id from person p where coalesce(trim(p.city), '') = '')"
+                ),
+                "offer" => db::raw!(
+                    "id in (select p.id from person p where not exists (
+                       select 1 from enrollment e where e.person_id = p.id
+                        and e.status not in ('withdrawn', 'transferred', 'rejected')))"
+                ),
+                // `group`, l'ultimo di `EMPTY_FILTERS`
+                _ => db::raw!(
+                    "id in (select p.id from person p where not exists (
+                       select 1 from standing_group_membership g where g.person_id = p.id
+                        and g.valid_from <= (now() at time zone 'Europe/Rome')::date
+                        and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)))"
+                ),
+            }
+            .into(),
+        );
+    }
     if let Some(custom) = f.custom.as_deref().filter(|c| !c.is_empty()) {
-        for want in custom_values(current, custom).await? {
+        for (key, want) in custom_values(current, custom).await? {
+            let Some(want) = want else {
+                out.push(
+                    db::raw!(
+                        "id in (select p.id from person p where coalesce(p.custom -> {key}, 'null') in ('null', '\"\"', '[]')
+                            union all select o.id from organization o where coalesce(o.custom -> {key}, 'null') in ('null', '\"\"', '[]'))"
+                    )
+                    .into(),
+                );
+                continue;
+            };
             out.push(
                 db::raw!(
                     "id in (select p.id from person p where p.custom @> {want}::jsonb
@@ -212,9 +267,12 @@ pub async fn conditions(
     Ok(out)
 }
 
-/// Da `chiave:valore,…` ai valori jsonb da cercare in `custom`, solo per i campi a scelta o sì/no
+/// Da `chiave:valore,…` alle chiavi coi valori jsonb da cercare in `custom` (`None` = vuoto), solo per i campi a scelta o sì/no
 /// che l'account legge.
-async fn custom_values(current: &CurrentAccount, custom: &str) -> laravel::Result<Vec<Value>> {
+async fn custom_values(
+    current: &CurrentAccount,
+    custom: &str,
+) -> laravel::Result<Vec<(String, Option<Value>)>> {
     let all = defs_of(&current.tenant.default_locale, "party").await?;
     let fields = readable(current.id, all).await?;
     custom
@@ -225,6 +283,13 @@ async fn custom_values(current: &CurrentAccount, custom: &str) -> laravel::Resul
                 .iter()
                 .find(|f| f.key == key && f.privacy_class != PrivacyClass::Special)
                 .ok_or_else(invalid)?;
+            let choice = matches!(
+                f.field_type,
+                FieldType::Choice | FieldType::MultiChoice | FieldType::Boolean
+            );
+            if value.is_empty() && choice {
+                return Ok((key.to_owned(), None));
+            }
             let v = match f.field_type {
                 FieldType::Choice => json!(value),
                 FieldType::MultiChoice => json!([value]),
@@ -235,7 +300,7 @@ async fn custom_values(current: &CurrentAccount, custom: &str) -> laravel::Resul
                 },
                 _ => return Err(invalid()),
             };
-            Ok(json!({ key: v }))
+            Ok((key.to_owned(), Some(json!({ key: v }))))
         })
         .collect()
 }

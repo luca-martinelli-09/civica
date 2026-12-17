@@ -3892,6 +3892,7 @@
 	"filters_yes": "Yes",
 	"filters_no": "No",
 	"filters_any": "All",
+	"filters_empty": "None",
 	"filters_pick_field": "Choose a field",
 	"filters_back": "Back",
 	"ledger_period": "Period",

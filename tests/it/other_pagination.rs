@@ -348,7 +348,19 @@ async fn prenotazioni_a_pagine(app: laravel::Application) {
     assert_eq!(list("paid=true&checked_in=false").await["total"], 2);
     assert_eq!(list("paid=false").await["total"], 0);
 
-    for bad in ["status=boh", "sort=quando", "paid=forse", "space_id=uno"] {
+    assert_eq!(
+        list("empty=tag").await["total"],
+        0,
+        "lo spazio ha un tag: le sue prenotazioni non sono senza"
+    );
+
+    for bad in [
+        "empty=kind",
+        "status=boh",
+        "sort=quando",
+        "paid=forse",
+        "space_id=uno",
+    ] {
         let r = get(&ctx, &c, &format!("/api/bookings/paged?{window}&{bad}")).await;
         assert_eq!(r.status, 400, "{bad}: {}", r.body);
     }
@@ -450,7 +462,11 @@ async fn registro_a_pagine(app: laravel::Application) {
         (Some(0), Some(0))
     );
 
-    for bad in ["recorded=forse", "offer_id=uno", "mine=boh"] {
+    let unassigned = list("empty=staff_person_id").await;
+    assert_eq!(unassigned["total"], 5);
+    assert_eq!(unassigned["items"][0]["offer_name"], "pianoforte");
+
+    for bad in ["empty=boh", "recorded=forse", "offer_id=uno", "mine=boh"] {
         let r = get(&ctx, &c, &format!("/api/occurrences/paged?{window}&{bad}")).await;
         assert_eq!(r.status, 400, "{bad}: {}", r.body);
     }

@@ -160,6 +160,7 @@
 				label: m.ledger_account(),
 				icon: LandmarkIcon,
 				kind: 'select',
+				nullable: true,
 				options: opts(o.accounts)
 			},
 			tag: {
@@ -167,6 +168,7 @@
 				label: m.ledger_tag(),
 				icon: TagIcon,
 				kind: 'select',
+				nullable: true,
 				options: opts(o.tags)
 			},
 			cost_center: {
@@ -174,6 +176,7 @@
 				label: m.ledger_cost_center(),
 				icon: TargetIcon,
 				kind: 'select',
+				nullable: true,
 				options: opts(o.centers)
 			},
 			source: {
@@ -199,6 +202,7 @@
 				label: m.ledger_method(),
 				icon: CreditCardIcon,
 				kind: 'select',
+				nullable: true,
 				options: methods.map(([value, label]) => ({ value, label: label() }))
 			},
 			party: {
@@ -206,6 +210,7 @@
 				label: m.money_col_subject(),
 				icon: UserIcon,
 				kind: 'select',
+				nullable: true,
 				options: opts(o.subjects)
 			},
 			category: {
@@ -213,6 +218,7 @@
 				label: m.bank_assign_category(),
 				icon: FolderIcon,
 				kind: 'select',
+				nullable: true,
 				options: o.categories.map((c) => ({ value: c.code, label: c.name }))
 			},
 			amount: {

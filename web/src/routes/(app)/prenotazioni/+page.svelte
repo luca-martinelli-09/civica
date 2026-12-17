@@ -71,6 +71,7 @@
 			label: m.space_tags(),
 			icon: TagIcon,
 			kind: 'select',
+			nullable: true,
 			options: data.bookings.tags.map((t) => ({ value: t, label: t }))
 		},
 		// le annullate restano fuori finché non si chiedono: il filtro si cambia, non si toglie

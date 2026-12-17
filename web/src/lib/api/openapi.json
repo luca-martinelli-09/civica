@@ -1506,6 +1506,18 @@
             }
           },
           {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `location`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "`code` (predefinito), `name`, `location`, `status`, `holder`; `-` davanti per l'inverso.",
@@ -3520,6 +3532,18 @@
             }
           },
           {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `party_id` (senza un soggetto dell'anagrafica).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "description": "Cerca in numero e destinatario (ogni parola).",
@@ -4234,6 +4258,18 @@
             "schema": {
               "type": [
                 "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `tag` (né la prenotazione né lo spazio ne ha).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
                 "null"
               ]
             }
@@ -5139,6 +5175,18 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `card_type`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -10758,6 +10806,27 @@
             "name": "city",
             "in": "query",
             "description": "Comune di residenza (uguale, senza maiuscole).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `season`, `offer_type`, `teacher`, `weekday`,\n`category`, `city`, `missing` (non manca niente).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "empty_options",
+            "in": "query",
+            "description": "Opzioni (id) senza nessuna scelta, separate da virgola: solo iscrizioni dell'offerta\ndell'opzione. Un'opzione che l'ente non ha è un 400.",
             "required": false,
             "schema": {
               "type": "string"
@@ -18769,6 +18838,15 @@
             }
           },
           {
+            "name": "empty",
+            "in": "query",
+            "description": "Prima nota: filtri chiesti vuoti, coi nomi separati da virgola (`cash_account_id`,\n`tag_id`, `cost_center_id`, `method`, `party_id`, `category`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -19057,6 +19135,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Prima nota: filtri chiesti vuoti, coi nomi separati da virgola (`cash_account_id`,\n`tag_id`, `cost_center_id`, `method`, `party_id`, `category`).",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -19560,6 +19647,15 @@
             "name": "status",
             "in": "query",
             "description": "Codice dello stato.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `status` (soci senza uno stato).",
             "required": false,
             "schema": {
               "type": "string"
@@ -20388,6 +20484,15 @@
             "name": "status",
             "in": "query",
             "description": "Codice dello stato.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `status` (soci senza uno stato).",
             "required": false,
             "schema": {
               "type": "string"
@@ -21719,6 +21824,18 @@
             }
           },
           {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `cash_account_id`, `tag_id`, `cost_center_id`,\n`method`, `party_id`, `category`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "`date` (predefinito), `subject`, `description`, `account`, `amount` (in valore assoluto);\n`-` davanti per l'ordine inverso.",
@@ -22857,6 +22974,18 @@
             "schema": {
               "type": [
                 "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `staff_person_id` (senza insegnante).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
                 "null"
               ]
             }
@@ -25785,7 +25914,7 @@
           {
             "name": "custom",
             "in": "query",
-            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere). Solo i campi che l'account può leggere, niente dati particolari.",
+            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.",
             "required": false,
             "schema": {
               "type": [
@@ -25864,6 +25993,18 @@
             "schema": {
               "type": [
                 "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi\nquattro solo sulle persone.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
                 "null"
               ]
             }
@@ -26921,7 +27062,7 @@
           {
             "name": "custom",
             "in": "query",
-            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere). Solo i campi che l'account può leggere, niente dati particolari.",
+            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.",
             "required": false,
             "schema": {
               "type": [
@@ -27000,6 +27141,18 @@
             "schema": {
               "type": [
                 "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi\nquattro solo sulle persone.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
                 "null"
               ]
             }
@@ -28598,7 +28751,7 @@
           {
             "name": "custom",
             "in": "query",
-            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere). Solo i campi che l'account può leggere, niente dati particolari.",
+            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.",
             "required": false,
             "schema": {
               "type": [
@@ -28677,6 +28830,18 @@
             "schema": {
               "type": [
                 "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "empty",
+            "in": "query",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi\nquattro solo sulle persone.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
                 "null"
               ]
             }

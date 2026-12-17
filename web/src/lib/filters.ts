@@ -23,6 +23,8 @@ export type FilterField = {
 	group?: string;
 	kind: 'select' | 'multi' | 'date-range' | 'amount-range' | 'bool';
 	options?: FilterOption[];
+	/** Il valore può mancare: fra le scelte c'è «Nessuno» (`NONE`), le righe che non ce l'hanno. */
+	nullable?: boolean;
 	/** Gli intervalli usano due parametri: per esempio `['dal', 'al']`. */
 	params?: [string, string];
 	/** Un valore che c'è sempre (es. il periodo dell'anno): il filtro non si toglie, si cambia. */
@@ -37,6 +39,28 @@ export type Filter = {
 	/** Per gli intervalli `[da, a]`, una parte può essere vuota. */
 	value: string[];
 };
+
+/** La scelta «Nessuno» nell'indirizzo: le righe senza un valore. */
+export const NONE = 'nessuno';
+
+/**
+ * I filtri chiesti vuoti nella query dell'API: i parametri che valgono `NONE` diventano
+ * `empty=nome,nome`. La ricerca (`q`) resta un testo: si può cercare «nessuno».
+ */
+export function emptyParams(query: URLSearchParams): URLSearchParams {
+	const none = ([k, v]: [string, string]) => v === NONE && k !== 'q';
+	const names = [...query].filter(none).map(([k]) => k);
+	const next = new URLSearchParams([...query].filter((e) => !none(e)));
+	if (names.length) next.set('empty', names.join(','));
+	return next;
+}
+
+/** Il filtro `want` dell'indirizzo su una riga già caricata, col suo valore (o i suoi valori). */
+export function passes(want: string | null, have: string | string[] | null | undefined): boolean {
+	if (!want) return true;
+	if (want === NONE) return !have?.length;
+	return Array.isArray(have) ? have.includes(want) : have === want;
+}
 
 const rangeParams = (f: FilterField): [string, string] => f.params ?? [`${f.key}_da`, `${f.key}_a`];
 

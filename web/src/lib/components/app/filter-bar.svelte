@@ -27,6 +27,7 @@
 	import {
 		cleared,
 		describe,
+		NONE,
 		filtering,
 		paramsOf,
 		readFilters,
@@ -44,7 +45,7 @@
 	 * nell'indirizzo della pagina.
 	 */
 	let {
-		fields = [],
+		fields: given = [],
 		quick,
 		search = 'cerca',
 		searchLabel = m.filters_search(),
@@ -62,6 +63,15 @@
 		/** A destra: esporta, colonne… */
 		actions?: Snippet;
 	} = $props();
+
+	// «Nessuno» in cima alle scelte dei campi che possono essere vuoti
+	const fields = $derived(
+		given.map((f) =>
+			f.nullable
+				? { ...f, options: [{ value: NONE, label: m.filters_empty() }, ...(f.options ?? [])] }
+				: f
+		)
+	);
 
 	const mobile = new IsMobile();
 	// copia semplice: i filtri si scrivono su copie, mai sull'indirizzo della pagina
@@ -134,6 +144,11 @@
 		view = 'edit';
 		draft = [...(activeOf(f.key)?.value ?? (paramsOf(f).length === 2 ? ['', ''] : []))];
 		chip = f.key;
+	}
+	// «Nessuno» esclude le altre scelte, e viceversa
+	function pick(value: string) {
+		if (draft.includes(value)) draft = draft.filter((x) => x !== value);
+		else draft = value === NONE ? [NONE] : [...draft.filter((x) => x !== NONE), value];
 	}
 	function apply(value = draft) {
 		if (editing) set(editing, value);
@@ -237,12 +252,7 @@
 									value={o.label}
 									class={row}
 									data-checked={f.kind === 'select' && draft.includes(o.value)}
-									onSelect={() =>
-										f.kind === 'select'
-											? apply([o.value])
-											: (draft = draft.includes(o.value)
-													? draft.filter((x) => x !== o.value)
-													: [...draft, o.value])}
+									onSelect={() => (f.kind === 'select' ? apply([o.value]) : pick(o.value))}
 								>
 									{#if f.kind === 'multi'}<Checkbox
 											checked={draft.includes(o.value)}
