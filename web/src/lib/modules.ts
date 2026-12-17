@@ -48,6 +48,7 @@ export const modules: { key: string; routes: string[]; label: () => string }[] =
 			'/(app)/impostazioni/widget',
 			'/(app)/impostazioni/webhook',
 			'/(app)/impostazioni/api',
+			'/(app)/impostazioni/mcp',
 			'/(app)/impostazioni/configurazione',
 			'/(app)/impostazioni/import'
 		],
@@ -57,6 +58,7 @@ export const modules: { key: string; routes: string[]; label: () => string }[] =
 				m.nav_widgets(),
 				m.nav_webhooks(),
 				m.nav_api_keys(),
+				m.nav_mcp(),
 				m.nav_config(),
 				m.nav_import()
 			].join(', ')
@@ -277,6 +279,12 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 			{
 				route: '/(app)/impostazioni/api',
 				label: m.nav_api_keys,
+				needs: ['api_key.manage'],
+				advanced: true
+			},
+			{
+				route: '/(app)/impostazioni/mcp',
+				label: m.nav_mcp,
 				needs: ['api_key.manage'],
 				advanced: true
 			}

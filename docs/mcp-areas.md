@@ -20,6 +20,12 @@ Regole, in `actions::oauth::allows` e applicate a ogni chiamata interna di un to
 Le autorizzazioni date prima dei livelli (`levels` vuoto) valgono col loro `scope` in ogni area:
 `read` → Lettura ovunque, `write` → Scrittura ovunque (`GRANT_LEVELS`).
 
+Impostazioni › Assistenti AI (MCP) (`web/src/routes/(app)/impostazioni/mcp`, permesso
+`api_key.manage`) mostra l'indirizzo del server (`https://<dominio>/api/mcp`), come collegarlo e gli
+assistenti collegati da tutti gli account (`GET /oauth/connections`), che da lì si revocano
+(`DELETE /oauth/connections/{id}`); i propri ognuno li trova in Sicurezza (`/oauth/grants`). Come
+tutto `/oauth`, questi percorsi sono chiusi agli assistenti e alle chiavi.
+
 ## Chiavi dell'API
 
 Le chiavi (`Authorization: Bearer gak_…`, Impostazioni › API pubblica) usano le stesse aree e

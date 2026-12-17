@@ -1792,3 +1792,11 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
 - **`PUT /auth/passkeys/{id}`** e **`PUT /platform/passkeys/{id}`** cambiano il nome di una passkey.
 - **Codice dell'app**: ogni campo è `lib/components/auth/code-input.svelte` (Input OTP di shadcn-svelte,
   sole cifre); dove vale anche un codice di recupero, un collegamento passa al campo libero.
+
+## Assistenti AI (MCP) nelle impostazioni (17/12/2026)
+
+- **Pagina Impostazioni › Assistenti AI (MCP)** con `api_key.manage`: indirizzo del server, istruzioni per
+  i client e assistenti collegati da tutti gli account. Niente chiavi da creare: si entra con OAuth.
+- **`GET /oauth/connections`, `DELETE /oauth/connections/{grant}`**: come `/oauth/grants`, ma di tutto
+  l'ente. Stanno sotto `/oauth` apposta, che è chiuso agli assistenti e alle chiavi dell'API.
+  `ConnectedApp` ha in più `account_name`.

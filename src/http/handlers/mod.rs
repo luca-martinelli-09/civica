@@ -238,6 +238,7 @@ pub mod notification_preferences;
 pub mod notifications;
 pub mod oauth;
 pub mod oauth_authorizations;
+pub mod oauth_connections;
 pub mod oauth_grants;
 pub mod occurrence_pages;
 pub mod occurrence_records;

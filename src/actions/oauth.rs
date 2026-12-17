@@ -5,11 +5,13 @@
 use std::collections::BTreeMap;
 
 use axum::http::{HeaderMap, Method};
+use laravel::db::{self, values};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::token_hash;
+use crate::models::OauthGrant;
 use crate::sql::Fetch as _;
 use crate::tenancy::origin;
 
@@ -311,6 +313,15 @@ pub async fn bearer(token: &str) -> laravel::Result<Option<Grant>> {
         account_id,
         levels: levels(&map.0),
     }))
+}
+
+/// Revoca un'autorizzazione: i suoi token smettono subito di valere. Dà 0 se non c'è o è già
+/// revocata.
+pub async fn revoke_grant(grant: Uuid) -> laravel::Result<u64> {
+    OauthGrant::query()
+        .filter(OauthGrant::id.eq(grant) & OauthGrant::revoked_at.is_null())
+        .update_values(values! { revoked_at: db::raw!("now()") })
+        .await
 }
 
 #[cfg(test)]

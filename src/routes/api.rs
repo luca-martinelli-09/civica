@@ -58,8 +58,8 @@ use crate::http::handlers::{
     membership_types, memberships, merge_reversals, merges, movement_classifications,
     movement_edits, movement_impacts, movements, my_locale, national_holidays, not_duplicates,
     notes, notice_publications, notices, notification_attachments, notification_preferences,
-    notifications, oauth, oauth_authorizations, oauth_grants, occurrence_pages, occurrence_records,
-    occurrence_recoveries, occurrences, offer_addons, offer_dunning_policies,
+    notifications, oauth, oauth_authorizations, oauth_connections, oauth_grants, occurrence_pages,
+    occurrence_records, occurrence_recoveries, occurrences, offer_addons, offer_dunning_policies,
     offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrence_generations,
     offer_occurrences, offer_options, offer_pass_rules, offer_prices, offer_requirements,
     offer_rule_previews, offer_schedules, offer_teachers, offer_type_requirements, offer_types,
@@ -498,6 +498,8 @@ fn routes_1() -> Api {
         ))
         .routes(routes!(oauth_grants::index))
         .routes(routes!(oauth_grants::destroy))
+        .routes(routes!(oauth_connections::index))
+        .routes(routes!(oauth_connections::destroy))
         .routes(routes!(sso_providers::index))
         .routes(routes!(sso_logins::start))
         .routes(routes!(password_resets::store))

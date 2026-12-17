@@ -15,7 +15,7 @@ pub use crate::actions::data::oauth_grants::ConnectedApp;
 #[utoipa::path(get, path = "/oauth/grants", tag = "auth", security(("session" = [])),
     responses((status = 200, body = Vec<ConnectedApp>), (status = 401, body = ErrorBody)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<ConnectedApp>>> {
-    let rows = crate::actions::data::oauth_grants::list(current.id).await?;
+    let rows = crate::actions::data::oauth_grants::list(Some(current.id)).await?;
     Ok(Json(rows))
 }
 

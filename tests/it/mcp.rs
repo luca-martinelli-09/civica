@@ -752,6 +752,58 @@ async fn livelli_per_area_del_consenso(app: laravel::Application) {
     );
 }
 
+/// Chi gestisce le integrazioni vede e revoca gli assistenti di tutti; gli altri solo i propri.
+#[laravel::test]
+async fn assistenti_di_tutto_l_ente(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    app.swap(app::routes::InProcess(app.clone().into_router()));
+    let anna = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let carla = carla(&ctx, &anna).await;
+    let (_, _, client) = raw(
+        &ctx,
+        "POST",
+        "/api/oauth/register",
+        &[("content-type", "application/json")],
+        json!({ "client_name": "Claude", "redirect_uris": [REDIRECT] }).to_string(),
+    )
+    .await;
+    let client = client["client_id"].as_str().unwrap().to_owned();
+    let (token, _) = tokens(&ctx, &carla, &client, "read").await;
+
+    let call = |method: &'static str, path: String, cookie: String| {
+        let ctx = &ctx;
+        async move { send(&ctx.app, method, &ctx.a, &path, Some(&cookie), None).await }
+    };
+    let list = "/api/oauth/connections".to_owned();
+    let all = call("GET", list.clone(), anna.clone()).await;
+    assert_eq!(all.status, StatusCode::OK, "{}", all.body);
+    assert_eq!(all.body.as_array().unwrap().len(), 1, "{}", all.body);
+    assert_eq!(all.body[0]["client_name"], "Claude");
+    assert_eq!(all.body[0]["account_name"], "Carla Neri");
+    assert_eq!(all.body[0]["levels"]["registry"], "read");
+    let one = format!("{list}/{}", all.body[0]["id"].as_str().unwrap());
+
+    // senza il permesso non si elenca né si revoca
+    for (method, path) in [("GET", &list), ("DELETE", &one)] {
+        let refused = call(method, path.clone(), carla.clone()).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{method}");
+    }
+    let (status, _, _) = rpc(&ctx, &token, "ping", json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let gone = call("DELETE", one.clone(), anna.clone()).await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT);
+    let (status, _, _) = rpc(&ctx, &token, "ping", json!({})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let again = call("DELETE", one, anna.clone()).await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+    let none = call("GET", list, anna).await;
+    assert_eq!(none.body, json!([]));
+}
+
 /// Carla, con un ruolo che legge solo le persone; restituisce il suo cookie.
 async fn carla(ctx: &Ctx, admin: &str) -> String {
     let post = |path: &'static str, body: Value| async move {

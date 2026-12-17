@@ -15,19 +15,16 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use laravel::db::{self, values};
 use laravel::prelude::Inject;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use uuid::Uuid;
 
 use crate::AppState;
 use crate::actions::data::oauth::Stored;
-use crate::actions::oauth::issuer;
+use crate::actions::oauth::{issuer, revoke_grant};
 use crate::auth::{new_token, token_hash};
 use crate::error::AppError;
-use crate::models::OauthGrant;
 use crate::tenancy::Tenant;
 
 const ACCESS_SECONDS: i32 = 3600;
@@ -265,14 +262,6 @@ pub(crate) async fn token(
         })),
     )
         .into_response())
-}
-
-async fn revoke_grant(grant: Uuid) -> laravel::Result<()> {
-    OauthGrant::query()
-        .filter(OauthGrant::id.eq(grant) & OauthGrant::revoked_at.is_null())
-        .update_values(values! { revoked_at: db::raw!("now()") })
-        .await
-        .map(|_| ())
 }
 
 #[derive(Deserialize)]

@@ -22961,6 +22961,95 @@
         ]
       }
     },
+    "/oauth/connections": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Gli assistenti collegati nell'ente e non revocati, di ogni account. Permesso `api_key.manage`.",
+        "operationId": "oauth_connections.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedApp"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/oauth/connections/{grant}": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Revoca un assistente collegato da un account qualunque: i suoi token smettono subito di valere.\nPermesso `api_key.manage`.",
+        "operationId": "oauth_connections.destroy",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/oauth/grants": {
       "get": {
         "tags": [
@@ -51959,11 +52048,16 @@
         "required": [
           "id",
           "client_name",
+          "account_name",
           "scope",
           "levels",
           "created_at"
         ],
         "properties": {
+          "account_name": {
+            "type": "string",
+            "description": "Chi l'ha autorizzata: l'app agisce come il suo account."
+          },
           "client_name": {
             "type": "string"
           },

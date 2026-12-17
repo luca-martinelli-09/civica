@@ -8,20 +8,26 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { areaLabel, levelLabel, type Level } from '#lib/oauth-areas.js';
 
-	let { apps }: { apps: Schemas['ConnectedApp'][] } = $props();
+	/** Le proprie app, o con `everyone` quelle collegate da tutti gli account dell'ente. */
+	let { apps, everyone = false }: { apps: Schemas['ConnectedApp'][]; everyone?: boolean } =
+		$props();
 
-	const revoke = (id: string) => api(`/oauth/grants/${id}`, { method: 'DELETE' });
+	const revoke = (id: string) =>
+		api(`/oauth/${everyone ? 'connections' : 'grants'}/${id}`, { method: 'DELETE' });
+	const title = $derived(everyone ? m.mcp_connections_title() : m.connected_apps_title());
 
-	const columns: Column<Schemas['ConnectedApp']>[] = [
+	const columns: Column<Schemas['ConnectedApp']>[] = $derived([
 		{ label: m.connected_apps_col_name(), cell: nameCell, primary: true },
+		...(everyone ? [{ label: m.mcp_connections_account(), cell: accountCell }] : []),
 		{ label: m.connected_apps_col_scope(), cell: scopeCell },
 		{ label: m.passkeys_col_created(), cell: createdCell, from: 'lg' },
 		{ label: m.passkeys_col_used(), cell: usedCell, from: 'lg', has: (a) => !!a.last_used_at }
-	];
+	]);
 </script>
 
 {#snippet nameCell(a: Schemas['ConnectedApp'])}<span class="font-medium">{a.client_name}</span
 	>{/snippet}
+{#snippet accountCell(a: Schemas['ConnectedApp'])}{a.account_name}{/snippet}
 {#snippet scopeCell(a: Schemas['ConnectedApp'])}
 	{@const given = Object.entries(a.levels).filter(([, l]) => l !== 'none')}
 	{@const same = new Set(Object.values(a.levels))}
@@ -48,15 +54,17 @@
 	/>
 {/snippet}
 
-<PageSection bare title={m.connected_apps_title()}>
-	{#snippet description()}{m.connected_apps_description()}{/snippet}
+<PageSection bare {title}>
+	{#snippet description()}
+		{everyone ? m.mcp_connections_description() : m.connected_apps_description()}
+	{/snippet}
 	<DataTable
 		rows={apps}
 		key={(a) => a.id}
 		name={(a) => a.client_name}
-		label={m.connected_apps_title()}
+		label={title}
 		{columns}
 		{menu}
-		empty={{ title: m.connected_apps_empty() }}
+		empty={{ title: everyone ? m.mcp_connections_empty() : m.connected_apps_empty() }}
 	/>
 </PageSection>
