@@ -2610,7 +2610,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Controlla il record TXT `_verifica.<host>`: se contiene il codice, il dominio si attiva.
+         * Controlla il record TXT `_verification.<host>`: se contiene il codice, il dominio si attiva.
          *     Il primo dominio attivo diventa il principale.
          */
         post: operations["domain_verifications.store"];
@@ -14550,7 +14550,7 @@ export interface components {
             last_checked_at?: string | null;
             /** @description `pending`, `active`, `failed`, `disabled`. */
             status: string;
-            /** @description Valore da pubblicare nel record TXT `_verifica.<host>`. */
+            /** @description Valore da pubblicare nel record TXT `_verification.<host>`. */
             verification_token: string;
             /** Format: date-time */
             verified_at?: string | null;

@@ -184,7 +184,11 @@ Limiti e accortezze:
 
 - i **domini propri degli enti** col solo tunnel non
   funzionano: servono Cloudflare for SaaS (custom hostname, con `DOMAIN_CNAME_TARGET` sul
-  *fallback origin*) oppure la variante normale con Caddy e on-demand TLS;
+  *fallback origin*) oppure la variante normale con Caddy e on-demand TLS. Per ogni dominio:
+  1. nel tunnel, una regola per quell'host verso `http://civica:80`;
+  2. nel back-office dell'ente, Impostazioni → Domini → aggiungi il dominio;
+  3. nel DNS del dominio, il CNAME e il record TXT `_verification.<dominio>` con il valore
+     `civica-verification=…` mostrato lì, poi «Verifica». Fino ad allora l'app risponde 404;
 - **Cloudflare Access** è facoltativo: per proteggere la console, un'applicazione *self-hosted*
   su `BASE_DOMAIN/console` (e `BASE_DOMAIN/api/platform`). Mai davanti al resto: portale delle
   famiglie, prenotazioni pubbliche e widget sono pubblici, e devono restare raggiungibili senza

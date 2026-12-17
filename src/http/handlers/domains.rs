@@ -98,7 +98,7 @@ pub async fn store(
 ) -> laravel::Result<Created<Domain>> {
     let host = valid_host(&req.host, &state.base_domain).ok_or(AppError::DomainInvalid)?;
     current.authorize(TenantDomainPolicy::manage, ()).await?;
-    let token = format!("gestionale-verifica={}", &new_token()[..32]);
+    let token = format!("civica-verification={}", &new_token()[..32]);
     let domain = crate::actions::data::domains::claim(&host, current.tenant.id, token)
         .await?
         .ok_or(AppError::DomainTaken)?;

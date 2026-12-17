@@ -10,7 +10,7 @@ pub struct Domain {
     pub host: String,
     /// `pending`, `active`, `failed`, `disabled`.
     pub status: String,
-    /// Valore da pubblicare nel record TXT `_verifica.<host>`.
+    /// Valore da pubblicare nel record TXT `_verification.<host>`.
     pub verification_token: String,
     pub is_primary: bool,
     pub allow_backoffice: bool,

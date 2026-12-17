@@ -1301,7 +1301,7 @@ Requisito del 30/10/2026. Ogni ente è raggiungibile dal proprio sottodominio de
 | Sottodominio della piattaforma | Sempre presente, creato con l'ente; certificato wildcard `*.piattaforma.it` |
 | Domini propri | Più domini per ente, ognuno con: stato (in verifica, attivo, errore, disattivato), dominio principale sì/no, pagina d'arrivo, lingua predefinita facoltativa |
 | Configurazione DNS | CNAME del dominio verso un nome fisso della piattaforma (es. `domini.piattaforma.it`) |
-| **Verifica di proprietà** | Record TXT con un codice generato (`_verifica.prenotazioni.vivosportlugagnano.it`): il dominio si attiva solo dopo la verifica. Il CNAME da solo non basta, perché punta a un nome uguale per tutti gli enti |
+| **Verifica di proprietà** | Record TXT con un codice generato (`_verification.prenotazioni.vivosportlugagnano.it`): il dominio si attiva solo dopo la verifica. Il CNAME da solo non basta, perché punta a un nome uguale per tutti gli enti |
 | Certificati | Rilasciati automaticamente (ACME, Let's Encrypt) alla prima richiesta, solo per domini attivi: il proxy chiede all'API se il dominio è registrato prima di emetterli (es. Caddy `on_demand_tls` con `ask`), così nessuno può far emettere certificati per domini a caso |
 | Dominio di secondo livello senza sottodominio (`vivosportlugagnano.it`) | Il CNAME non è ammesso sulla radice del dominio: serve un record A verso l'IP fisso della piattaforma, o ALIAS/ANAME se il provider DNS lo offre. Supportato, ma si consiglia un sottodominio |
 | Risoluzione dell'ente | Prima il sottodominio della piattaforma, poi la tabella dei domini attivi (con cache); un dominio sconosciuto risponde "ente non trovato" |

@@ -11,10 +11,13 @@ use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::domains::own_domain;
 use crate::models::TenantDomainPolicy;
 
-/// Nome del record TXT di verifica: `_verifica.<host>`.
-pub const TXT_PREFIX: &str = "_verifica.";
+/// Nome del record TXT di verifica: `_verification.<host>`.
+const TXT_PREFIX: &str = "_verification.";
+// shortcut: il nome di prima, per i record già pubblicati; si toglie quando nessun dominio in
+// verifica ha più un codice `gestionale-verifica=…`
+const OLD_TXT_PREFIX: &str = "_verifica.";
 
-/// Controlla il record TXT `_verifica.<host>`: se contiene il codice, il dominio si attiva.
+/// Controlla il record TXT `_verification.<host>`: se contiene il codice, il dominio si attiva.
 /// Il primo dominio attivo diventa il principale.
 #[utoipa::path(post, path = "/domains/{host}/verification", tag = "domains", params(("host" = String, Path)),
     security(("session" = [])),
@@ -28,14 +31,20 @@ pub async fn store(
 ) -> laravel::Result<Json<Domain>> {
     current.authorize(TenantDomainPolicy::manage, ()).await?;
     let mut domain = own_domain(current.tenant.id, &host).await?;
-    let records = state
-        .dns
-        .txt(format!("{TXT_PREFIX}{}", domain.host))
-        .await
-        .map_err(|e| AppError::Internal(format!("DNS: {e}")))?;
-    let found = records
-        .iter()
-        .any(|r| r.trim() == domain.verification_token);
+    let mut found = false;
+    for prefix in [TXT_PREFIX, OLD_TXT_PREFIX] {
+        let records = state
+            .dns
+            .txt(format!("{prefix}{}", domain.host))
+            .await
+            .map_err(|e| AppError::Internal(format!("DNS: {e}")))?;
+        found = records
+            .iter()
+            .any(|r| r.trim() == domain.verification_token);
+        if found {
+            break;
+        }
+    }
     // il primo dominio attivo diventa il principale, nella stessa istruzione che lo segna
     let (tenant, host) = (current.tenant.id, domain.host.clone());
     let verified_at = if found {

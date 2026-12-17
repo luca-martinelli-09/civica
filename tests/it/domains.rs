@@ -20,7 +20,7 @@ fn publish_txt(ctx: &Ctx, host: &str, value: &str) {
         .0
         .lock()
         .unwrap()
-        .insert(format!("_verifica.{host}"), vec![value.to_owned()]);
+        .insert(format!("_verification.{host}"), vec![value.to_owned()]);
 }
 
 /// I test passano l'host come "slug" a `send`, che aggiunge ".localhost:5173".
@@ -61,6 +61,7 @@ async fn dominio_verificato_porta_all_ente(app: laravel::Application) {
         .as_str()
         .unwrap()
         .to_owned();
+    assert!(token.starts_with("civica-verification="), "{token}");
 
     // prima della verifica il dominio non porta a nessun ente
     let before = send(
@@ -203,6 +204,40 @@ async fn dominio_verificato_porta_all_ente(app: laravel::Application) {
         still_old_txt.body["error"]["code"], "domain.verification_failed",
         "il vecchio record TXT di A non basta"
     );
+}
+
+/// I record pubblicati con il nome di prima (`_verifica.<host>`) valgono ancora.
+#[laravel::test]
+async fn record_txt_col_nome_di_prima(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let admin = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let full = format!("vecchio.{}.localhost", ctx.a);
+    let added = post(
+        &ctx,
+        &ctx.a,
+        "/api/domains",
+        Some(&admin),
+        Some(json!({ "host": full })),
+    )
+    .await;
+    let token = added.body["verification_token"].as_str().unwrap();
+    ctx.dns
+        .0
+        .lock()
+        .unwrap()
+        .insert(format!("_verifica.{full}"), vec![token.to_owned()]);
+    let ok = post(
+        &ctx,
+        &ctx.a,
+        &format!("/api/domains/{full}/verification"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(ok.body["status"], "active", "{:?}", ok.body);
 }
 
 #[laravel::test]

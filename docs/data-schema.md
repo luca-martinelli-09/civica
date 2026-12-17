@@ -343,7 +343,7 @@ Regole del cestino:
 | `theme` | `jsonb` | Aspetto delle pagine (`0122`): `palette`, `accent` (`#rrggbb`), `icon` (impronta in `brand_asset`); `null` = quello di serie (`actions/site_theme.rs`) |
 | `created_at` | `timestamp` | |
 
-**`platform.tenant_domain`** · `0005` — Domini dell'ente (analisi §13.13). Il record TXT di verifica è `_verifica.<host>` con valore `gestionale-verifica=<codice>`; un dominio attivo di un altro ente non si può aggiungere, uno non attivo sì con un nuovo codice. Solo i domini propri: i sottodomini della piattaforma vengono dallo slug. Il token di passaggio fra domini sta in `auth_token` con `purpose = 'handoff'` (60 secondi).
+**`platform.tenant_domain`** · `0005` — Domini dell'ente (analisi §13.13). Il record TXT di verifica è `_verification.<host>` con valore `civica-verification=<codice>` (il nome di prima, `_verifica.<host>`, vale ancora); un dominio attivo di un altro ente non si può aggiungere, uno non attivo sì con un nuovo codice. Solo i domini propri: i sottodomini della piattaforma vengono dallo slug. Il token di passaggio fra domini sta in `auth_token` con `purpose = 'handoff'` (60 secondi).
 
 | Campo | Tipo | Descrizione |
 |---|---|---|

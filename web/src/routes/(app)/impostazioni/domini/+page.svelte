@@ -136,7 +136,7 @@
 								<dd class="break-all">{domain.host} → {data.domains.cname_target}</dd>
 							{/if}
 							<dt class="text-muted-foreground">TXT</dt>
-							<dd class="break-all">_verifica.{domain.host}</dd>
+							<dd class="break-all">_verification.{domain.host}</dd>
 							<dt class="text-muted-foreground">{m.domains_value()}</dt>
 							<dd class="break-all">{domain.verification_token}</dd>
 						</dl>
