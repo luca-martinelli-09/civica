@@ -1,8 +1,8 @@
-# 🏛️ Gestionale per associazioni
+# 🏛️ Civica
 
 **Soci, iscrizioni, pagamenti e prenotazioni della tua associazione, in un posto solo.**
 
-Piattaforma web per gestire un'associazione: soci, iscrizioni, pagamenti, attività, prenotazioni e
+Civica è la piattaforma web per gestire un'associazione: soci, iscrizioni, pagamenti, attività, prenotazioni e
 adempimenti. È pensata per ASD e polisportive, APS e Pro Loco, bande e scuole di musica, oratori.
 Una sola installazione ospita più enti, ognuno con il suo indirizzo, i suoi dati e le sue regole.
 
@@ -10,7 +10,7 @@ Non è un programma su misura per un tipo di associazione: è fatto di blocchi g
 offerte, regole di prezzo, registro, spazi, inventario, organi) che ogni ente configura senza
 scrivere codice, partendo da un profilo pronto.
 
-> 🚧 Progetto in sviluppo. Il nome del prodotto non è ancora deciso.
+> 🚧 Progetto in sviluppo.
 
 ![Home del gestionale: cose da fare, incassi, soci attivi e scadenze](docs/images/home.webp)
 

@@ -32,11 +32,11 @@ Non è un gestionale su misura per un tipo di ente: è fatto di blocchi generici
 - Stack del prodotto: backend Rust (axum, sqlx, PostgreSQL), frontend SvelteKit con **shadcn-svelte** come base obbligatoria dei componenti, Paraglide per le lingue.
 - Mockup: richiesto come artifact di tipo design, interattivo, basato su shadcn-svelte.
 - Interfaccia in italiano, con inglese e tedesco previsti; documenti fiscali sempre in italiano.
-- Nome del prodotto: **non ancora deciso**; nel mockup si usa un nome provvisorio, senza logo inventato.
+- Nome del prodotto: **Civica**; nessun logo inventato.
 
 ## Brand Commitments
 
-Nessun nome, logo o identità ancora definiti.
+Il nome è Civica. Logo e identità non sono ancora definiti.
 
 ## Evidence on Hand
 

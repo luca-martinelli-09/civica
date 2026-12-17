@@ -736,7 +736,7 @@ F6–F10 dipendono da offerte e soldi ma non fra loro, salvo F7 che usa gli spaz
 | Prerequisito | Serve per |
 |---|---|
 | Soggetto giuridico che eroga il servizio | Contratti, DPA, account piattaforma Stripe, fatturazione |
-| Nome del prodotto e dominio; nome fisso per i CNAME e IP fisso | Domini degli enti e certificati |
+| Dominio del prodotto (il nome è Civica); nome fisso per i CNAME e IP fisso | Domini degli enti e certificati |
 | Hosting e servizio email nell'UE | Elenco dei sub-responsabili |
 | App OAuth Google e Microsoft della piattaforma | SSO (F0) |
 | Account piattaforma Stripe Connect approvato | Pagamenti (F4) |
