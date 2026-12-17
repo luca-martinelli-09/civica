@@ -59,8 +59,7 @@ questo lavoro già chiuso.
 
 - **Separare gli enti nel codice al posto della RLS.** È scartato dall'utente il 6/12/2026: Laravel
   Rust non ha scope globali né multi-tenancy, quindi sarebbe codice a mano su circa 1.100 query.
-- **Perdere o spostare dati veri** nel database di sviluppo `gestionale`, che contiene i dati di
-  `banda-sona`, anche di minori.
+- **Perdere o spostare dati** nel database di sviluppo `gestionale`.
 - **Cambiare il contratto dell'API.** `web/src/lib/api/openapi.json` resta identico byte per byte.
   Se un tipo di data cambia solo nel database, il JSON non cambia.
 - **Indebolire un vincolo.** Ogni regola che oggi il database garantisce anche con richieste

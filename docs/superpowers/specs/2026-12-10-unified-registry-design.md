@@ -195,8 +195,7 @@ punta a `person`, quindi il suo addebito ha comunque una persona.
 
 ## Migrazione dei dati esistenti
 
-Vale per ogni database con dati, compreso `gestionale` di sviluppo con i dati reali di
-`banda-sona`. Le migrazioni si correggono sul posto (regola del progetto); i database esistenti si
+Vale per ogni database con dati, compreso `gestionale` di sviluppo. Le migrazioni si correggono sul posto (regola del progetto); i database esistenti si
 allineano con uno script `ops/dev-db-anagrafica-unica.sql` per fase, eseguito **solo con backup e
 ok di Luca**.
 
@@ -211,7 +210,7 @@ ok di Luca**.
 5. **Controllo dopo**: stessi conteggi per ente; `count(party) = count(person) + count(organization)`;
    per ogni tabella, nessuna riga con `party_id` nullo dove prima c'era una delle due colonne;
    confronto a campione degli elenchi del web prima e dopo (con un ente `esempio-*`, mai con
-   banda-sona).
+   altri).
 6. **Ritorno**: per ogni fase uno script inverso (`ops/dev-db-anagrafica-unica-ritorno-N.sql`) che
    ricostruisce le colonne vecchie dalle nuove e toglie quelle aggiunte; in ultima istanza si
    ripristina il backup.
@@ -242,7 +241,7 @@ delicate.
 - **Fuga di dati per la portata (RLS)**: un errore in `app_visible_party` mostrerebbe persone a
   operatori limitati a una sezione. Mitigazione: test di isolamento per ogni tabella che cambia,
   nella stessa fase.
-- **Dati reali di banda-sona**: migrazione su dati veri, anche di minori. Mitigazione: backup,
+- **Dati esistenti**: migrazione sul database di sviluppo. Mitigazione: backup,
   conteggi prima/dopo, script di ritorno, prima su una copia del database con una cartella dei file
   sua (mai `ops/dev.sh` né `schedule:work` sulla copia).
 - **Contratto che cambia sotto il web**: mitigazione con le chiavi doppie fino alla fase 7.

@@ -28,7 +28,7 @@ Rami tolti perché già uniti (si ricreano con `git branch NOME HASH`): `avvisi-
 
 - File fuori da git: schermate della prima versione della registrazione, appunti di lavoro in
   `.superpowers/`, cartelle vuote `docs/legale`, `ops/carico` e `.worktrees`. Le altre schermate, i
-  backup e `storage/backup-dev` (dati reali) non sono stati toccati.
+  backup e `storage/backup-dev` non sono stati toccati.
 - Codice morto: `sql::is_row_not_found`, `Enrollment::attends`, `api_keys::SCOPES` e 26 testi del web
   che nessuna pagina usa, nelle tre lingue. La ricerca è per nome: il codice usato solo da altro codice
   morto può essere sfuggito.

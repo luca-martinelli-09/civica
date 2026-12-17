@@ -17,7 +17,7 @@ l'ente non lo personalizza) e un **editor** in Impostazioni.
   Riordino sempre con drag & drop (`#lib/components/app/sortable-list.svelte`).
 - Migrazione: **0121** (la 0120 è presa da `avvisi-portale`); prima di unire controllare che il
   numero sia ancora libero su integrazione.
-- Prove nel browser solo sugli enti `esempio-*` (mai banda-sona/bandadisona: dati reali con minori).
+- Prove nel browser solo sugli enti `esempio-*`.
 
 ## Modello del flusso
 

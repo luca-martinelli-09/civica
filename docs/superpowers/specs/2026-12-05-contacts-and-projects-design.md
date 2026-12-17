@@ -64,8 +64,7 @@ cosa, e cosa resta aperto con lui.
   `ERASE`) e nella fusione dei doppioni (`handlers/merges.rs`).
 - Interfaccia multilingua: le etichette fisse passano dall'i18n del web; i testi scritti dall'ente
   (nomi degli stati, dei progetti) restano come scritti.
-- Il database di sviluppo contiene dati reali di `banda-sona`: prove e schermate solo sugli enti
-  `esempio-*`.
+- Prove e schermate solo sugli enti `esempio-*`.
 
 ## Approcci considerati
 

@@ -170,7 +170,7 @@ prerequisito di qualsiasi intervento sulle migrazioni.
    dello schema, e non si sposa con la regola «in sviluppo si correggono sul posto».
 
 Qualsiasi conversione che riscriva le migrazioni già eseguite richiede di ricostruire il database
-di sviluppo `gestionale`, che contiene dati reali (`AGENTS.md`, § Dati): `migrate:fresh` cancella
+di sviluppo `gestionale`, da conservare (`AGENTS.md`, § Dati): `migrate:fresh` cancella
 tutte le tabelle. **Rischio alto.**
 
 ## 2. Seeding e dati di partenza
@@ -255,7 +255,7 @@ Rischio **alto** = tocca la RLS, il gancio dell'ente o l'isolamento fra enti, o 
 | 12 | Limiti per IP, finestra delle chiavi API e limite MCP con `laravel::rate_limit`/`Throttle` | medio (meno codice, toglie `platform.rate_limit` e un compito orario) | medio | **alto**: prima restringere `trust_proxies`, poi tenere i contatori fuori dalla transazione dell'ente (nota A) |
 | 13 | Middleware axum (`from_fn`) → `#[middleware]` | basso | medio | basso per `guard`; **alto** per `resolve_tenant` |
 | 14 | Chiavi API e token MCP come `RequestGuard` | basso | medio | **alto**: aprono la transazione dell'ente |
-| 15 | Migrazioni col builder (opzione 2 di 1.6) | basso | alto | **alto**: tipi cambiati, RLS e audit da rifare, ricostruzione del database con dati reali |
+| 15 | Migrazioni col builder (opzione 2 di 1.6) | basso | alto | **alto**: tipi cambiati, RLS e audit da rifare, ricostruzione del database |
 | — | Non convertire: cifratura per ente, modelli MiniJinja, i18n Fluent, paginazione, `Passwords<User>`/verifica email, `refresh_database`, `Valid`/`Query` nostri, messaggi in uscita, livelli, moduli | — | — | `Passwords<User>` e `refresh_database` toccherebbero l'isolamento fra enti |
 
 Fuori dalle conversioni, da sapere: `sessions.ip_address` può contenere un indirizzo scelto dal
