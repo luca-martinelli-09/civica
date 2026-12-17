@@ -80,6 +80,7 @@ pub struct StatusChange {
 /// Ricalcola lo stato dei soci attivi non fissati a mano (tutti, o uno) a un giorno, scrive i
 /// cambi nello storico e li restituisce. È lo stesso calcolo della notte, dei pagamenti e
 /// dell'anteprima di una modifica delle regole (che poi annulla la transazione).
+/// Conta il periodo in corso quel giorno, se no l'ultimo: un rinnovo anticipato non toglie lo stato.
 pub async fn recompute(
     membership: Option<Uuid>,
     as_of: NaiveDate,
@@ -98,7 +99,7 @@ pub async fn recompute(
              left join membership_application a on a.tenant_id = m.tenant_id and a.id = m.application_id
              left join lateral (select starts_on, ends_on from membership_period p
                                 where p.tenant_id = m.tenant_id and p.membership_id = m.id
-                                order by ends_on desc limit 1) p on true
+                                order by $2 between starts_on and ends_on desc, ends_on desc limit 1) p on true
              where m.ended_on is null and not m.status_is_manual and ($1::uuid is null or m.id = $1)
          ), next as (
              select ctx.id, ctx.status_code as old, (

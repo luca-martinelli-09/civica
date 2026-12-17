@@ -158,25 +158,39 @@ async fn regole_della_banda(app: laravel::Application) {
     // stato nel tempo, con lo stesso calcolo della notte (annullato alla fine)
     let tenant: Uuid = ctx.tenant(&ctx.a).await;
     let ada_id: Uuid = ada_m.parse().unwrap();
-    for (day, expected) in [
-        ("2027-06-01", "current"),
-        ("2028-03-01", "grace"),
-        ("2028-06-01", "expired"),
-    ] {
+    let status_on = async |day: &str| {
         // calcolato e letto in una transazione che poi si annulla
         let mut code = None;
         let _ = app::tenancy::run(tenant, async || {
             recompute(Some(ada_id), day.parse().unwrap(), "prova").await?;
             code = app::sql::query("select status_code from membership where id = $1")
                 .bind(ada_id)
-                .scalar_one::<String>()
-                .await
-                .ok();
+                .scalar_one::<Option<String>>()
+                .await?;
             Err::<(), AppError>(AppError::Internal("annullata".into()))
         })
         .await;
-        let code = code.unwrap();
-        assert_eq!(code, expected, "{day}");
+        code
+    };
+    for (day, expected) in [
+        ("2027-06-01", "current"),
+        ("2028-03-01", "grace"),
+        ("2028-06-01", "expired"),
+    ] {
+        assert_eq!(status_on(day).await.as_deref(), Some(expected), "{day}");
+    }
+
+    // il rinnovo pagato in anticipo non toglie lo stato a chi è coperto dal periodo in corso
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/memberships/{ada_m}/periods"),
+        Some(json!({"paid_on": "2028-03-15"})),
+    )
+    .await);
+    for day in ["2027-06-01", "2028-06-01"] {
+        assert_eq!(status_on(day).await.as_deref(), Some("current"), "{day}");
     }
 
     // anteprima: "Nuovo" senza durata toglie lo stato a Leo, ma non salva nulla
