@@ -59,3 +59,29 @@ pub async fn insert_period(
     .optional()
     .await
 }
+
+/// Il periodo che copre già il giorno `on`, bloccato, e se la sua quota c'è già: un addebito
+/// collegato o il corso che la comprende.
+pub async fn covering_period(id: Uuid, on: NaiveDate) -> laravel::Result<Option<(Period, bool)>> {
+    // SQL: lucchetto sul periodo (`for update`) letto con lo stesso confronto di `insert_period`
+    let row: Option<(Uuid, NaiveDate, NaiveDate, String, bool)> = crate::sql::query(
+        "select id, starts_on, ends_on, source, charge_id is not null or enrollment_id is not null
+         from membership_period where membership_id = $1 and starts_on <= $2 and ends_on >= $2
+         order by starts_on limit 1 for update",
+    )
+    .bind(id)
+    .bind(on)
+    .optional()
+    .await?;
+    Ok(row.map(|(id, starts_on, ends_on, source, charged)| {
+        (
+            Period {
+                id,
+                starts_on,
+                ends_on,
+                source,
+            },
+            charged,
+        )
+    }))
+}

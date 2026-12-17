@@ -38,21 +38,25 @@ pub struct FeeInput {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct FeeSaved {
-    /// Il periodo aggiunto; assente se il giorno era già coperto.
+    /// Il periodo che la quota paga: quello aggiunto o, se il giorno era già coperto da un periodo
+    /// senza quota, quello che c'era; assente per una quota gratuita su un giorno già coperto.
     pub period: Option<Period>,
     pub payment_id: Option<Uuid>,
     pub receipt: Option<crate::actions::receipts::Receipt>,
 }
 
 /// La quota associativa pagata: il periodo coperto (se non c'è già), l'addebito «Quota associativa»
-/// e l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Vale anche
+/// e l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Se il
+/// giorno è già coperto, la quota si collega a quel periodo; se quel periodo ha già la sua quota
+/// (un addebito o il corso che la comprende), `membership.period_charged`. Vale anche
 /// per una tessera cessata, per i pagamenti fino alla cessazione (lo storico).
 /// Permessi `membership.admit` e, con un importo, `payment.record`.
 #[utoipa::path(post, path = "/memberships/{membership}/fees", tag = "members", params(("membership" = Uuid, Path)),
     request_body = FeeInput, security(("session" = [])),
     responses((status = 201, body = FeeSaved),
               (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`), `membership.invalid`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
+              (status = 404, body = ErrorBody, description = "`not_found`"),
+              (status = 409, body = ErrorBody, description = "`membership.period_charged`")))]
 pub async fn store(
     state: Inject<AppState>,
     current: CurrentAccount,
@@ -86,7 +90,17 @@ pub async fn store(
     )
     .ok_or(AppError::MembershipInvalid)?;
     let source = if paying { "payment" } else { "manual" };
-    let period = data::insert_period(id, type_id, starts_on, ends_on, source).await?;
+    let mut period = data::insert_period(id, type_id, starts_on, ends_on, source).await?;
+    if period.is_none() && paying {
+        // il giorno è già coperto (un rinnovo, un import): la quota è di quel periodo
+        let (covered, charged) = data::covering_period(id, ends_on)
+            .await?
+            .ok_or(AppError::MembershipInvalid)?;
+        if charged {
+            return Err(AppError::MembershipPeriodCharged.into());
+        }
+        period = Some(covered);
+    }
     let mut saved = FeeSaved {
         period,
         payment_id: None,

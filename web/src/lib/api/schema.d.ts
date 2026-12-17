@@ -5296,7 +5296,9 @@ export interface paths {
         put?: never;
         /**
          * La quota associativa pagata: il periodo coperto (se non c'è già), l'addebito «Quota associativa»
-         *     e l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Vale anche
+         *     e l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Se il
+         *     giorno è già coperto, la quota si collega a quel periodo; se quel periodo ha già la sua quota
+         *     (un addebito o il corso che la comprende), `membership.period_charged`. Vale anche
          *     per una tessera cessata, per i pagamenti fino alla cessazione (lo storico).
          *     Permessi `membership.admit` e, con un importo, `payment.record`.
          */
@@ -35211,6 +35213,15 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `membership.period_charged` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

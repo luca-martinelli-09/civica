@@ -2981,6 +2981,7 @@
 	"ledger_method": "Zahlungsart",
 	"members_number_save": "Nummer ändern",
 	"error_membership_number_taken": "Diese Mitgliedsnummer ist bereits vergeben.",
+	"error_membership_period_charged": "Dieser Zeitraum hat bereits seinen Beitrag: weitere Zahlungen bitte als eigene Belastung erfassen.",
 	"assignment_free": "Nur die Lehrkraft: sie legt die Zeiten fest",
 	"assignment_no_time": "Zeiten festzulegen",
 	"teachers_title": "Lehrkräfte des Kurses",

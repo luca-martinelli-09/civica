@@ -690,15 +690,18 @@ async fn quota_registrata_come_incasso(app: laravel::Application) {
     .await);
     assert_eq!(payments[0]["method"], "cash");
 
-    // lo stesso anno di nuovo: niente periodo doppio, ma l'incasso c'è
-    let again = ok(fee(json!({"paid_on": "2025-12-01", "amount_cents": 500, "method": "bank_transfer", "issue_receipt": false})).await);
-    assert!(
-        again["period"].is_null() && again["payment_id"].is_string() && again["receipt"].is_null()
-    );
+    // lo stesso anno di nuovo: il periodo ha già la sua quota, niente incasso scollegato
+    let again = fee(json!({"paid_on": "2025-12-01", "amount_cents": 500, "method": "bank_transfer", "issue_receipt": false})).await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.body["error"]["code"], "membership.period_charged");
     // gratuita: solo il periodo, nessun addebito
     let free = ok(fee(json!({"paid_on": "2027-02-01", "amount_cents": 0, "method": "cash"})).await);
     assert_eq!(free["period"]["starts_on"], "2027-01-01");
     assert!(free["payment_id"].is_null());
+    // pagata dopo, su quel periodo già coperto: si collega a quello
+    let late_paid = ok(fee(json!({"paid_on": "2027-03-01", "amount_cents": 500, "method": "cash", "issue_receipt": false})).await);
+    assert_eq!(late_paid["period"]["id"], free["period"]["id"]);
+    assert!(late_paid["payment_id"].is_string());
     assert_eq!(
         ok(call(
             &ctx,
@@ -730,7 +733,7 @@ async fn quota_registrata_come_incasso(app: laravel::Application) {
     let late = fee(json!({"paid_on": "2026-07-01", "amount_cents": 500, "method": "cash"})).await;
     assert_eq!(late.body["error"]["code"], "payment.invalid");
     assert_eq!(
-        fee(json!({"paid_on": "2024-10-15", "amount_cents": 500, "method": "cash"}))
+        fee(json!({"paid_on": "2024-06-15", "amount_cents": 500, "method": "cash"}))
             .await
             .status,
         StatusCode::CREATED

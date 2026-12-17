@@ -2981,6 +2981,7 @@
 	"ledger_method": "Metodo",
 	"members_number_save": "Cambia numero",
 	"error_membership_number_taken": "Questo numero socio è già usato.",
+	"error_membership_period_charged": "Il periodo coperto ha già la sua quota: per un altro pagamento usa un addebito a parte.",
 	"assignment_free": "Solo l'insegnante: l'orario lo mette lui",
 	"assignment_no_time": "orario da mettere",
 	"teachers_title": "Insegnanti del corso",

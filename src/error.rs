@@ -428,6 +428,8 @@ pub enum AppError {
     AlreadyMember,
     #[error("numero socio già usato nell'entità")]
     MemberNumberTaken,
+    #[error("il periodo coperto ha già la sua quota")]
+    MembershipPeriodCharged,
     #[error("configurazione non valida: {0}")]
     ConfigInvalid(String),
     #[error("il backup è di un formato vecchio e non si ripristina")]
@@ -639,6 +641,7 @@ impl AppError {
             Self::MembershipChargeUnavailable => "membership.charge_unavailable",
             Self::AlreadyMember => "membership.already_member",
             Self::MemberNumberTaken => "membership.number_taken",
+            Self::MembershipPeriodCharged => "membership.period_charged",
             Self::ResolutionRequired => "membership.resolution_required",
             Self::SignaturesMissing => "membership.signatures_missing",
             Self::EntityMembersNotAdmitted => "membership.entities_not_admitted",
@@ -950,7 +953,9 @@ impl AppError {
             | Self::BookingDeclarationRequired
             | Self::BookingConsentRequired(_)
             | Self::BookingSignaturesMissing => StatusCode::BAD_REQUEST,
-            Self::AlreadyMember | Self::MemberNumberTaken => StatusCode::CONFLICT,
+            Self::AlreadyMember | Self::MemberNumberTaken | Self::MembershipPeriodCharged => {
+                StatusCode::CONFLICT
+            }
             Self::CheckBlocked(_) => StatusCode::CONFLICT,
             Self::ConsoleSlugMismatch | Self::ConsoleWrongPassword => StatusCode::BAD_REQUEST,
             Self::TokenInvalid

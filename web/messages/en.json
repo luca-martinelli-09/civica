@@ -2981,6 +2981,7 @@
 	"ledger_method": "Method",
 	"members_number_save": "Change number",
 	"error_membership_number_taken": "This member number is already in use.",
+	"error_membership_period_charged": "This covered period already has its fee: record any other payment as a separate charge.",
 	"assignment_free": "Teacher only: they set the timetable",
 	"assignment_no_time": "timetable to set",
 	"teachers_title": "Course teachers",

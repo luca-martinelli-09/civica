@@ -21192,7 +21192,7 @@
         "tags": [
           "members"
         ],
-        "summary": "La quota associativa pagata: il periodo coperto (se non c'è già), l'addebito «Quota associativa»\ne l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Vale anche\nper una tessera cessata, per i pagamenti fino alla cessazione (lo storico).\nPermessi `membership.admit` e, con un importo, `payment.record`.",
+        "summary": "La quota associativa pagata: il periodo coperto (se non c'è già), l'addebito «Quota associativa»\ne l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Se il\ngiorno è già coperto, la quota si collega a quel periodo; se quel periodo ha già la sua quota\n(un addebito o il corso che la comprende), `membership.period_charged`. Vale anche\nper una tessera cessata, per i pagamenti fino alla cessazione (lo storico).\nPermessi `membership.admit` e, con un importo, `payment.record`.",
         "operationId": "membership_fees.store",
         "parameters": [
           {
@@ -21238,6 +21238,16 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`membership.period_charged`",
             "content": {
               "application/json": {
                 "schema": {
@@ -55932,7 +55942,7 @@
               },
               {
                 "$ref": "#/components/schemas/Period",
-                "description": "Il periodo aggiunto; assente se il giorno era già coperto."
+                "description": "Il periodo che la quota paga: quello aggiunto o, se il giorno era già coperto da un periodo\nsenza quota, quello che c'era; assente per una quota gratuita su un giorno già coperto."
               }
             ]
           },
