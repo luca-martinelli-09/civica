@@ -33,7 +33,7 @@ pub struct QueryPreview {
 #[utoipa::path(get, path = "/queries/preview", tag = "exports", params(QueryText),
     security(("session" = [])),
     responses((status = 200, body = QueryPreview),
-              (status = 400, body = ErrorBody, description = "`export.invalid` (con `detail`)")))]
+              (status = 400, body = ErrorBody, description = "`export.invalid`, `query.field_unknown` (con `detail`)")))]
 pub async fn show(
     current: CurrentAccount,
     Query(p): Query<QueryText>,

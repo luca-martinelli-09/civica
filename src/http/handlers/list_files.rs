@@ -27,7 +27,7 @@ pub struct FileQuery {
 #[utoipa::path(get, path = "/lists/{code}/file", tag = "exports",
     params(("code" = String, Path), ListParams, FileQuery), security(("session" = [])),
     responses((status = 200, description = "File", content_type = "application/octet-stream"),
-              (status = 400, body = ErrorBody, description = "`export.invalid` (con `detail`)")))]
+              (status = 400, body = ErrorBody, description = "`export.invalid`, `query.field_unknown` (con `detail`)")))]
 pub async fn show(
     state: Inject<AppState>,
     current: CurrentAccount,

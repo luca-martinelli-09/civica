@@ -44,7 +44,7 @@ pub(crate) async fn prepare(
 #[utoipa::path(get, path = "/lists/{code}/preview", tag = "exports",
     params(("code" = String, Path), ListParams, crate::pagination::PageQuery), security(("session" = [])),
     responses((status = 200, body = ListPreview),
-              (status = 400, body = ErrorBody, description = "`export.invalid` (con `detail`)")))]
+              (status = 400, body = ErrorBody, description = "`export.invalid`, `query.field_unknown` (con `detail`)")))]
 pub async fn show(
     current: CurrentAccount,
     Params(code): Params<String>,

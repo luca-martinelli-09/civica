@@ -2206,6 +2206,7 @@
 	"nav_exports": "Exports",
 	"perm_export_manage": "Export templates, generated files and scheduled sending",
 	"error_export_invalid": "Invalid export.",
+	"error_query_field_unknown": "Unknown field.",
 	"nav_requests": "Requests",
 	"error_request_invalid": "Invalid request.",
 	"tpl_kind_certificate": "Certificate",

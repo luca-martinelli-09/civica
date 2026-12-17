@@ -181,7 +181,28 @@ impl Ctx<'_> {
                     "{last} è un collegamento: scegli un suo campo, es. {last}/…"
                 ));
             }
-            return bad(format!("{}: nessun campo «{last}»", ent.name));
+            // i campi dal nome simile, per correggere senza riaprire il catalogo
+            let needle = last.to_lowercase();
+            let stem: String = needle.chars().take(3).collect();
+            let similar: Vec<&str> = ent
+                .fields
+                .iter()
+                .map(|f| f.name)
+                .filter(|n| {
+                    let n = n.to_lowercase();
+                    n.contains(&needle) || needle.contains(&n) || n.starts_with(&stem)
+                })
+                .take(5)
+                .collect();
+            let hint = if similar.is_empty() {
+                String::new()
+            } else {
+                format!("; simili: {}", similar.join(", "))
+            };
+            return Err(AppError::QueryFieldUnknown(format!(
+                "{}: nessun campo «{last}»{hint}",
+                ent.name
+            )));
         };
         let mut label: Vec<&str> = vec![];
         let mut e = self.scopes[s].entity;
@@ -642,7 +663,7 @@ mod tests {
 
     fn detail(r: Result<Compiled, AppError>) -> String {
         match r {
-            Err(AppError::ExportInvalid(d)) => d,
+            Err(AppError::ExportInvalid(d) | AppError::QueryFieldUnknown(d)) => d,
             Err(other) => format!("{other:?}"),
             Ok(_) => "ok".into(),
         }
@@ -732,6 +753,10 @@ mod tests {
         );
         assert!(detail(sql("persons?$select=enrollments/status")).contains("any"));
         assert!(detail(sql("persons?$select=nome")).contains("nessun campo «nome»"));
+        assert!(
+            detail(sql("memberships?$select=admitted")).contains("simili: admittedOn"),
+            "i campi dal nome simile"
+        );
         assert!(detail(sql("persons?$filter=age eq 'dieci'")).contains("un numero"));
         assert!(detail(sql("persons?$filter=birthDate gt '2020-01-01'")).contains("data"));
         assert!(detail(sql("persons?$filter=lastName")).contains("condizione"));

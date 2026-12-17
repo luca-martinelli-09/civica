@@ -34069,7 +34069,7 @@ export interface operations {
                     "application/octet-stream": unknown;
                 };
             };
-            /** @description `export.invalid` (con `detail`) */
+            /** @description `export.invalid`, `query.field_unknown` (con `detail`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -34152,7 +34152,7 @@ export interface operations {
                     "application/json": components["schemas"]["ListPreview"];
                 };
             };
-            /** @description `export.invalid` (con `detail`) */
+            /** @description `export.invalid`, `query.field_unknown` (con `detail`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -47162,7 +47162,7 @@ export interface operations {
                     "application/octet-stream": unknown;
                 };
             };
-            /** @description `export.invalid` (con `detail`) */
+            /** @description `export.invalid`, `query.field_unknown` (con `detail`) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -47195,7 +47195,7 @@ export interface operations {
                     "application/json": components["schemas"]["QueryPreview"];
                 };
             };
-            /** @description `export.invalid` (con `detail`) */
+            /** @description `export.invalid`, `query.field_unknown` (con `detail`) */
             400: {
                 headers: {
                     [name: string]: unknown;

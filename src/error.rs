@@ -340,6 +340,8 @@ pub enum AppError {
     PracticeInvalid(String),
     #[error("esportazione non valida: {0}")]
     ExportInvalid(String),
+    #[error("campo sconosciuto: {0}")]
+    QueryFieldUnknown(String),
     #[error("richiesta non valida: {0}")]
     RequestInvalid(String),
     #[error("notifica non valida: {0}")]
@@ -504,6 +506,7 @@ impl AppError {
             | Self::LedgerInvalid(d)
             | Self::PracticeInvalid(d)
             | Self::ExportInvalid(d)
+            | Self::QueryFieldUnknown(d)
             | Self::RequestInvalid(d)
             | Self::NotificationInvalid(d)
             | Self::WebhookInvalid(d)
@@ -700,6 +703,7 @@ impl AppError {
             Self::LedgerInvalid(_) => "ledger.invalid",
             Self::PracticeInvalid(_) => "practice.invalid",
             Self::ExportInvalid(_) => "export.invalid",
+            Self::QueryFieldUnknown(_) => "query.field_unknown",
             Self::RequestInvalid(_) => "request.invalid",
             Self::NotificationInvalid(_) => "notification.invalid",
             Self::WebhookInvalid(_) => "webhook.invalid",
@@ -938,6 +942,7 @@ impl AppError {
             | Self::LedgerInvalid(_)
             | Self::PracticeInvalid(_)
             | Self::ExportInvalid(_)
+            | Self::QueryFieldUnknown(_)
             | Self::RequestInvalid(_)
             | Self::NotificationInvalid(_)
             | Self::WebhookInvalid(_)

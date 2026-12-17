@@ -2206,6 +2206,7 @@
 	"nav_exports": "Esportazioni",
 	"perm_export_manage": "Modelli di esportazione, file generati e invii programmati",
 	"error_export_invalid": "Esportazione non valida.",
+	"error_query_field_unknown": "Campo sconosciuto.",
 	"nav_requests": "Richieste",
 	"error_request_invalid": "Richiesta non valida.",
 	"tpl_kind_certificate": "Attestato",

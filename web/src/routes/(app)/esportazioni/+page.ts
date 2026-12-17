@@ -96,7 +96,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 						// il motivo dato dall'API (es. «filtro obbligatorio: …») dice cosa sistemare
 						error:
 							e instanceof ApiError
-								? e.detail && e.code === 'export.invalid'
+								? e.detail && ['export.invalid', 'query.field_unknown'].includes(e.code)
 									? `${e.message} ${e.detail}`
 									: e.message
 								: m.error_internal()

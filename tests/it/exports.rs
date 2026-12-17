@@ -387,7 +387,7 @@ async fn richieste_odata_con_collegamenti_e_permessi(app: laravel::Application) 
 
     let wrong = get(&c, "persons?$select=nome").await;
     assert_eq!(wrong.status, 400);
-    assert_eq!(wrong.body["error"]["code"], "export.invalid");
+    assert_eq!(wrong.body["error"]["code"], "query.field_unknown");
     assert!(
         wrong.body["error"]["detail"]
             .as_str()

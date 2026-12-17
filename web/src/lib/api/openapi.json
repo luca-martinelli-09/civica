@@ -19046,7 +19046,7 @@
             }
           },
           "400": {
-            "description": "`export.invalid` (con `detail`)",
+            "description": "`export.invalid`, `query.field_unknown` (con `detail`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -19360,7 +19360,7 @@
             }
           },
           "400": {
-            "description": "`export.invalid` (con `detail`)",
+            "description": "`export.invalid`, `query.field_unknown` (con `detail`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -40086,7 +40086,7 @@
             }
           },
           "400": {
-            "description": "`export.invalid` (con `detail`)",
+            "description": "`export.invalid`, `query.field_unknown` (con `detail`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -40144,7 +40144,7 @@
             }
           },
           "400": {
-            "description": "`export.invalid` (con `detail`)",
+            "description": "`export.invalid`, `query.field_unknown` (con `detail`)",
             "content": {
               "application/json": {
                 "schema": {

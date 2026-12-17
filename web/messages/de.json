@@ -2206,6 +2206,7 @@
 	"nav_exports": "Exporte",
 	"perm_export_manage": "Exportvorlagen, erzeugte Dateien und geplante Versendungen",
 	"error_export_invalid": "Ungültiger Export.",
+	"error_query_field_unknown": "Unbekanntes Feld.",
 	"nav_requests": "Anfragen",
 	"error_request_invalid": "Ungültige Anfrage.",
 	"tpl_kind_certificate": "Bescheinigung",
