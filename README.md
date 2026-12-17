@@ -69,7 +69,7 @@ fare, è nell'[analisi funzionale](docs/functional-analysis.md).
 
 | Parte | Tecnologia |
 |---|---|
-| API | Rust 1.99, [Laravel Rust](https://laravel.com/rust/docs) (in beta), contratto OpenAPI generato dal codice |
+| API | Rust 1.100, [Laravel Rust](https://laravel.com/rust/docs) (in beta), contratto OpenAPI generato dal codice |
 | Pagine | SvelteKit 3, Svelte 5, shadcn-svelte, Tailwind CSS 4, Paraglide per le lingue |
 | Dati | PostgreSQL 18, con la Row Level Security che separa gli enti |
 | PDF | Gotenberg |
@@ -89,13 +89,13 @@ soggetto alla Row Level Security e ogni richiesta gira in una transazione legata
 
 ## 🚀 Avvio in locale
 
-Servono Docker e Node 24. Rust non va installato: `ops/cargo.sh` lancia cargo in un container.
+Servono Docker e Node 26. Rust non va installato: `ops/cargo.sh` lancia cargo in un container.
 
 **1. L'immagine con Rust**, una volta sola:
 
 ```bash
 docker build -t gestionale-rust-tools - <<'DOCKERFILE'
-FROM rust:1.99-slim-trixie
+FROM rust:1.100-slim-trixie
 RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev \
  && rm -rf /var/lib/apt/lists/* && rustup component add rustfmt clippy
 DOCKERFILE

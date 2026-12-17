@@ -77,12 +77,8 @@ impl Api {
         let req = req
             .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
             .map_err(|e| e.to_string())?;
-        let res = self
-            .app
-            .clone()
-            .oneshot(req)
-            .await
-            .map_err(|e| e.to_string())?;
+        // l'errore è `Infallible`: il router risponde sempre
+        let Ok(res) = self.app.clone().oneshot(req).await;
         let status = res.status().as_u16();
         let cookie = res
             .headers()

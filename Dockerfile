@@ -4,8 +4,8 @@
 #   --target web  le pagine SvelteKit (adapter-node)
 # Le costruisce .github/workflows/images.yml; esempio di avvio in ops/production/.
 
-ARG RUST_VERSION=1.99
-ARG NODE_VERSION=24
+ARG RUST_VERSION=1.100
+ARG NODE_VERSION=26
 
 # ---------------------------------------------------------------- API (Rust)
 # cargo-chef: le dipendenze si compilano in uno strato a parte, che resta nella cache finché

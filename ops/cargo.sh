@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cargo con Rust 1.99 (Laravel Rust lo richiede; l'host ha una versione più vecchia), nel
+# Cargo con Rust 1.100 (Laravel Rust lo richiede; l'host ha una versione più vecchia), nel
 # container `gestionale-rust-tools`, in rete con l'host (database, Mailpit). Es.: ops/cargo.sh run -- migrate
 # Un worktree usa la sua cartella di compilazione (CARGO_TARGET_VOLUME=…): se no ricompila il
 # programma che gira dalla cartella principale e lo scheduler non lo trova più.

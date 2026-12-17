@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sviluppo: API, worker delle code e scheduler (Laravel Rust, nel container con Rust 1.99) e pagine
+# Sviluppo: API, worker delle code e scheduler (Laravel Rust, nel container con Rust 1.100) e pagine
 # insieme, con le porte di .env (SERVER_PORT/BIND per l'API, WEB_PORT per le pagine). Ctrl-C li
 # ferma tutti; se uno si ferma da solo (porta occupata…), si fermano anche gli altri.
 set -euo pipefail

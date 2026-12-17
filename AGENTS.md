@@ -67,7 +67,7 @@ prima di toccare un'area, e tenerlo aggiornato.
 
 ## Comandi
 
-Rust 1.99 è solo nel container: `ops/cargo.sh <comando cargo>`.
+Rust 1.100 è solo nel container: `ops/cargo.sh <comando cargo>`.
 
 - Test: `ENV_FILE=.env.testing ops/cargo.sh test` (database `gestionale_test`)
 - Migrazioni: `ops/cargo.sh run -- migrate --force --database owner`
