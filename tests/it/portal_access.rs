@@ -395,9 +395,9 @@ async fn testo_delle_informative_dal_portale(app: laravel::Application) {
     let now = ok(read(&me, &v2).await);
     assert_eq!(
         (now["version"].as_str(), now["body"].as_str()),
-        (Some("2"), Some("Testo 2."))
+        (Some("2"), Some("<p>Testo 2.</p>"))
     );
-    assert_eq!(ok(read(&me, &v1).await)["body"], "Testo 1.");
+    assert_eq!(ok(read(&me, &v1).await)["body"], "<p>Testo 1.</p>");
     // il figlio legge quella in vigore, non la ritirata che non ha mai accettato; né la bozza
     assert_eq!(read(&kid, &v2).await.status, 200);
     assert_eq!(read(&kid, &v1).await.status, 404);

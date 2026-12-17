@@ -268,6 +268,7 @@ async fn consensi_dei_minori_e_versioni(app: laravel::Application) {
 /// paragrafi se è testo semplice, anche quello salvato prima dell'editor.
 #[laravel::test]
 async fn informativa_formattata(app: laravel::Application) {
+    use app::sql::Fetch as _;
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
         .await

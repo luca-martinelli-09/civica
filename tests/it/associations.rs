@@ -821,17 +821,20 @@ async fn avviso_formattato_per_email(app: laravel::Application) {
         "{text}"
     );
 
-    let html = tenancy::run(ctx.tenant(&ctx.a).await, async || {
-        let payload: Value =
-            sql::query("select payload from message where template = 'announcement'")
-                .scalar_one()
-                .await?;
-        laravel::Result::Ok(
-            app::actions::sent_emails::preview("announcement", "it", &payload)
-                .await
-                .unwrap(),
-        )
-    })
+    let html = tenancy::run(
+        ctx.tenant(&ctx.a).await,
+        async || -> laravel::Result<String> {
+            let payload: Value =
+                sql::query("select payload from message where template = 'announcement'")
+                    .scalar_one()
+                    .await?;
+            Ok(
+                app::actions::sent_emails::preview("announcement", "it", &payload)
+                    .await
+                    .unwrap(),
+            )
+        },
+    )
     .await
     .unwrap();
     assert!(html.contains("<strong>alle 8</strong>"), "{html}");

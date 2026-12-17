@@ -47104,7 +47104,8 @@
             "description": "La sezione, l'attività o il gruppo, finché c'è."
           },
           "body": {
-            "type": "string"
+            "type": "string",
+            "description": "In HTML sicuro, anche se è stato scritto come testo semplice."
           },
           "created_at": {
             "type": "string",
@@ -47211,7 +47212,8 @@
             "description": "`all`, `section`, `offer`, `group`."
           },
           "body": {
-            "type": "string"
+            "type": "string",
+            "description": "HTML coi tag dell'editor (paragrafi, titoli `h2` e `h3`, grassetto, corsivo, elenchi, link,\ntabelle), ripulito dal resto, o testo semplice."
           },
           "featured": {
             "type": "boolean",
@@ -62004,7 +62006,8 @@
         ],
         "properties": {
           "body": {
-            "type": "string"
+            "type": "string",
+            "description": "In HTML sicuro, anche se è stato scritto come testo semplice."
           },
           "guardian_signature_rule": {
             "type": "string",
@@ -62069,7 +62072,8 @@
         ],
         "properties": {
           "body": {
-            "type": "string"
+            "type": "string",
+            "description": "HTML coi tag dell'editor (paragrafi, titoli `h2` e `h3`, grassetto, corsivo, elenchi, link,\ntabelle), ripulito dal resto, o testo semplice."
           },
           "guardian_signature_rule": {
             "type": "string"
@@ -62141,6 +62145,13 @@
           "excerpt": {
             "type": "string",
             "description": "Il testo, accorciato."
+          },
+          "html": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il testo di un avviso col suo formato, in HTML sicuro; assente per le altre comunicazioni."
           },
           "id": {
             "type": "string",
@@ -67474,6 +67485,7 @@
           "id",
           "title",
           "body",
+          "excerpt",
           "created_at",
           "send_email",
           "featured"
@@ -67487,11 +67499,16 @@
             "description": "La sezione, l'attività o il gruppo a cui era rivolto; assente per tutti."
           },
           "body": {
-            "type": "string"
+            "type": "string",
+            "description": "In HTML sicuro."
           },
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "L'inizio del testo su una riga, senza formato: per la home."
           },
           "featured": {
             "type": "boolean",
@@ -72680,7 +72697,8 @@
         ],
         "properties": {
           "body": {
-            "type": "string"
+            "type": "string",
+            "description": "In HTML sicuro."
           },
           "entity_name": {
             "type": "string"

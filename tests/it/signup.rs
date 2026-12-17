@@ -268,7 +268,7 @@ async fn il_flusso_pubblico_mostra_solo_cio_che_c_e(app: laravel::Application) {
     assert_eq!(consents.len(), 1, "il regolamento non ha un'informativa");
     assert_eq!(
         consents[0]["notices"],
-        json!([{"id": privacy, "title": "Testo privacy", "body": "Come trattiamo i dati.",
+        json!([{"id": privacy, "title": "Testo privacy", "body": "<p>Come trattiamo i dati.</p>",
             "version": "1", "entity_name": "Banda"}])
     );
 

@@ -12355,6 +12355,7 @@ export interface components {
             audience_kind: string;
             /** @description La sezione, l'attività o il gruppo, finché c'è. */
             audience_name?: string | null;
+            /** @description In HTML sicuro, anche se è stato scritto come testo semplice. */
             body: string;
             /** Format: date-time */
             created_at: string;
@@ -12402,6 +12403,10 @@ export interface components {
             audience_id?: string | null;
             /** @description `all`, `section`, `offer`, `group`. */
             audience_kind: string;
+            /**
+             * @description HTML coi tag dell'editor (paragrafi, titoli `h2` e `h3`, grassetto, corsivo, elenchi, link,
+             *     tabelle), ripulito dal resto, o testo semplice.
+             */
             body: string;
             /** @description In primo piano nella home del portale. */
             featured?: boolean;
@@ -17520,6 +17525,7 @@ export interface components {
             id: string;
         };
         Notice: {
+            /** @description In HTML sicuro, anche se è stato scritto come testo semplice. */
             body: string;
             /** @description `one`, `one_with_declaration`, `both`: quanti tutori servono finché decide il tutore. */
             guardian_signature_rule: string;
@@ -17546,6 +17552,10 @@ export interface components {
             version: string;
         };
         NoticeInput: {
+            /**
+             * @description HTML coi tag dell'editor (paragrafi, titoli `h2` e `h3`, grassetto, corsivo, elenchi, link,
+             *     tabelle), ripulito dal resto, o testo semplice.
+             */
             body: string;
             guardian_signature_rule: string;
             kind: string;
@@ -17567,6 +17577,8 @@ export interface components {
             body: string;
             /** @description Il testo, accorciato. */
             excerpt: string;
+            /** @description Il testo di un avviso col suo formato, in HTML sicuro; assente per le altre comunicazioni. */
+            html?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -19371,9 +19383,12 @@ export interface components {
         PortalAnnouncement: {
             /** @description La sezione, l'attività o il gruppo a cui era rivolto; assente per tutti. */
             audience_name?: string | null;
+            /** @description In HTML sicuro. */
             body: string;
             /** Format: date-time */
             created_at: string;
+            /** @description L'inizio del testo su una riga, senza formato: per la home. */
+            excerpt: string;
             /** @description In primo piano oggi: va nella home. */
             featured: boolean;
             /** Format: uuid */
@@ -21000,6 +21015,7 @@ export interface components {
             type: "text";
         };
         SignupNotice: {
+            /** @description In HTML sicuro. */
             body: string;
             entity_name: string;
             /** Format: uuid */
