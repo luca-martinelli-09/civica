@@ -180,7 +180,7 @@ npm --prefix web run gen:api
 ## 🐳 Produzione con Docker
 
 Il [`Dockerfile`](Dockerfile) costruisce due immagini, una per l'API e una per le pagine; GitHub
-Actions le pubblica su GitHub Container Registry a ogni push su `main` e a ogni tag di versione. In
+Actions le pubblica su GitHub Container Registry a ogni release (tag `v1.2.3`). In
 [`ops/production/`](ops/production) c'è un `compose.yaml` completo, con HTTPS automatico e una
 variante per Cloudflare Tunnel. Installazione, aggiornamenti e backup sono nella
 [guida alla produzione](docs/production.md).

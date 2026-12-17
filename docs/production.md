@@ -14,8 +14,8 @@ l'argomento.
 
 ## Quando si pubblicano
 
-- push su `main` → tag `latest`, `main` e `sha-<commit>`;
-- tag git `v1.2.3` → `1.2.3`, `1.2` e `sha-<commit>`;
+- release su GitHub, cioè il suo tag git `v1.2.3` → `1.2.3`, `1.2`, `latest` e `sha-<commit>` (una
+  versione di prova, es. `v1.2.3-rc.1`, non sposta `latest`); un push su `main` non pubblica nulla;
 - a mano da GitHub (Actions → Immagini Docker → Run workflow);
 - nelle pull request che toccano Dockerfile o workflow le immagini si costruiscono soltanto.
 

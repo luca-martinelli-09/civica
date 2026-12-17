@@ -3,12 +3,12 @@ name: Immagini Docker
 # Costruisce e pubblica su GitHub Container Registry le due immagini di produzione (Dockerfile):
 #   ghcr.io/<proprietario>/<repository>-api   binario Rust: API, worker, scheduler, migrazioni
 #   ghcr.io/<proprietario>/<repository>-web   pagine SvelteKit
-# Tag: `latest` e `main` dal branch main, `1.2.3` e `1.2` da un tag git v1.2.3, `sha-<commit>` sempre.
-# Nelle pull request costruisce soltanto, senza pubblicare.
+# Parte da una release, cioè dal suo tag git v1.2.3: pubblica `1.2.3`, `1.2`, `latest` (non per le
+# versioni di prova, es. v1.2.3-rc.1) e `sha-<commit>`. A mano da un branch: il nome del branch e
+# `sha-<commit>`. Nelle pull request costruisce soltanto, senza pubblicare.
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   pull_request:
     paths:
@@ -55,7 +55,6 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
