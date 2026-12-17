@@ -78,7 +78,7 @@ Si aggiungono allo stesso `.env` solo se servono.
 | `APP_VERSION` | `latest` | versione delle immagini, es. `1.2.3` |
 | `APP_IMAGE` | `ghcr.io/luca-martinelli-09/civica` | immagini di un altro repository, senza `-api` e `-web` |
 | `DB_NAME` | `civica` | nome del database |
-| `DB_USER`, `DB_OWNER` | `app_user`, `app_owner` | utente dell'API (soggetto alla Row Level Security) e utente che possiede le tabelle e fa le migrazioni: due nomi diversi |
+| `DB_USER`, `DB_OWNER` | `civica`, `civica_owner` | utente dell'API (soggetto alla Row Level Security) e utente che possiede le tabelle e fa le migrazioni: due nomi diversi |
 | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `noreply@BASE_DOMAIN`, `Civica` | mittente delle email |
 | `DOMAIN_CNAME_TARGET` | `BASE_DOMAIN` | nome a cui gli enti puntano il CNAME dei loro domini propri |
 | `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET` | nessuno | accesso con Google; indirizzo di ritorno `https://BASE_DOMAIN/api/sso/callback` |
@@ -126,8 +126,9 @@ codice nuovo. Per fissare una versione, `APP_VERSION=1.2.3` in `.env`.
 #### Dai file della `v0.0.1`
 
 Lì i dati stavano in volumi di Docker e Caddy era il servizio `caddy`. Con i file nuovi il database
-partirebbe vuoto, quindi prima si copiano i dati (i volumi restano come copia di riserva). Il
-database inoltre si chiamava `gestionale`: nel `.env` va aggiunto `DB_NAME=gestionale`.
+partirebbe vuoto, quindi prima si copiano i dati (i volumi restano come copia di riserva). Nel
+`.env` vanno aggiunti i nomi di allora: `DB_NAME=gestionale`, `DB_USER=app_user` e
+`DB_OWNER=app_owner`.
 
 ```bash
 docker compose down                        # ancora con i file vecchi; mai con -v

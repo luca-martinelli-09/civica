@@ -1,8 +1,8 @@
 #!/bin/sh
 # Primo avvio del database di produzione (immagine postgres, /docker-entrypoint-initdb.d): i due utenti
 # dell'applicazione con DB_PASSWORD di .env. Gira solo con la cartella dei dati vuota.
-#   DB_OWNER (app_owner)  possiede le tabelle e fa le migrazioni (OWNER_DATABASE_URL)
-#   DB_USER  (app_user)   l'utente dell'API, soggetto alla Row Level Security (DATABASE_URL)
+#   DB_OWNER (civica_owner)  possiede le tabelle e fa le migrazioni (OWNER_DATABASE_URL)
+#   DB_USER  (civica)        l'utente dell'API, soggetto alla Row Level Security (DATABASE_URL)
 set -eu
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
     -v pw="$POSTGRES_PASSWORD" -v db="$POSTGRES_DB" -v user="$DB_USER" -v owner="$DB_OWNER" <<'SQL'

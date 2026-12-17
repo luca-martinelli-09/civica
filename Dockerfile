@@ -29,12 +29,12 @@ FROM debian:trixie-slim AS api
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl tzdata \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin gestionale \
+ && useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin civica \
  && mkdir -p /app/storage/app /app/storage/backup \
- && chown -R gestionale:gestionale /app
+ && chown -R civica:civica /app
 COPY --from=api-build /usr/local/bin/gestionale /usr/local/bin/gestionale
 WORKDIR /app
-USER gestionale
+USER civica
 # Migrazioni, modelli dei documenti, testi e profili sono dentro il binario: in /app serve solo
 # storage/ (file degli enti e backup), da montare come volume.
 ENV APP_BASE_PATH=/app \
