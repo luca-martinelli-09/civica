@@ -1,60 +1,29 @@
-# Esempio di avvio in produzione su un server con Docker: database, servizio PDF, API, worker delle
-# code, scheduler, pagine e Caddy (HTTPS). Guida: docs/production.md.
-#
-#   cp env.example .env    # e compilare
-#   docker compose pull && docker compose up -d
-#
-# Le immagini le pubblica .github/workflows/images.yml su GHCR (IMMAGINE e VERSIONE in .env).
+# Produzione su un server con Docker: database, servizio PDF, API, worker delle code, scheduler,
+# pagine e Caddy (HTTPS). Le variabili da scrivere in .env e la guida sono in docs/production.md.
 
 x-app: &app
-  image: ${IMMAGINE:?manca IMMAGINE in .env}-api:${VERSIONE:-latest}
+  image: ${APP_IMAGE:-ghcr.io/luca-martinelli-09/civica}-api:${APP_VERSION:-latest}
   restart: unless-stopped
-  networks: [interna]
+  networks: [internal]
   volumes:
     - storage:/app/storage
+  # le variabili facoltative (SSO_*, LOG_LEVEL, BACKUP_KEEP_DAYS…) passano da .env senza elencarle;
+  # i valori fissi di produzione sono nell'immagine (Dockerfile)
+  env_file: .env
   environment:
-    APP_NAME: ${APP_NAME:-Gestionale}
-    APP_ENV: production
-    APP_DEBUG: "false"
-    APP_KEY: ${APP_KEY:?manca APP_KEY}
+    BASE_DOMAIN: ${BASE_DOMAIN:?manca BASE_DOMAIN in .env}
+    APP_KEY: ${APP_KEY:?manca APP_KEY in .env}
+    MASTER_KEY: ${MASTER_KEY:?manca MASTER_KEY in .env}
+    SMTP_URL: ${SMTP_URL:?manca SMTP_URL in .env}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@${BASE_DOMAIN}}
     APP_URL: https://${BASE_DOMAIN}
-    SERVER_HOST: 0.0.0.0
-    SERVER_PORT: "3110"
-    LOG_LEVEL: ${LOG_LEVEL:-info}
-    DB_CONNECTION: postgres
-    DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-20}
-    OWNER_DATABASE_URL: postgres://app_owner:${APP_OWNER_PASSWORD:?manca APP_OWNER_PASSWORD}@db:5432/gestionale
-    DATABASE_URL: postgres://app_user:${APP_USER_PASSWORD:?manca APP_USER_PASSWORD}@db:5432/gestionale
-    BASE_DOMAIN: ${BASE_DOMAIN:?manca BASE_DOMAIN}
-    DOMAIN_CNAME_TARGET: ${DOMAIN_CNAME_TARGET:-}
-    SECURE_COOKIES: "true"
-    # solo Caddy, dalla rete interna, può dichiarare l'IP del client (X-Forwarded-For)
-    TRUST_PROXY: ${RETE_INTERNA:-172.30.0.0/24}
-    MASTER_KEY: ${MASTER_KEY:?manca MASTER_KEY}
-    QUEUE_CONNECTION: database
-    SESSION_DRIVER: database
-    SESSION_COOKIE: sid
-    SESSION_LIFETIME: "43200"
-    CACHE_STORE: database
-    MAIL_MAILER: smtp
-    SMTP_URL: ${SMTP_URL:?manca SMTP_URL}
-    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:?manca MAIL_FROM_ADDRESS}
-    MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Gestionale}
-    EMAIL_WEBHOOK_SECRET: ${EMAIL_WEBHOOK_SECRET:-}
-    PDF_SERVICE_URL: http://pdf:3000
     SSO_CALLBACK_BASE: https://${BASE_DOMAIN}
-    SSO_DEV: "false"
-    SSO_GOOGLE_CLIENT_ID: ${SSO_GOOGLE_CLIENT_ID:-}
-    SSO_GOOGLE_CLIENT_SECRET: ${SSO_GOOGLE_CLIENT_SECRET:-}
-    SSO_MICROSOFT_CLIENT_ID: ${SSO_MICROSOFT_CLIENT_ID:-}
-    SSO_MICROSOFT_CLIENT_SECRET: ${SSO_MICROSOFT_CLIENT_SECRET:-}
-    FAKE_PAYMENTS: "false"
-    # verifica in due passaggi degli operatori della console: lasciarla accesa (docs/production.md)
-    OPERATOR_2FA: ${OPERATOR_2FA:-true}
-    OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION: ${OPERATOR_2FA_ALLOW_DISABLED_IN_PRODUCTION:-false}
-    BACKUP_DIR: /app/storage/backup
-    BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
-    TZ: Europe/Rome
+    DOMAIN_CNAME_TARGET: ${DOMAIN_CNAME_TARGET:-${BASE_DOMAIN}}
+    DATABASE_URL: postgres://app_user:${DB_PASSWORD:?manca DB_PASSWORD in .env}@db:5432/gestionale
+    OWNER_DATABASE_URL: postgres://app_owner:${DB_PASSWORD}@db:5432/gestionale
+    PDF_SERVICE_URL: http://pdf:3000
+    # solo Caddy, dalla rete interna, può dichiarare l'IP del client (X-Forwarded-For)
+    TRUST_PROXY: ${INTERNAL_SUBNET:-172.30.0.0/24}
   depends_on:
     db:
       condition: service_healthy
@@ -65,13 +34,11 @@ services:
   db:
     image: postgres:18-alpine
     restart: unless-stopped
-    networks: [interna]
+    networks: [internal]
     environment:
       POSTGRES_DB: gestionale
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?manca POSTGRES_PASSWORD}
-      # per db-init/00-roles.sh, solo al primo avvio
-      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD}
-      APP_USER_PASSWORD: ${APP_USER_PASSWORD}
+      # solo al primo avvio: db-init/00-roles.sh la dà ai due ruoli dell'applicazione e la toglie a postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
       - ./db-init:/docker-entrypoint-initdb.d:ro
       - db-data:/var/lib/postgresql
@@ -87,7 +54,7 @@ services:
   pdf:
     image: gotenberg/gotenberg:8
     restart: unless-stopped
-    networks: [interna]
+    networks: [internal]
     command:
       - gotenberg
       - --chromium-disable-javascript=true
@@ -133,12 +100,9 @@ services:
       disable: true
 
   web:
-    image: ${IMMAGINE}-web:${VERSIONE:-latest}
+    image: ${APP_IMAGE:-ghcr.io/luca-martinelli-09/civica}-web:${APP_VERSION:-latest}
     restart: unless-stopped
-    networks: [interna]
-    environment:
-      API_ORIGIN: http://api:3110
-      TZ: Europe/Rome
+    networks: [internal]
     depends_on:
       api:
         condition: service_healthy
@@ -146,14 +110,13 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    networks: [interna]
+    networks: [internal]
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     environment:
       BASE_DOMAIN: ${BASE_DOMAIN}
-      ACME_EMAIL: ${ACME_EMAIL:?manca ACME_EMAIL}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -161,10 +124,10 @@ services:
     depends_on: [api, web]
 
 networks:
-  interna:
+  internal:
     ipam:
       config:
-        - subnet: ${RETE_INTERNA:-172.30.0.0/24}
+        - subnet: ${INTERNAL_SUBNET:-172.30.0.0/24}
 
 volumes:
   db-data:

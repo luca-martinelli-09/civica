@@ -10,14 +10,14 @@ services:
   caddy:
     ports: !reset []
     environment:
-      RETE_INTERNA: ${RETE_INTERNA:-172.30.0.0/24}
+      INTERNAL_SUBNET: ${INTERNAL_SUBNET:-172.30.0.0/24}
     volumes:
       - ./Caddyfile.cloudflare:/etc/caddy/Caddyfile:ro
 
   cloudflared:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    networks: [interna]
+    networks: [internal]
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?manca CLOUDFLARE_TUNNEL_TOKEN}

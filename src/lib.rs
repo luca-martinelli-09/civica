@@ -136,7 +136,11 @@ impl AppState {
             fake_payments: env("FAKE_PAYMENTS").is_ok_and(|v| v == "true"),
             stripe_api_base: env("STRIPE_API_BASE").ok().map(Into::into),
             paypal_api_base: env("PAYPAL_API_BASE").ok().map(Into::into),
-            email_webhook_secret: env("EMAIL_WEBHOOK_SECRET").ok().map(Into::into),
+            // vuoto vale non impostato: se no passerebbe chi non manda nessun segreto
+            email_webhook_secret: env("EMAIL_WEBHOOK_SECRET")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .map(Into::into),
             webhook_allow_private: env("WEBHOOK_ALLOW_PRIVATE").is_ok_and(|v| v == "1"),
         })
     }

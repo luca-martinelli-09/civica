@@ -31,24 +31,61 @@ In [`ops/production/`](../ops/production/) c'è tutto quello che va sul server:
 | File | A cosa serve |
 |---|---|
 | `compose.yaml` | database, PDF (Gotenberg), migrazioni, API, worker, scheduler, pagine, Caddy |
-| `env.example` | le variabili, commentate: si copia in `.env` |
 | `Caddyfile` | HTTPS automatico; `/api/*` all'API, il resto alle pagine |
 | `compose.cloudflare.yaml`, `Caddyfile.cloudflare` | variante dietro Cloudflare Tunnel (sotto) |
-| `db-init/00-roles.sh` | al primo avvio del database crea `app_owner` e `app_user` con le password di `.env` |
+| `db-init/00-roles.sh` | al primo avvio del database crea i ruoli `app_owner` e `app_user` |
 
-Prima installazione:
+### Prima installazione
+
+Sul server, nella cartella con i file di `ops/production/`, si scrive un `.env` con cinque variabili.
+Questo comando genera password e chiavi; dominio e SMTP vanno corretti a mano:
 
 ```bash
-# sul server, nella cartella con i file di ops/production/
-cp env.example .env && chmod 600 .env       # compilare: dominio, password, chiavi, SMTP
-docker run --rm ghcr.io/<proprietario>/<repository>-api key:generate --show   # → APP_KEY
-openssl rand -base64 32                     # → MASTER_KEY (copiarla anche fuori dal server)
+(umask 077 && cat > .env <<EOF
+BASE_DOMAIN=example.it
+SMTP_URL=smtps://utente:password@smtp.example.it:465
+DB_PASSWORD=$(openssl rand -hex 24)
+APP_KEY=base64:$(openssl rand -base64 32)
+MASTER_KEY=$(openssl rand -base64 32)
+EOF
+)
+```
+
+| Variabile | Cosa |
+|---|---|
+| `BASE_DOMAIN` | dominio principale: console e attivazione; ogni ente sta su `<ente>.BASE_DOMAIN` |
+| `SMTP_URL` | `smtps://utente:password@host:465`, o `smtp://utente:password@host:587?tls=required` per STARTTLS |
+| `DB_PASSWORD` | password dei due ruoli dell'applicazione, solo lettere e cifre (finisce in un URL). Vale dal primo avvio: per cambiarla dopo serve anche `alter role` |
+| `APP_KEY` | chiave di Laravel |
+| `MASTER_KEY` | cifra le chiavi degli enti. **Da conservare anche fuori dal server**: senza, i dati cifrati e i backup non si leggono più |
+
+Poi:
+
+```bash
 docker compose pull
 docker compose up -d
 docker compose logs -f migrate api          # migrazioni, poi l'API
 # il primo operatore della console (https://BASE_DOMAIN/console)
 OPERATOR_PASSWORD='…almeno 12 caratteri…' docker compose run --rm --no-deps -e OPERATOR_PASSWORD api operator-add nome@example.it "Nome Cognome"
 ```
+
+### Variabili facoltative
+
+Si aggiungono allo stesso `.env` solo se servono.
+
+| Variabile | Predefinito | Cosa |
+|---|---|---|
+| `APP_VERSION` | `latest` | versione delle immagini, es. `1.2.3` |
+| `APP_IMAGE` | `ghcr.io/luca-martinelli-09/civica` | immagini di un altro repository, senza `-api` e `-web` |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `noreply@BASE_DOMAIN`, `Gestionale` | mittente delle email |
+| `DOMAIN_CNAME_TARGET` | `BASE_DOMAIN` | nome a cui gli enti puntano il CNAME dei loro domini propri |
+| `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET` | nessuno | accesso con Google; indirizzo di ritorno `https://BASE_DOMAIN/api/sso/callback` |
+| `SSO_MICROSOFT_CLIENT_ID`, `SSO_MICROSOFT_CLIENT_SECRET` | nessuno | accesso con Microsoft, stesso indirizzo; nell'app attivare il claim facoltativo `xms_edov` nell'id token |
+| `EMAIL_WEBHOOK_SECRET` | nessuno | segreto del webhook dei rimbalzi, `/api/webhooks/email` |
+| `BACKUP_KEEP_DAYS` | 14 | giorni di backup da tenere |
+| `LOG_LEVEL` | `info` | dettaglio dei log |
+| `DB_MAX_CONNECTIONS` | 20 | connessioni al database per processo |
+| `INTERNAL_SUBNET` | `172.30.0.0/24` | rete dei container, se si scontra con un'altra del server |
 
 Se il primo avvio del database si ferma (nei log di `db`: `00-roles.sh: Permission denied` o un
 errore di `psql`), la cartella dei dati resta inizializzata senza i ruoli e `db-init` non ripartirà
@@ -57,13 +94,13 @@ poi `docker compose down` e `docker volume rm <progetto>_db-data` (è vuoto) e r
 
 Aggiornamento: `docker compose pull && docker compose up -d`. Il servizio `migrate` parte prima di
 API, worker e scheduler e applica le migrazioni nuove; se fallisce, gli altri non ripartono con il
-codice nuovo. Per fissare una versione, `VERSIONE=1.2.3` in `.env`.
+codice nuovo. Per fissare una versione, `APP_VERSION=1.2.3` in `.env`.
 
 ### DNS e certificati
 
 - record A/AAAA di `BASE_DOMAIN` e di `*.BASE_DOMAIN` verso il server;
-- `DOMAIN_CNAME_TARGET` è il nome che gli enti usano nel CNAME dei loro domini propri (record A
-  anche per lui).
+- gli enti con un dominio proprio lo puntano con un CNAME a `BASE_DOMAIN` (o a
+  `DOMAIN_CNAME_TARGET`, se impostato: serve un record A anche per lui).
 
 Caddy prende il certificato del dominio principale all'avvio e quelli di ogni sottodominio o
 dominio proprio al primo accesso, solo se l'API li riconosce (`/api/tls-ask`): nessuno può far
@@ -71,7 +108,7 @@ emettere certificati per nomi a caso.
 
 ### Rete e IP dei client
 
-I container stanno nella rete `interna` (`RETE_INTERNA`, predefinita `172.30.0.0/24`); `TRUST_PROXY`
+I container stanno nella rete `internal` (`INTERNAL_SUBNET`, predefinita `172.30.0.0/24`); `TRUST_PROXY`
 dell'API è quella rete, così solo Caddy può dichiarare l'IP del client per limiti e registro. Il
 database e il servizio PDF non espongono porte sull'host.
 
@@ -89,7 +126,6 @@ certificati (`Caddyfile.cloudflare`).
    livello di sottodominio, cioè proprio `<ente>.BASE_DOMAIN`.
 4. Avvio: `docker compose -f compose.yaml -f compose.cloudflare.yaml up -d`, oppure
    `COMPOSE_FILE=compose.yaml:compose.cloudflare.yaml` nel `.env` e i soliti `docker compose …`.
-   `ACME_EMAIL` resta obbligatoria per il compose, ma qui non si usa.
 
 IP dei client: Caddy si fida solo di `cloudflared` (rete interna), prende l'IP reale da
 `Cf-Connecting-Ip` e lo passa all'API come unico valore di `X-Forwarded-For`, con
@@ -97,7 +133,7 @@ IP dei client: Caddy si fida solo di `cloudflared` (rete interna), prende l'IP r
 
 Limiti e accortezze:
 
-- i **domini propri degli enti** (CNAME verso `DOMAIN_CNAME_TARGET`) col solo tunnel non
+- i **domini propri degli enti** col solo tunnel non
   funzionano: servono Cloudflare for SaaS (custom hostname, con `DOMAIN_CNAME_TARGET` sul
   *fallback origin*) oppure la variante normale con Caddy e on-demand TLS;
 - **Cloudflare Access** è facoltativo: per proteggere la console, un'applicazione *self-hosted*

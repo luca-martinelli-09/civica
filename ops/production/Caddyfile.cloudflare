@@ -5,7 +5,7 @@
 	servers {
 		# solo cloudflared, dalla rete interna, può dichiarare IP e protocollo del client
 		# (Cf-Connecting-Ip e X-Forwarded-Proto=https di Cloudflare)
-		trusted_proxies static {$RETE_INTERNA:172.30.0.0/24}
+		trusted_proxies static {$INTERNAL_SUBNET:172.30.0.0/24}
 		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
 	}
 }

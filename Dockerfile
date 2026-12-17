@@ -42,6 +42,17 @@ ENV APP_BASE_PATH=/app \
     APP_DEBUG=false \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=3110 \
+    DB_CONNECTION=postgres \
+    DB_MAX_CONNECTIONS=20 \
+    QUEUE_CONNECTION=database \
+    CACHE_STORE=database \
+    SESSION_DRIVER=database \
+    SESSION_COOKIE=sid \
+    SESSION_LIFETIME=43200 \
+    APP_NAME=Gestionale \
+    MAIL_MAILER=smtp \
+    MAIL_FROM_NAME=Gestionale \
+    BACKUP_DIR=/app/storage/backup \
     TZ=Europe/Rome
 EXPOSE 3110
 VOLUME ["/app/storage"]
