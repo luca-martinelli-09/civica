@@ -17,13 +17,31 @@ jobs:
         ports: ["5433:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+      # le esportazioni e i rendiconti in PDF
+      pdf:
+        image: gotenberg/gotenberg:8
+        ports: ["3201:3000"]
     env:
       APP_ENV: testing
       RUST_MIN_STACK: "8388608"
       DATABASE_URL: postgres://app_user:app_user@127.0.0.1:5433/gestionale
       OWNER_DATABASE_URL: postgres://app_owner:app_owner@127.0.0.1:5433/gestionale
       BASE_DOMAIN: localhost
+      DB_CONNECTION: postgres
+      DB_MAX_CONNECTIONS: 20
+      # le stesse di .env.testing: senza, la sessione non ha il cookie `sid` e nessun test accede
+      SESSION_DRIVER: database
+      SESSION_COOKIE: sid
+      SESSION_LIFETIME: 43200
+      QUEUE_CONNECTION: database
+      SECURE_COOKIES: "false"
+      SSO_DEV: "true"
+      SSO_CALLBACK_BASE: http://localhost:5180
+      FAKE_PAYMENTS: "true"
+      PDF_SERVICE_URL: http://127.0.0.1:3201
+      DOMAIN_CNAME_TARGET: domini.localhost
       MAIL_MAILER: log
+      MAIL_FROM_ADDRESS: noreply@gestionale.localhost
       MASTER_KEY: c29sby1zdmlsdXBwby1tYWktaW4tcHJvZHV6aW9uZSE=  # solo test
       # le richieste dei test arrivano da 127.0.0.1 come da un proxy, con X-Forwarded-For
       TRUST_PROXY: 127.0.0.1
