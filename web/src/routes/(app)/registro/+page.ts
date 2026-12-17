@@ -1,5 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
-import { allPages, pageParams } from '#lib/filters.js';
+import { allPages, emptyParams, pageParams } from '#lib/filters.js';
 import { asView, day, range } from '#lib/calendar.js';
 import type { PageLoad } from './$types';
 
@@ -22,7 +22,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (p.get('corso')) query.set('offer_id', p.get('corso')!);
 	if (p.get('insegnante')) query.set('staff_person_id', p.get('insegnante')!);
 	if (p.get('registrata')) query.set('recorded', String(p.get('registrata') === '1'));
-	const path = `/occurrences/paged?${query}`;
+	const path = `/occurrences/paged?${emptyParams(query)}`;
 	const first = await api<Schemas['OccurrencePage']>(
 		view === 'elenco' ? `${path}${pageParams(url)}` : `${path}&per_page=200`,
 		{ fetch }

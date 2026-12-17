@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::actions::register::{ENROLLED, OccurrenceRow, ROWS};
 use crate::models::Enrollment;
-use crate::pagination::{FilterChoice, PageQuery};
+use crate::pagination::{FilterChoice, PageQuery, empty_filters};
 use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 
@@ -57,6 +57,9 @@ pub struct PagedQuery {
     /// Solo le registrate (o solo quelle da registrare).
     #[param(nullable)]
     pub recorded: Option<bool>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `staff_person_id` (senza insegnante).
+    #[param(nullable)]
+    pub empty: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -85,6 +88,7 @@ pub async fn page(
 ) -> laravel::Result<(Vec<OccurrenceRow>, i64)> {
     let visible = visible();
     let (from, to) = (to_utc(q.from), to_utc(q.to));
+    let empty = empty_filters(q.empty.as_deref(), &["staff_person_id"])?;
     // SQL: le righe del registro (`ROWS`) filtrate, con il conteggio a finestra
     let (rows, total) = page
         .fetch(
@@ -94,6 +98,7 @@ pub async fn page(
          where ($7::uuid is null or x.offer_id = $7)
            and ($8::uuid is null or x.staff_person_id = $8)
            and ($9::bool is null or $9 = (x.state is not null))
+           and ('staff_person_id' <> all($12::text[]) or x.staff_person_id is null)
          order by x.starts_at, x.offer_name, x.id
          limit $10 offset $11"
                 ))
@@ -108,6 +113,7 @@ pub async fn page(
                 .bind(q.recorded)
                 .bind(limit)
                 .bind(offset)
+                .bind(empty.clone())
             },
             |r: &Counted| r.total,
         )

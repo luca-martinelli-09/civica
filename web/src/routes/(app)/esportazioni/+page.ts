@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { today } from '#lib/format.js';
 import { toCents } from '#lib/revenue.js';
 import { api, ApiError, type Schemas, unlessForbidden } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { emptyParams, pageParams } from '#lib/filters.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { PageLoad } from './$types';
 import { BOOL_KEYS, CENTS_KEYS, LIST_KEYS, type ListKey } from './keys.js';
@@ -20,15 +20,16 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const list = lists.find((l) => l.code === code) ?? null;
 	// i filtri come nell'indirizzo (`params`) e come li vuole l'API (`query`)
 	const params: Partial<Record<ListKey, string>> = {};
-	const query: Partial<Record<ListKey, string>> = {};
+	const asked = new URLSearchParams();
 	for (const key of LIST_KEYS) {
 		const value = url.searchParams.get(key);
 		if (!value) continue;
 		params[key] = value;
-		if (BOOL_KEYS.includes(key)) query[key] = String(value === '1' || value === 'true');
-		else if (CENTS_KEYS.includes(key)) query[key] = String(toCents(value));
-		else query[key] = value;
+		if (BOOL_KEYS.includes(key)) asked.set(key, String(value === '1' || value === 'true'));
+		else if (CENTS_KEYS.includes(key)) asked.set(key, String(toCents(value)));
+		else asked.set(key, value);
 	}
+	const query: Partial<Record<ListKey | 'empty', string>> = Object.fromEntries(emptyParams(asked));
 	const page = url.searchParams.get('pagina') ?? '1';
 	const needs = (filter: string) => list?.filters.includes(filter) ?? false;
 	const [spaces, bodies, accounts, tags, centers, relationshipTypes, categories, subjects] =

@@ -48,6 +48,7 @@
 			icon: ShapesIcon,
 			group: offerGroup,
 			kind: 'select',
+			nullable: true,
 			options: data.types.map((t) => ({ value: t.id, label: t.name }))
 		},
 		{
@@ -64,6 +65,7 @@
 			icon: CalendarRangeIcon,
 			group: offerGroup,
 			kind: 'select',
+			nullable: true,
 			options: data.seasons.map((s) => ({ value: s.id, label: s.code }))
 		},
 		...enrollmentFields({

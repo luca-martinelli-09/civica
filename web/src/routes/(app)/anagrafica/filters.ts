@@ -16,7 +16,7 @@ import TagIcon from '@lucide/svelte/icons/tag';
 import UsersIcon from '@lucide/svelte/icons/users';
 import WalletIcon from '@lucide/svelte/icons/wallet';
 import type { Schemas } from '#lib/api.js';
-import type { FilterField } from '#lib/filters.js';
+import { emptyParams, NONE, type FilterField } from '#lib/filters.js';
 import { categoryName } from '#lib/membership.js';
 import { kindName } from '#lib/notices.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -86,6 +86,7 @@ export function partyFields(d: FilterData): FilterField[] {
 			icon: CakeIcon,
 			group: g.who,
 			kind: 'select',
+			nullable: true,
 			options: [
 				{ value: 'minorenni', label: m.parties_filter_minors() },
 				{ value: 'maggiorenni', label: m.parties_filter_adults() }
@@ -99,6 +100,7 @@ export function partyFields(d: FilterData): FilterField[] {
 						icon: MapPinIcon,
 						group: g.who,
 						kind: 'select' as const,
+						nullable: true,
 						options: d.cities.map((c) => ({ value: c, label: c }))
 					}
 				]
@@ -132,6 +134,7 @@ export function partyFields(d: FilterData): FilterField[] {
 						icon: BadgeCheckIcon,
 						group: g.members,
 						kind: 'select' as const,
+						nullable: true,
 						options: unique(
 							active.flatMap((x) =>
 								x.status_code ? [[x.status_code, x.status_label ?? x.status_code]] : []
@@ -144,6 +147,7 @@ export function partyFields(d: FilterData): FilterField[] {
 						icon: LayersIcon,
 						group: g.members,
 						kind: 'select' as const,
+						nullable: true,
 						options: unique(
 							active.map((x) => [
 								x.category,
@@ -161,6 +165,7 @@ export function partyFields(d: FilterData): FilterField[] {
 						icon: CalendarClockIcon,
 						group: g.activities,
 						kind: 'select' as const,
+						nullable: true,
 						options: d.offers
 							.filter((o) => o.status !== 'archived')
 							.map((o) => ({ value: o.id, label: o.name }))
@@ -175,6 +180,7 @@ export function partyFields(d: FilterData): FilterField[] {
 						icon: UsersIcon,
 						group: g.activities,
 						kind: 'select' as const,
+						nullable: true,
 						options: d.groups.filter((x) => x.active).map((x) => ({ value: x.id, label: x.name }))
 					}
 				]
@@ -231,6 +237,7 @@ export function partyFields(d: FilterData): FilterField[] {
 			icon: f.type === 'boolean' ? SlidersHorizontalIcon : TagIcon,
 			group: g.custom,
 			kind: 'select',
+			nullable: true,
 			options:
 				f.type === 'boolean'
 					? yesNo
@@ -252,7 +259,7 @@ export function apiFilters(url: URL): URLSearchParams {
 	};
 	const bool = (v: string) => (v === '1' ? 'true' : 'false');
 	copy('q', 'q');
-	copy('eta', 'age', (v) => (v === 'minorenni' ? 'minor' : 'adult'));
+	copy('eta', 'age', (v) => ({ minorenni: 'minor', maggiorenni: 'adult' })[v] ?? v);
 	copy('comune', 'city');
 	copy('senza_email', 'without_email', bool);
 	copy('senza_telefono', 'without_phone', bool);
@@ -270,7 +277,7 @@ export function apiFilters(url: URL): URLSearchParams {
 	copy('modificato_al', 'changed_to');
 	const custom = [...q.entries()]
 		.filter(([k, v]) => k.startsWith(CF) && v)
-		.map(([k, v]) => `${k.slice(CF.length)}:${v}`);
+		.map(([k, v]) => `${k.slice(CF.length)}:${v === NONE ? '' : v}`);
 	if (custom.length) out.set('custom', custom.join(','));
-	return out;
+	return emptyParams(out);
 }

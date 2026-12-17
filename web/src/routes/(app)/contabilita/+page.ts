@@ -1,6 +1,6 @@
 import { toCents } from '#lib/revenue.js';
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams, sortParam } from '#lib/filters.js';
+import { emptyParams, pageParams, sortParam } from '#lib/filters.js';
 import { today } from '#lib/format.js';
 import type { PageLoad } from './$types';
 
@@ -52,6 +52,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (filters.matched) query.set('matched', bool(filters.matched));
 	if (filters.document) query.set('has_document', bool(filters.document));
 	if (filters.sort) query.set('sort', filters.sort);
+	const list = emptyParams(query);
 	const [accounts, movements, tags, centers, entities, expenses, payments, categories] =
 		await Promise.all([
 			// i saldi a fine periodo, ma non oltre oggi: a metà anno «al 31 dic» non è un saldo vero
@@ -61,7 +62,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 					fetch
 				}
 			),
-			api<Schemas['MovementPage']>(`/movements?${query}${pageParams(url)}`, { fetch }),
+			api<Schemas['MovementPage']>(`/movements?${list}${pageParams(url)}`, { fetch }),
 			api<Schemas['Tag'][]>('/tags', { fetch }),
 			api<Schemas['CostCenter'][]>('/cost-centers', { fetch }),
 			api<Schemas['Branding'][]>('/branding', { fetch }),
@@ -74,7 +75,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		]);
 	return {
 		filters,
-		query: query.toString(),
+		query: list.toString(),
 		accounts,
 		movements,
 		tags,

@@ -1,4 +1,4 @@
-import { sortParam, type Params } from '#lib/filters.js';
+import { emptyParams, sortParam, type Params } from '#lib/filters.js';
 
 /**
  * I filtri del libro soci dall'indirizzo (`?rapporto=`, `?stato=`…) nei nomi dell'API: gli stessi
@@ -21,7 +21,7 @@ export function memberQuery(url: { searchParams: Params }): URLSearchParams {
 		['coperti_al', 'covered_to']
 	])
 		if (get(k)) q.set(api, get(k));
-	return q;
+	return emptyParams(q);
 }
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */

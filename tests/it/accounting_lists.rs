@@ -149,11 +149,20 @@ async fn prima_nota_filtrata_e_ordinata(app: laravel::Application) {
     );
     assert_eq!(got("&sort=amount").await, [5000, -8000, 12000]);
     assert_eq!(got("&sort=-date").await, [-8000, 12000, 5000]);
+    // «Nessuno»: i movimenti senza soggetto, metodo, tag o centro
+    assert_eq!(got("&empty=party_id").await, [12000, -8000]);
+    assert_eq!(got("&empty=method").await, [-8000]);
+    assert_eq!(
+        got("&empty=tag_id,cost_center_id,category").await,
+        [5000, 12000, -8000]
+    );
+    assert!(got("&empty=cash_account_id&direction=out").await.is_empty());
 
     // valori fuori elenco: 400, mai un ordine libero né un filtro ignorato
     for bad in [
         "&sort=amount_cents",
         "&sort=-day;drop",
+        "&empty=tag",
         "&direction=sideways",
         "&matched=forse",
         "&amount_min=dieci",
@@ -191,6 +200,15 @@ async fn prima_nota_filtrata_e_ordinata(app: laravel::Application) {
     };
     assert_eq!(subjects("&direction=out").await, ["Liuteria"]);
     assert_eq!(subjects("&q=corde").await, ["Liuteria"]);
+    assert_eq!(
+        subjects("&direction=out&empty=party_id,method,tag_id,cost_center_id,category").await,
+        ["Liuteria"]
+    );
+    assert!(
+        subjects("&direction=out&empty=cash_account_id")
+            .await
+            .is_empty()
+    );
     let lia = subjects(&format!("&party_id={payer}")).await;
     assert!(lia.len() == 1 && lia[0].contains("Lia"), "{lia:?}");
     let by_amount = subjects("&sort=-amount").await;
@@ -324,7 +342,16 @@ async fn inventario_filtrato_e_ordinato(app: laravel::Application) {
         names(format!("condition={}", conditions[0])).await,
         ["Alfa"]
     );
-    for bad in ["sort=a.code", "disposed=forse", "section_id=abc"] {
+    assert_eq!(
+        names("sort=name&empty=location".into()).await,
+        ["Alfa", "Beta"]
+    );
+    for bad in [
+        "empty=status",
+        "sort=a.code",
+        "disposed=forse",
+        "section_id=abc",
+    ] {
         let r = call(&ctx, &c, "GET", &format!("/api/assets?{bad}"), None).await;
         assert_eq!(r.status, 400, "{bad}");
     }

@@ -45,6 +45,9 @@ pub struct ListParams {
     pub matched: Option<bool>,
     /// Prima nota: incassi con (o senza) ricevuta o fattura.
     pub has_document: Option<bool>,
+    /// Prima nota: filtri chiesti vuoti, coi nomi separati da virgola (`cash_account_id`,
+    /// `tag_id`, `cost_center_id`, `method`, `party_id`, `category`).
+    pub empty: Option<String>,
     #[param(value_type = Option<NaiveDate>)]
     #[schema(value_type = Option<NaiveDate>)]
     pub from: Option<laravel::time::civil::Date>,
@@ -832,6 +835,21 @@ fn conditions(
             own.extend(p.amount_max.map(|c| amount("le", c)));
             own.extend(p.matched.map(|b| format!("matched eq {b}")));
             own.extend(p.has_document.map(|b| format!("hasDocument eq {b}")));
+            let empty = crate::pagination::empty_filters(
+                p.empty.as_deref(),
+                crate::actions::ledger::EMPTY_FILTERS,
+            )?;
+            own.extend(empty.iter().map(|name| {
+                match name.as_str() {
+                    "cash_account_id" => "cashAccount/id eq null",
+                    "tag_id" => "not tags/any()",
+                    "cost_center_id" => "costCenter/id eq null",
+                    "method" => "method eq null",
+                    "party_id" => "partyId eq null",
+                    _ => "not categories/any()",
+                }
+                .to_owned()
+            }));
         }
         "deductions" => {
             own.push(format!("year eq {}", p.year.unwrap_or(today.year() - 1)));
@@ -931,6 +949,7 @@ mod tests {
             amount_max: Some(200000),
             matched: Some(true),
             has_document: Some(false),
+            empty: Some(crate::actions::ledger::EMPTY_FILTERS.join(",")),
             from: date("2026-01-01"),
             to: date("2026-06-30"),
             year: Some(2025),

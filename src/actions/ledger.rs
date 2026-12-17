@@ -199,6 +199,10 @@ pub struct MovementQuery {
     /// Incassi con (o senza) ricevuta o fattura.
     #[param(nullable)]
     pub has_document: Option<bool>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `cash_account_id`, `tag_id`, `cost_center_id`,
+    /// `method`, `party_id`, `category`.
+    #[param(nullable)]
+    pub empty: Option<String>,
     /// `date` (predefinito), `subject`, `description`, `account`, `amount` (in valore assoluto);
     /// `-` davanti per l'ordine inverso.
     #[param(nullable)]
@@ -254,7 +258,7 @@ pub(crate) const SOURCES: &[&str] = &[
     "cash_transfer",
 ];
 
-/// I filtri di `MovementQuery` sulle righe di `MOVEMENTS`, coi parametri da `$2` a `$18`.
+/// I filtri di `MovementQuery` sulle righe di `MOVEMENTS`, coi parametri da `$2` a `$19`.
 const MOVEMENT_FILTERS: &str =
     "where m.day >= coalesce($2, '-infinity'::date) and m.day <= coalesce($3, 'infinity'::date)
    and ($4::uuid is null or m.legal_entity_id = $4)
@@ -280,10 +284,26 @@ const MOVEMENT_FILTERS: &str =
             or (m.source = 'cash_transfer' and b.cash_transfer_id = m.source_id)))
    and ($18::bool is null or $18 = (m.source = 'payment' and exists (
          select 1 from fiscal_document d
-         where d.payment_id = m.source_id and d.kind <> 'credit_note')))";
+         where d.payment_id = m.source_id and d.kind <> 'credit_note')))
+   and ('cash_account_id' <> all($19::text[]) or ca.id is null)
+   and ('tag_id' <> all($19) or coalesce(cardinality(tg.tag_ids), 0) = 0)
+   and ('cost_center_id' <> all($19) or cc.id is null)
+   and ('method' <> all($19) or m.method is null)
+   and ('party_id' <> all($19) or m.party_id is null)
+   and ('category' <> all($19) or coalesce(cardinality(pn.category_codes), 0) = 0)";
+
+/// I filtri della prima nota che si possono chiedere vuoti.
+pub(crate) const EMPTY_FILTERS: &[&str] = &[
+    "cash_account_id",
+    "tag_id",
+    "cost_center_id",
+    "method",
+    "party_id",
+    "category",
+];
 
 /// La query `outer` sui movimenti filtrati, che le arrivano come CTE `f` (colonne di `Movement`),
-/// coi valori dei filtri già legati; `outer` continua da `$19`.
+/// coi valori dei filtri già legati; `outer` continua da `$20`.
 pub(crate) fn filtered(
     locale: &str,
     q: &MovementQuery,
@@ -291,6 +311,7 @@ pub(crate) fn filtered(
 ) -> laravel::Result<crate::sql::Query> {
     one_of(q.direction.as_deref(), &["in", "out", "transfer"])?;
     one_of(q.source.as_deref(), SOURCES)?;
+    let empty = crate::pagination::empty_filters(q.empty.as_deref(), EMPTY_FILTERS)?;
     // SQL: CTE di tutte le origini dei movimenti, coi filtri sugli array dei tag; `outer` è un
     // testo fisso del codice
     Ok(crate::sql::query_built(&format!(
@@ -313,7 +334,8 @@ pub(crate) fn filtered(
     .bind(q.amount_min)
     .bind(q.amount_max)
     .bind(q.matched)
-    .bind(q.has_document))
+    .bind(q.has_document)
+    .bind(empty))
 }
 
 /// L'ordine dei movimenti filtrati (`f`) da `?sort=`.
@@ -427,7 +449,7 @@ pub(crate) async fn movements_page(
     let items = filtered(
         locale,
         q,
-        &format!("select f.* from f order by {order} limit $19 offset $20"),
+        &format!("select f.* from f order by {order} limit $20 offset $21"),
     )?
     .bind(page.limit())
     .bind(page.offset())

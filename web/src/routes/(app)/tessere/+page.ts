@@ -1,5 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams, sortParam } from '#lib/filters.js';
+import { emptyParams, pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -26,7 +26,7 @@ function cardQuery(url: URL, body: string): URLSearchParams {
 		if (get(k)) q.set(api, get(k));
 	const sort = sortParam(url.searchParams, SORTS);
 	if (sort) q.set('sort', sort);
-	return q;
+	return emptyParams(q);
 }
 
 export const load: PageLoad = async ({ fetch, url }) => {

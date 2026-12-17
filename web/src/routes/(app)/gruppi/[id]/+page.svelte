@@ -18,7 +18,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import { date, today } from '#lib/format.js';
-	import { filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, passes, type FilterField } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import type { PageProps } from './$types';
@@ -123,17 +123,14 @@
 						label: m.groups_position(),
 						icon: TagIcon,
 						kind: 'select' as const,
+						nullable: true,
 						options: positions.map((p) => ({ value: p.code, label: p.label }))
 					}
 				]
 			: [])
 	]);
 	const rows = $derived(
-		data.members.filter(
-			(g) =>
-				!page.url.searchParams.get('posizione') ||
-				g.position === page.url.searchParams.get('posizione')
-		)
+		data.members.filter((g) => passes(page.url.searchParams.get('posizione'), g.position))
 	);
 	function clearHistory() {
 		goto(resolve('/(app)/gruppi/[id]', { id: data.group.id }), { reset: false });

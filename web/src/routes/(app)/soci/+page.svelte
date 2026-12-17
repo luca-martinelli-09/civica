@@ -128,6 +128,7 @@
 			label: m.members_status(),
 			icon: BadgeCheckIcon,
 			kind: 'select',
+			nullable: true,
 			options: data.statuses
 		},
 		{

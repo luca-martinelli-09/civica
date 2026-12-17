@@ -55,6 +55,9 @@ pub struct CardsQuery {
     pub valid_to_to: Option<laravel::time::civil::Date>,
     /// Solo senza numero (`true`) o solo con (`false`).
     pub without_number: Option<bool>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `card_type`.
+    #[param(nullable)]
+    pub empty: Option<String>,
     /// Ordine; predefinito `name` (per ente e cognome).
     #[param(nullable, inline)]
     pub sort: Option<CardSort>,
@@ -80,6 +83,7 @@ pub async fn index(
         .as_deref()
         .map(str::trim)
         .filter(|t| !t.is_empty());
+    let empty = crate::pagination::empty_filters(q.empty.as_deref(), &["card_type"])?;
     let filters = data::CardFilters {
         affiliation_body_id: q.affiliation_body_id,
         season_id: q.season_id,
@@ -90,6 +94,7 @@ pub async fn index(
         valid_to_from: q.valid_to_from.map(to_naive),
         valid_to_to: q.valid_to_to.map(to_naive),
         without_number: q.without_number,
+        without_type: !empty.is_empty(),
         sort: q.sort.unwrap_or(CardSort::Name),
     };
     let (rows, total) = data::list(&filters, &page).await?;

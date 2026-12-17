@@ -14,7 +14,7 @@ const SORTS: Record<string, string> = {
 export const load: PageLoad = async ({ fetch, url }) => {
 	const get = (k: string) => url.searchParams.get(k);
 	const stato = get('stato') ?? 'active';
-	const query = apiParams(url.searchParams, new URLSearchParams());
+	const query = new URLSearchParams();
 	if (get('cerca')) query.set('q', get('cerca')!);
 	if (stato in STATUS_GROUPS) query.set('status', STATUS_GROUPS[stato].join(','));
 	for (const [k, api] of [
@@ -24,10 +24,11 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		['sezione', 'section']
 	])
 		if (get(k)) query.set(api, get(k)!);
+	const filters = apiParams(url.searchParams, query);
 	const sort = sortParam(url.searchParams, SORTS);
-	if (sort) query.set('sort', sort);
+	if (sort) filters.set('sort', sort);
 	const [enrollments, offers, seasons, types, units, facets] = await Promise.all([
-		api<Schemas['Page_EnrollmentRow']>(`/enrollments?${query}${pageParams(url)}`, { fetch }),
+		api<Schemas['Page_EnrollmentRow']>(`/enrollments?${filters}${pageParams(url)}`, { fetch }),
 		api<Schemas['Offer'][]>('/offers', { fetch }),
 		api<Schemas['Season'][]>('/seasons', { fetch }),
 		api<Schemas['OfferType'][]>('/offer-types', { fetch }),

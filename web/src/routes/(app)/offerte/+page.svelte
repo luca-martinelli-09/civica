@@ -14,7 +14,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
+	import { filtering, passes, type FilterField, clearFilters } from '#lib/filters.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { offerStatus } from './status.js';
@@ -52,6 +52,7 @@
 			label: m.offers_type(),
 			icon: ShapesIcon,
 			kind: 'select',
+			nullable: true,
 			options: data.types.map((t) => ({ value: t.id, label: t.name }))
 		},
 		{
@@ -97,7 +98,7 @@
 				(!param('cerca') || o.name.toLowerCase().includes(param('cerca').toLowerCase())) &&
 				(!season || season === ALL || o.season_id === season || !o.season_id) &&
 				(!param('stato') || o.status === param('stato')) &&
-				(!param('tipo') || o.offer_type_id === param('tipo')) &&
+				passes(param('tipo'), o.offer_type_id) &&
 				(!param('unita') || o.section_id === param('unita')) &&
 				(!places[param('posti')] || places[param('posti')](o)) &&
 				(!param('dal') || (!!o.starts_on && o.starts_on >= param('dal'))) &&

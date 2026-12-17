@@ -56,6 +56,9 @@ pub struct AssetQuery {
     /// Dismessi (o no).
     #[param(nullable)]
     pub disposed: Option<bool>,
+    /// Filtri chiesti vuoti, coi nomi separati da virgola: `location`.
+    #[param(nullable)]
+    pub empty: Option<String>,
     /// `code` (predefinito), `name`, `location`, `status`, `holder`; `-` davanti per l'inverso.
     #[param(nullable)]
     pub sort: Option<String>,
@@ -71,6 +74,7 @@ pub async fn index(
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<Page<AssetRow>>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
+    let empty = crate::pagination::empty_filters(q.empty.as_deref(), &["location"])?;
     let (rows, total) = crate::actions::data::assets::list(
         &current.tenant.default_locale,
         &crate::actions::data::assets::AssetFilters {
@@ -83,6 +87,7 @@ pub async fn index(
             section_id: q.section_id,
             on_loan: q.on_loan,
             disposed: q.disposed,
+            without_location: !empty.is_empty(),
             sort: q.sort.as_deref(),
         },
         &page,

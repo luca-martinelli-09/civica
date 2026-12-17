@@ -145,7 +145,26 @@ async fn filtri_e_dettaglio_delle_iscrizioni(app: laravel::Application) {
     assert_eq!(only("from=2000-01-01&to=2999-12-31").await.len(), 2);
     assert!(only("from=2999-01-01").await.is_empty());
     assert_eq!(only("sort=-name").await, ["Bruno", "Ada"]);
+    // «Nessuno»: chi non ha insegnante, giorno, scelta di un'opzione; Ada li ha, Bruno no
+    for q in [
+        "empty=teacher",
+        "empty=weekday",
+        "empty=teacher,weekday",
+        "empty=category&city=verona",
+    ] {
+        assert_eq!(only(q).await, ["Bruno"], "{q}");
+    }
+    assert!(only("empty=city").await.is_empty());
+    assert_eq!(only("empty=season").await, ["Ada", "Bruno"]);
+    let option = detail["options"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        names(&ok(list(format!("empty_options={option}")).await)),
+        ["Bruno"]
+    );
     for bad in [
+        "empty=insegnante",
+        "empty_options=uno",
+        "empty_options=00000000-0000-0000-0000-000000000001",
         "weekday=8",
         "payment=forse",
         "missing=altro",

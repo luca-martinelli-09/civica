@@ -47,6 +47,7 @@
 			label: m.inventory_location(),
 			icon: MapPinIcon,
 			kind: 'select',
+			nullable: true,
 			options: locations.map((l) => ({ value: l, label: l }))
 		},
 		{

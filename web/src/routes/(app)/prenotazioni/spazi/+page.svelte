@@ -21,7 +21,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
+	import { filtering, passes, type FilterField, clearFilters } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import CheckinDialog from './checkin-dialog.svelte';
@@ -80,6 +80,7 @@
 			label: m.space_tags(),
 			icon: TagIcon,
 			kind: 'select',
+			nullable: true,
 			options: tags.map((t) => ({ value: t, label: t }))
 		}
 	]);
@@ -93,7 +94,7 @@
 				return (
 					(!kind || s.kind === kind) &&
 					(!unit || s.section_id === unit) &&
-					(!tag || s.tags.includes(tag)) &&
+					passes(tag, s.tags) &&
 					(!status || s.booking_status === status) &&
 					((q.get('attuali') ?? '1') !== '1' || spaceInUse(s)) &&
 					(!search || `${s.name} ${s.tags.join(' ')}`.toLowerCase().includes(search.toLowerCase()))

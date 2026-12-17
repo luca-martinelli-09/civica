@@ -172,7 +172,26 @@ async fn filtri_e_ordine_dell_anagrafica(app: laravel::Application) {
     );
     assert_eq!(list("/api/organizations", s("sort=boh")).await.status, 400);
 
+    // «Nessuno»: senza un valore; attività, comune ed età riguardano solo le persone
+    assert_eq!(parties(s("empty=offer")).await, ["Filtro Bruno"]);
+    assert_eq!(
+        parties(s("empty=group")).await,
+        ["Filtro Ada", "Filtro Bruno"]
+    );
+    assert_eq!(
+        parties(s("empty=member_category")).await,
+        ["Circolo Filtro", "Filtro Bruno"]
+    );
+    assert_eq!(
+        people(s("empty=member_status")).await,
+        ["Ada", "Bruno"],
+        "Ada è socia, ma l'entità non ha regole di stato"
+    );
+    assert!(parties(s("empty=city")).await.is_empty());
+    assert!(parties(s("empty=age")).await.is_empty());
+
     for bad in [
+        "empty=comune",
         "age=boh",
         "member=forse",
         "sort=eta",
@@ -281,6 +300,11 @@ async fn filtro_sui_campi_personalizzati(app: laravel::Application) {
     assert_eq!(
         names(&ok(get("custom=divisa:false").await)["items"]),
         Vec::<String>::new()
+    );
+    assert_eq!(
+        names(&ok(get("custom=divisa:").await)["items"]),
+        ["Campo Bruno"],
+        "chi non ha risposto"
     );
     assert_eq!(get("custom=divisa:forse").await.status, 400);
 }

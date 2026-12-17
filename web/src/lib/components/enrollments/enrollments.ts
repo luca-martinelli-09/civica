@@ -80,7 +80,14 @@ import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 import TagIcon from '@lucide/svelte/icons/tag';
 import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 import WalletIcon from '@lucide/svelte/icons/wallet';
-import type { FilterField, FilterOption, Params } from '#lib/filters.js';
+import {
+	emptyParams,
+	NONE,
+	passes,
+	type FilterField,
+	type FilterOption,
+	type Params
+} from '#lib/filters.js';
 
 const opts = (labels: Record<string, string>): FilterOption[] =>
 	Object.entries(labels).map(([value, label]) => ({ value, label }));
@@ -139,6 +146,7 @@ export function enrollmentFields(o: {
 						icon: GraduationCapIcon,
 						group: g.lessons,
 						kind: 'select',
+						nullable: true,
 						options: o.teachers
 					} satisfies FilterField
 				]
@@ -149,6 +157,7 @@ export function enrollmentFields(o: {
 			icon: CalendarDaysIcon,
 			group: g.lessons,
 			kind: 'select',
+			nullable: true,
 			options: weekdayOptions()
 		},
 		{
@@ -190,6 +199,7 @@ export function enrollmentFields(o: {
 			icon: TriangleAlertIcon,
 			group: g.person,
 			kind: 'select',
+			nullable: true,
 			options: opts(missingLabels())
 		}
 	];
@@ -200,6 +210,7 @@ export function enrollmentFields(o: {
 			icon: TagIcon,
 			group: g.person,
 			kind: 'select',
+			nullable: true,
 			options: o.categories.map((c) => ({ value: c, label: c }))
 		});
 	if (o.cities.length)
@@ -209,6 +220,7 @@ export function enrollmentFields(o: {
 			icon: MapPinIcon,
 			group: g.person,
 			kind: 'select',
+			nullable: true,
 			options: o.cities.map((c) => ({ value: c, label: c }))
 		});
 	return fields;
@@ -263,6 +275,7 @@ export function optionFields(
 						icon: ListChecksIcon,
 						group,
 						kind: 'multi',
+						nullable: true,
 						options: choices.map((c) => ({ value: c.id!, label: c.label }))
 					} satisfies FilterField
 				];
@@ -287,6 +300,8 @@ export function optionFields(
 function optionFilters(p: Params) {
 	const out = {
 		groups: [] as string[][],
+		/** Le opzioni chieste senza nessuna scelta. */
+		none: [] as string[],
 		yes: [] as string[],
 		no: [] as string[],
 		addonsYes: [] as string[],
@@ -294,7 +309,8 @@ function optionFilters(p: Params) {
 	};
 	for (const [key, value] of new URLSearchParams(p.toString())) {
 		if (!value) continue;
-		if (key.startsWith(MULTI)) out.groups.push(value.split(',').filter(Boolean));
+		if (key.startsWith(MULTI) && value === NONE) out.none.push(key.slice(MULTI.length));
+		else if (key.startsWith(MULTI)) out.groups.push(value.split(',').filter(Boolean));
 		else if (key.startsWith(SINGLE))
 			(value === '1' ? out.yes : out.no).push(key.slice(SINGLE.length));
 		else if (key.startsWith(ADDON))
@@ -331,10 +347,11 @@ export function apiParams(p: Params, query: URLSearchParams) {
 	const o = optionFilters(p);
 	const choices = [...o.groups.flat(), ...o.yes];
 	if (choices.length) query.set('choices', choices.join(','));
+	if (o.none.length) query.set('empty_options', o.none.join(','));
 	if (o.no.length) query.set('no_choices', o.no.join(','));
 	if (o.addonsYes.length) query.set('addons', o.addonsYes.join(','));
 	if (o.addonsNo.length) query.set('no_addons', o.addonsNo.join(','));
-	return query;
+	return emptyParams(query);
 }
 
 /** Una riga con quanto serve ai filtri (dell'offerta o di Iscritti). */
@@ -358,12 +375,14 @@ type Filterable = {
 
 /**
  * I filtri dell'indirizzo provati su una riga già caricata (la tabella dell'offerta); gli add-on
- * della riga sono nomi, `addons` dà il nome di ogni offerta add-on.
+ * della riga sono nomi, `addons` dà il nome di ogni offerta add-on, `options` le scelte di ogni
+ * opzione.
  */
 export function matches(
 	r: Filterable,
 	p: Params,
-	addons: { offer_id: string; name: string }[] = []
+	addons: { offer_id: string; name: string }[] = [],
+	options: OptionFacet[] = []
 ): boolean {
 	const get = (k: string) => p.get(k) ?? '';
 	const group = STATUS_GROUPS[get('stato')];
@@ -380,6 +399,9 @@ export function matches(
 	};
 	return (
 		o.groups.every((g) => g.some(has)) &&
+		o.none.every(
+			(id) => !options.find((x) => x.id === id)?.choices.some((c) => !!c.id && has(c.id))
+		) &&
 		o.yes.every(has) &&
 		!o.no.some(has) &&
 		o.addonsYes.every(hasAddon) &&
@@ -388,8 +410,8 @@ export function matches(
 		(!get('canale') || r.channel === get('canale')) &&
 		(!get('dal') || day >= get('dal')) &&
 		(!get('al') || day <= get('al')) &&
-		(!get('insegnante') || r.teacher_ids.includes(get('insegnante'))) &&
-		(!get('giorno') || r.weekdays.includes(Number(get('giorno')))) &&
+		passes(get('insegnante'), r.teacher_ids) &&
+		passes(get('giorno'), r.weekdays.map(String)) &&
 		(pay !== 'settled' || r.open_cents === 0) &&
 		(pay !== 'open' || r.open_cents > 0) &&
 		(pay !== 'overdue' || r.overdue) &&
@@ -397,9 +419,9 @@ export function matches(
 		(!max || r.open_cents <= Number(max)) &&
 		flag('minorenne', r.minor) &&
 		flag('socio', r.member) &&
-		(!get('manca') || r.missing.includes(get('manca'))) &&
-		(!get('categoria') || r.participant_category === get('categoria')) &&
-		(!get('comune') || (r.city ?? '').trim().toLowerCase() === get('comune').toLowerCase())
+		passes(get('manca'), r.missing) &&
+		passes(get('categoria'), r.participant_category) &&
+		passes(get('comune').toLowerCase(), (r.city ?? '').trim().toLowerCase())
 	);
 }
 

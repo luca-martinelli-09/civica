@@ -166,7 +166,15 @@ async fn libro_soci_a_pagine(app: laravel::Application) {
         names(&ok(get("sort=-number&relation=all").await)),
         ["Carla", "Bruno", "Ada"]
     );
+    let unset = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["status_code"].is_null())
+        .count();
+    assert_eq!(names(&ok(get("empty=status").await)).len(), unset);
     for bad in [
+        "empty=category",
         "sort=eta",
         "relation=boh",
         "fee_paid=forse",
@@ -287,7 +295,13 @@ async fn tessere_a_pagine(app: laravel::Application) {
         .await),
         json!(["allievo", "musicante"])
     );
-    for bad in ["validity=oggi", "sort=eta", "without_number=forse"] {
+    assert!(names(&ok(get("empty=card_type").await)).is_empty());
+    for bad in [
+        "empty=number",
+        "validity=oggi",
+        "sort=eta",
+        "without_number=forse",
+    ] {
         assert_eq!(get(bad).await.status, 400, "{bad}");
     }
 }

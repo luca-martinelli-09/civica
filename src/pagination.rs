@@ -70,6 +70,21 @@ pub struct Page<T> {
     pub per_page: u32,
 }
 
+/// I filtri chiesti vuoti (`?empty=tag_id,method`, la scelta «Nessuno» del web) fra quelli
+/// dell'elenco; un nome che non c'è è un 400: ignorarlo allargherebbe la risposta.
+pub fn empty_filters(raw: Option<&str>, allowed: &[&str]) -> laravel::Result<Vec<String>> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|n| {
+            allowed.contains(&n).then(|| n.to_owned()).ok_or_else(|| {
+                laravel::abort_with(laravel::http::StatusCode::BAD_REQUEST, "request.invalid")
+            })
+        })
+        .collect()
+}
+
 /// Una scelta di un filtro, presa dai dati dell'elenco.
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct FilterChoice {
@@ -80,6 +95,15 @@ pub struct FilterChoice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filtri_vuoti_solo_fra_quelli_ammessi() {
+        let of = |raw| empty_filters(raw, &["tag_id", "method"]);
+        assert!(of(None).unwrap().is_empty());
+        assert!(of(Some("")).unwrap().is_empty());
+        assert_eq!(of(Some("method, tag_id")).unwrap(), ["method", "tag_id"]);
+        assert!(of(Some("method,boh")).is_err());
+    }
 
     #[test]
     fn limiti_delle_pagine() {

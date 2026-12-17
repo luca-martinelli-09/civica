@@ -22,6 +22,7 @@ pub async fn page(
     legal_entity_id: Option<Uuid>,
     order: &str,
 ) -> laravel::Result<(Vec<Counted>, i64)> {
+    let without_status = filters.without_status()?;
     // SQL: le righe di `MEMBER_SELECT` filtrate, contate con una finestra e ordinate da un elenco fisso
     page.fetch(
         |limit, offset| {
@@ -38,6 +39,7 @@ pub async fn page(
                 .bind(limit)
                 .bind(offset),
                 MemberRelation::Active,
+                without_status,
             )
         },
         |r: &Counted| r.total,

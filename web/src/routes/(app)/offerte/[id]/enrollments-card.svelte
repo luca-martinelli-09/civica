@@ -146,7 +146,7 @@
 		const words = (q.get('cerca') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
 		return enrollments.filter((e) => {
 			const name = `${e.first_name} ${e.last_name}`.toLowerCase();
-			return matches(e, q, addons) && words.every((w) => name.includes(w));
+			return matches(e, q, addons, options) && words.every((w) => name.includes(w));
 		});
 	});
 

@@ -2,7 +2,7 @@ import { today as todayIso } from '#lib/format.js';
 import { api, type Schemas } from '#lib/api.js';
 import { day, iso, range, type View } from '#lib/calendar.js';
 import { calView, type CalView } from '#lib/booking-calendar.js';
-import { allPages, pageParams, sortParam } from '#lib/filters.js';
+import { allPages, emptyParams, pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -74,7 +74,9 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (sort) query.set('sort', sort);
 	const [spaces, bookings] = await Promise.all([
 		api<Schemas['BookableSpace'][]>('/bookable-spaces', { fetch }),
-		api<Schemas['BookingPage']>(`/bookings/paged?${query}${pageParams(url)}`, { fetch })
+		api<Schemas['BookingPage']>(`/bookings/paged?${emptyParams(query)}${pageParams(url)}`, {
+			fetch
+		})
 	]);
 	return { spaces, bookings, from, to, view, anchor: null, span: null, hours: [] };
 };

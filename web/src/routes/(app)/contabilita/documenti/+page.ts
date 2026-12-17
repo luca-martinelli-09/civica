@@ -1,6 +1,6 @@
 import { toCents } from '#lib/revenue.js';
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams, sortParam } from '#lib/filters.js';
+import { emptyParams, pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** I filtri dall'indirizzo (`?tipo=`, `?stato=`…) nei nomi dell'API. */
@@ -32,9 +32,12 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const sort = sortParam(p, SORTS);
 	if (sort) query.set('sort', sort);
 	const [documents, branding] = await Promise.all([
-		api<Schemas['BillingDocumentPage']>(`/billing-documents?${query}${pageParams(url)}`, {
-			fetch
-		}),
+		api<Schemas['BillingDocumentPage']>(
+			`/billing-documents?${emptyParams(query)}${pageParams(url)}`,
+			{
+				fetch
+			}
+		),
 		api<Schemas['Branding'][]>('/branding', { fetch })
 	]);
 	return {
