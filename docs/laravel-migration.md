@@ -1724,8 +1724,9 @@ motivo: la persona si ritrova da nome ed email, che chiunque può scrivere.
 - **`assignment.write`** con raggio su tutto l'ente permette anche i calendari, non le offerte;
   `GET /teachers` dà i nomi di chi insegna a chi non può cercare nell'anagrafica.
 - **`GET /me`** ha `permissions`: le pagine nascondono voci e pulsanti che il server rifiuterebbe.
-- **Profilo banda**: ruoli `maestro` e `direttore-artistico`. Per un database che esiste già,
-  `ops/dev-db-teaching-roles.sql` (non ancora applicato a `gestionale`).
+- **Profilo banda**: ruoli `maestro` e `direttore-artistico`. Il database di
+  sviluppo è allineato dal 17/12/2026; per un altro lo script è in git:
+  `git show 0c55e8e:ops/dev-db-teaching-roles.sql`.
 
 ### Menu e pagine secondo i permessi
 
