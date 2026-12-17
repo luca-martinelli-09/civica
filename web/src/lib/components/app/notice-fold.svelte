@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import RichText from '#lib/components/app/rich-text.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Un'informativa da leggere prima di accettarla: il titolo e il testo, che si apre toccandolo. */
@@ -19,5 +20,5 @@
 			aria-hidden="true"
 		/>
 	</summary>
-	<p class="mt-2 text-sm whitespace-pre-line text-muted-foreground">{body}</p>
+	<RichText html={body} class="mt-2 text-muted-foreground" />
 </details>

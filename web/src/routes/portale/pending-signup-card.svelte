@@ -4,6 +4,7 @@
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
+	import RichText from '#lib/components/app/rich-text.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -123,16 +124,16 @@
 <ConfirmDialog bind:confirmation />
 
 <Dialog.Root bind:open={readOpen}>
-	<Dialog.Content class="flex max-h-[90svh] flex-col sm:max-w-2xl">
+	<Dialog.Content class="flex max-h-[90svh] flex-col sm:max-w-4xl">
 		<Dialog.Header>
 			<Dialog.Title>{reading?.title}</Dialog.Title>
 			<Dialog.Description>
 				{reading ? m.notices_version({ version: reading.version }) : ''}
 			</Dialog.Description>
 		</Dialog.Header>
-		<p class="min-h-0 flex-1 overflow-y-auto text-sm break-words whitespace-pre-line">
-			{reading?.body}
-		</p>
+		<div class="min-h-0 flex-1 overflow-y-auto">
+			<RichText html={reading?.body ?? ''} />
+		</div>
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (readOpen = false)}>{m.close()}</Button>
 		</Dialog.Footer>

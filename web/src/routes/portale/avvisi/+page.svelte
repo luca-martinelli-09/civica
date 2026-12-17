@@ -3,6 +3,7 @@
 	import { period } from '#lib/announcements.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import RichText from '#lib/components/app/rich-text.svelte';
 	import type { Schemas } from '#lib/api.js';
 	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -22,7 +23,7 @@
 <PageHeader title={m.nav_announcements()} description={m.portal_an_description()} />
 
 {#snippet content(a: Schemas['PortalAnnouncement'])}
-	<p class="max-w-prose text-sm whitespace-pre-line">{a.body}</p>
+	<RichText html={a.body} class="max-w-4xl" />
 	<p class="text-xs text-muted-foreground">
 		{[dateTime(a.created_at), a.audience_name, !a.send_email && period(a)]
 			.filter(Boolean)

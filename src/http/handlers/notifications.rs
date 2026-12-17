@@ -23,6 +23,8 @@ pub struct Notification {
     pub excerpt: String,
     /// Il testo intero, per leggerlo tutto nell'app; vuoto se non si compone più.
     pub body: String,
+    /// Il testo di un avviso col suo formato, in HTML sicuro; assente per le altre comunicazioni.
+    pub html: Option<String>,
     #[sqlx(try_from = "crate::support::time::Instant")]
     pub queued_at: DateTime<Utc>,
     pub unread: bool,
@@ -85,12 +87,14 @@ pub async fn index(
                 } else {
                     body.trim().to_string()
                 };
+                let html = payload["body_html"].as_str().map(crate::rich_text::html);
                 Notification {
                     id,
                     template,
                     subject,
                     excerpt,
                     body,
+                    html,
                     queued_at,
                     unread,
                     attachment,

@@ -148,7 +148,12 @@ pub fn excerpt(template: &str, body: &str) -> String {
     if body == format!("{template}-body") {
         return String::new();
     }
-    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    shorten(body)
+}
+
+/// L'inizio di un testo, su una riga.
+pub(crate) fn shorten(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     match flat.char_indices().nth(240) {
         Some((i, _)) => format!("{}…", &flat[..i]),
         None => flat,

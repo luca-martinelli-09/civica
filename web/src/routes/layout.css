@@ -294,6 +294,66 @@
 	color: var(--muted-foreground);
 }
 
+/* Testi formattati dell'ente (`rich-text.svelte`) e il loro editor: gli stessi tag in lettura e in
+   scrittura. Una tabella larga scorre da sola, senza allargare la pagina. */
+.rich-text {
+	overflow-x: auto;
+	overflow-wrap: break-word;
+
+	& > * + * {
+		margin-top: 0.75rem;
+	}
+	& h2 {
+		font-size: 1.125rem;
+		line-height: 1.4;
+		font-weight: 600;
+	}
+	& h3 {
+		font-size: 1rem;
+		line-height: 1.4;
+		font-weight: 600;
+	}
+	& > :is(h2, h3) {
+		margin-top: 1.5rem;
+	}
+	& > :first-child {
+		margin-top: 0;
+	}
+	& :is(ul, ol) {
+		padding-inline-start: 1.5rem;
+	}
+	& ul {
+		list-style: disc;
+	}
+	& ol {
+		list-style: decimal;
+	}
+	& li + li {
+		margin-top: 0.25rem;
+	}
+	& a {
+		color: var(--primary);
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+	& table {
+		width: 100%;
+		border-collapse: collapse;
+	}
+	& :is(th, td) {
+		min-width: 6rem;
+		border: 1px solid var(--border);
+		padding: 0.375rem 0.625rem;
+		text-align: start;
+		vertical-align: top;
+		overflow-wrap: normal;
+	}
+	& th {
+		background: var(--muted);
+		font-weight: 600;
+	}
+}
+
 /* movimento solo come risposta alle azioni, e niente per chi lo ha chiesto */
 @media (prefers-reduced-motion: reduce) {
 	*,

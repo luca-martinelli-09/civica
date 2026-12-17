@@ -101,6 +101,8 @@ pub struct SignupNotice {
     #[serde(skip)]
     pub kind: String,
     pub title: String,
+    /// In HTML sicuro.
+    #[serde(serialize_with = "crate::rich_text::serialize")]
     pub body: String,
     pub version: String,
     pub entity_name: String,

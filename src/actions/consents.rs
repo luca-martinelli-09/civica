@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::actions::signatures::RULES;
 use crate::error::AppError;
 use crate::models;
+use crate::rich_text;
 use crate::support::time::to_utc;
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -25,6 +26,8 @@ pub struct Notice {
     pub version: String,
     pub locale: String,
     pub title: String,
+    /// In HTML sicuro, anche se è stato scritto come testo semplice.
+    #[serde(serialize_with = "rich_text::serialize")]
     pub body: String,
     /// Da quest'età l'interessato decide da sé; assente = fino ai 18 anni decide il tutore.
     pub self_consent_age: Option<i16>,
@@ -64,6 +67,8 @@ pub struct NoticeInput {
     pub version: String,
     pub locale: String,
     pub title: String,
+    /// HTML coi tag dell'editor (paragrafi, titoli `h2` e `h3`, grassetto, corsivo, elenchi, link,
+    /// tabelle), ripulito dal resto, o testo semplice.
     pub body: String,
     pub self_consent_age: Option<i16>,
     pub guardian_signature_rule: String,
@@ -77,9 +82,10 @@ pub(crate) async fn check_notice(n: &NoticeInput, allow_archived: bool) -> Resul
         .await?
         .iter()
         .any(|k| k.code == n.kind && (allow_archived || !k.archived));
-    let blank = [&n.version, &n.locale, &n.title, &n.body]
+    let blank = [&n.version, &n.locale, &n.title]
         .iter()
-        .any(|s| s.trim().is_empty());
+        .any(|s| s.trim().is_empty())
+        || rich_text::is_blank(&n.body);
     if blank
         || !kind_ok
         || !RULES.contains(&n.guardian_signature_rule.as_str())
@@ -98,7 +104,7 @@ pub(crate) async fn insert(n: &NoticeInput) -> laravel::Result<Uuid> {
         version: n.version.trim(),
         locale: n.locale.trim(),
         title: n.title.trim(),
-        body: &n.body,
+        body: rich_text::html(&n.body),
         self_consent_age: n.self_consent_age,
         guardian_signature_rule: &n.guardian_signature_rule,
     })
@@ -148,12 +154,12 @@ pub(crate) async fn import(n: &NoticeInput, published: bool) -> Result<(), Strin
         Some(old) if old.published_at.is_some() => {
             let same = (
                 old.title.as_str(),
-                old.body.as_str(),
+                rich_text::html(&old.body),
                 old.self_consent_age,
                 old.guardian_signature_rule.as_str(),
             ) == (
                 n.title.trim(),
-                n.body.as_str(),
+                rich_text::html(&n.body),
                 n.self_consent_age,
                 n.guardian_signature_rule.as_str(),
             );
@@ -169,7 +175,7 @@ pub(crate) async fn import(n: &NoticeInput, published: bool) -> Result<(), Strin
         Some(mut draft) => {
             update!(draft {
                 title: n.title.trim(),
-                body: &n.body,
+                body: rich_text::html(&n.body),
                 self_consent_age: n.self_consent_age,
                 guardian_signature_rule: &n.guardian_signature_rule,
             })

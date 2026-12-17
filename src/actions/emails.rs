@@ -17,6 +17,7 @@ use crate::i18n::{BASE_LOCALE, SOURCES};
 use crate::layouts::{Layout, compose_with};
 use crate::messages::SECRET_PREFIX;
 use crate::models::DocumentTemplate;
+use crate::rich_text::{self, escape, plain};
 use crate::templates;
 
 /// Il template email di base, che ogni ente ha.
@@ -57,12 +58,6 @@ pub fn catalog() -> Vec<&'static str> {
         .filter(|code| pattern(BASE_LOCALE, &format!("{code}-body")).is_some())
         .filter(|code| !WRITTEN_BY_SENDER.contains(code))
         .collect()
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 /// Il testo Fluent in MiniJinja: `{ $nome }` → `{{ nome }}`, le scelte → `{% if %}`.
@@ -221,39 +216,8 @@ pub(crate) async fn org(fallback: &str) -> Result<Value, AppError> {
     ))
 }
 
-/// Il testo semplice da un HTML: a capo ai paragrafi, senza tag.
-fn plain(html: &str) -> String {
-    let mut out = String::new();
-    let mut tag = false;
-    let spaced = html
-        .replace("<br>", "\n")
-        .replace("</p>", "\n\n")
-        .replace("</div>", "\n");
-    for c in spaced.chars() {
-        match c {
-            '<' => tag = true,
-            '>' => tag = false,
-            c if !tag => out.push(c),
-            _ => {}
-        }
-    }
-    let text = out
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#x27;", "'")
-        .replace("&#x2f;", "/")
-        .replace("&amp;", "&");
-    text.lines()
-        .map(str::trim)
-        .collect::<Vec<_>>()
-        .join("\n")
-        .split("\n\n\n")
-        .collect::<Vec<_>>()
-        .join("\n\n")
-        .trim()
-        .to_owned()
-}
+/// Il segno che tiene il posto del testo formattato mentre il modello si compone.
+const RICH_BODY: &str = "testo-formattato-d41f7c0a9b3e";
 
 pub(crate) struct Composed {
     pub subject: String,
@@ -304,7 +268,20 @@ pub(crate) async fn compose(
         paper: None,
         parent: parent.as_deref(),
     };
-    let (html, _) = compose_with(page, &data, None, None).await?;
+    // il testo formattato (`body_html`) al posto di `{{ body }}`: il modello scrive un segno senza
+    // caratteri da proteggere, perché l'escape di MiniJinja resti acceso per tutto il resto
+    let rich = data["body_html"].as_str().map(rich_text::html);
+    let mut rich_data = data.clone();
+    if rich.is_some() {
+        rich_data["body"] = json!(RICH_BODY);
+    }
+    let (mut html, _) = compose_with(page, &rich_data, None, None).await?;
+    if let Some(rich) = rich {
+        let rich = rich_text::for_email(&rich);
+        html = html
+            .replace(&paragraphs(RICH_BODY), &rich)
+            .replace(RICH_BODY, &rich);
+    }
     let text = if is_custom {
         let body = templates::render(&body_src, &data).map_err(AppError::TemplateInvalid)?;
         plain(&body)

@@ -15,6 +15,7 @@ use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::messages::NewEmail;
 use crate::models::Enrollment;
+use crate::rich_text;
 use crate::sql::Fetch as _;
 use crate::support::time::to_naive;
 
@@ -24,7 +25,9 @@ use crate::support::time::to_naive;
 pub struct AnnouncementInput {
     #[validate(required, max_length(200))]
     pub title: String,
-    #[validate(required, max_length(10000))]
+    /// HTML coi tag dell'editor (paragrafi, titoli `h2` e `h3`, grassetto, corsivo, elenchi, link,
+    /// tabelle), ripulito dal resto, o testo semplice.
+    #[validate(required, max_length(50000))]
     pub body: String,
     /// `all`, `section`, `offer`, `group`.
     pub audience_kind: String,
@@ -140,13 +143,13 @@ pub(crate) async fn audience(kind: &str, id: Option<Uuid>) -> Result<Audience, A
     Ok(Audience { people, addresses })
 }
 
-/// Oggetto, testo e periodo a posto: il testo senza spazi attorno.
+/// Oggetto, testo e periodo a posto: il testo in HTML sicuro.
 fn checked(mut a: AnnouncementInput) -> Result<AnnouncementInput, AppError> {
     a.title = a.title.trim().to_owned();
-    a.body = a.body.trim().to_owned();
-    if a.title.is_empty() || a.body.is_empty() {
+    if a.title.is_empty() || rich_text::is_blank(&a.body) {
         return Err(invalid("oggetto e testo"));
     }
+    a.body = rich_text::html(&a.body);
     if matches!((a.visible_from, a.visible_until), (Some(from), Some(until)) if until < from) {
         return Err(invalid("periodo"));
     }
@@ -187,6 +190,7 @@ pub(crate) async fn send(
         let people = portal_people(&a).await?;
         return insert(current, &a, people, 0).await;
     }
+    let text = rich_text::plain(&a.body);
     let to = audience(&a.audience_kind, a.audience_id).await?;
     if to.people.is_empty() {
         return Err(invalid("nessuna persona in questo pubblico"));
@@ -200,8 +204,8 @@ pub(crate) async fn send(
                 recipient: &address.email,
                 template: "announcement",
                 locale: &current.tenant.default_locale,
-                payload: json!({"name": address.first_name, "title": a.title, "body": a.body,
-                                "tenant": current.tenant.name}),
+                payload: json!({"name": address.first_name, "title": a.title, "body": text,
+                                "body_html": a.body, "tenant": current.tenant.name}),
             },
             origin,
         )
@@ -259,7 +263,12 @@ pub(crate) async fn update(locale: &str, id: Uuid, a: AnnouncementInput) -> Resu
     }
     let people = if old.send_email {
         if (&a.title, &a.body, &a.audience_kind, a.audience_id)
-            != (&old.title, &old.body, &old.audience_kind, old.audience_id)
+            != (
+                &old.title,
+                &rich_text::html(&old.body),
+                &old.audience_kind,
+                old.audience_id,
+            )
         {
             return Err(invalid(
                 "è già partito per email: testo e destinatari non cambiano",
@@ -309,6 +318,8 @@ pub(crate) async fn delete(locale: &str, id: Uuid) -> Result<(), AppError> {
 pub struct Announcement {
     pub id: Uuid,
     pub title: String,
+    /// In HTML sicuro, anche se è stato scritto come testo semplice.
+    #[serde(serialize_with = "rich_text::serialize")]
     pub body: String,
     /// `all`, `section`, `offer`, `group`.
     pub audience_kind: String,

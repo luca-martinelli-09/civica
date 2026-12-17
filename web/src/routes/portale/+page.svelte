@@ -180,9 +180,7 @@
 						<MegaphoneIcon class="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
 						{a.title}
 					</h3>
-					<p class="line-clamp-3 text-sm whitespace-pre-line text-muted-foreground">
-						{a.body}
-					</p>
+					<p class="line-clamp-3 text-sm text-muted-foreground">{a.excerpt}</p>
 					<a
 						href={resolve('/portale/avvisi')}
 						aria-label={`${m.portal_an_read_more()}: ${a.title}`}

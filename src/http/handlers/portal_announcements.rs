@@ -6,7 +6,9 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::announcements::received;
+use crate::actions::notifications::shorten;
 use crate::auth::CurrentAccount;
+use crate::rich_text;
 use chrono::{DateTime, NaiveDate, Utc};
 
 /// Un avviso come lo vede la famiglia.
@@ -14,7 +16,10 @@ use chrono::{DateTime, NaiveDate, Utc};
 pub struct PortalAnnouncement {
     pub id: Uuid,
     pub title: String,
+    /// In HTML sicuro.
     pub body: String,
+    /// L'inizio del testo su una riga, senza formato: per la home.
+    pub excerpt: String,
     /// La sezione, l'attività o il gruppo a cui era rivolto; assente per tutti.
     pub audience_name: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -38,16 +43,20 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PortalAn
     let rows = received(&current.tenant.default_locale, family).await?;
     Ok(Json(
         rows.into_iter()
-            .map(|a| PortalAnnouncement {
-                id: a.id,
-                title: a.title,
-                body: a.body,
-                audience_name: a.audience_name,
-                created_at: a.created_at,
-                send_email: a.send_email,
-                visible_from: a.visible_from,
-                visible_until: a.visible_until,
-                featured: a.featured,
+            .map(|a| {
+                let body = rich_text::html(&a.body);
+                PortalAnnouncement {
+                    id: a.id,
+                    title: a.title,
+                    excerpt: shorten(&rich_text::plain(&body)),
+                    body,
+                    audience_name: a.audience_name,
+                    created_at: a.created_at,
+                    send_email: a.send_email,
+                    visible_from: a.visible_from,
+                    visible_until: a.visible_until,
+                    featured: a.featured,
+                }
             })
             .collect(),
     ))

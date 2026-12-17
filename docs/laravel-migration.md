@@ -1800,3 +1800,17 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
 - **`GET /oauth/connections`, `DELETE /oauth/connections/{grant}`**: come `/oauth/grants`, ma di tutto
   l'ente. Stanno sotto `/oauth` apposta, che è chiuso agli assistenti e alle chiavi dell'API.
   `ConnectedApp` ha in più `account_name`.
+
+## Testi formattati (17/12/2026)
+
+- **`notice.body` e `announcement.body`** sono HTML ridotto ai tag dell'editor (`src/rich_text.rs`: titoli `h2` e
+  `h3`, grassetto, corsivo, sottolineato, elenchi, link, tabelle), ripulito con `ammonia` quando si salva e di
+  nuovo quando esce dall'API. Nessuna migrazione: i testi di prima restano testo semplice nel database e
+  `rich_text::html` li mostra coi loro paragrafi e a capo. Un testo è formattato se comincia con uno dei
+  tag di blocco.
+- **Pagine**: `app/rich-text-editor.svelte` (Tiptap) per scrivere, `app/rich-text.svelte` per leggere; solo lì
+  c'è `{@html}`, e solo con HTML uscito da `rich_text`. Un formato nuovo va messo nell'editor e nel server.
+- **Email degli avvisi**: il messaggio porta `body` (testo semplice) e `body_html`; `emails::compose` mette il
+  secondo al posto di `{{ body }}`, anche nei modelli dell'ente, con gli stili scritti sui tag.
+- **Informative**: si scrivono in `/impostazioni/informative/nuova` e `/impostazioni/informative/{id}`, non più in
+  una finestra; quelle pubblicate si rileggono lì.

@@ -771,3 +771,81 @@ async fn rasd_e_cruscotto(app: laravel::Application) {
         "{home}"
     );
 }
+
+/// Un avviso formattato: ripulito nello storico, formattato nell'email e nel centro notifiche, e
+/// leggibile anche nel testo semplice che parte accanto all'HTML.
+#[laravel::test]
+async fn avviso_formattato_per_email(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let s = school(&ctx, "pia.formati@example.org").await;
+    let leo = person(&ctx, &s.c, "Leo", "2017-01-01").await;
+    ok(call(&ctx, &s.c, "POST", "/api/guardianships", Some(json!({"guardian_id": s.mom, "ward_id": leo, "kind": "parent",
+        "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await);
+    ok(call(
+        &ctx,
+        &s.c,
+        "POST",
+        &format!("/api/offers/{}/enrollments", s.offer),
+        Some(json!({"person_id": leo})),
+    )
+    .await);
+    let pia = account_for(&ctx, &s.c, &s.mom, "pia.formati@example.org").await;
+    let mut notice = json!({"title": "Gita", "audience_kind": "offer", "audience_id": s.offer,
+        "body": "<p>Si parte <strong>alle 8</strong>.<script>alert(1)</script></p><ul><li><p>pranzo</p></li></ul>"});
+    let made = id(&ok(call(
+        &ctx,
+        &s.c,
+        "POST",
+        "/api/announcements",
+        Some(notice.clone()),
+    )
+    .await));
+    let clean = "<p>Si parte <strong>alle 8</strong>.</p><ul><li><p>pranzo</p></li></ul>";
+    let seen = ok(call(&ctx, &pia, "GET", "/api/portal/announcements", None).await);
+    assert_eq!(
+        (seen[0]["body"].as_str(), seen[0]["excerpt"].as_str()),
+        (Some(clean), Some("Si parte alle 8. - pranzo")),
+        "{seen}"
+    );
+    let center = ok(call(&ctx, &pia, "GET", "/api/notifications", None).await);
+    let item = center["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["template"] == "announcement")
+        .unwrap();
+    assert_eq!(item["html"], clean);
+    let text = item["body"].as_str().unwrap();
+    assert!(
+        text.contains("Si parte alle 8.\n\n- pranzo") && !text.contains('<'),
+        "{text}"
+    );
+
+    let html = tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        let payload: Value =
+            sql::query("select payload from message where template = 'announcement'")
+                .scalar_one()
+                .await?;
+        laravel::Result::Ok(
+            app::actions::sent_emails::preview("announcement", "it", &payload)
+                .await
+                .unwrap(),
+        )
+    })
+    .await
+    .unwrap();
+    assert!(html.contains("<strong>alle 8</strong>"), "{html}");
+    assert!(
+        !html.contains("testo-formattato") && !html.contains("&lt;p"),
+        "{html}"
+    );
+
+    // già partito: il testo com'era passa, uno diverso no
+    let path = format!("/api/announcements/{made}");
+    notice["featured"] = json!(true);
+    let same = call(&ctx, &s.c, "PUT", &path, Some(notice.clone())).await;
+    assert_eq!(same.status, 204, "{}", same.body);
+    notice["body"] = json!("<p>Si parte alle 9.</p>");
+    let other = call(&ctx, &s.c, "PUT", &path, Some(notice)).await;
+    assert_eq!(other.body["error"]["code"], "announcement.invalid");
+}

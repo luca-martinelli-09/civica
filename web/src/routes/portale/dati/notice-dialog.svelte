@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import RichText from '#lib/components/app/rich-text.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -44,7 +45,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex max-h-[90svh] flex-col sm:max-w-2xl">
+	<Dialog.Content class="flex max-h-[90svh] flex-col sm:max-w-4xl">
 		<Dialog.Header>
 			<Dialog.Title>{consent?.title}</Dialog.Title>
 			{#if consent?.older_version}
@@ -69,7 +70,7 @@
 								>
 							{/if}
 						</h3>
-						<p class="text-sm leading-relaxed break-words whitespace-pre-line">{notice.body}</p>
+						<RichText html={notice.body} />
 					</section>
 				{/each}
 			{/if}

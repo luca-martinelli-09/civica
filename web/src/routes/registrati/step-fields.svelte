@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RichText from '#lib/components/app/rich-text.svelte';
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -238,18 +239,16 @@
 </Field.FieldGroup>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex max-h-[90svh] flex-col sm:max-w-2xl">
+	<Dialog.Content class="flex max-h-[90svh] flex-col sm:max-w-4xl">
 		<Dialog.Header>
 			<Dialog.Title>{reading?.title}</Dialog.Title>
 			<Dialog.Description>
 				{reading?.entity_name} · {m.portal_data_notice_current({ version: reading?.version ?? '' })}
 			</Dialog.Description>
 		</Dialog.Header>
-		<p
-			class="-mx-6 min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 text-sm leading-relaxed break-words whitespace-pre-line"
-		>
-			{reading?.body}
-		</p>
+		<div class="-mx-6 min-h-0 flex-1 overflow-y-auto overscroll-contain px-6">
+			<RichText html={reading?.body ?? ''} />
+		</div>
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (open = false)}>{m.close()}</Button>
 		</Dialog.Footer>

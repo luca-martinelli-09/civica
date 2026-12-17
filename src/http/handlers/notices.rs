@@ -103,7 +103,7 @@ pub async fn update(
         version: n.version.trim(),
         locale: n.locale.trim(),
         title: n.title.trim(),
-        body: &n.body,
+        body: crate::rich_text::html(&n.body),
         self_consent_age: n.self_consent_age,
         guardian_signature_rule: &n.guardian_signature_rule,
     })

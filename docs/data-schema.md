@@ -1793,7 +1793,7 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 
 **`segment`** · `nuova` — Destinatari salvati: `code`, `name text`, `condition jsonb` (grammatica §1.1, contesto persona; era `filter`).
 
-**`announcement`** · `0119`, `0120` — Avviso a un pubblico: `title`, `body text`, `audience_kind` (`all`, `section`, `offer`, `group`), `audience_id uuid`, `created_by_account_id`, quando; `send_email boolean` (falso = solo nell'area riservata, col pubblico valutato alla lettura), `visible_from`, `visible_until date` (il periodo; per un avviso via email vale solo per il primo piano), `featured boolean` (in primo piano nella home del portale), `updated_at`. Quello per email si manda una volta: poi cambiano solo periodo e primo piano. Anche `offer` e `space` hanno `featured`.
+**`announcement`** · `0119`, `0120` — Avviso a un pubblico: `title`, `body text` (HTML sicuro, o testo semplice per i primi), `audience_kind` (`all`, `section`, `offer`, `group`), `audience_id uuid`, `created_by_account_id`, quando; `send_email boolean` (falso = solo nell'area riservata, col pubblico valutato alla lettura), `visible_from`, `visible_until date` (il periodo; per un avviso via email vale solo per il primo piano), `featured boolean` (in primo piano nella home del portale), `updated_at`. Quello per email si manda una volta: poi cambiano solo periodo e primo piano. Anche `offer` e `space` hanno `featured`.
 
 **`announcement_recipient`** · `0119` — A chi era rivolto un avviso per email e se l'email è partita: serve allo storico e agli Avvisi del portale.
 

@@ -20,6 +20,8 @@ path = "tests/it/main.rs"
 [dependencies]
 laravel = { package = "laravel-rust", version = "0.1.4", default-features = false, features = ["minijinja", "database-postgres", "s3"] }
 aes-gcm = "0.10"
+# HTML dei testi formattati (informative, avvisi) ridotto ai tag ammessi
+ammonia = "4"
 argon2 = "0.5"
 axum = "0.8"
 axum-extra = { version = "0.10", features = ["cookie"] }

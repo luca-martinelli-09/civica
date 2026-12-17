@@ -263,3 +263,81 @@ async fn consensi_dei_minori_e_versioni(app: laravel::Application) {
         added.body
     );
 }
+
+/// Il testo di un'informativa esce sempre in HTML sicuro: ripulito se è formattato, coi suoi
+/// paragrafi se è testo semplice, anche quello salvato prima dell'editor.
+#[laravel::test]
+async fn informativa_formattata(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(
+            json!({"code": "formati", "name": "Formati", "legal_form": "aps",
+            "tax_code": "01234567897", "fiscal_year_start_month": 1}),
+        ),
+    )
+    .await)["id"]
+        .clone();
+    let notice = |version: &str, body: &str| {
+        json!({"legal_entity_id": entity, "kind": "privacy", "version": version, "locale": "it",
+            "title": "Informativa", "body": body, "guardian_signature_rule": "one"})
+    };
+    let rich = "<h2>Finalità</h2><p onclick=\"x()\">Ciao<script>alert(1)</script></p>\
+                <table><tbody><tr><td><p>Soci</p></td></tr></tbody></table>";
+    let made = ok(call(&ctx, &c, "POST", "/api/notices", Some(notice("1", rich))).await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let body_of = async |id: &str| {
+        let all = ok(call(&ctx, &c, "GET", "/api/notices", None).await);
+        all.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id)
+            .unwrap()["body"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let clean =
+        "<h2>Finalità</h2><p>Ciao</p><table><tbody><tr><td><p>Soci</p></td></tr></tbody></table>";
+    assert_eq!(body_of(&made).await, clean);
+
+    // com'erano i testi prima dell'editor, e uno che nel database non è pulito
+    for (stored, shown) in [
+        (
+            "Titolare: noi & voi.\nVia Roma\n\nFine",
+            "<p>Titolare: noi &amp; voi.<br>Via Roma</p><p>Fine</p>",
+        ),
+        ("<p>a<img src=x onerror=alert(1)></p>", "<p>a</p>"),
+    ] {
+        app::tenancy::run(ctx.tenant(&ctx.a).await, async || {
+            app::sql::query("update notice set body = $2 where id = $1::uuid")
+                .bind(&made)
+                .bind(stored)
+                .exec()
+                .await
+        })
+        .await
+        .unwrap();
+        assert_eq!(body_of(&made).await, shown);
+    }
+
+    // solo tag vuoti: non c'è niente da leggere
+    let blank = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/notices",
+        Some(notice("2", "<p></p><p><br></p>")),
+    )
+    .await;
+    assert_eq!(blank.body["error"]["code"], "notice.invalid");
+}

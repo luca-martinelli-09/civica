@@ -10,13 +10,14 @@
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
+	import RichText from '#lib/components/app/rich-text.svelte';
+	import RichTextEditor from '#lib/components/app/rich-text-editor.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AudienceOptions } from './options.js';
@@ -143,7 +144,7 @@
 				]}
 			/>
 			<div class="border-t pt-4">
-				<p class="max-w-prose text-sm whitespace-pre-line">{a.body}</p>
+				<RichText html={a.body} />
 			</div>
 		</FormSection>
 	{:else}
@@ -227,8 +228,7 @@
 				<Input id="an-title" required maxlength={200} bind:value={form.title} />
 			</Field.Field>
 			<Field.Field>
-				<Field.FieldLabel for="an-body">{m.an_body()}</Field.FieldLabel>
-				<Textarea id="an-body" required rows={10} maxlength={10000} bind:value={form.body} />
+				<RichTextEditor id="an-body" label={m.an_body()} bind:value={form.body} />
 				{#if email}<Field.FieldDescription>{m.an_body_hint()}</Field.FieldDescription>{/if}
 			</Field.Field>
 		</FormSection>

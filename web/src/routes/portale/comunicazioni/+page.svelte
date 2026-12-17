@@ -6,6 +6,7 @@
 	import { api } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import RichText from '#lib/components/app/rich-text.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { dateTime } from '#lib/format.js';
@@ -79,27 +80,42 @@
 				>
 					{#if n.unread}<MailIcon class="size-5" />{:else}<MailOpenIcon class="size-5" />{/if}
 				</span>
-				<span class="flex min-w-0 flex-1 flex-col gap-1">
+				<div class="flex min-w-0 flex-1 flex-col gap-1">
 					<span class="flex flex-wrap items-center gap-2">
 						<span class="font-semibold">{n.subject}</span>
 						{#if n.unread}<Chip>{m.notifications_new()}</Chip>{/if}
 					</span>
 					<!-- il testo intero se c'è (con gli a capo), altrimenti l'estratto -->
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- pagine dell'area riservata dal testo dell'email, o link esterni -->
-					<span
-						id="testo-{n.id}"
-						use:clamped={n.id}
-						class={[
-							'max-w-4xl text-sm whitespace-pre-line',
-							open.has(n.id) ? 'text-foreground' : 'line-clamp-4 text-muted-foreground'
-						]}
-						>{#each pieces(open.has(n.id) ? (n.body || n.excerpt).trim() : preview(n)) as p, i (i)}{#if p.href}<a
-									href={p.href}
-									class="font-medium text-primary underline-offset-4 hover:underline"
-									target={p.inside ? undefined : '_blank'}
-									rel={p.inside ? undefined : 'noopener noreferrer'}>{p.text}</a
-								>{:else}{p.text}{/if}{/each}</span
-					>
+					{#if n.html}
+						<!-- un avviso col suo formato: chiuso si sfuma, una tabella non si taglia per righe -->
+						<div
+							id="testo-{n.id}"
+							use:clamped={n.id}
+							class={[
+								'max-w-4xl',
+								!open.has(n.id) && 'max-h-24 overflow-hidden text-muted-foreground',
+								!open.has(n.id) && cut.has(n.id) && 'mask-b-from-50%'
+							]}
+						>
+							<RichText html={n.html} />
+						</div>
+					{:else}
+						<span
+							id="testo-{n.id}"
+							use:clamped={n.id}
+							class={[
+								'max-w-4xl text-sm whitespace-pre-line',
+								open.has(n.id) ? 'text-foreground' : 'line-clamp-4 text-muted-foreground'
+							]}
+							>{#each pieces(open.has(n.id) ? (n.body || n.excerpt).trim() : preview(n)) as p, i (i)}{#if p.href}<a
+										href={p.href}
+										class="font-medium text-primary underline-offset-4 hover:underline"
+										target={p.inside ? undefined : '_blank'}
+										rel={p.inside ? undefined : 'noopener noreferrer'}>{p.text}</a
+									>{:else}{p.text}{/if}{/each}</span
+						>
+					{/if}
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					{#if n.attachment}
 						<span>
@@ -123,7 +139,7 @@
 							</button>
 						{/if}
 					</span>
-				</span>
+				</div>
 			</li>
 		{/each}
 	</ul>

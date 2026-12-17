@@ -6,6 +6,7 @@
 	import Chip from '#lib/components/app/chip.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import RichText from '#lib/components/app/rich-text.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { dateTime } from '#lib/format.js';
@@ -59,7 +60,7 @@
 {#snippet emailsCell(a: A)}{a.send_email ? a.emails : '—'}{/snippet}
 {#snippet byCell(a: A)}{a.sent_by ?? '—'}{/snippet}
 {#snippet atCell(a: A)}{dateTime(a.created_at)}{/snippet}
-{#snippet details(a: A)}<p class="max-w-prose text-sm whitespace-pre-line">{a.body}</p>{/snippet}
+{#snippet details(a: A)}<RichText html={a.body} class="max-w-4xl" />{/snippet}
 {#snippet newButton()}
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
 	<Button size="sm" href={create}><PlusIcon data-icon="inline-start" />{m.an_new()}</Button>
