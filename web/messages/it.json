@@ -5237,5 +5237,16 @@
 	"portal_card": "Tessera del socio",
 	"portal_cards": "Tessere dei soci",
 	"card_show_qr": "Mostra il QR",
-	"card_show_qr_of": "Mostra il QR della tessera di {name}"
+	"card_show_qr_of": "Mostra il QR della tessera di {name}",
+	"nav_payments": "Incassi",
+	"payments_page_description": "Tutti gli incassi del periodo, con chi ha pagato, la ricevuta e lo stato.",
+	"payments_search": "Cerca chi paga, nota o ricevuta",
+	"payments_empty_title": "Nessun incasso nel periodo",
+	"payments_empty_hint": "Gli incassi si registrano dalla scheda di chi paga, nella sezione Pagamenti.",
+	"payments_has_receipt": "Con ricevuta",
+	"payment_delete": "Elimina per sempre",
+	"payment_delete_title": "Eliminare per sempre l'incasso di {amount}?",
+	"payment_delete_hint": "L'incasso sparisce e non si recupera. Le rate che pagava tornano da pagare, un movimento della banca abbinato torna da abbinare e una quota associativa non più pagata toglie l'anno di tessera.",
+	"payment_delete_blocked": "Non si elimina: ha una ricevuta, un rimborso o una chiusura di cassa, oppure è online o pagato col credito.",
+	"error_payment_in_use": "L'incasso non si elimina: ha una ricevuta, un rimborso o una chiusura di cassa, oppure è online o pagato col credito. Puoi annullarlo o rimborsarlo."
 }

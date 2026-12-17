@@ -3,8 +3,8 @@
 //! rata o di ripartire un incasso oltre il suo importo; gli incassi online arrivano con i provider.
 
 use crate::http::{Query, Valid};
-use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Inject};
+use laravel::http::{Created, NoContent};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -187,4 +187,20 @@ pub async fn store(
         receipt,
         settled,
     }))
+}
+
+/// Elimina per sempre un incasso manuale registrato per errore: le rate tornano da pagare, un
+/// bonifico dell'estratto conto torna da abbinare. Con ricevuta, rimborsi, credito o chiusura di cassa,
+/// o se è online, non si elimina: si annulla o si rimborsa. Permesso `payment.void`.
+#[utoipa::path(delete, path = "/payments/{payment}", tag = "money", params(("payment" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "`payment.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(PaymentPolicy::void, ()).await?;
+    crate::actions::movement_edits::delete_payment(id).await?;
+    Ok(NoContent)
 }

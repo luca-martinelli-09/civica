@@ -5237,5 +5237,16 @@
 	"portal_card": "Membership card",
 	"portal_cards": "Membership cards",
 	"card_show_qr": "Show the QR code",
-	"card_show_qr_of": "Show the QR code of {name}'s card"
+	"card_show_qr_of": "Show the QR code of {name}'s card",
+	"nav_payments": "Payments received",
+	"payments_page_description": "All payments received in the period, with payer, receipt and status.",
+	"payments_search": "Search payer, note or receipt",
+	"payments_empty_title": "No payments in this period",
+	"payments_empty_hint": "Payments are recorded from the payer's page, in the Payments section.",
+	"payments_has_receipt": "With receipt",
+	"payment_delete": "Delete permanently",
+	"payment_delete_title": "Permanently delete the payment of {amount}?",
+	"payment_delete_hint": "The payment disappears and can't be recovered. The instalments it paid are due again, a matched bank transaction goes back to unmatched, and a membership fee that is no longer paid removes its membership year.",
+	"payment_delete_blocked": "Can't be deleted: it has a receipt, a refund or a cash closing, or it was paid online or with credit.",
+	"error_payment_in_use": "The payment can't be deleted: it has a receipt, a refund or a cash closing, or it was paid online or with credit. You can void or refund it."
 }
