@@ -19,6 +19,19 @@ export const searchPersons = async (q: string, signal: AbortSignal) =>
 		personItem
 	);
 
+/**
+ * Chi può insegnare, per nome. Chi vede l'anagrafica cerca fra tutte le persone; chi vede solo le
+ * attività sceglie fra i collaboratori e gli insegnanti dei corsi.
+ */
+export const searchTeachers = async (q: string, signal: AbortSignal) => {
+	const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+	return (await api<Schemas['Teacher'][]>('/teachers', { signal }))
+		.filter((t) => words.every((w) => t.name.toLowerCase().includes(w)))
+		.map((t) =>
+			personItem({ id: t.person_id, first_name: t.name, last_name: '' } as Schemas['PersonRow'])
+		);
+};
+
 export const organizationItem = (o: Schemas['Organization']): Found<Schemas['Organization']> => ({
 	value: o.id ?? '',
 	label: o.name,

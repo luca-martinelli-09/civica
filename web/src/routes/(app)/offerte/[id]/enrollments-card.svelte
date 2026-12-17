@@ -62,6 +62,13 @@
 		onassign?: (e: ActionTarget) => void;
 	} = $props();
 
+	const can = (permission: string) => !!page.data.me?.permissions.includes(permission);
+	// chi vede solo le attività non apre schede né pagamenti e non tocca le iscrizioni
+	// senza «Vedere le persone» il server non manda questi dati: filtrarli non darebbe nulla
+	const PRIVATE_FIELDS = ['pagamento', 'residuo', 'socio', 'manca'];
+	const reads = $derived(can('person.read'));
+	const writes = $derived(can('enrollment.write'));
+
 	let act = $state<EnrollmentActions>();
 
 	// iscrizione allo sportello
@@ -128,7 +135,7 @@
 			teachers: teacherOptions(enrollments, teachers),
 			categories: distinct(enrollments.map((e) => e.participant_category)),
 			cities: distinct(enrollments.map((e) => e.city))
-		}),
+		}).filter((f) => reads || !PRIVATE_FIELDS.includes(f.key)),
 		...optionFields(
 			options,
 			addons.map((a) => ({ addon_offer_id: a.offer_id, name: a.name }))
@@ -149,9 +156,13 @@
 	const personHref = (e: Row) => resolve('/(app)/persone/[id]', { id: e.person_id });
 	const payments = (e: Row) => `${personHref(e)}?sezione=pagamenti`;
 	const fullName = (e: Row) => `${e.last_name} ${e.first_name}`;
+	const assignOnly = (e: Row) =>
+		onassign && ['active', 'trial'].includes(e.status)
+			? [{ label: m.assignment_action(), onselect: () => onassign(e) }]
+			: [];
 	const statusLabel = (s: string) => enrollmentStatus[s]?.() ?? s;
 
-	const columns: Column<Row>[] = [
+	const columns = $derived<Column<Row>[]>([
 		{ label: m.people_name(), cell: who, primary: true, sort: 'nome', value: fullName },
 		{
 			label: m.enrolled_teacher(),
@@ -174,21 +185,29 @@
 			sort: 'stato',
 			value: (e) => statusLabel(e.status)
 		},
-		{
-			label: m.pay_sum_open(),
-			cell: openCell,
-			right: true,
-			sort: 'residuo',
-			value: (e) => e.open_cents
-		}
-	];
+		...(reads
+			? [
+					{
+						label: m.pay_sum_open(),
+						cell: openCell,
+						right: true,
+						sort: 'residuo',
+						value: (e: Row) => e.open_cents
+					}
+				]
+			: [])
+	]);
 </script>
 
 {#snippet who(e: Row)}
 	<span class="flex flex-col">
-		<a class="font-medium underline-offset-2 hover:underline" href={detailHref(e)}>
-			{fullName(e)}
-		</a>
+		{#if reads}
+			<a class="font-medium underline-offset-2 hover:underline" href={detailHref(e)}>
+				{fullName(e)}
+			</a>
+		{:else}
+			<span class="font-medium">{fullName(e)}</span>
+		{/if}
 		{#if e.status === 'place_offered' && e.place_offered_until}
 			<span class="text-xs text-muted-foreground">
 				{m.enrollments_offered_until({ date: dateTime(e.place_offered_until) })}
@@ -268,7 +287,7 @@
 {/snippet}
 
 {#snippet rowMenu(e: Row)}
-	{@const primary = act?.primaryOf(e)}
+	{@const primary = writes ? act?.primaryOf(e) : null}
 	<span class="flex items-center justify-end gap-1">
 		{#if primary}
 			<Button size="sm" onclick={primary.onselect}>{primary.label}</Button>
@@ -276,10 +295,14 @@
 		<RowMenu
 			name={`${e.first_name} ${e.last_name}`}
 			actions={[
-				{ label: m.enrolled_open_detail(), href: detailHref(e) },
-				{ label: m.enrolled_open_person(), href: personHref(e) },
-				{ label: m.person_tab_payments(), href: payments(e) },
-				...(act?.actionsOf(e) ?? [])
+				...(reads
+					? [
+							{ label: m.enrolled_open_detail(), href: detailHref(e) },
+							{ label: m.enrolled_open_person(), href: personHref(e) },
+							{ label: m.person_tab_payments(), href: payments(e) }
+						]
+					: []),
+				...(writes ? (act?.actionsOf(e) ?? []) : assignOnly(e))
 			]}
 		/>
 	</span>
@@ -288,10 +311,12 @@
 <PageSection bare title={m.enrollments_title()} count={enrollments.length}>
 	<FilterBar {fields} searchLabel={m.enrollments_search()}>
 		{#snippet actions()}
-			<Button size="sm" onclick={start}>
-				<PlusIcon data-icon="inline-start" />
-				{m.enrollments_new()}
-			</Button>
+			{#if writes}
+				<Button size="sm" onclick={start}>
+					<PlusIcon data-icon="inline-start" />
+					{m.enrollments_new()}
+				</Button>
+			{/if}
 		{/snippet}
 	</FilterBar>
 	{#if outcome}
@@ -319,12 +344,12 @@
 	<DataTable
 		rows={listed}
 		key={(e) => e.id}
-		href={detailHref}
+		href={reads ? detailHref : undefined}
 		label={m.enrollments_title()}
 		{columns}
-		bind:selected={picked}
-		menu={rowMenu}
-		{details}
+		bind:selected={() => (writes ? picked : undefined), (keys) => (picked = keys ?? [])}
+		menu={reads || writes || onassign ? rowMenu : undefined}
+		details={reads ? details : undefined}
 		detailsLabel={m.pay_details()}
 		muted={(e) => !alive(e.status)}
 		name={(e) => `${e.first_name} ${e.last_name}`}

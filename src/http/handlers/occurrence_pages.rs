@@ -8,7 +8,7 @@ use crate::actions::register::{OccurrenceRow, with_labels};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::pagination::{FilterChoice, PageQuery};
-use crate::permissions::{PERSON_READ, has};
+use crate::permissions::{OFFER_READ, PERSON_READ, beyond_own};
 
 use crate::actions::data::occurrences::PagedQuery;
 
@@ -27,7 +27,7 @@ pub struct OccurrencePage {
 }
 
 /// Le occorrenze di un periodo a pagine, per ora e offerta, coi filtri del registro: chi ha
-/// `person.read` le vede tutte, gli altri solo le proprie come insegnante.
+/// `person.read` o `offer.read` le vede tutte, gli altri solo le proprie come insegnante.
 #[utoipa::path(get, path = "/occurrences/paged", tag = "register", params(PagedQuery, PageQuery),
     security(("session" = [])), responses((status = 200, body = OccurrencePage),
               (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro che non si legge")))]
@@ -36,7 +36,7 @@ pub async fn index(
     Query(q): Query<PagedQuery>,
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<OccurrencePage>> {
-    let all = has(current.id, PERSON_READ).await?;
+    let all = beyond_own(current.id, &[PERSON_READ, OFFER_READ]).await?;
     let locale = &current.tenant.default_locale;
     let (rows, total) =
         crate::actions::data::occurrences::page(&q, &page, locale, current.person_id, all).await?;

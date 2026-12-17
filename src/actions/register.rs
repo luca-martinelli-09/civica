@@ -16,7 +16,9 @@ use crate::actions::offer_types::{AttendanceState, OccurrenceState};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::{Assignment, Enrollment, Occurrence};
-use crate::permissions::{OCCURRENCE_RECORD, OFFER_MANAGE, has};
+use crate::permissions::{
+    ASSIGNMENT_WRITE, OCCURRENCE_RECORD, OFFER_MANAGE, beyond_own, everywhere, has,
+};
 
 const ZONE: &str = "Europe/Rome";
 
@@ -362,7 +364,7 @@ pub(crate) async fn may_add(
     offer: Uuid,
     staff: Option<Uuid>,
 ) -> Result<(), AppError> {
-    if has(current.id, OCCURRENCE_RECORD).await? {
+    if beyond_own(current.id, &[OCCURRENCE_RECORD]).await? {
         return Ok(());
     }
     let me = current.person_id;
@@ -511,13 +513,13 @@ pub(crate) async fn generate(
     Ok(out)
 }
 
-/// `offer.manage`, o l'insegnante del corso che lavora per sé (orari, lezioni dal calendario).
+/// `offer.manage`, `assignment.write` su tutto l'ente, o l'insegnante del corso che lavora per sé (orari, lezioni dal calendario).
 pub(crate) async fn require_course(
     current: &CurrentAccount,
     offer: Uuid,
     staff: Option<Uuid>,
 ) -> Result<(), AppError> {
-    if has(current.id, OFFER_MANAGE).await? {
+    if has(current.id, OFFER_MANAGE).await? || everywhere(current.id, ASSIGNMENT_WRITE).await? {
         return Ok(());
     }
     let teaches = db::table("offer_teacher")

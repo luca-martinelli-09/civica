@@ -25,6 +25,9 @@ pub struct Me {
     /// Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi).
     #[sqlx(json)]
     pub roles: Vec<MyRole>,
+    /// Permessi di oggi, dai ruoli: le pagine mostrano solo ciò che si può usare.
+    #[sqlx(skip)]
+    pub permissions: Vec<String>,
     /// L'ente è in sola lettura per un abbonamento non pagato.
     pub read_only: bool,
     /// Moduli che l'ente ha tolto dal menu.

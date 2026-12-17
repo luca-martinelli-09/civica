@@ -56,7 +56,7 @@
 	};
 	const items = $derived(
 		sections.flatMap((s) => {
-			const tabs = visibleTabs(s.tabs, me.hidden_modules);
+			const tabs = visibleTabs(s.tabs, me);
 			return tabs.length
 				? [
 						{
@@ -201,7 +201,7 @@
 				{#if group.label}<Sidebar.GroupLabel>{group.label()}</Sidebar.GroupLabel>{/if}
 				<Sidebar.GroupContent>
 					<Sidebar.Menu>
-						{#if g === 0}
+						{#if g === 0 && me.permissions.includes('person.read')}
 							<Sidebar.MenuItem>
 								<Sidebar.MenuButton
 									onclick={() => {

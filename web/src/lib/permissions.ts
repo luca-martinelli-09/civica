@@ -40,6 +40,7 @@ const AREAS: [() => string, string[]][] = [
 	[
 		m.perm_group_activities,
 		[
+			'offer.read',
 			'offer.manage',
 			'enrollment.write',
 			'occurrence.record',

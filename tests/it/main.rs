@@ -99,6 +99,7 @@ mod spaces;
 mod sso;
 mod statements;
 mod structure;
+mod teaching_roles;
 mod template;
 mod tenant_export;
 mod timeline;

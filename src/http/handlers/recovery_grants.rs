@@ -3,12 +3,13 @@
 
 use crate::http::Valid;
 use laravel::http::Created;
-use laravel::prelude::Params;
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::recoveries::{AbsenceNoticed, facts, period, policy_of};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
+use crate::models::{Occurrence, OccurrencePolicy};
 use crate::permissions::{RECOVERY_GRANT, has};
 
 #[laravel::input]
@@ -19,7 +20,7 @@ pub struct GrantInput {
 }
 
 /// Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla
-/// regola. Permesso `recovery.grant`.
+/// regola. Permesso `recovery.grant`, su una lezione che può registrare.
 #[utoipa::path(post, path = "/occurrences/{occurrence}/recovery-grants", tag = "register", params(("occurrence" = Uuid, Path)),
     request_body = GrantInput, security(("session" = [])),
     responses((status = 201, body = AbsenceNoticed),
@@ -33,6 +34,10 @@ pub async fn store(
     if !has(current.id, RECOVERY_GRANT).await? {
         return Err(AppError::Forbidden(RECOVERY_GRANT).into());
     }
+    let o = Occurrence::find(occurrence)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    current.authorize(OccurrencePolicy::record, &o).await?;
     let (offer, enrollment, _, day) = facts(occurrence, g.person_id).await?;
     let policy = policy_of(offer).await?;
     let expires_on = policy

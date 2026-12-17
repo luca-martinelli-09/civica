@@ -1,4 +1,4 @@
-import { api, type Schemas } from '#lib/api.js';
+import { api, unlessForbidden, type Schemas } from '#lib/api.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch }) => {
@@ -8,7 +8,8 @@ export const load: PageLoad = async ({ fetch }) => {
 		api<Schemas['FieldGroup'][]>('/custom-fields?entity=relationship', { fetch }),
 		api<Schemas['FieldGroup'][]>('/custom-fields?entity=asset', { fetch }),
 		api<Schemas['AssetCategory'][]>('/asset-categories', { fetch }),
-		api<Schemas['Roles']>('/roles', { fetch })
+		// chi non gestisce i ruoli non li sceglie nei campi
+		api<Schemas['Roles']>('/roles', { fetch }).catch(unlessForbidden(null))
 	]);
 	return {
 		lists,
@@ -16,6 +17,6 @@ export const load: PageLoad = async ({ fetch }) => {
 		relationshipGroups,
 		assetGroups,
 		categories,
-		roles: roles.roles
+		roles: roles?.roles ?? []
 	};
 };

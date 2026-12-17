@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use serde_json::Value;
 
 use crate::auth::CurrentAccount;
-use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
+use crate::permissions::{OFFER_READ, PERSON_READ, STRUCTURE_MANAGE};
 
 /// Spazio (aula, campo, sala, la palestra e le sue metà), con le impostazioni di prenotazione.
 // `tags` (jsonb) non c'è: si legge e si scrive in SQL.
@@ -82,6 +82,11 @@ pub struct SpacePolicy;
 impl SpacePolicy {
     pub async fn view_any(account: &CurrentAccount) -> laravel::Result<Access> {
         account.permits(PERSON_READ).await
+    }
+
+    /// L'elenco degli spazi serve anche a chi mette gli orari delle attività.
+    pub async fn list(account: &CurrentAccount) -> laravel::Result<Access> {
+        account.permits_any(&[PERSON_READ, OFFER_READ]).await
     }
 
     pub async fn manage(account: &CurrentAccount) -> laravel::Result<Access> {

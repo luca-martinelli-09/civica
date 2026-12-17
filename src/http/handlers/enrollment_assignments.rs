@@ -14,20 +14,22 @@ use crate::actions::data::enrollment_assignments::{AssignmentInput, StaffAssignm
 use crate::actions::register::{Generated, Skipped, Source, midnight};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::models::{Assignment, Enrollment, EnrollmentPolicy, Offer};
+use crate::models::{Assignment, Enrollment, Offer, OfferPolicy};
 use crate::permissions::ASSIGNMENT_WRITE;
 use crate::support::time::{from_naive, to_naive, to_naive_datetime};
 
 /// Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.
-/// Permesso `person.read`.
+/// Permesso `person.read` o `offer.read`.
 #[utoipa::path(get, path = "/enrollments/{enrollment}/assignments", tag = "register", params(("enrollment" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<StaffAssignment>)))]
 pub async fn index(
     current: CurrentAccount,
     enrollment: crate::models::Enrollment,
 ) -> laravel::Result<Json<Vec<StaffAssignment>>> {
+    current
+        .authorize(OfferPolicy::view, &enrollment.offer_id)
+        .await?;
     let enrollment = enrollment.id;
-    current.authorize(EnrollmentPolicy::view_any, ()).await?;
     let rows = crate::actions::data::enrollment_assignments::list(
         enrollment,
         &current.tenant.default_locale,

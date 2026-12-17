@@ -23,7 +23,7 @@ pub struct GenerateInput {
 
 /// Genera le occorrenze dei calendari dall'inizio dell'offerta (o da oggi). Ripetibile: quelle
 /// che ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.
-/// Permesso `offer.manage`.
+/// Permesso `offer.manage` o `assignment.write` su tutto l'ente.
 #[utoipa::path(post, path = "/offers/{offer}/occurrences/generation", tag = "register",
     params(("offer" = Uuid, Path)), request_body = GenerateInput, security(("session" = [])),
     responses((status = 200, body = Generated), (status = 404, body = ErrorBody)))]

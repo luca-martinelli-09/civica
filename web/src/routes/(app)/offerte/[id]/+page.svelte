@@ -22,12 +22,18 @@
 
 	let { data }: PageProps = $props();
 	const offer = $derived(data.detail.offer);
-	const tabs = [
+	const can = (permission: string) => data.me.permissions.includes(permission);
+	const schedules = $derived(can('offer.manage') || can('assignment.write'));
+	const tabs = $derived([
 		{ id: 'iscrizioni', label: m.offer_tab_enrollments() },
 		{ id: 'programma', label: m.offer_tab_schedule() },
-		{ id: 'prezzi', label: m.offer_tab_prices() },
-		{ id: 'regole', label: m.offer_tab_rules() }
-	];
+		...(data.me.permissions.includes('person.read')
+			? [
+					{ id: 'prezzi', label: m.offer_tab_prices() },
+					{ id: 'regole', label: m.offer_tab_rules() }
+				]
+			: [])
+	]);
 	const tab = $derived(
 		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'iscrizioni'
 	);
@@ -52,10 +58,12 @@
 	{#if offer.waitlisted > 0}
 		<Chip tone="warning">{m.offers_waitlisted({ count: offer.waitlisted })}</Chip>
 	{/if}
-	<Button variant="outline" href={resolve('/(app)/offerte/[id]/modifica', { id: offer.id })}>
-		<PencilIcon data-icon="inline-start" />
-		{m.offers_edit()}
-	</Button>
+	{#if can('offer.manage')}
+		<Button variant="outline" href={resolve('/(app)/offerte/[id]/modifica', { id: offer.id })}>
+			<PencilIcon data-icon="inline-start" />
+			{m.offers_edit()}
+		</Button>
+	{/if}
 	{#snippet toolbar()}
 		<nav
 			aria-label={m.person_tabs()}
@@ -88,16 +96,19 @@
 				addons={data.addons}
 				offers={data.offers}
 				teachers={data.teachers}
-				onassign={(e) => (assigning = { id: e.id, name: `${e.first_name} ${e.last_name}` })}
+				onassign={can('assignment.write')
+					? (e) => (assigning = { id: e.id, name: `${e.first_name} ${e.last_name}` })
+					: undefined}
 			/>
 		</div>
 	{:else if tab === 'programma'}
-		<TeachersCard offer={offer.id} teachers={data.teachers} />
+		<TeachersCard offer={offer.id} teachers={data.teachers} editable={schedules} />
 		<SchedulesCard
 			offer={offer.id}
 			startsOn={offer.starts_on}
 			schedules={data.schedules}
 			spaces={data.spaces}
+			editable={schedules}
 		/>
 	{:else if tab === 'prezzi'}
 		<div class="col-span-full">
@@ -117,12 +128,14 @@
 		<OptionsCard offer={offer.id} options={data.detail.options} />
 		<RequirementsCard offer={offer.id} requirements={data.detail.requirements} />
 		<div class="col-span-full">
-			<LoanKitCard
-				offer={offer.id}
-				kit={data.loanKit}
-				pending={data.kitPending}
-				categories={data.assetCategories}
-			/>
+			{#if data.loanKit}
+				<LoanKitCard
+					offer={offer.id}
+					kit={data.loanKit}
+					pending={data.kitPending}
+					categories={data.assetCategories}
+				/>
+			{/if}
 		</div>
 	{/if}
 </div>

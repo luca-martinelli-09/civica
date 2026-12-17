@@ -110,7 +110,7 @@
 
 	<Field.FieldGroup>
 		{#if !teacher}
-			<PersonPicker id="assignment-staff" label={m.schedules_staff()} bind:person={staff} />
+			<PersonPicker id="assignment-staff" teacher label={m.schedules_staff()} bind:person={staff} />
 			<SwitchField id="assignment-free" label={m.assignment_free()} bind:checked={free} />
 		{/if}
 		{#if !free}

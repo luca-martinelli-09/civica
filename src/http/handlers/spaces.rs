@@ -39,7 +39,7 @@ fn yes() -> bool {
 #[utoipa::path(get, path = "/spaces", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Space>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Space>>> {
-    current.authorize(SpacePolicy::view_any, ()).await?;
+    current.authorize(SpacePolicy::list, ()).await?;
     let rows = crate::actions::data::spaces::list(&current.tenant.default_locale).await?;
     Ok(Json(rows))
 }

@@ -11097,7 +11097,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.\nPermesso `person.read`.",
+        "summary": "Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.\nPermesso `person.read` o `offer.read`.",
         "operationId": "enrollment_assignments.index",
         "parameters": [
           {
@@ -22724,7 +22724,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Occorrenze di un periodo: chi ha `person.read` le vede tutte, gli altri solo le proprie\ncome insegnante.",
+        "summary": "Occorrenze di un periodo: chi ha `person.read` o `offer.read` le vede tutte, gli altri solo le proprie\ncome insegnante.",
         "operationId": "occurrences.index",
         "parameters": [
           {
@@ -22794,7 +22794,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Le occorrenze di un periodo a pagine, per ora e offerta, coi filtri del registro: chi ha\n`person.read` le vede tutte, gli altri solo le proprie come insegnante.",
+        "summary": "Le occorrenze di un periodo a pagine, per ora e offerta, coi filtri del registro: chi ha\n`person.read` o `offer.read` le vede tutte, gli altri solo le proprie come insegnante.",
         "operationId": "occurrence_pages.index",
         "parameters": [
           {
@@ -22918,7 +22918,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`\ntutte.",
+        "summary": "Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read` o\n`offer.read` tutte.",
         "operationId": "occurrences.show",
         "parameters": [
           {
@@ -23227,7 +23227,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla\nregola. Permesso `recovery.grant`.",
+        "summary": "Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla\nregola. Permesso `recovery.grant`, su una lezione che può registrare.",
         "operationId": "recovery_grants.store",
         "parameters": [
           {
@@ -23304,7 +23304,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Modifica un calendario: le occorrenze future non registrate si rifanno con i nuovi orari, fino al\ngiorno dell'ultima che c'era; quelle passate o registrate restano. Permesso `offer.manage`.",
+        "summary": "Modifica un calendario: le occorrenze future non registrate si rifanno con i nuovi orari, fino al\ngiorno dell'ultima che c'era; quelle passate o registrate restano. Permesso `offer.manage` o\n`assignment.write` su tutto l'ente.",
         "operationId": "offer_schedules.update",
         "parameters": [
           {
@@ -23369,7 +23369,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.\nPermesso `offer.manage`.",
+        "summary": "Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.\nPermesso `offer.manage` o\n`assignment.write` su tutto l'ente.",
         "operationId": "offer_schedules.destroy",
         "parameters": [
           {
@@ -23666,7 +23666,7 @@
         "tags": [
           "offers"
         ],
-        "summary": "Offerte dell'ente, non nel cestino. Permesso `person.read`.",
+        "summary": "Offerte dell'ente, non nel cestino. Permesso `person.read` o `offer.read`; con un ruolo che arriva\nsolo a chi segue, quelle in cui insegna.",
         "operationId": "offers.index",
         "responses": {
           "200": {
@@ -23749,7 +23749,7 @@
         "tags": [
           "offers"
         ],
-        "summary": "Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read`.",
+        "summary": "Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read` o `offer.read`.",
         "operationId": "offers.show",
         "parameters": [
           {
@@ -24030,7 +24030,7 @@
         "tags": [
           "offers"
         ],
-        "summary": "Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.\nPermesso `person.read`.",
+        "summary": "Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.\nPermesso `person.read`, o `offer.read`: senza pagamenti, città, tessera e mancanze. Con un ruolo\nche arriva solo a chi segue, i soli allievi di chi guarda.",
         "operationId": "offer_enrollments.index",
         "parameters": [
           {
@@ -24424,7 +24424,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Genera le occorrenze dei calendari dall'inizio dell'offerta (o da oggi). Ripetibile: quelle\nche ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.\nPermesso `offer.manage`.",
+        "summary": "Genera le occorrenze dei calendari dall'inizio dell'offerta (o da oggi). Ripetibile: quelle\nche ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.\nPermesso `offer.manage` o `assignment.write` su tutto l'ente.",
         "operationId": "offer_occurrence_generations.store",
         "parameters": [
           {
@@ -24870,7 +24870,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Calendari di un'offerta. Permesso `person.read`.",
+        "summary": "Calendari di un'offerta. Permesso `person.read` o `offer.read`.",
         "operationId": "offer_schedules.index",
         "parameters": [
           {
@@ -24908,7 +24908,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Aggiunge un calendario all'offerta. Permesso `offer.manage`.",
+        "summary": "Aggiunge un calendario all'offerta. Permesso `offer.manage` o\n`assignment.write` su tutto l'ente.",
         "operationId": "offer_schedules.store",
         "parameters": [
           {
@@ -24965,7 +24965,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Gli insegnanti del corso. Permesso `person.read`.",
+        "summary": "Gli insegnanti del corso. Permesso `person.read` o `offer.read`.",
         "operationId": "offer_teachers.index",
         "parameters": [
           {
@@ -25003,7 +25003,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Sostituisce gli insegnanti del corso: tengono le lezioni del corso (tutti gli iscritti fra\npresenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`.",
+        "summary": "Sostituisce gli insegnanti del corso: tengono le lezioni del corso (tutti gli iscritti fra\npresenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`, o\n`assignment.write` su tutto l'ente.",
         "operationId": "offer_teachers.update",
         "parameters": [
           {
@@ -42943,7 +42943,7 @@
         "tags": [
           "structure"
         ],
-        "summary": "Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`.",
+        "summary": "Tutta la struttura dell'ente. Permesso `person.read`; l'IBAN solo con `structure.manage`.",
         "operationId": "structure.show",
         "responses": {
           "200": {
@@ -43967,6 +43967,35 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/TaxRule"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/teachers": {
+      "get": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Chi può insegnare (incarico in corso, o insegna già), solo col nome: per scegliere l'insegnante\nsenza vedere l'anagrafica. Permesso `person.read` o `offer.read`.",
+        "operationId": "teaching.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Teacher"
                   }
                 }
               }
@@ -59389,6 +59418,7 @@
           "has_password",
           "two_factor_setup_required",
           "roles",
+          "permissions",
           "read_only",
           "hidden_modules"
         ],
@@ -59429,6 +59459,13 @@
               "null"
             ],
             "description": "La nuova email di accesso chiesta e non ancora confermata dal link mandato lì."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permessi di oggi, dai ruoli: le pagine mostrano solo ciò che si può usare."
           },
           "read_only": {
             "type": "boolean",

@@ -27,6 +27,9 @@ pub const CONFIG_EXPORT: &str = "config.export";
 /// Ammettere soci e registrare le quote; fissare a mano lo stato di un socio.
 pub const MEMBERSHIP_ADMIT: &str = "membership.admit";
 pub const MEMBERSHIP_STATUS_SET: &str = "membership.status_set";
+/// Vedere le attività con iscritti, insegnanti e lezioni, senza recapiti né pagamenti. In un ruolo che
+/// arriva solo a chi segue, le sole attività in cui insegna, coi suoi allievi.
+pub const OFFER_READ: &str = "offer.read";
 /// Creare e modificare offerte; iscrivere, ritirare e approvare le iscrizioni.
 pub const OFFER_MANAGE: &str = "offer.manage";
 pub const ENROLLMENT_WRITE: &str = "enrollment.write";
@@ -43,7 +46,8 @@ pub const PAYMENT_VOID: &str = "payment.void";
 pub const RATE_FORMULA: &str = "rate.formula";
 /// Registrare qualsiasi occorrenza; l'insegnante registra le sue anche senza.
 pub const OCCURRENCE_RECORD: &str = "occurrence.record";
-/// Assegnare un'iscrizione a insegnante e orario fisso, o spostarla.
+/// Assegnare un'iscrizione a insegnante e orario fisso, o spostarla; con un ruolo su tutto l'ente,
+/// anche insegnanti e calendari dei corsi.
 pub const ASSIGNMENT_WRITE: &str = "assignment.write";
 /// Concedere un recupero fuori dalla regola del registro.
 pub const RECOVERY_GRANT: &str = "recovery.grant";
@@ -109,6 +113,7 @@ pub const CATALOG: &[&str] = &[
     CONFIG_IMPORT,
     MEMBERSHIP_ADMIT,
     MEMBERSHIP_STATUS_SET,
+    OFFER_READ,
     OFFER_MANAGE,
     ENROLLMENT_WRITE,
     PAYMENT_RECORD,
@@ -148,6 +153,7 @@ pub const LIMITED: &[&str] = &[
     PERSON_READ,
     PERSON_WRITE,
     HEALTH_DATA_READ,
+    OFFER_READ,
     ENROLLMENT_WRITE,
     PAYMENT_RECORD,
     CREDIT_USE,
@@ -191,6 +197,39 @@ pub async fn held(account_id: Uuid, permissions: &[&str]) -> laravel::Result<Vec
     .bind(account_id)
     .bind(asked)
     .scalar_all()
+    .await
+}
+
+/// Uno di questi permessi viene da un ruolo che non si ferma a chi l'account segue (`own`): le
+/// lezioni e le attività non hanno una persona che le policy `reach` possano nascondere.
+pub async fn beyond_own(account_id: Uuid, permissions: &[&str]) -> laravel::Result<bool> {
+    with_reach(account_id, permissions, &["all", "section", "group"]).await
+}
+
+/// Il permesso viene da un ruolo su tutto l'ente.
+pub async fn everywhere(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
+    with_reach(account_id, &[permission], &["all"]).await
+}
+
+async fn with_reach(
+    account_id: Uuid,
+    permissions: &[&str],
+    reaches: &[&str],
+) -> laravel::Result<bool> {
+    let owned = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<String>>();
+    // SQL: come `held`, coi soli ruoli di queste portate
+    crate::sql::query(
+        "select exists (
+             select 1 from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
+             where ra.account_id = $1 and r.reach = any($3)
+               and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
+               and ((r.is_system and r.key = 'admin')
+                    or exists (select 1 from role_permission rp where rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = any($2))))",
+    )
+    .bind(account_id)
+    .bind(owned(permissions))
+    .bind(owned(reaches))
+    .scalar_one()
     .await
 }
 
@@ -248,6 +287,17 @@ impl CurrentAccount {
 impl laravel::auth::Authorizable for CurrentAccount {}
 
 impl CurrentAccount {
+    /// Come `permits`, con uno qualsiasi dei permessi; il rifiuto nomina il primo.
+    pub async fn permits_any(
+        &self,
+        permissions: &[&'static str],
+    ) -> laravel::Result<laravel::auth::Access> {
+        if self.tenant.backoffice && !held(self.id, permissions).await?.is_empty() {
+            return Ok(laravel::auth::Access::allow());
+        }
+        self.permits(permissions[0]).await
+    }
+
     /// L'esito per le policy: come `require`, con il codice d'errore come messaggio del rifiuto.
     pub async fn permits(
         &self,

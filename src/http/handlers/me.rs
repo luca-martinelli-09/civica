@@ -11,7 +11,7 @@ use crate::error::ErrorBody;
     responses((status = 200, body = Me),
               (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
 pub async fn show(account: CurrentAccount) -> laravel::Result<Json<Me>> {
-    let me = crate::actions::data::me::find(
+    let mut me = crate::actions::data::me::find(
         account.id,
         &account.tenant.slug,
         account.two_factor_setup_required,
@@ -19,5 +19,6 @@ pub async fn show(account: CurrentAccount) -> laravel::Result<Json<Me>> {
         &account.tenant.default_locale,
     )
     .await?;
+    me.permissions = crate::permissions::held(account.id, crate::permissions::CATALOG).await?;
     Ok(Json(me))
 }

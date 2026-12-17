@@ -10,9 +10,8 @@
 	 * Le pagine di una voce del menu come schede: solo quelle dei moduli accesi, le avanzate in fondo.
 	 * Le disegna `PageHeader`, nella sua testata sticky.
 	 */
-	const hidden = $derived<string[]>(page.data.me?.hidden_modules ?? []);
 	const section = $derived(sections.find((s) => s.tabs.some((t) => t.route === page.route.id)));
-	const tabs = $derived(section ? visibleTabs(section.tabs, hidden) : []);
+	const tabs = $derived(section ? visibleTabs(section.tabs, page.data.me) : []);
 </script>
 
 {#snippet tab(route: string, label: string)}

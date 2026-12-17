@@ -1710,3 +1710,30 @@ un modello aperto da solo nel browser non esegue script col dominio dell'ente.
 Dove non c'è un'attesa, `approval` vale come avviso. Gli avvisi si vedono nella scheda della persona e,
 per le iscrizioni allo sportello, nell'esito. A chi prenota o paga senza accesso il blocco non dice il
 motivo: la persona si ritrova da nome ed email, che chiunque può scrivere.
+
+## Maestro e Direttore artistico (17/12/2026)
+
+- **Permesso `offer.read`** («vedere le attività»): offerte, calendari, lezioni e iscritti in sola
+  lettura, senza anagrafica. Prezzi, articoli, kit e pagamenti restano a `person.read`: senza, gli
+  iscritti escono con pagamenti, comune, tessera e documenti mancanti vuoti (`without_private`).
+- **Raggio `own`** (Maestro): vede solo le attività in cui insegna e, fra gli iscritti, solo i suoi
+  allievi; le altre sono un 404. Registra le sue lezioni anche senza `occurrence.record`. Un permesso
+  avuto da un ruolo `own` non vale sugli altri (`permissions::beyond_own`).
+- **`app_reach`** (migrazione `0011`, corretta sul posto) per `own` comprende anche i calendari e le
+  lezioni di cui la persona è titolare, non solo `offer_teacher` e le assegnazioni.
+- **`assignment.write`** con raggio su tutto l'ente permette anche i calendari, non le offerte;
+  `GET /teachers` dà i nomi di chi insegna a chi non può cercare nell'anagrafica.
+- **`GET /me`** ha `permissions`: le pagine nascondono voci e pulsanti che il server rifiuterebbe.
+- **Profilo banda**: ruoli `maestro` e `direttore-artistico`. Per un database che esiste già,
+  `ops/dev-db-teaching-roles.sql` (non ancora applicato a `gestionale`).
+
+### Menu e pagine secondo i permessi
+
+- Ogni scheda di `web/src/lib/modules.ts` ha `needs`, i permessi senza i quali la pagina risponde con
+  un rifiuto (nelle impostazioni, senza i quali non si cambia niente): menu, schede e scorciatoie della
+  home mostrano solo quelle che si aprono. Una pagina nuova, o una `load` che chiede un permesso in più,
+  va aggiornata lì.
+- Un 403 o un 404 dell'API durante il caricamento tiene il suo stato (`hooks.client.ts`): la pagina dice
+  «non hai i permessi» o «non trovata», dentro il gestionale col menu (`(app)/+error.svelte`).
+- `GET /structure` si legge con `person.read` (prima `structure.manage`): la caricano inventario, staff,
+  banca, organi ed esportazioni, che alla segreteria davano errore. L'IBAN resta a `structure.manage`.
