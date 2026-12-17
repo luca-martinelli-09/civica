@@ -2986,7 +2986,7 @@
 	"ms_none": "Keine",
 	"prule_field_person_age": "Alter",
 	"prule_field_person_birth_year": "Geburtsjahr",
-	"prule_field_siblings": "Bereits angemeldete Geschwister",
+	"prule_field_siblings": "In dieser Saison bereits angemeldete Familienmitglieder",
 	"prule_field_person_enrollments": "Weitere Anmeldungen der Person",
 	"prule_field_choices": "Auswahlen in „{name}“",
 	"booking_settings_access_hint": "Gilt für Buchungen im Portal; das Sekretariat bucht für alle.",

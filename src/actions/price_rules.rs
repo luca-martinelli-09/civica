@@ -22,7 +22,8 @@ pub fn enrollment_fields() -> Vec<CatalogField> {
         ("enrollment.unit", Kind::Text),
         ("enrollment.category", Kind::Text),
         ("enrollment.date", Kind::Date),
-        // fratelli (altri minori degli stessi tutori) già iscritti nella stessa entità
+        // familiari già iscritti nella stessa entità e stagione: altri minori degli stessi tutori o
+        // chi ha la stessa residenza
         ("enrollment.siblings", Kind::Number),
         // altre iscrizioni vive della persona nella stessa entità, fatte prima
         ("enrollment.person_enrollments", Kind::Number),
@@ -297,7 +298,7 @@ pub(crate) async fn applicable(locale: &str, day: NaiveDate) -> Result<Vec<Rule>
         .collect())
 }
 
-/// Persona, offerta, tipo, unità, categoria, fratelli, altre iscrizioni, codice promo.
+/// Persona, offerta, tipo, unità, categoria, familiari, altre iscrizioni, codice promo.
 type EnrollmentFactsRow = (
     Uuid,
     Option<String>,
@@ -311,18 +312,22 @@ type EnrollmentFactsRow = (
 
 /// Fatti per le regole di prezzo: la persona più l'iscrizione.
 pub(crate) async fn enrollment_facts(enrollment: Uuid, day: NaiveDate) -> Result<Facts, AppError> {
-    // SQL: fratelli e altre iscrizioni nella stessa entità da sottoquery correlate con più join
+    // SQL: familiari e altre iscrizioni nella stessa entità da sottoquery correlate con più join
     let (person, offer, offer_type, unit, category, siblings, others, promo): EnrollmentFactsRow = crate::sql::query(
         "select e.person_id, o.code, t.code, s.code, e.participant_category,
-                (select count(distinct w.ward_id) from guardianship g
-                 join guardianship w on w.tenant_id = g.tenant_id and w.guardian_id = g.guardian_id
-                                     and w.ward_id <> e.person_id and w.valid_to is null
-                 join enrollment we on we.tenant_id = w.tenant_id and we.person_id = w.ward_id
-                                     and we.created_at < e.created_at
-                                     and we.status not in ('withdrawn', 'rejected', 'transferred', 'waitlisted')
+                (select count(distinct we.person_id) from enrollment we
                  join offer wo on wo.tenant_id = we.tenant_id and wo.id = we.offer_id
                  join section ws on ws.tenant_id = wo.tenant_id and ws.id = wo.section_id
-                 where g.ward_id = e.person_id and g.valid_to is null and ws.legal_entity_id = s.legal_entity_id),
+                 join person wp on wp.tenant_id = we.tenant_id and wp.id = we.person_id
+                 where we.person_id <> e.person_id and we.created_at < e.created_at
+                   and we.status not in ('withdrawn', 'rejected', 'transferred', 'waitlisted')
+                   and wo.season_id is not distinct from o.season_id and ws.legal_entity_id = s.legal_entity_id
+                   and (exists (select 1 from guardianship g join guardianship w on w.tenant_id = g.tenant_id and w.guardian_id = g.guardian_id
+                                where g.ward_id = e.person_id and w.ward_id = we.person_id and g.valid_to is null and w.valid_to is null)
+                        -- stessa residenza: CAP e via col civico, senza badare a maiuscole, punteggiatura e «via» iniziale
+                        or (p.street ~ '[0-9]' and wp.postal_code = p.postal_code
+                            and regexp_replace(trim(regexp_replace(lower(wp.street), '[^[:alnum:]]+', ' ', 'g')), '^via ', '')
+                              = regexp_replace(trim(regexp_replace(lower(p.street), '[^[:alnum:]]+', ' ', 'g')), '^via ', '')))),
                 (select count(*) from enrollment pe
                  join offer po on po.tenant_id = pe.tenant_id and po.id = pe.offer_id
                  join section ps on ps.tenant_id = po.tenant_id and ps.id = po.section_id
@@ -331,6 +336,7 @@ pub(crate) async fn enrollment_facts(enrollment: Uuid, day: NaiveDate) -> Result
                    and ps.legal_entity_id = s.legal_entity_id),
                 e.promo_code
          from enrollment e
+         join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
          join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          join section s on s.tenant_id = o.tenant_id and s.id = o.section_id
          left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id

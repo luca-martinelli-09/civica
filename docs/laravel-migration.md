@@ -1759,3 +1759,11 @@ motivo: la persona si ritrova da nome ed email, che chiunque può scrivere.
   soli inserimenti), una chiusura di cassa, o se è online: si annulla o si rimborsa.
 - «Elimina» in prima nota resta com'era: l'incasso passa ad annullato. Una prenotazione già confermata
   dall'incasso eliminato resta confermata.
+
+## Familiari nelle regole di prezzo (17/12/2026)
+
+`enrollment.siblings` contava i fratelli iscritti in qualsiasi anno (un'iscrizione a un corso finito resta
+`active`) e li riconosceva solo dal tutore in comune. Ora conta chi è già iscritto nella stessa entità e
+stagione (anche senza stagione, se l'offerta non ne ha) e ha un tutore in comune o la stessa residenza: stesso
+CAP e stessa via col civico, senza badare a maiuscole, punteggiatura e «via» iniziale. Vale anche fra adulti;
+una via senza numero non basta. Il nome del campo resta, per non rompere le regole salvate.
