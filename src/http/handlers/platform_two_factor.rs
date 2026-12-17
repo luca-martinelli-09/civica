@@ -19,7 +19,7 @@ use crate::http::handlers::platform_sessions::{OperatorStage, open_session};
 
 pub(crate) const CONTEXT: &str = "platform.operator.totp";
 /// L'emittente mostrato dall'app di autenticazione.
-pub(crate) const ISSUER: &str = "Gestionale console";
+pub(crate) const ISSUER: &str = "Civica console";
 
 fn recovery_hash(code: &str) -> String {
     Sha256::digest(normalize_recovery(code).as_bytes())

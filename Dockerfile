@@ -49,9 +49,9 @@ ENV APP_BASE_PATH=/app \
     SESSION_DRIVER=database \
     SESSION_COOKIE=sid \
     SESSION_LIFETIME=43200 \
-    APP_NAME=Gestionale \
+    APP_NAME=Civica \
     MAIL_MAILER=smtp \
-    MAIL_FROM_NAME=Gestionale \
+    MAIL_FROM_NAME=Civica \
     BACKUP_DIR=/app/storage/backup \
     TZ=Europe/Rome
 EXPOSE 3110

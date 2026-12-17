@@ -77,7 +77,7 @@ Si aggiungono allo stesso `.env` solo se servono.
 |---|---|---|
 | `APP_VERSION` | `latest` | versione delle immagini, es. `1.2.3` |
 | `APP_IMAGE` | `ghcr.io/luca-martinelli-09/civica` | immagini di un altro repository, senza `-api` e `-web` |
-| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `noreply@BASE_DOMAIN`, `Gestionale` | mittente delle email |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `noreply@BASE_DOMAIN`, `Civica` | mittente delle email |
 | `DOMAIN_CNAME_TARGET` | `BASE_DOMAIN` | nome a cui gli enti puntano il CNAME dei loro domini propri |
 | `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET` | nessuno | accesso con Google; indirizzo di ritorno `https://BASE_DOMAIN/api/sso/callback` |
 | `SSO_MICROSOFT_CLIENT_ID`, `SSO_MICROSOFT_CLIENT_SECRET` | nessuno | accesso con Microsoft, stesso indirizzo; nell'app attivare il claim facoltativo `xms_edov` nell'id token |
@@ -85,7 +85,6 @@ Si aggiungono allo stesso `.env` solo se servono.
 | `BACKUP_KEEP_DAYS` | 14 | giorni di backup da tenere |
 | `LOG_LEVEL` | `info` | dettaglio dei log |
 | `DB_MAX_CONNECTIONS` | 20 | connessioni al database per processo |
-| `INTERNAL_SUBNET` | `172.30.0.0/24` | rete dei container, se si scontra con un'altra del server |
 
 Se il primo avvio del database si ferma (nei log di `db`: `00-roles.sh: Permission denied` o un
 errore di `psql`), la cartella dei dati resta inizializzata senza i ruoli e `db-init` non ripartirà
@@ -108,9 +107,10 @@ emettere certificati per nomi a caso.
 
 ### Rete e IP dei client
 
-I container stanno nella rete `internal` (`INTERNAL_SUBNET`, predefinita `172.30.0.0/24`); `TRUST_PROXY`
-dell'API è quella rete, così solo Caddy può dichiarare l'IP del client per limiti e registro. Il
-database e il servizio PDF non espongono porte sull'host.
+Solo Caddy espone porte sul server: API, pagine, database e servizio PDF si raggiungono solo dagli
+altri container. Per questo l'API accetta l'IP del client (per limiti e registro) da qualunque
+indirizzo privato (`TRUST_PROXY` nel compose): non pubblicare la sua porta 3110, o chiunque sulla
+rete locale potrebbe dichiararne uno falso.
 
 ### Con Cloudflare Zero Trust (tunnel)
 
