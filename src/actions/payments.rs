@@ -68,6 +68,11 @@ pub struct PersonPayment {
     pub fee_cents: i64,
     /// Si può annullare: incasso manuale concluso, senza rimborsi e fuori da una chiusura di cassa.
     pub can_void: bool,
+    /// Si può eliminare per sempre: manuale, senza ricevuta, rimborsi né chiusura di cassa, e non
+    /// pagato col credito.
+    pub can_delete: bool,
+    /// Chi paga, persona o organizzazione.
+    pub payer_party_id: Option<Uuid>,
     /// Con quale piattaforma si è incassato o si aspetta l'esito (`stripe`, `fake`); vuoto se manuale.
     pub provider: Option<String>,
     /// Come l'incasso è ripartito sulle rate.
@@ -137,6 +142,21 @@ pub(crate) async fn of_charge(charge: Uuid) -> Result<Vec<PersonPayment>, AppErr
     .await?)
 }
 
+/// Un incasso, bloccato fino alla fine della transazione.
+pub(crate) async fn lock(id: Uuid) -> Result<Option<PersonPayment>, AppError> {
+    // SQL: lucchetto a parte, l'elenco comune ha join esterni che `for update` non accetta
+    crate::sql::query("select 1 from payment where id = $1 for update")
+        .bind(id)
+        .exec()
+        .await?;
+    Ok(
+        crate::sql::query_built(&format!("{PAYMENTS} where p.id = $1"))
+            .bind(id)
+            .optional()
+            .await?,
+    )
+}
+
 /// Incassi ricevuti in un periodo, per le azioni della prima nota.
 pub(crate) async fn in_period(
     from: NaiveDate,
@@ -170,6 +190,11 @@ const PAYMENTS: &str = "select p.id, p.method, p.amount_cents, p.received_on, p.
                 p.void_reason, p.fee_cents::bigint as fee_cents,
                 (p.status = 'succeeded' and p.provider is null and p.cash_closing_id is null
                  and not exists (select 1 from refund r where r.payment_id = p.id)) as can_void,
+                (p.provider is null and p.cash_closing_id is null and p.method <> 'credit'
+                 and not exists (select 1 from refund r where r.payment_id = p.id)
+                 and not exists (select 1 from prepaid_entry e where e.payment_id = p.id)
+                 and not exists (select 1 from fiscal_document f where f.payment_id = p.id)) as can_delete,
+                p.payer_party_id,
                 p.provider,
                 coalesce((select jsonb_agg(jsonb_build_object('installment_id', pa.installment_id, 'amount_cents', pa.amount_cents))
                           from payment_allocation pa where pa.payment_id = p.id), '[]') as allocations

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type Kind = 'refund' | 'reissue' | 'reverse' | 'void';
+	export type Kind = 'refund' | 'reissue' | 'reverse' | 'void' | 'delete';
 </script>
 
 <script lang="ts">
@@ -16,7 +16,7 @@
 
 	/**
 	 * Le correzioni di un incasso, uguali dalla scheda, dalla prima nota e dal dettaglio del
-	 * movimento: ricevuta, rimborso, riemissione, nota di credito, annullo. Le finestre sono qui una
+	 * movimento: ricevuta, rimborso, riemissione, nota di credito, annullo, eliminazione. Le finestre sono qui una
 	 * volta sola; i menu delle righe le aprono con `start`.
 	 */
 	type P = Schemas['PersonPayment'];
@@ -97,6 +97,15 @@
 		<Field.FieldDescription>{m.void_hint()}</Field.FieldDescription>
 	</Field.Field>
 </FormDialog>
+
+<FormDialog
+	bind:open={is('delete'), close('delete')}
+	title={current ? m.payment_delete_title({ amount: money(current.amount_cents) }) : ''}
+	description={m.payment_delete_hint()}
+	submitLabel={m.payment_delete()}
+	destructive
+	onsubmit={() => api(`/payments/${current!.id}`, { method: 'DELETE' })}
+/>
 
 <FormDialog bind:open={is('refund'), close('refund')} title={m.refund_title()} onsubmit={refund}>
 	<Field.FieldGroup>

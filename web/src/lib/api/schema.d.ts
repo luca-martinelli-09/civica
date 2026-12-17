@@ -6809,6 +6809,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payments/{payment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Elimina per sempre un incasso manuale registrato per errore: le rate tornano da pagare, un
+         *     bonifico dell'estratto conto torna da abbinare. Con ricevuta, rimborsi, credito o chiusura di cassa,
+         *     o se è online, non si elimina: si annulla o si rimborsa. Permesso `payment.void`.
+         */
+        delete: operations["payments.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments/{payment}/receipt": {
         parameters: {
             query?: never;
@@ -18898,6 +18919,11 @@ export interface components {
              * @description Parte non ripartita su rate né rimborsata: da rimborsare o mettere a credito.
              */
             available_cents: number;
+            /**
+             * @description Si può eliminare per sempre: manuale, senza ricevuta, rimborsi né chiusura di cassa, e non
+             *     pagato col credito.
+             */
+            can_delete: boolean;
             /** @description Si può annullare: incasso manuale concluso, senza rimborsi e fuori da una chiusura di cassa. */
             can_void: boolean;
             /** Format: date-time */
@@ -18918,6 +18944,11 @@ export interface components {
             method: string;
             note?: string | null;
             payer_name?: string | null;
+            /**
+             * Format: uuid
+             * @description Chi paga, persona o organizzazione.
+             */
+            payer_party_id?: string | null;
             /** @description Con quale piattaforma si è incassato o si aspetta l'esito (`stripe`, `fake`); vuoto se manuale. */
             provider?: string | null;
             /** Format: uuid */
@@ -38696,6 +38727,42 @@ export interface operations {
             };
             /** @description `payment.invalid` (con `detail`): anche pagamento online non attivo; `person.without_email`: con `send_email`, chi paga non ha l'email */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "payments.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `payment.in_use` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -398,3 +398,171 @@ async fn quota_tolta_ricalcola_il_socio(app: laravel::Application) {
     .unwrap();
     assert_eq!(open, 500);
 }
+
+/// L'elenco degli incassi dice cosa si elimina; l'eliminazione riapre la rata, scollega la banca e
+/// lascia traccia solo nel registro. Ricevuta e chiusura di cassa la bloccano.
+#[laravel::test]
+async fn incasso_eliminato_per_sempre(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    structure(&ctx, &c).await;
+    let entity = ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let banca = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cash-accounts",
+        Some(json!({"legal_entity_id": entity, "kind": "bank", "name": "Banca", "methods": ["bank_transfer"]})),
+    )
+    .await)["id"]
+        .clone();
+    let mario = crate::offers::person(&ctx, &c, "Mario", "1980-01-01").await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{mario}/charges"),
+        Some(json!({"legal_entity_id": entity, "description": "Maglietta", "amount_cents": 9000,
+            "revenue_category": null, "revenue_nature": "specific_consideration", "due_on": "2026-04-01"})),
+    )
+    .await);
+    let installment = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{mario}/charges"),
+        None,
+    )
+    .await)[0]["installments"][0]["id"]
+        .clone();
+    let pay = |method: &'static str, receipt: bool| {
+        let (ctx, c, mario, installment) = (&ctx, &c, &mario, &installment);
+        async move {
+            ok(call(
+                ctx,
+                c,
+                "POST",
+                "/api/payments",
+                Some(json!({"payer_person_id": mario, "method": method, "amount_cents": 1000,
+                    "received_on": "2026-04-01", "installment_ids": [installment], "issue_receipt": receipt})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let wrong = pay("bank_transfer", false).await;
+    let voided = pay("cash", false).await;
+    let closed = pay("cash", false).await;
+    let receipted = pay("cash", true).await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/payments/{voided}/void"),
+        Some(json!({"reason": "doppio"})),
+    )
+    .await);
+    let tenant = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(tenant, async || {
+        app::sql::query(
+            "insert into bank_transaction (legal_entity_id, booked_on, amount_cents, description,
+                 fingerprint, cash_account_id, payment_id, matched_at)
+             values ($1::uuid, '2026-04-02', 1000, 'Bonifico', 'fp-1', $2::uuid, $3::uuid, now())",
+        )
+        .bind(&entity)
+        .bind(banca.as_str().unwrap())
+        .bind(&wrong)
+        .exec()
+        .await?;
+        app::sql::query(
+            "with k as (insert into cash_closing (legal_entity_id, account_id, expected_cents, counted_cents, payments)
+                        select $1::uuid, recorded_by_account_id, 1000, 1000, 1 from payment where id = $2::uuid
+                        returning id)
+             update payment set cash_closing_id = (select id from k) where id = $2::uuid",
+        )
+        .bind(&entity)
+        .bind(&closed)
+        .exec()
+        .await
+    })
+    .await
+    .unwrap();
+
+    let list = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/payments?from=2026-04-01&to=2026-04-01",
+        None,
+    )
+    .await);
+    let row = |id: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()
+    };
+    assert_eq!(row(&wrong)["payer_party_id"], mario.as_str());
+    for (id, can) in [
+        (&wrong, true),
+        (&voided, true),
+        (&closed, false),
+        (&receipted, false),
+    ] {
+        assert_eq!(row(id)["can_delete"], can, "{}", row(id));
+    }
+
+    // permessi, altro ente, incassi che altri dati citano
+    let path = |id: &str| format!("/api/payments/{id}");
+    let bookkeeper = crate::members::limited(&ctx, &c, "contabile", &["ledger.manage"]).await;
+    let r = call(&ctx, &bookkeeper, "DELETE", &path(&wrong), None).await;
+    assert_eq!(r.status, 403);
+    let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let foreign = send(
+        &ctx.app,
+        "DELETE",
+        &ctx.b,
+        &path(&wrong),
+        Some(&bruno),
+        None,
+    )
+    .await;
+    assert_eq!(foreign.status, 404);
+    for id in [&closed, &receipted] {
+        let r = call(&ctx, &c, "DELETE", &path(id), None).await;
+        assert_eq!(r.status, 409);
+        assert_eq!(r.body["error"]["code"], "payment.in_use");
+    }
+
+    for id in [&wrong, &voided] {
+        let r = call(&ctx, &c, "DELETE", &path(id), None).await;
+        assert_eq!(r.status, 204, "{}", r.body);
+        let again = call(&ctx, &c, "DELETE", &path(id), None).await;
+        assert_eq!(again.status, 404);
+    }
+    let counts: (i64, i64, i64, i64) = app::tenancy::run(tenant, async || {
+        app::sql::query(
+            "select (select count(*) from payment),
+                    (select open_cents::bigint from installment_status),
+                    (select count(*) from bank_transaction where payment_id is null and matched_at is null),
+                    (select count(*) from audit_log where entity = 'payment' and action = 'delete')",
+        )
+        .one()
+        .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(counts, (2, 7_000, 1, 2));
+}

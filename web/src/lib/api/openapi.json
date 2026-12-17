@@ -27813,6 +27813,56 @@
         ]
       }
     },
+    "/payments/{payment}": {
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Elimina per sempre un incasso manuale registrato per errore: le rate tornano da pagare, un\nbonifico dell'estratto conto torna da abbinare. Con ricevuta, rimborsi, credito o chiusura di cassa,\no se è online, non si elimina: si annulla o si rimborsa. Permesso `payment.void`.",
+        "operationId": "payments.destroy",
+        "parameters": [
+          {
+            "name": "payment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`payment.in_use`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/payments/{payment}/receipt": {
       "post": {
         "tags": [
@@ -66116,6 +66166,7 @@
           "reversed_cents",
           "fee_cents",
           "can_void",
+          "can_delete",
           "allocations"
         ],
         "properties": {
@@ -66134,6 +66185,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Parte non ripartita su rate né rimborsata: da rimborsare o mettere a credito."
+          },
+          "can_delete": {
+            "type": "boolean",
+            "description": "Si può eliminare per sempre: manuale, senza ricevuta, rimborsi né chiusura di cassa, e non\npagato col credito."
           },
           "can_void": {
             "type": "boolean",
@@ -66180,6 +66235,14 @@
               "string",
               "null"
             ]
+          },
+          "payer_party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chi paga, persona o organizzazione."
           },
           "provider": {
             "type": [

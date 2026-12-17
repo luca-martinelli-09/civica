@@ -5237,5 +5237,16 @@
 	"portal_card": "Mitgliedsausweis",
 	"portal_cards": "Mitgliedsausweise",
 	"card_show_qr": "QR-Code zeigen",
-	"card_show_qr_of": "QR-Code des Ausweises von {name} zeigen"
+	"card_show_qr_of": "QR-Code des Ausweises von {name} zeigen",
+	"nav_payments": "Zahlungseingänge",
+	"payments_page_description": "Alle Zahlungseingänge im Zeitraum, mit Zahler, Quittung und Status.",
+	"payments_search": "Zahler, Notiz oder Quittung suchen",
+	"payments_empty_title": "Keine Zahlungseingänge im Zeitraum",
+	"payments_empty_hint": "Zahlungseingänge werden auf der Seite des Zahlers im Bereich Zahlungen erfasst.",
+	"payments_has_receipt": "Mit Quittung",
+	"payment_delete": "Endgültig löschen",
+	"payment_delete_title": "Zahlungseingang von {amount} endgültig löschen?",
+	"payment_delete_hint": "Der Zahlungseingang verschwindet und kann nicht wiederhergestellt werden. Die damit bezahlten Raten sind wieder offen, eine zugeordnete Bankbuchung ist wieder nicht zugeordnet, und ein nicht mehr bezahlter Mitgliedsbeitrag entfernt das Mitgliedsjahr.",
+	"payment_delete_blocked": "Nicht löschbar: mit Quittung, Erstattung oder Kassenabschluss, oder online bzw. mit Guthaben bezahlt.",
+	"error_payment_in_use": "Der Zahlungseingang kann nicht gelöscht werden: Er hat eine Quittung, eine Erstattung oder einen Kassenabschluss, oder er wurde online bzw. mit Guthaben bezahlt. Er kann annulliert oder erstattet werden."
 }

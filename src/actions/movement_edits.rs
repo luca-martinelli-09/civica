@@ -575,8 +575,37 @@ pub async fn remove(source: &str, id: Uuid, by: Uuid) -> Result<MovementImpact, 
     })
 }
 
+/// Elimina per sempre un incasso registrato per errore: le rate tornano da pagare, la riga della
+/// banca torna da abbinare, la quota non più pagata toglie l'anno di tessera. Ne resta traccia solo
+/// nel registro delle modifiche. Rifiuta ciò che altri dati citano (ricevuta, rimborsi, credito,
+/// chiusura di cassa) e gli incassi online: quelli si annullano o si rimborsano. Chi chiama
+/// controlla i permessi.
+pub async fn delete_payment(id: Uuid) -> Result<(), AppError> {
+    let payment = crate::actions::payments::lock(id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    crate::actions::removals::refuse_if(!payment.can_delete, "payment.in_use")?;
+
+    let charges = paid_charges(id).await?;
+    unlink_bank("payment", id).await?;
+    unclassify("payment", id).await?;
+    unclassify("payment_fee", id).await?;
+    // SQL: chiave composta della ripartizione, senza id proprio
+    crate::sql::query("delete from payment_allocation where payment_id = $1")
+        .bind(id)
+        .exec()
+        .await?;
+    delete_row("payment", id).await?;
+
+    // un incasso già annullato non pagava più niente
+    if payment.status == "succeeded" {
+        unpaid_effects(&charges).await?;
+    }
+    Ok(())
+}
+
 async fn delete_row(table: &str, id: Uuid) -> Result<(), AppError> {
-    // SQL: tabella scelta dal chiamante fra le tre dei movimenti a mano
+    // SQL: tabella scelta dal chiamante, mai dall'esterno
     update_found(crate::sql::query_built(&format!("delete from {table} where id = $1")).bind(id))
         .await
 }

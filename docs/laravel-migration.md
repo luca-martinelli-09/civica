@@ -1746,3 +1746,16 @@ motivo: la persona si ritrova da nome ed email, che chiunque può scrivere.
   parametri (`emptyParams`); ogni elenco accetta solo i suoi (`pagination::empty_filters`), un altro è un 400.
 - Per gli articoli delle iscrizioni `empty_options=<id>`; per i campi personalizzati `custom=chiave:`.
 - Non ce l'hanno le colonne obbligatorie né gli intervalli di date e importi.
+
+## Sezione Incassi ed eliminazione definitiva (17/12/2026)
+
+- **Pagina** `/contabilita/incassi` (permessi `person.read`, `ledger.manage`): gli incassi del periodo da
+  `GET /payments`; gli altri filtri, l'ordine e le pagine li fa la pagina sulle righe già caricate.
+- **`DELETE /payments/{id}`** (`payment.void`, `movement_edits::delete_payment`) cancella la riga: le rate
+  tornano da pagare, la riga della banca torna da abbinare, tag e centro di costo spariscono, la quota
+  non più pagata toglie l'anno di tessera. Ne resta traccia solo in `audit_log`. Anche un annullato si elimina.
+- Non si elimina (409 `payment.in_use`, `can_delete` nell'elenco) con un documento fiscale, anche
+  stornato (`fiscal_document` è immutabile), un rimborso, un movimento di credito (`prepaid_entry` è di
+  soli inserimenti), una chiusura di cassa, o se è online: si annulla o si rimborsa.
+- «Elimina» in prima nota resta com'era: l'incasso passa ad annullato. Una prenotazione già confermata
+  dall'incasso eliminato resta confermata.

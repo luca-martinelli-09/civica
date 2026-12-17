@@ -15,12 +15,15 @@
 		payment: p,
 		actions,
 		label,
+		removable = false,
 		children
 	}: {
 		payment: Schemas['PersonPayment'];
 		actions: PaymentActions;
 		/** Il nome della riga, per il pulsante. */
 		label: string;
+		/** Anche l'eliminazione definitiva: solo nella pagina degli incassi. */
+		removable?: boolean;
 		/** Voci in più in cima (apri il dettaglio, la scheda, assegna il conto). */
 		children?: Snippet;
 	} = $props();
@@ -36,6 +39,7 @@
 	// un menu senza voci non si mostra (es. incasso annullato o online in attesa)
 	const any = $derived(
 		!!children ||
+			removable ||
 			!!p.receipt_id ||
 			!!p.credit_note_id ||
 			p.available_cents > 0 ||
@@ -115,6 +119,15 @@
 				</DropdownMenu.Item>
 			{:else if live}
 				<BlockedItem label={m.void_action()} reason={m.money_void_blocked()} />
+			{/if}
+			{#if removable}
+				{#if p.can_delete}
+					<DropdownMenu.Item variant="destructive" onSelect={() => actions.start('delete', p)}>
+						{m.payment_delete()}
+					</DropdownMenu.Item>
+				{:else}
+					<BlockedItem label={m.payment_delete()} reason={m.payment_delete_blocked()} />
+				{/if}
 			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>

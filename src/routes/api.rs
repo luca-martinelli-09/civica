@@ -645,6 +645,7 @@ fn routes_2() -> Api {
         .routes(routes!(installment_plans::index, installment_plans::update))
         .routes(routes!(person_charges::index, person_charges::store))
         .routes(routes!(payments::index, payments::store))
+        .routes(routes!(payments::destroy))
         .routes(routes!(person_payments::index))
         .routes(routes!(payment_receipts::store))
         .routes(routes!(fiscal_document_reissues::store))
