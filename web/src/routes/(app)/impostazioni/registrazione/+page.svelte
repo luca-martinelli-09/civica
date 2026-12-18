@@ -254,7 +254,9 @@
 												form={fixedForm(item)}
 												prefix="fixed-{step.id}"
 											/>
-											<p class="text-sm text-muted-foreground">{m.family_signup_item_fixed_hint()}</p>
+											<p class="text-sm text-muted-foreground">
+												{m.family_signup_item_fixed_hint()}
+											</p>
 										</div>
 									{/if}
 								</div>
