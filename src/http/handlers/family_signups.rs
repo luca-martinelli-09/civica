@@ -118,6 +118,7 @@ impl From<FamilySignup> for Signup {
                 province: r.province,
                 country: r.country,
                 preferred_locale: None,
+                custom: None,
             },
             custom: r.custom,
             consents: r.consents,

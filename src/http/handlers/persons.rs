@@ -8,11 +8,13 @@ use laravel::db;
 use laravel::db::sqlx::AssertSqlSafe;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::Authorizable;
+use laravel::prelude::{Authorizable, Inject};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::AppState;
+use crate::actions::custom_fields::save_person;
 use crate::actions::data::persons as data;
 use crate::actions::media::{self, Collection};
 use crate::actions::party_filters::{PartyFilters, conditions};
@@ -42,6 +44,8 @@ pub struct PersonRow {
     pub city: Option<String>,
     /// Indirizzo della foto; cambia a ogni nuova foto.
     pub photo_url: Option<String>,
+    #[sqlx(skip)]
+    pub tags: Vec<String>,
 }
 
 #[laravel::query]
@@ -52,6 +56,9 @@ pub struct PersonQuery {
     pub q: Option<String>,
     /// `last_name` (predefinito), `first_name`, `birth_date`, `city`; prefisso `-` per l'ordine inverso.
     pub sort: Option<String>,
+    /// Solo le persone archiviate, al posto di quelle dell'anagrafica.
+    #[serde(default)]
+    pub archived: bool,
 }
 
 /// Elenco delle persone. Permesso `person.read`.
@@ -69,7 +76,13 @@ pub async fn index(
     let order = ordering(query.sort.as_deref()).ok_or_else(|| {
         laravel::abort_with(laravel::http::StatusCode::BAD_REQUEST, "request.invalid")
     })?;
-    let mut people = models::Person::query().filter(models::Person::is_current());
+    let mut people = models::Person::query().filter(if query.archived {
+        models::Person::archived_at.is_not_null()
+            & models::Person::deleted_at.is_null()
+            & models::Person::merged_into_person_id.is_null()
+    } else {
+        models::Person::is_current()
+    });
     for c in conditions(&current, &filters).await? {
         people = people.filter(c);
     }
@@ -160,6 +173,15 @@ pub async fn with_photos(rows: Vec<PersonRow>) -> laravel::Result<Vec<PersonRow>
         .collect())
 }
 
+/// I tag di una scheda, dall'array jsonb.
+pub fn tags_of(v: &serde_json::Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t.as_str().map(str::to_owned))
+        .collect()
+}
+
 impl From<models::Person> for PersonRow {
     fn from(p: models::Person) -> Self {
         Self {
@@ -173,6 +195,7 @@ impl From<models::Person> for PersonRow {
             phone: p.phone,
             city: p.city,
             photo_url: None,
+            tags: tags_of(&p.tags),
         }
     }
 }
@@ -212,6 +235,11 @@ pub struct Person {
     pub email_suppressed: bool,
     /// Indirizzo della foto; cambia a ogni nuova foto.
     pub photo_url: Option<String>,
+    /// Archiviata da questo momento: fuori dall'elenco dell'anagrafica, si ripristina.
+    #[sqlx(skip)]
+    pub archived_at: Option<DateTime<Utc>>,
+    #[sqlx(skip)]
+    pub tags: Vec<String>,
 }
 
 /// La scheda: i dati della persona, lo stato del suo account e se la sua email è bloccata.
@@ -244,6 +272,8 @@ async fn card(p: models::Person) -> laravel::Result<Person> {
         created_at: to_utc(p.created_at),
         account_status,
         deleted_at: p.deleted_at.map(to_utc),
+        archived_at: p.archived_at.map(to_utc),
+        tags: tags_of(&p.tags),
         tax_code_status: p.tax_code_status,
         merged_into_person_id: p.merged_into_person_id,
         deceased_on: p.deceased_on.map(to_naive),
@@ -270,12 +300,16 @@ pub async fn show(current: CurrentAccount, person: PersonModel) -> laravel::Resu
               (status = 403, body = ErrorBody, description = "`auth.forbidden`"),
               (status = 409, body = ErrorBody, description = "`person.tax_code_taken`")))]
 pub async fn store(
+    state: Inject<AppState>,
     current: CurrentAccount,
     Valid(input): Valid<PersonInput>,
 ) -> laravel::Result<Created<Person>> {
     let p = validate(input.clone(), crate::tenancy::today_offline())?;
     current.authorize(PersonPolicy::create, ()).await?;
     let person = insert(p).await.map_err(tax_code_taken)?;
+    if let Some(custom) = input.custom {
+        save_person(&state, &current, person.id, custom).await?;
+    }
     events::emit("person.created", "person", person.id, json!({})).await?;
     Ok(Created(card(person).await?))
 }
@@ -288,6 +322,7 @@ pub async fn store(
               (status = 404, body = ErrorBody, description = "`not_found`"),
               (status = 409, body = ErrorBody, description = "`person.tax_code_taken`")))]
 pub async fn update(
+    state: Inject<AppState>,
     current: CurrentAccount,
     mut person: PersonModel,
     Valid(input): Valid<PersonInput>,
@@ -315,6 +350,9 @@ pub async fn update(
     })
     .await
     .map_err(tax_code_taken)?;
+    if let Some(custom) = input.custom {
+        save_person(&state, &current, person.id, custom).await?;
+    }
     events::emit("person.updated", "person", person.id, json!({})).await?;
     Ok(Json(card(person).await?))
 }

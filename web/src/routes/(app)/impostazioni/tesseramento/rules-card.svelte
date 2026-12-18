@@ -24,6 +24,7 @@
 
 	type Offset = { months: number; days: number };
 	type Rule = Schemas['StatusRule'] & { start_offset: Offset; end_offset: Offset };
+	type Anchor = Schemas['Anchor'];
 	const anchors: Record<string, () => string> = {
 		application: m.anchor_application,
 		admission: m.anchor_admission,
@@ -73,6 +74,72 @@
 		sort: draft.length + 1
 	});
 
+	const zero = { months: 0, days: 0 };
+	// regole di partenza: socio nuovo per un mese, in regola nel periodo pagato, tre mesi di
+	// tolleranza, poi scaduto; onorario e decaduto si danno a mano
+	const starter = (): Rule[] =>
+		(
+			[
+				{
+					code: 'new',
+					label: m.ms_starter_new(),
+					start_anchor: 'admission',
+					end_anchor: 'admission',
+					end_offset: { months: 1, days: -1 },
+					counts_as_member: true,
+					portal_access: true
+				},
+				{
+					code: 'current',
+					label: m.ms_starter_current(),
+					start_anchor: 'period_start',
+					end_anchor: 'period_end',
+					counts_as_member: true,
+					can_vote: true,
+					portal_access: true,
+					card_valid: true
+				},
+				{
+					code: 'grace',
+					label: m.ms_starter_grace(),
+					start_anchor: 'period_end',
+					end_anchor: 'period_end',
+					end_offset: { months: 3, days: 0 },
+					counts_as_member: true,
+					portal_access: true
+				},
+				{
+					code: 'expired',
+					label: m.ms_starter_expired(),
+					start_anchor: 'period_end',
+					start_offset: { months: 3, days: 1 }
+				},
+				{
+					code: 'honorary',
+					label: m.ms_starter_honorary(),
+					is_manual: true,
+					counts_as_member: true,
+					can_vote: true,
+					renewal_reminders: false
+				},
+				{
+					code: 'lapsed',
+					label: m.ms_starter_lapsed(),
+					is_manual: true,
+					ends_membership: true,
+					end_reason_code: 'lapse'
+				}
+			] satisfies Partial<Rule>[]
+		).map((r, i) => ({
+			...blank(),
+			start_anchor: null,
+			end_anchor: null,
+			start_offset: zero,
+			end_offset: zero,
+			...r,
+			sort: i + 1
+		}));
+
 	function setManual(r: Rule, manual: boolean) {
 		r.is_manual = manual;
 		r.start_anchor = manual ? null : 'period_start';
@@ -120,6 +187,17 @@
 			{m.ms_rule_add()}
 		</Button>
 	{/snippet}
+	{#if draft.length === 0}
+		<Alert.Root>
+			<Alert.Title>{m.ms_starter_title()}</Alert.Title>
+			<Alert.Description class="flex flex-col items-start gap-2">
+				{m.ms_starter_description()}
+				<Button size="sm" variant="outline" onclick={() => (draft = starter())}>
+					{m.ms_starter_use()}
+				</Button>
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
 	<ol class="flex flex-col gap-3">
 		{#each draft as r, i (i)}
 			<li class="flex flex-col gap-3 rounded-md border p-3">
@@ -184,7 +262,7 @@
 										}))
 									]}
 									value={r[key] ?? ''}
-									onchange={(v) => (r[key] = v || null)}
+									onchange={(v) => (r[key] = (v || null) as Anchor | null)}
 								/>
 								<div class="flex flex-wrap items-center gap-2 text-sm">
 									+
@@ -264,7 +342,12 @@
 						{#each preview.changes as c (c.membership_id)}
 							<li>
 								{c.member_number} · {c.last_name}
-								{c.first_name}: {label(c.from_code)} → {label(c.to_code)}
+								{c.first_name}:
+								{c.from_code === c.to_code
+									? label(c.to_code)
+									: `${label(c.from_code)} → ${label(c.to_code)}`}
+								{#if c.vote === 'gains'}· {m.ms_vote_gains()}{:else if c.vote === 'loses'}·
+									{m.ms_vote_loses()}{/if}
 							</li>
 						{/each}
 					</ul>

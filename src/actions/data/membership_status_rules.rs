@@ -16,6 +16,18 @@ pub struct Offset {
     pub days: i32,
 }
 
+/// Da dove si conta l'inizio o la fine di uno stato: la domanda, l'ammissione, l'inizio o la
+/// fine del periodo coperto dalla quota. Solo per il contratto: nel codice resta un testo.
+#[derive(Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum Anchor {
+    Application,
+    Admission,
+    PeriodStart,
+    PeriodEnd,
+}
+
 #[laravel::input]
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct StatusRule {
@@ -23,12 +35,14 @@ pub struct StatusRule {
     pub membership_type_id: Option<Uuid>,
     pub code: String,
     pub label: String,
-    /// `application`, `admission`, `period_start`, `period_end`; assente nelle regole manuali.
+    /// Assente nelle regole manuali.
+    #[schema(value_type = Option<Anchor>)]
     pub start_anchor: Option<String>,
     #[serde(default)]
     pub start_offset: Offset,
     /// Come `start_anchor`; assente = senza fine. Il giorno di fine è compreso: «per 3 mesi
     /// dall'ammissione» è `admission` con 3 mesi e −1 giorno.
+    #[schema(value_type = Option<Anchor>)]
     pub end_anchor: Option<String>,
     #[serde(default)]
     pub end_offset: Offset,
@@ -113,6 +127,15 @@ pub async fn member_names(
         .await
 }
 
+/// Lo stato di oggi del socio.
+pub async fn status_code(membership_id: Uuid) -> laravel::Result<Option<String>> {
+    db::table("membership")
+        .select(["status_code"])
+        .filter(col("id").eq(membership_id))
+        .sole()
+        .await
+}
+
 /// Toglie tutte le regole di stato dell'entità.
 pub async fn delete_rules(legal_entity_id: Uuid) -> laravel::Result<u64> {
     db::table("membership_status_rule")
@@ -159,4 +182,21 @@ pub async fn insert_rule(
     .exec()
     .await
     .map_err(conflict)
+}
+
+/// I soci attivi dell'entità che oggi possono votare, secondo la regola del loro stato.
+pub async fn voters(legal_entity_id: Uuid) -> laravel::Result<Vec<Uuid>> {
+    // SQL: la regola del tipo di tessera vince su quella di tutta l'entità, come in query_data
+    let rows: Vec<(Uuid,)> = crate::sql::query(
+        "select m.id from membership m
+         where m.legal_entity_id = $1 and m.ended_on is null
+           and coalesce((select r.can_vote from membership_status_rule r
+                         where r.legal_entity_id = m.legal_entity_id and r.code = m.status_code
+                           and (r.membership_type_id is null or r.membership_type_id = m.membership_type_id)
+                         order by r.membership_type_id is null limit 1), false)",
+    )
+    .bind(legal_entity_id)
+    .all()
+    .await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
 }

@@ -18527,7 +18527,7 @@
         "tags": [
           "members"
         ],
-        "summary": "Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato e non\nsalva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si\nregistrano con motivo \"modifica della regola\". Permesso `structure.manage`.",
+        "summary": "Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato o voto e non\nsalva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si\nregistrano con motivo \"modifica della regola\". Permesso `structure.manage`.",
         "operationId": "membership_status_rules.update",
         "parameters": [
           {
@@ -26799,6 +26799,18 @@
             }
           },
           {
+            "name": "tag",
+            "in": "query",
+            "description": "Con questo tag, senza badare alle maiuscole (solo persone).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "custom",
             "in": "query",
             "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.",
@@ -26887,7 +26899,7 @@
           {
             "name": "empty",
             "in": "query",
-            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi\nquattro solo sulle persone.",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli\nultimi cinque solo sulle persone.",
             "required": false,
             "schema": {
               "type": [
@@ -27947,6 +27959,18 @@
             }
           },
           {
+            "name": "tag",
+            "in": "query",
+            "description": "Con questo tag, senza badare alle maiuscole (solo persone).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "custom",
             "in": "query",
             "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.",
@@ -28035,7 +28059,7 @@
           {
             "name": "empty",
             "in": "query",
-            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi\nquattro solo sulle persone.",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli\nultimi cinque solo sulle persone.",
             "required": false,
             "schema": {
               "type": [
@@ -29529,6 +29553,45 @@
         ]
       }
     },
+    "/person-tags": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "I tag in uso fra le persone dell'anagrafica, con quante persone li hanno. Permesso `person.read`.",
+        "operationId": "person_tags.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagCount"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/persons": {
       "get": {
         "tags": [
@@ -29553,6 +29616,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "Solo le persone archiviate, al posto di quelle dell'anagrafica.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -29686,6 +29758,18 @@
             }
           },
           {
+            "name": "tag",
+            "in": "query",
+            "description": "Con questo tag, senza badare alle maiuscole (solo persone).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "custom",
             "in": "query",
             "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.",
@@ -29774,7 +29858,7 @@
           {
             "name": "empty",
             "in": "query",
-            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi\nquattro solo sulle persone.",
+            "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli\nultimi cinque solo sulle persone.",
             "required": false,
             "schema": {
               "type": [
@@ -30534,6 +30618,104 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/persons/{person}/archive": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Archivia la persona; se lo è già non cambia nulla. Permesso `person.write`.",
+        "operationId": "person_archives.update",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Archiviata"
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Rimette la persona nell'elenco dell'anagrafica. Permesso `person.write`.",
+        "operationId": "person_archives.destroy",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ripristinata"
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -32341,6 +32523,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PersonSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/persons/{person}/tags": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Sostituisce i tag della persona. Permesso `person.write`.",
+        "operationId": "person_tags.update",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "I tag salvati",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`person.tag_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -47697,6 +47959,16 @@
           }
         }
       },
+      "Anchor": {
+        "type": "string",
+        "description": "Da dove si conta l'inizio o la fine di uno stato: la domanda, l'ammissione, l'inizio o la\nfine del periodo coperto dalla quota. Solo per il contratto: nel codice resta un testo.",
+        "enum": [
+          "application",
+          "admission",
+          "period_start",
+          "period_end"
+        ]
+      },
       "Announcement": {
         "type": "object",
         "required": [
@@ -50604,7 +50876,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "`set_category` (soci, values.category), `set_custom` (soci o persone, values sono i campi;\n`null` toglie il valore)."
+            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag)."
           },
           "all": {
             "type": "boolean",
@@ -51547,6 +51819,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "vote": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VoteChange",
+                "description": "`gains` o `loses` se con le nuove regole il socio acquista o perde il voto; c'è anche\nquando lo stato resta lo stesso ma la sua regola cambia `can_vote`."
+              }
             ]
           }
         }
@@ -59494,7 +59777,7 @@
               "string",
               "null"
             ],
-            "description": "Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`."
+            "description": "Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,\n`bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto)."
           }
         }
       },
@@ -66067,7 +66350,8 @@
               "required": [
                 "id",
                 "first_name",
-                "last_name"
+                "last_name",
+                "tags"
               ],
               "properties": {
                 "birth_date": {
@@ -66118,6 +66402,12 @@
                     "null"
                   ],
                   "description": "Indirizzo della foto; cambia a ogni nuova foto."
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 },
                 "tax_code": {
                   "type": [
@@ -67211,7 +67501,8 @@
           "country",
           "created_at",
           "tax_code_status",
-          "email_suppressed"
+          "email_suppressed",
+          "tags"
         ],
         "properties": {
           "account_status": {
@@ -67220,6 +67511,14 @@
               "null"
             ],
             "description": "Stato dell'account di accesso, se la persona ne ha uno (`invited`, `active`, `disabled`)."
+          },
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Archiviata da questo momento: fuori dall'elenco dell'anagrafica, si ripristina."
           },
           "birth_country": {
             "type": [
@@ -67348,6 +67647,12 @@
               "string",
               "null"
             ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "tax_code": {
             "type": [
@@ -67583,6 +67888,13 @@
               "string",
               "null"
             ]
+          },
+          "custom": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Campi aggiuntivi da scrivere insieme alla scheda, come in `PUT /persons/{person}/custom`:\nsolo quelli da cambiare, `null` toglie il valore. Assente = non si toccano."
           },
           "email": {
             "type": [
@@ -67934,7 +68246,8 @@
         "required": [
           "id",
           "first_name",
-          "last_name"
+          "last_name",
+          "tags"
         ],
         "properties": {
           "birth_date": {
@@ -67985,6 +68298,12 @@
               "null"
             ],
             "description": "Indirizzo della foto; cambia a ogni nuova foto."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "tax_code": {
             "type": [
@@ -74224,11 +74543,15 @@
             "type": "boolean"
           },
           "end_anchor": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Come `start_anchor`; assente = senza fine. Il giorno di fine è compreso: «per 3 mesi\ndall'ammissione» è `admission` con 3 mesi e −1 giorno."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Anchor",
+                "description": "Come `start_anchor`; assente = senza fine. Il giorno di fine è compreso: «per 3 mesi\ndall'ammissione» è `admission` con 3 mesi e −1 giorno."
+              }
+            ]
           },
           "end_offset": {
             "$ref": "#/components/schemas/Offset"
@@ -74267,11 +74590,15 @@
             "format": "int32"
           },
           "start_anchor": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`application`, `admission`, `period_start`, `period_end`; assente nelle regole manuali."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Anchor",
+                "description": "Assente nelle regole manuali."
+              }
+            ]
           },
           "start_offset": {
             "$ref": "#/components/schemas/Offset"
@@ -74706,6 +75033,23 @@
           }
         }
       },
+      "TagCount": {
+        "type": "object",
+        "required": [
+          "tag",
+          "people"
+        ],
+        "properties": {
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Persone dell'anagrafica con il tag."
+          },
+          "tag": {
+            "type": "string"
+          }
+        }
+      },
       "TagInput": {
         "type": "object",
         "required": [
@@ -74726,6 +75070,21 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "TagsInput": {
+        "type": "object",
+        "required": [
+          "tags"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tutti i tag della persona: sostituiscono quelli di prima. Da 1 a 40 caratteri l'uno; i\ndoppioni (senza badare alle maiuscole) si tolgono."
           }
         }
       },
@@ -76552,6 +76911,14 @@
             "description": "Il codice della prenotazione; assente = solo verifica dell'accesso."
           }
         }
+      },
+      "VoteChange": {
+        "type": "string",
+        "description": "Il voto acquistato o perso con le nuove regole. Solo per il contratto.",
+        "enum": [
+          "gains",
+          "loses"
+        ]
       },
       "WebhookDelivery": {
         "type": "object",

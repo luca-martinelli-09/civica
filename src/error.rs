@@ -136,6 +136,8 @@ pub enum AppError {
     NoteEmpty,
     #[error("la persona ha un account attivo")]
     PersonHasAccount,
+    #[error("tag non valido")]
+    PersonTagInvalid,
     #[error("colonna da esportare sconosciuta")]
     ColumnUnknown,
     #[error("file illeggibile: serve un CSV o un XLSX")]
@@ -590,6 +592,7 @@ impl AppError {
             Self::LastAdmin => "role.last_admin",
             Self::NoteEmpty => "note.empty",
             Self::PersonHasAccount => "person.has_account",
+            Self::PersonTagInvalid => "person.tag_invalid",
             Self::ColumnUnknown => "export.column_unknown",
             Self::ImportUnreadable => "import.unreadable",
             Self::ImportNoNames => "import.no_name_columns",
@@ -827,6 +830,7 @@ impl AppError {
             | Self::LastAdmin
             | Self::NoteEmpty
             | Self::PersonHasAccount
+            | Self::PersonTagInvalid
             | Self::ColumnUnknown
             | Self::ImportUnreadable
             | Self::ImportNoNames

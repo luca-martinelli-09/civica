@@ -5,10 +5,10 @@ use laravel::http::{Json, NoContent};
 use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
+use crate::actions::memberships::set_manual;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::membership_ratifications::{EntityFilter, members_where};
-use crate::http::handlers::membership_statuses::set_manual;
 use crate::http::handlers::memberships::Member;
 use crate::models::{Membership, MembershipPolicy};
 

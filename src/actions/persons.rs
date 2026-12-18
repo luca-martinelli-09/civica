@@ -40,6 +40,36 @@ pub struct PersonInput {
     pub province: Option<String>,
     pub country: Option<String>,
     pub preferred_locale: Option<String>,
+    /// Campi aggiuntivi da scrivere insieme alla scheda, come in `PUT /persons/{person}/custom`:
+    /// solo quelli da cambiare, `null` toglie il valore. Assente = non si toccano.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub custom: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+/// Caratteri al massimo di un tag.
+pub const MAX_TAG: usize = 40;
+
+/// Un tag pulito: spazi ripetuti tolti, da 1 a `MAX_TAG` caratteri.
+pub fn clean_tag(tag: &str) -> Result<String, AppError> {
+    let tag = tag.split_whitespace().collect::<Vec<_>>().join(" ");
+    if tag.is_empty() || tag.chars().count() > MAX_TAG {
+        return Err(AppError::PersonTagInvalid);
+    }
+    Ok(tag)
+}
+
+/// I tag puliti, senza doppioni (senza badare alle maiuscole: resta il primo), in ordine.
+pub fn clean_tags<'a>(tags: impl IntoIterator<Item = &'a str>) -> Result<Vec<String>, AppError> {
+    let mut out: Vec<String> = vec![];
+    for t in tags {
+        let t = clean_tag(t)?;
+        if !out.iter().any(|o| o.to_lowercase() == t.to_lowercase()) {
+            out.push(t);
+        }
+    }
+    out.sort_by_key(|t| t.to_lowercase());
+    Ok(out)
 }
 
 /// Filtro dell'elenco: `$1` sono le parole cercate (`search_words`). Lo usa anche l'esportazione.

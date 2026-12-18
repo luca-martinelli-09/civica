@@ -75,17 +75,17 @@ use crate::http::handlers::{
     passkeys, password_reset_confirmations, password_resets, payee_account_verifications,
     payment_methods, payment_receipts, payment_refunds, payment_voids, payments, payout_batch_xmls,
     payout_batches, paypal_accounts, paypal_returns, pending_loan_kits, person_access,
-    person_anonymizations, person_cards, person_charges, person_checks, person_condition_checks,
-    person_conditions, person_consents, person_contact_points, person_credit, person_custom_values,
-    person_data_exports, person_documents, person_enrollments, person_expense_claims,
-    person_exports, person_imports, person_issued_document_previews, person_issued_documents,
-    person_labels, person_passes, person_payee_accounts, person_payments, person_photos,
-    person_register, person_relation_endings, person_relations, person_relationship_customs,
-    person_relationship_endings, person_relationships, person_restorations, person_standing_groups,
-    person_summaries, person_tax_summary, person_tax_summary_documents, persons, places,
-    platform_operators, platform_other_sessions, platform_passkey_challenges,
-    platform_passkey_login_challenges, platform_passkey_logins, platform_passkeys,
-    platform_profile, platform_profile_passwords, platform_profile_sessions,
+    person_anonymizations, person_archives, person_cards, person_charges, person_checks,
+    person_condition_checks, person_conditions, person_consents, person_contact_points,
+    person_credit, person_custom_values, person_data_exports, person_documents, person_enrollments,
+    person_expense_claims, person_exports, person_imports, person_issued_document_previews,
+    person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
+    person_photos, person_register, person_relation_endings, person_relations,
+    person_relationship_customs, person_relationship_endings, person_relationships,
+    person_restorations, person_standing_groups, person_summaries, person_tags, person_tax_summary,
+    person_tax_summary_documents, persons, places, platform_operators, platform_other_sessions,
+    platform_passkey_challenges, platform_passkey_login_challenges, platform_passkey_logins,
+    platform_passkeys, platform_profile, platform_profile_passwords, platform_profile_sessions,
     platform_recovery_codes, platform_sessions, platform_tenant_archives, platform_tenant_exports,
     platform_tenant_restorations, platform_tenant_statuses, platform_tenants,
     platform_two_factor_confirmations, platform_two_factor_setups,
@@ -524,6 +524,9 @@ fn routes_1() -> Api {
         .routes(routes!(passkey_logins::store))
         .routes(routes!(persons::index, persons::store))
         .routes(routes!(persons::show, persons::update, persons::destroy))
+        .routes(routes!(person_archives::update, person_archives::destroy))
+        .routes(routes!(person_tags::index))
+        .routes(routes!(person_tags::update))
         .routes(routes!(search::index))
         .routes(routes!(parties::index))
         .routes(routes!(party_cities::index))

@@ -4711,7 +4711,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato e non
+         * Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato o voto e non
          *     salva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si
          *     registrano con motivo "modifica della regola". Permesso `structure.manage`.
          */
@@ -7328,6 +7328,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/person-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I tag in uso fra le persone dell'anagrafica, con quante persone li hanno. Permesso `person.read`. */
+        get: operations["person_tags.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persons": {
         parameters: {
             query?: never;
@@ -7514,6 +7531,24 @@ export interface paths {
          */
         post: operations["person_anonymizations.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persons/{person}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Archivia la persona; se lo è già non cambia nulla. Permesso `person.write`. */
+        put: operations["person_archives.update"];
+        post?: never;
+        /** Rimette la persona nell'elenco dell'anagrafica. Permesso `person.write`. */
+        delete: operations["person_archives.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8045,6 +8080,23 @@ export interface paths {
          */
         get: operations["person_summaries.show"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persons/{person}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sostituisce i tag della persona. Permesso `person.write`. */
+        put: operations["person_tags.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12534,6 +12586,12 @@ export interface components {
             /** Format: int64 */
             previous_cents: number;
         };
+        /**
+         * @description Da dove si conta l'inizio o la fine di uno stato: la domanda, l'ammissione, l'inizio o la
+         *     fine del periodo coperto dalla quota. Solo per il contratto: nel codice resta un testo.
+         * @enum {string}
+         */
+        Anchor: "application" | "admission" | "period_start" | "period_end";
         Announcement: {
             /** Format: uuid */
             audience_id?: string | null;
@@ -13619,8 +13677,10 @@ export interface components {
         };
         BulkInput: {
             /**
-             * @description `set_category` (soci, values.category), `set_custom` (soci o persone, values sono i campi;
-             *     `null` toglie il valore).
+             * @description Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il
+             *     valore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con
+             *     values.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),
+             *     `add_tag` e `remove_tag` (values.tag).
              */
             action: string;
             /** @description …o tutti i record dell'insieme, che vanno chiesti apposta. */
@@ -13962,6 +14022,7 @@ export interface components {
             /** Format: uuid */
             membership_id: string;
             to_code?: string | null;
+            vote?: null | components["schemas"]["VoteChange"];
         };
         Channel: {
             code: string;
@@ -16655,7 +16716,10 @@ export interface components {
             label: string;
             /** @description `pending`, `applied`, `skipped`, `undone`. */
             outcome: string;
-            /** @description Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`. */
+            /**
+             * @description Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,
+             *     `bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto).
+             */
             reason?: string | null;
         };
         JoinInput: {
@@ -18867,6 +18931,7 @@ export interface components {
                 phone?: string | null;
                 /** @description Indirizzo della foto; cambia a ogni nuova foto. */
                 photo_url?: string | null;
+                tags: string[];
                 tax_code?: string | null;
             }[];
             /** Format: int32 */
@@ -19263,6 +19328,11 @@ export interface components {
         Person: {
             /** @description Stato dell'account di accesso, se la persona ne ha uno (`invited`, `active`, `disabled`). */
             account_status?: string | null;
+            /**
+             * Format: date-time
+             * @description Archiviata da questo momento: fuori dall'elenco dell'anagrafica, si ripristina.
+             */
+            archived_at?: string | null;
             birth_country?: string | null;
             /** Format: date */
             birth_date?: string | null;
@@ -19299,6 +19369,7 @@ export interface components {
             province?: string | null;
             sex?: null | components["schemas"]["Sex"];
             street?: string | null;
+            tags: string[];
             tax_code?: string | null;
             /** @description `valid` o `to_verify` (codice importato che non supera il controllo, da sistemare). */
             tax_code_status: string;
@@ -19376,6 +19447,11 @@ export interface components {
             citizenship?: string | null;
             city?: string | null;
             country?: string | null;
+            /**
+             * @description Campi aggiuntivi da scrivere insieme alla scheda, come in `PUT /persons/{person}/custom`:
+             *     solo quelli da cambiare, `null` toglie il valore. Assente = non si toccano.
+             */
+            custom?: Record<string, never> | null;
             email?: string | null;
             first_name: string;
             last_name: string;
@@ -19505,6 +19581,7 @@ export interface components {
             phone?: string | null;
             /** @description Indirizzo della foto; cambia a ogni nuova foto. */
             photo_url?: string | null;
+            tags: string[];
             tax_code?: string | null;
         };
         /**
@@ -21542,11 +21619,7 @@ export interface components {
             card_valid?: boolean;
             code: string;
             counts_as_member?: boolean;
-            /**
-             * @description Come `start_anchor`; assente = senza fine. Il giorno di fine è compreso: «per 3 mesi
-             *     dall'ammissione» è `admission` con 3 mesi e −1 giorno.
-             */
-            end_anchor?: string | null;
+            end_anchor?: null | components["schemas"]["Anchor"];
             end_offset?: components["schemas"]["Offset"];
             end_reason_code?: string | null;
             ends_membership?: boolean;
@@ -21561,8 +21634,7 @@ export interface components {
             renewal_reminders?: boolean;
             /** Format: int32 */
             sort?: number;
-            /** @description `application`, `admission`, `period_start`, `period_end`; assente nelle regole manuali. */
-            start_anchor?: string | null;
+            start_anchor?: null | components["schemas"]["Anchor"];
             start_offset?: components["schemas"]["Offset"];
         };
         StatusesInput: {
@@ -21712,10 +21784,25 @@ export interface components {
              */
             report_line?: string | null;
         };
+        TagCount: {
+            /**
+             * Format: int64
+             * @description Persone dell'anagrafica con il tag.
+             */
+            people: number;
+            tag: string;
+        };
         TagInput: {
             color?: string | null;
             name: string;
             report_line?: string | null;
+        };
+        TagsInput: {
+            /**
+             * @description Tutti i tag della persona: sostituiscono quelli di prima. Da 1 a 40 caratteri l'uno; i
+             *     doppioni (senza badare alle maiuscole) si tolgono.
+             */
+            tags: string[];
         };
         TaskDetail: {
             /** @description Il progetto è archiviato: la cosa da fare si legge soltanto. */
@@ -22324,6 +22411,11 @@ export interface components {
             /** @description Il codice della prenotazione; assente = solo verifica dell'accesso. */
             code?: string | null;
         };
+        /**
+         * @description Il voto acquistato o perso con le nuove regole. Solo per il contratto.
+         * @enum {string}
+         */
+        VoteChange: "gains" | "loses";
         WebhookDelivery: {
             /** Format: int32 */
             attempts: number;
@@ -38829,6 +38921,8 @@ export interface operations {
                 consent_missing?: string | null;
                 /** @description Nel gruppo stabile, oggi. */
                 group?: string | null;
+                /** @description Con questo tag, senza badare alle maiuscole (solo persone). */
+                tag?: string | null;
                 /**
                  * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
                  *     devono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.
@@ -38846,8 +38940,8 @@ export interface operations {
                 without_phone?: boolean | null;
                 /**
                  * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
-                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi
-                 *     quattro solo sulle persone.
+                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli
+                 *     ultimi cinque solo sulle persone.
                  */
                 empty?: string | null;
                 /** @description Da 1 (predefinito 1). */
@@ -39451,6 +39545,8 @@ export interface operations {
                 consent_missing?: string | null;
                 /** @description Nel gruppo stabile, oggi. */
                 group?: string | null;
+                /** @description Con questo tag, senza badare alle maiuscole (solo persone). */
+                tag?: string | null;
                 /**
                  * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
                  *     devono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.
@@ -39468,8 +39564,8 @@ export interface operations {
                 without_phone?: boolean | null;
                 /**
                  * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
-                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi
-                 *     quattro solo sulle persone.
+                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli
+                 *     ultimi cinque solo sulle persone.
                  */
                 empty?: string | null;
                 /** @description Da 1 (predefinito 1). */
@@ -40444,6 +40540,34 @@ export interface operations {
             };
         };
     };
+    "person_tags.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCount"][];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "persons.index": {
         parameters: {
             query?: {
@@ -40451,6 +40575,8 @@ export interface operations {
                 q?: string;
                 /** @description `last_name` (predefinito), `first_name`, `birth_date`, `city`; prefisso `-` per l'ordine inverso. */
                 sort?: string;
+                /** @description Solo le persone archiviate, al posto di quelle dell'anagrafica. */
+                archived?: boolean;
                 /** @description Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è. */
                 member?: boolean | null;
                 /** @description Lo stato del socio (codice), fra i rapporti non cessati. */
@@ -40471,6 +40597,8 @@ export interface operations {
                 consent_missing?: string | null;
                 /** @description Nel gruppo stabile, oggi. */
                 group?: string | null;
+                /** @description Con questo tag, senza badare alle maiuscole (solo persone). */
+                tag?: string | null;
                 /**
                  * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
                  *     devono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.
@@ -40488,8 +40616,8 @@ export interface operations {
                 without_phone?: boolean | null;
                 /**
                  * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
-                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi
-                 *     quattro solo sulle persone.
+                 *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli
+                 *     ultimi cinque solo sulle persone.
                  */
                 empty?: string | null;
                 /** @description Da 1 (predefinito 1). */
@@ -40994,6 +41122,82 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_archives.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archiviata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_archives.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ripristinata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -42095,6 +42299,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonSummary"];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_tags.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagsInput"];
+            };
+        };
+        responses: {
+            /** @description I tag salvati */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description `person.tag_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description `auth.forbidden` */

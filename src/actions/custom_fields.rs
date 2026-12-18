@@ -284,6 +284,37 @@ pub(crate) async fn special_values(
     }
 }
 
+/// Controlla e scrive i valori dei campi di una persona: solo campi che l'account può leggere,
+/// attivi e della forma giusta; `null` toglie il valore. I particolari vanno cifrati.
+pub(crate) async fn save_person(
+    state: &AppState,
+    current: &CurrentAccount,
+    person: Uuid,
+    values: Map<String, Value>,
+) -> Result<(), AppError> {
+    let all = defs(&current.tenant.default_locale).await?;
+    let visible = readable(current.id, all).await?;
+    let items = list_items().await?;
+    let mut common = Map::new();
+    let mut special = Map::new();
+    for (key, value) in values {
+        let f = visible
+            .iter()
+            .find(|f| f.key == key)
+            .ok_or(AppError::Forbidden("custom.field"))?;
+        if !f.active || !check_value(f, &value, &items) {
+            return Err(AppError::CustomValueInvalid);
+        }
+        let target = if f.privacy_class == PrivacyClass::Special {
+            &mut special
+        } else {
+            &mut common
+        };
+        target.insert(key, value);
+    }
+    write(state, current.tenant.id, person, common, special).await
+}
+
 /// Scrive valori già controllati: i comuni nel jsonb della persona (`null` toglie la chiave), i
 /// particolari cifrati con la chiave dell'ente.
 pub(crate) async fn write(

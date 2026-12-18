@@ -55,6 +55,9 @@ pub struct PartyFilters {
     /// Nel gruppo stabile, oggi.
     #[param(nullable)]
     pub group: Option<Uuid>,
+    /// Con questo tag, senza badare alle maiuscole (solo persone).
+    #[param(nullable)]
+    pub tag: Option<String>,
     /// Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
     /// devono valere); `chiave:` senza valore sono i soggetti che non ce l'hanno. Solo i campi che l'account può leggere, niente dati particolari.
     #[param(nullable)]
@@ -76,8 +79,8 @@ pub struct PartyFilters {
     #[param(nullable)]
     pub without_phone: Option<bool>,
     /// Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
-    /// è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`; gli ultimi
-    /// quattro solo sulle persone.
+    /// è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli
+    /// ultimi cinque solo sulle persone.
     #[param(nullable)]
     pub empty: Option<String>,
 }
@@ -90,6 +93,7 @@ const EMPTY_FILTERS: &[&str] = &[
     "city",
     "offer",
     "group",
+    "tag",
 ];
 
 /// Un valore che non si usa (un campo personalizzato che non c'è o non si legge) è un 400 come
@@ -185,6 +189,15 @@ pub async fn conditions(
                     and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date))"
         ).into());
     }
+    if let Some(tag) = f.tag.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        out.push(
+            db::raw!(
+                "id in (select p.id from person p where exists (
+               select 1 from jsonb_array_elements_text(p.tags) t where lower(t) = lower({tag})))"
+            )
+            .into(),
+        );
+    }
     for name in empty_filters(f.empty.as_deref(), EMPTY_FILTERS)? {
         out.push(
             match name.as_str() {
@@ -203,7 +216,8 @@ pub async fn conditions(
                        select 1 from enrollment e where e.person_id = p.id
                         and e.status not in ('withdrawn', 'transferred', 'rejected')))"
                 ),
-                // `group`, l'ultimo di `EMPTY_FILTERS`
+                "tag" => db::raw!("id in (select p.id from person p where p.tags = '[]'::jsonb)"),
+                // `group`
                 _ => db::raw!(
                     "id in (select p.id from person p where not exists (
                        select 1 from standing_group_membership g where g.person_id = p.id

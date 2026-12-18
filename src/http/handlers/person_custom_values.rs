@@ -11,11 +11,9 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::custom_fields::{
-    PrivacyClass, check_value, defs, list_items, readable, special_values, write,
-};
+use crate::actions::custom_fields::{PrivacyClass, defs, readable, save_person, special_values};
 use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::ErrorBody;
 use crate::models::{self, Person};
 use crate::permissions::PERSON_WRITE;
 
@@ -111,26 +109,6 @@ pub async fn update(
     Valid(update): Valid<CustomUpdate>,
 ) -> laravel::Result<NoContent> {
     current.require(PERSON_WRITE).await?;
-    let all = defs(&current.tenant.default_locale).await?;
-    let visible = readable(current.id, all).await?;
-    let items = list_items().await?;
-    let mut common = Map::new();
-    let mut special = Map::new();
-    for (key, value) in update.values {
-        let f = visible
-            .iter()
-            .find(|f| f.key == key)
-            .ok_or(AppError::Forbidden("custom.field"))?;
-        if !f.active || !check_value(f, &value, &items) {
-            return Err(AppError::CustomValueInvalid.into());
-        }
-        let target = if f.privacy_class == PrivacyClass::Special {
-            &mut special
-        } else {
-            &mut common
-        };
-        target.insert(key, value);
-    }
-    write(&state, current.tenant.id, person, common, special).await?;
+    save_person(&state, &current, person, update.values).await?;
     Ok(NoContent)
 }

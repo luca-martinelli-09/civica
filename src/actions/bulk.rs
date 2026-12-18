@@ -9,9 +9,10 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::actions::custom_fields;
+use crate::actions::persons::{clean_tag, clean_tags};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
-use crate::permissions::{MEMBERSHIP_ADMIT, PERSON_WRITE};
+use crate::permissions::{MEMBERSHIP_ADMIT, MEMBERSHIP_STATUS_SET, PERSON_WRITE};
 use crate::sql::{Fetch as _, Jsonb};
 
 /// Record al massimo in una modifica.
@@ -23,7 +24,11 @@ const PREVIEW_MINUTES: i32 = 15;
 enum Action {
     MembershipCategory,
     MembershipCustom,
+    MembershipStatus,
     PersonCustom,
+    PersonArchive,
+    PersonAddTag,
+    PersonRemoveTag,
 }
 
 impl Action {
@@ -31,7 +36,11 @@ impl Action {
         match (entity, action) {
             ("memberships", "set_category") => Ok(Self::MembershipCategory),
             ("memberships", "set_custom") => Ok(Self::MembershipCustom),
+            ("memberships", "set_status") => Ok(Self::MembershipStatus),
             ("persons", "set_custom") => Ok(Self::PersonCustom),
+            ("persons", "set_archived") => Ok(Self::PersonArchive),
+            ("persons", "add_tag") => Ok(Self::PersonAddTag),
+            ("persons", "remove_tag") => Ok(Self::PersonRemoveTag),
             _ => Err(AppError::BulkChangeInvalid("bulk.action_unknown")),
         }
     }
@@ -39,7 +48,11 @@ impl Action {
     fn permission(self) -> &'static str {
         match self {
             Self::MembershipCategory | Self::MembershipCustom => MEMBERSHIP_ADMIT,
-            Self::PersonCustom => PERSON_WRITE,
+            Self::MembershipStatus => MEMBERSHIP_STATUS_SET,
+            Self::PersonCustom
+            | Self::PersonArchive
+            | Self::PersonAddTag
+            | Self::PersonRemoveTag => PERSON_WRITE,
         }
     }
 }
@@ -62,7 +75,8 @@ pub struct Item {
     pub after: Value,
     /// `pending`, `applied`, `skipped`, `undone`.
     pub outcome: String,
-    /// Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`.
+    /// Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,
+    /// `bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto).
     pub reason: Option<String>,
 }
 
@@ -152,7 +166,53 @@ async fn checked_values(
                 custom_fields::checked(current, entity, values).await?,
             ))
         }
+        Action::MembershipStatus => {
+            let text = |k: &str| {
+                values
+                    .get(k)
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|c| !c.is_empty())
+            };
+            let (Some(code), Some(_reason)) = (text("code"), text("reason")) else {
+                return Err(AppError::MembershipInvalid);
+            };
+            Ok(json!({ "code": code, "manual": true }))
+        }
+        Action::PersonArchive => values
+            .get("archived")
+            .and_then(Value::as_bool)
+            .map(Value::Bool)
+            .ok_or(AppError::BulkChangeInvalid("bulk.values_invalid")),
+        Action::PersonAddTag | Action::PersonRemoveTag => {
+            let tag = values
+                .get("tag")
+                .and_then(Value::as_str)
+                .ok_or(AppError::PersonTagInvalid)?;
+            Ok(json!(clean_tag(tag)?))
+        }
     }
+}
+
+/// Il valore di un record dopo la modifica: per i tag dipende da quelli che ha già.
+fn next(action: Action, current: &Value, checked: &Value) -> Result<Value, AppError> {
+    let tags = || {
+        current
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+    };
+    let tag = checked.as_str().unwrap_or_default();
+    Ok(match action {
+        Action::PersonAddTag => json!(clean_tags(tags().chain([tag]))?),
+        Action::PersonRemoveTag => json!(
+            tags()
+                .filter(|t| t.to_lowercase() != tag.to_lowercase())
+                .collect::<Vec<_>>()
+        ),
+        _ => checked.clone(),
+    })
 }
 
 /// Gli id dal filtro o tutti, con le regole di visibilità e i permessi dell'account.
@@ -205,8 +265,35 @@ async fn query_ids(current: &CurrentAccount, text: &str) -> Result<Vec<Uuid>, Ap
 async fn snapshot(
     action: Action,
     ids: &[Uuid],
+    after: &Value,
 ) -> Result<Vec<(Uuid, String, Value, bool)>, AppError> {
+    // per lo stato: il codice da dare, che deve essere uno stato manuale che non chiude il rapporto
+    let code = after
+        .get("code")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let sql = match action {
+        Action::MembershipStatus => {
+            "select m.id,
+                    concat_ws(' ', coalesce(nullif(concat_ws(' ', p.last_name, p.first_name), ''), o.name),
+                              '#' || m.member_number) as label,
+                    jsonb_build_object('code', m.status_code, 'manual', m.status_is_manual) as value,
+                    m.ended_on is null and $2::boolean is not null and exists (
+                      select 1 from membership_status_rule r
+                      where r.legal_entity_id = m.legal_entity_id and r.code = $3 and r.is_manual
+                        and not r.ends_membership
+                        and (r.membership_type_id is null or r.membership_type_id = m.membership_type_id)) as open
+             from membership m
+             left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
+             left join organization o on o.tenant_id = m.tenant_id and o.id = m.organization_id
+             where m.id = any($1)"
+        }
+        Action::PersonArchive | Action::PersonAddTag | Action::PersonRemoveTag => {
+            "select id, concat_ws(' ', last_name, first_name) as label,
+                    case when $2 then to_jsonb(archived_at is not null) else tags end as value,
+                    deleted_at is null and merged_into_person_id is null and $3::text is not null as open
+             from person where id = any($1)"
+        }
         Action::MembershipCategory | Action::MembershipCustom => {
             "select m.id,
                     concat_ws(' ', coalesce(nullif(concat_ws(' ', p.last_name, p.first_name), ''), o.name),
@@ -216,17 +303,22 @@ async fn snapshot(
              from membership m
              left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
              left join organization o on o.tenant_id = m.tenant_id and o.id = m.organization_id
-             where m.id = any($1)"
+             where m.id = any($1) and $3::text is not null"
         }
         Action::PersonCustom => {
             "select id, concat_ws(' ', last_name, first_name) as label, custom as value,
-                    deleted_at is null and merged_into_person_id is null and $2::boolean is not null as open
+                    deleted_at is null and merged_into_person_id is null and $2::boolean is not null
+                    and $3::text is not null as open
              from person where id = any($1)"
         }
     };
     Ok(crate::sql::query(sql)
         .bind(ids)
-        .bind(action == Action::MembershipCategory)
+        .bind(matches!(
+            action,
+            Action::MembershipCategory | Action::PersonArchive
+        ))
+        .bind(code)
         .all()
         .await?)
 }
@@ -234,18 +326,63 @@ async fn snapshot(
 /// La parte del valore attuale che l'azione cambia: per i campi solo le chiavi toccate.
 fn touched(action: Action, current: &Value, after: &Value) -> Value {
     match (action, after) {
-        (Action::MembershipCategory, _) => current.clone(),
-        (_, Value::Object(keys)) => Value::Object(
+        (Action::MembershipCustom | Action::PersonCustom, Value::Object(keys)) => Value::Object(
             keys.keys()
                 .map(|k| (k.clone(), current.get(k).cloned().unwrap_or(Value::Null)))
                 .collect(),
         ),
-        _ => Value::Null,
+        _ => current.clone(),
     }
 }
 
-async fn write(action: Action, id: Uuid, value: &Value) -> Result<(), AppError> {
+async fn write(action: Action, id: Uuid, value: &Value, payload: &Value) -> Result<(), AppError> {
     match action {
+        Action::MembershipStatus => {
+            let member = crate::models::Membership::find_or_fail(id).await?;
+            let text = |k: &str| payload.get(k).and_then(Value::as_str).map(str::trim);
+            let reason = text("reason").unwrap_or("modifica in massa");
+            match value.get("code").and_then(Value::as_str) {
+                Some(code) if value["manual"] == true => {
+                    crate::actions::memberships::set_manual(
+                        member,
+                        code,
+                        reason,
+                        text("ref"),
+                        None,
+                    )
+                    .await?;
+                }
+                // lo stato era calcolato: torna al calcolo
+                _ => {
+                    crate::sql::query(
+                        "update membership set status_is_manual = false where id = $1",
+                    )
+                    .bind(id)
+                    .exec()
+                    .await?;
+                    let today = crate::tenancy::today().await?;
+                    crate::membership::recompute(Some(id), today, reason).await?;
+                }
+            }
+        }
+        Action::PersonArchive => {
+            crate::sql::query(
+                "update person set archived_at = case when $2
+                   then coalesce(archived_at, (now() at time zone 'utc')) end
+                 where id = $1",
+            )
+            .bind(id)
+            .bind(value.as_bool().unwrap_or_default())
+            .exec()
+            .await?;
+        }
+        Action::PersonAddTag | Action::PersonRemoveTag => {
+            crate::sql::query("update person set tags = $2 where id = $1")
+                .bind(id)
+                .bind(Jsonb(value))
+                .exec()
+                .await?;
+        }
         Action::MembershipCategory => {
             crate::sql::query("update membership set category = $2 where id = $1")
                 .bind(id)
@@ -296,12 +433,19 @@ pub async fn preview(
     current.require(action.permission()).await?;
     let after = checked_values(current, action, values).await?;
     let ids = target_ids(current, entity, target).await?;
-    let found = snapshot(action, &ids).await?;
+    let found = snapshot(action, &ids, &after).await?;
+    let checked = after;
     let items: Vec<Item> = ids
         .iter()
         .map(|id| {
+            let after = found
+                .iter()
+                .find(|f| f.0 == *id)
+                .map(|f| next(action, &f.2, &checked))
+                .transpose()?
+                .unwrap_or_else(|| checked.clone());
             let Some((_, label, value, open)) = found.iter().find(|f| f.0 == *id) else {
-                return skipped(
+                return Ok(skipped(
                     Item {
                         id: *id,
                         label: String::new(),
@@ -311,9 +455,9 @@ pub async fn preview(
                         reason: None,
                     },
                     "not_found",
-                );
+                ));
             };
-            let before = touched(action, value, &after);
+            let before = touched(action, value, &checked);
             let item = Item {
                 id: *id,
                 label: label.clone(),
@@ -322,16 +466,19 @@ pub async fn preview(
                 outcome: "pending".into(),
                 reason: None,
             };
-            match () {
+            Ok(match () {
                 _ if !open && action == Action::MembershipCategory => {
                     skipped(item, "membership.ended")
+                }
+                _ if !open && action == Action::MembershipStatus => {
+                    skipped(item, "bulk.status_unavailable")
                 }
                 _ if !open => skipped(item, "not_found"),
                 _ if before == after => skipped(item, "bulk.unchanged"),
                 _ => item,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_, AppError>>()?;
     let row: Row = crate::sql::query(
         "insert into bulk_change (account_id, entity, action, payload, items, expires_at)
          values ($1, $2, $3, $4, $5, (now() at time zone 'utc') + make_interval(mins => $6))
@@ -407,7 +554,7 @@ pub async fn apply(current: &CurrentAccount, id: Uuid) -> Result<BulkChange, App
         return Err(AppError::InUse("bulk.expired"));
     }
     let ids: Vec<Uuid> = row.items.0.iter().map(|i| i.id).collect();
-    let now = snapshot(action, &ids).await?;
+    let now = snapshot(action, &ids, &row.payload).await?;
     let mut items = Vec::with_capacity(ids.len());
     for item in row.items.0 {
         if item.outcome != "pending" {
@@ -423,7 +570,7 @@ pub async fn apply(current: &CurrentAccount, id: Uuid) -> Result<BulkChange, App
             items.push(skipped(item, "bulk.changed"));
             continue;
         }
-        write(action, item.id, &item.after).await?;
+        write(action, item.id, &item.after, &row.payload).await?;
         items.push(Item {
             outcome: "applied".into(),
             ..item
@@ -439,7 +586,8 @@ pub async fn undo(current: &CurrentAccount, id: Uuid) -> Result<BulkChange, AppE
         return Err(AppError::InUse("bulk.not_applied"));
     }
     let ids: Vec<Uuid> = row.items.0.iter().map(|i| i.id).collect();
-    let now = snapshot(action, &ids).await?;
+    // per lo stato, l'annullo vuole il socio ancora aperto e lo stato dato ancora manuale
+    let now = snapshot(action, &ids, &row.payload).await?;
     let mut items = Vec::with_capacity(ids.len());
     for item in row.items.0 {
         if item.outcome != "applied" {
@@ -455,7 +603,8 @@ pub async fn undo(current: &CurrentAccount, id: Uuid) -> Result<BulkChange, AppE
             items.push(skipped(item, "bulk.changed"));
             continue;
         }
-        write(action, item.id, &item.before).await?;
+        let undo = json!({ "reason": "annullo della modifica in massa" });
+        write(action, item.id, &item.before, &undo).await?;
         items.push(Item {
             outcome: "undone".into(),
             ..item

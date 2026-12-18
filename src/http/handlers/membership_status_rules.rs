@@ -81,33 +81,67 @@ pub struct ChangedMember {
     pub last_name: String,
     pub from_code: Option<String>,
     pub to_code: Option<String>,
+    /// `gains` o `loses` se con le nuove regole il socio acquista o perde il voto; c'è anche
+    /// quando lo stato resta lo stesso ma la sua regola cambia `can_vote`.
+    #[schema(value_type = Option<VoteChange>)]
+    pub vote: Option<&'static str>,
 }
 
-async fn describe(changes: &[StatusChange]) -> Result<Vec<ChangedMember>, AppError> {
-    let mut out = Vec::with_capacity(changes.len());
-    for c in changes {
+/// Il voto acquistato o perso con le nuove regole. Solo per il contratto.
+#[derive(Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum VoteChange {
+    Gains,
+    Loses,
+}
+
+/// Chi cambia stato e chi acquista o perde il voto, un socio per riga.
+async fn describe(
+    changes: &[StatusChange],
+    before: &[Uuid],
+    after: &[Uuid],
+) -> Result<Vec<ChangedMember>, AppError> {
+    let vote = |id: &Uuid| match (before.contains(id), after.contains(id)) {
+        (false, true) => Some("gains"),
+        (true, false) => Some("loses"),
+        _ => None,
+    };
+    let mut ids: Vec<(Uuid, Option<String>, Option<String>)> = changes
+        .iter()
+        .map(|c| (c.membership_id, c.from_code.clone(), c.to_code.clone()))
+        .collect();
+    for id in before.iter().chain(after) {
+        if vote(id).is_some() && !ids.iter().any(|(m, ..)| m == id) {
+            let code = data::status_code(*id).await?;
+            ids.push((*id, code.clone(), code));
+        }
+    }
+    let mut out = Vec::with_capacity(ids.len());
+    for (membership_id, from_code, to_code) in ids {
         // un socio può essere una persona o un ente: dell'ente si mostra il nome come cognome
         let (member_number, first_name, last_name, org_name): (
             i32,
             Option<String>,
             Option<String>,
             Option<String>,
-        ) = data::member_names(c.membership_id).await?;
+        ) = data::member_names(membership_id).await?;
         let first_name = first_name.unwrap_or_default();
         let last_name = last_name.or(org_name).unwrap_or_default();
         out.push(ChangedMember {
-            membership_id: c.membership_id,
+            membership_id,
             member_number,
             first_name,
             last_name,
-            from_code: c.from_code.clone(),
-            to_code: c.to_code.clone(),
+            from_code,
+            to_code,
+            vote: vote(&membership_id),
         });
     }
     Ok(out)
 }
 
-/// Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato e non
+/// Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato o voto e non
 /// salva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si
 /// registrano con motivo "modifica della regola". Permesso `structure.manage`.
 #[utoipa::path(put, path = "/legal-entities/{legal_entity}/membership-status-rules", tag = "members",
@@ -131,13 +165,15 @@ pub async fn update(
     // l'anteprima scrive e ricalcola come il salvataggio, poi il suo savepoint si annulla
     let mut previewed = None;
     let saved = crate::sql::savepoint(async || {
+        let before = data::voters(entity).await?;
         data::delete_rules(entity).await?;
         for r in &input.rules {
             data::insert_rule(entity, &current.tenant.default_locale, r).await?;
         }
         let today = crate::tenancy::today().await?;
         let changes = membership::recompute(None, today, "modifica della regola").await?;
-        let described = describe(&changes).await?;
+        let after = data::voters(entity).await?;
+        let described = describe(&changes, &before, &after).await?;
         if input.preview {
             previewed = Some(described);
             return Err(AppError::Internal("anteprima".into()));

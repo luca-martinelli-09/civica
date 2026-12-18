@@ -336,3 +336,54 @@ pub(crate) async fn members_book_table(
         archival: true,
     })
 }
+
+/// Fissa a mano lo stato `code` di un socio. Uno stato che chiude il rapporto (recesso,
+/// esclusione, decadenza) chiede la delibera e scrive la cessazione con la sua causale.
+/// Lo usano lo stato fissato a mano, la decadenza in blocco e le modifiche in massa.
+pub async fn set_manual(
+    mut member: crate::models::Membership,
+    code: &str,
+    reason: &str,
+    decision_ref: Option<&str>,
+    ended_on: Option<laravel::time::civil::Date>,
+) -> Result<(), AppError> {
+    let id = member.id;
+    // la regola manuale del tipo di tessera, altrimenti quella generale dell'entità
+    let (ends, end_reason) = crate::actions::data::memberships::manual_rule(
+        member.legal_entity_id,
+        code,
+        member.membership_type_id,
+    )
+    .await?
+    .ok_or(AppError::MembershipInvalid)?;
+    let decision_ref = decision_ref.map(str::trim).filter(|r| !r.is_empty());
+    // nessun socio esce dal libro (recesso, esclusione, decadenza) senza la delibera
+    if ends && decision_ref.is_none() {
+        return Err(AppError::ResolutionRequired);
+    }
+    let old = member.status_code.clone();
+    let mut change = member
+        .update()
+        .status_code(code.to_owned())
+        .status_is_manual(true);
+    if ends {
+        let ended_on = match ended_on {
+            Some(day) => crate::support::time::to_naive(day),
+            None => crate::tenancy::today().await?,
+        };
+        change = change
+            .ended_on(crate::support::time::from_naive(ended_on))
+            .end_reason(end_reason)
+            .end_ref(decision_ref.map(str::to_owned));
+    }
+    change.await.map_err(conflict)?;
+    laravel::model::create!(crate::models::MembershipStatusChange {
+        membership_id: id,
+        from_code: old,
+        to_code: code,
+        reason: reason,
+        decision_ref: decision_ref.map(str::to_owned),
+    })
+    .await?;
+    Ok(())
+}

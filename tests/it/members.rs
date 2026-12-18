@@ -211,6 +211,27 @@ async fn regole_della_banda(app: laravel::Application) {
     assert_eq!(changed, [("Leo", None)]);
     let leo_now = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{leo_m}"), None).await);
     assert_eq!(leo_now["member"]["status_code"], "new");
+    // anteprima: "Nuovo" che vota fa acquistare il voto a Leo, anche se il suo stato resta
+    let mut voting = rules(3);
+    voting[0]["can_vote"] = json!(true);
+    let preview = ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &path,
+        Some(json!({"rules": voting, "preview": true})),
+    )
+    .await);
+    assert_eq!(preview.as_array().unwrap().len(), 1, "{preview}");
+    assert_eq!(
+        (
+            preview[0]["first_name"].as_str(),
+            preview[0]["from_code"].as_str(),
+            preview[0]["to_code"].as_str(),
+            preview[0]["vote"].as_str()
+        ),
+        (Some("Leo"), Some("new"), Some("new"), Some("gains"))
+    );
 
     // uno stato manuale resta anche dopo il calcolo; una decadenza chiude il rapporto
     let manual = |code: &str| json!({"code": code, "reason": "Delibera del consiglio", "ref": "Verbale 7/2026"});
@@ -2455,4 +2476,322 @@ async fn modifiche_in_massa(app: laravel::Application) {
     )
     .await);
     assert!(values.to_string().contains("cartaceo"), "{values}");
+}
+
+#[laravel::test]
+async fn archivio_tag_e_stato_in_massa(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let group = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-field-groups",
+        Some(json!({"code": "canale", "name": "Canale"})),
+    )
+    .await));
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-fields",
+        Some(
+            json!({"group_id": group, "key": "canale", "label": "Canale della domanda",
+            "type": "text", "privacy_class": "common"}),
+        ),
+    )
+    .await);
+    // i campi aggiuntivi insieme alla scheda; un campo che non c'è annulla tutta la richiesta
+    let mut people = vec![];
+    for first in ["Ada", "Bea", "Cesare"] {
+        people.push(id(ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/persons",
+            Some(json!({"first_name": first, "last_name": "Tag", "custom": {"canale": "web"}})),
+        )
+        .await)));
+    }
+    let custom = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{}/custom", people[0]),
+        None,
+    )
+    .await);
+    assert_eq!(custom["values"]["canale"], "web", "{custom}");
+    let wrong = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Zeno", "last_name": "Tag", "custom": {"manca": 1}})),
+    )
+    .await;
+    assert_eq!(wrong.status, StatusCode::FORBIDDEN, "{}", wrong.body);
+    let listed = |path: String| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            let page = ok(call(ctx, &c, "GET", &path, None).await);
+            let mut names: Vec<String> = page["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|p| p["last_name"] == "Tag")
+                .map(|p| p["first_name"].as_str().unwrap().to_owned())
+                .collect();
+            names.sort();
+            names
+        }
+    };
+    assert_eq!(
+        listed("/api/persons?q=Tag".into()).await,
+        ["Ada", "Bea", "Cesare"]
+    );
+
+    // tag di una persona: puliti e senza doppioni
+    let tags = ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/persons/{}/tags", people[0]),
+        Some(json!({"tags": ["  coro ", "Coro", "volontari"]})),
+    )
+    .await);
+    assert_eq!(tags, json!(["coro", "volontari"]));
+    let bad = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/persons/{}/tags", people[0]),
+        Some(json!({"tags": [" "]})),
+    )
+    .await;
+    assert_eq!(bad.body["error"]["code"], "person.tag_invalid");
+
+    // in massa: il tag a tutti e tre, chi ce l'ha già si salta
+    let bulk = |body: Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            let preview = ok(call(ctx, &c, "POST", "/api/bulk-changes", Some(body)).await);
+            let run = ok(call(
+                ctx,
+                &c,
+                "POST",
+                &format!("/api/bulk-changes/{}/run", preview["id"].as_str().unwrap()),
+                None,
+            )
+            .await);
+            (preview, run)
+        }
+    };
+    let (preview, run) = bulk(
+        json!({"entity": "persons", "action": "add_tag", "ids": people,
+        "values": {"tag": "CORO"}}),
+    )
+    .await;
+    assert_eq!(
+        (preview["changed"].as_u64(), preview["skipped"].as_u64()),
+        (Some(2), Some(1)),
+        "{preview}"
+    );
+    assert_eq!(run["changed"], 2, "{run}");
+    assert_eq!(
+        listed("/api/persons?tag=coro".into()).await,
+        ["Ada", "Bea", "Cesare"]
+    );
+    let used = ok(call(&ctx, &c, "GET", "/api/person-tags", None).await);
+    assert!(
+        used.as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["tag"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("coro")) && t["people"] == 3),
+        "{used}"
+    );
+    let q = "persons?$select=firstName,tags&$filter=contains(tags,'CORO')";
+    let encoded: String = q
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    let found = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/queries/preview?q={encoded}"),
+        None,
+    )
+    .await);
+    assert!(found["rows"].to_string().contains("Bea"), "{found}");
+    let (_, run) = bulk(
+        json!({"entity": "persons", "action": "remove_tag", "ids": [people[1], people[2]],
+        "values": {"tag": "coro"}}),
+    )
+    .await;
+    assert_eq!(run["changed"], 2, "{run}");
+    assert_eq!(listed("/api/persons?tag=coro".into()).await, ["Ada"]);
+    assert_eq!(
+        listed("/api/persons?q=Tag&empty=tag".into()).await,
+        ["Bea", "Cesare"]
+    );
+
+    // archivio: una persona, poi in massa, e l'annullo la rimette nell'anagrafica
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            &format!("/api/persons/{}/archive", people[0]),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(listed("/api/persons?q=Tag".into()).await, ["Bea", "Cesare"]);
+    assert_eq!(
+        listed("/api/persons?q=Tag&archived=true".into()).await,
+        ["Ada"]
+    );
+    let card = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{}", people[0]),
+        None,
+    )
+    .await);
+    assert!(card["archived_at"].is_string(), "{card}");
+    assert_eq!(card["tags"], json!(["coro", "volontari"]));
+    let (preview, run) = bulk(
+        json!({"entity": "persons", "action": "set_archived", "ids": people,
+        "values": {"archived": true}}),
+    )
+    .await;
+    assert_eq!(preview["skipped"], 1, "{preview}");
+    assert!(listed("/api/persons?q=Tag".into()).await.is_empty());
+    let undone = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/bulk-changes/{}/reversal", run["id"].as_str().unwrap()),
+        None,
+    )
+    .await);
+    assert_eq!(undone["status"], "undone", "{undone}");
+    assert_eq!(listed("/api/persons?q=Tag".into()).await, ["Bea", "Cesare"]);
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "DELETE",
+            &format!("/api/persons/{}/archive", people[0]),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        listed("/api/persons?q=Tag".into()).await,
+        ["Ada", "Bea", "Cesare"]
+    );
+
+    // stato manuale in massa: solo uno stato manuale che non chiude il rapporto
+    let entity = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "banda", "name": "Banda APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await));
+    let socio = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution"})),
+    )
+    .await));
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/legal-entities/{entity}/membership-status-rules"),
+        Some(json!({"rules": rules(3), "preview": false})),
+    )
+    .await);
+    let mut members = vec![];
+    for p in &people {
+        members.push(id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": p,
+            "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await)));
+    }
+    let status = |m: &String| {
+        let (ctx, c, m) = (&ctx, c.clone(), m.clone());
+        async move {
+            let member = ok(call(ctx, &c, "GET", &format!("/api/memberships/{m}"), None).await);
+            (
+                member["member"]["status_code"].as_str().map(str::to_owned),
+                member["member"]["status_is_manual"].as_bool(),
+            )
+        }
+    };
+    let before = status(&members[0]).await;
+    let ends = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bulk-changes",
+        Some(
+            json!({"entity": "memberships", "action": "set_status", "ids": members,
+            "values": {"code": "lapsed", "reason": "prova"}}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        ok(ends)["skipped"],
+        3,
+        "lo stato che chiude il rapporto non si dà in massa"
+    );
+    let (preview, run) = bulk(
+        json!({"entity": "memberships", "action": "set_status", "ids": members,
+        "values": {"code": "honorary", "reason": "Assemblea", "ref": "Verbale 3/2026"}}),
+    )
+    .await;
+    assert_eq!(preview["changed"], 3, "{preview}");
+    assert_eq!(run["changed"], 3, "{run}");
+    assert_eq!(
+        status(&members[0]).await,
+        (Some("honorary".into()), Some(true))
+    );
+    let history = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/memberships/{}", members[0]),
+        None,
+    )
+    .await);
+    assert!(history.to_string().contains("Verbale 3/2026"), "{history}");
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/bulk-changes/{}/reversal", run["id"].as_str().unwrap()),
+        None,
+    )
+    .await);
+    assert_eq!(status(&members[0]).await, before);
 }

@@ -512,6 +512,7 @@ fn merged(person: &Person, sent: PersonInput) -> PersonInput {
         province,
         country: Some(country),
         preferred_locale: None,
+        custom: None,
     }
 }
 

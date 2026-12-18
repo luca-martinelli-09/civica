@@ -18,8 +18,10 @@ use crate::models::MembershipPolicy;
 pub struct BulkInput {
     /// `memberships` o `persons`.
     pub entity: String,
-    /// `set_category` (soci, values.category), `set_custom` (soci o persone, values sono i campi;
-    /// `null` toglie il valore).
+    /// Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il
+    /// valore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con
+    /// values.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),
+    /// `add_tag` e `remove_tag` (values.tag).
     pub action: String,
     /// Su quali record, uno solo fra `ids`, `filter` e `all`: gli id…
     #[serde(default)]

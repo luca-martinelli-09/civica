@@ -258,6 +258,12 @@ const ENTITIES: &[Entity] = &[
                 Bool,
                 "({t}.archived_at is not null)",
             ),
+            f(
+                "tags",
+                "Tag",
+                Text,
+                "(select string_agg(x, ', ' order by lower(x)) from jsonb_array_elements_text({t}.tags) x)",
+            ),
             f("deceasedOn", "Deceduta il", Date, "{t}.deceased_on"),
             f(
                 "createdOn",

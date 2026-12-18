@@ -52,6 +52,9 @@ pub struct Person {
     pub tax_code_status: String,
     #[default]
     pub custom: serde_json::Value,
+    /// I tag, testi liberi; un array jsonb.
+    #[default]
+    pub tags: serde_json::Value,
     #[serde(skip)]
     pub custom_special_enc: Option<Vec<u8>>,
 }

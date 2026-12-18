@@ -222,8 +222,12 @@ describe_operation ne dà i parametri, read_operation (GET) e write_operation (i
 Errori: {\"error\": {\"code\", \"detail\"}}; la validazione aggiunge \"fields\" col codice di ogni campo.
 
 Ricette:
-- Ammettere un socio: POST /persons, poi POST /memberships (tipo, categoria, ammissione, delibera); \
-le quote dopo, come sotto.
+- Ammettere un socio: POST /persons (con custom per i campi aggiuntivi), poi POST /memberships \
+(tipo, categoria, ammissione, delibera); le quote dopo, come sotto.
+- Il libro soci a pagine: GET /members (page, per_page, filtri); GET /memberships dà tutto in una volta.
+- Archiviare una persona (esce dall'anagrafica, resta tutto): PUT /persons/{person}/archive; \
+DELETE la ripristina; GET /persons?archived=true le elenca. Tag: PUT /persons/{person}/tags, \
+GET /person-tags quelli in uso, GET /persons?tag= per filtrare; in query_data tags di persons.
 - Registrare la quota pagata: POST /memberships/{membership}/fees con paid_on, amount_cents e \
 method. Se il giorno è già coperto (un rinnovo, un import) la quota si collega a quel periodo; \
 se quel periodo ha già la sua quota la risposta è 409 membership.period_charged. Per un periodo \
@@ -233,11 +237,14 @@ con reason e ref; in query_data membershipPeriods ha feeStatus (paid, due, exemp
 - Rinnovare più soci lo stesso giorno: POST /memberships/renewal; salta chi è già coperto.
 - Campi aggiuntivi di un socio (gruppi con entity membership): PUT /memberships/{membership}/custom \
 con values; null toglie un valore. In query_data sono custom/<chiave> di memberships.
-- La stessa modifica su molti record (categoria dei soci, campi aggiuntivi di soci o persone): \
-POST /bulk-changes con entity, action, values e ids oppure filter (il $filter di query_data) \
+- La stessa modifica su molti record: POST /bulk-changes con entity, action, values e ids oppure \
+filter (il $filter di query_data) \
 oppure all; risponde l'anteprima (prima e dopo, saltati e perché). Si esegue con \
 POST /bulk-changes/{change}/run entro 15 minuti, solo sugli id dell'anteprima; si annulla con \
-POST /bulk-changes/{change}/reversal. Scritture diverse per riga: write_operations con una key per riga.
+POST /bulk-changes/{change}/reversal; GET /bulk-changes è la cronologia. Azioni: memberships \
+set_category (category), set_custom (i campi), set_status (code di uno stato manuale che non chiude \
+il rapporto, reason, ref); persons set_custom, set_archived (archived true o false), add_tag e \
+remove_tag (tag). Scritture diverse per riga: write_operations con una key per riga.
 - Correggere uno stato: PUT /memberships/{membership}/status con code e reason \
 (senza code torna al calcolo automatico).
 - Importare soci o persone da un file: import_file carica il file e propone l'abbinamento delle \

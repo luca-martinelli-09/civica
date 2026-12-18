@@ -55,6 +55,7 @@ pub const AREAS: [(&str, &[&str]); 8] = [
             // le modifiche in massa: di persone e soci; i permessi dell'account decidono il resto
             "/bulk-changes",
             "/parties",
+            "/person-tags",
             "/person-relations",
             "/person-relationships",
             "/organization-relations",
