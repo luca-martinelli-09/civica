@@ -207,7 +207,7 @@
 					<p class="text-sm break-words whitespace-pre-line text-muted-foreground">{step.text}</p>
 				{/if}
 				{#key step.id}
-					<StepFields {step} {manyEntities} bind:form />
+					<StepFields {step} {manyEntities} signup={false} bind:form />
 				{/key}
 			{:else}
 				<Field.FieldGroup>

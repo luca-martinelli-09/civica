@@ -21,12 +21,15 @@
 	let {
 		step,
 		form = $bindable(),
-		manyEntities
+		manyEntities,
+		signup = true
 	}: {
 		step: SignupStep;
 		form: SignupForm;
 		/** Le informative sono di più entità: di ognuna si scrive il nome. */
 		manyEntities: boolean;
+		/** Nella registrazione l'email è quella dell'accesso: lo si spiega. */
+		signup?: boolean;
 	} = $props();
 
 	const countryList = countries().map((c) => ({
@@ -207,10 +210,12 @@
 					<Input {id} autocomplete="family-name" bind:value={form.person.last_name} />
 				{:else if id === 'email'}
 					<Input {id} type="email" autocomplete="email" bind:value={form.person.email} />
-					<Field.FieldDescription>
-						{m.signup_family_email_hint()}
-						{m.signup_family_one_access()}
-					</Field.FieldDescription>
+					{#if signup}
+						<Field.FieldDescription>
+							{m.signup_family_email_hint()}
+							{m.signup_family_one_access()}
+						</Field.FieldDescription>
+					{/if}
 				{:else if id === 'phone'}
 					<Input {id} type="tel" autocomplete="tel" bind:value={form.person.phone} />
 					<Field.FieldDescription>{m.person_phone_hint()}</Field.FieldDescription>
