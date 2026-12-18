@@ -25,6 +25,8 @@ const SENZA_AUDIT: &[&str] = &[
     "notification_digest",
     "oauth_client",
     "oauth_token",
+    // chiavi delle scritture in blocco dell'MCP: le scritture hanno il loro audit
+    "mcp_call_key",
     // copia di persone e organizzazioni, già registrate (anagrafica unica, fase 1)
     "party",
     "person_merge",

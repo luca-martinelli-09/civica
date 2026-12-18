@@ -475,6 +475,8 @@ async fn ogni_tabella_di_configurazione_ha_la_sua_sezione(app: laravel::Applicat
         // cache e lucchetti di Laravel (scheduler)
         "cache",
         "cache_locks",
+        // le chiavi contro i doppioni delle scritture in blocco dell'MCP
+        "mcp_call_key",
     ];
     let missing: Vec<&String> = tables
         .iter()
