@@ -21,4 +21,8 @@ pub struct MembershipPeriod {
     pub charge_id: Option<Uuid>,
     /// L'iscrizione al corso che comprende la quota, quando non ha un suo addebito.
     pub enrollment_id: Option<Uuid>,
+    /// Il motivo dell'esenzione dalla quota; assente = la quota si deve.
+    pub exempt_reason: Option<String>,
+    /// La delibera dell'esenzione.
+    pub exempt_ref: Option<String>,
 }

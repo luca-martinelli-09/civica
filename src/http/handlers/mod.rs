@@ -215,6 +215,7 @@ pub mod membership_fees;
 pub mod membership_numbers;
 pub mod membership_period_charge_candidates;
 pub mod membership_period_charges;
+pub mod membership_period_exemptions;
 pub mod membership_periods;
 pub mod membership_ratifications;
 pub mod membership_renewals;

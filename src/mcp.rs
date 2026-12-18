@@ -227,6 +227,8 @@ le quote dopo, come sotto.
 method. Se il giorno è già coperto (un rinnovo, un import) la quota si collega a quel periodo; \
 se quel periodo ha già la sua quota la risposta è 409 membership.period_charged. Per un periodo \
 che si conosce: POST /memberships/{membership}/periods/{period}/charge.
+- Socio esente dalla quota di un periodo: PUT /memberships/{membership}/periods/{period}/exemption \
+con reason e ref; in query_data membershipPeriods ha feeStatus (paid, due, exempt).
 - Rinnovare più soci lo stesso giorno: POST /memberships/renewal; salta chi è già coperto.
 - Correggere uno stato: PUT /memberships/{membership}/status con code e reason \
 (senza code torna al calcolo automatico).

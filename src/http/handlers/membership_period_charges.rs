@@ -54,6 +54,9 @@ pub async fn update(
     update!(row {
         charge_id: Some(l.charge_id),
         enrollment_id: None::<Uuid>,
+        // la quota ora c'è: il periodo non è più esente
+        exempt_reason: None::<String>,
+        exempt_ref: None::<String>,
     })
     .await?;
     Ok(Json(Period::from(row)))
@@ -153,6 +156,9 @@ pub async fn store(
     update!(row {
         charge_id: Some(charge),
         enrollment_id: None::<Uuid>,
+        // la quota ora c'è: il periodo non è più esente
+        exempt_reason: None::<String>,
+        exempt_ref: None::<String>,
     })
     .await?;
     let mut saved = FeeSaved {

@@ -5454,6 +5454,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/memberships/{membership}/periods/{period}/exemption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Il periodo è esente dalla quota: si distingue così da una quota che manca. Non vale per un
+         *     periodo con la sua quota (un addebito o il corso che la comprende): `membership.period_charged`.
+         *     Permesso `membership.admit`.
+         */
+        put: operations["membership_period_exemptions.update"];
+        post?: never;
+        /** Toglie l'esenzione: la quota del periodo torna da pagare. Permesso `membership.admit`. */
+        delete: operations["membership_period_exemptions.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/memberships/{membership}/status": {
         parameters: {
             query?: never;
@@ -15167,6 +15189,12 @@ export interface components {
             /** @description `open`, `accepted` o `rejected`. */
             status: string;
         };
+        Exemption: {
+            /** @description Perché il socio non paga la quota di questo periodo (es. socio onorario, volontario). */
+            reason: string;
+            /** @description La delibera, se c'è. */
+            ref?: string | null;
+        };
         Expense: {
             has_attachment: boolean;
             /** Format: uuid */
@@ -18748,6 +18776,12 @@ export interface components {
             enrollment_id?: string | null;
             /** @description Nome dell'offerta di quell'iscrizione, nella lingua dell'ente. */
             enrollment_offer_name?: string | null;
+            /** @description Il motivo dell'esenzione dalla quota. */
+            exempt_reason?: string | null;
+            /** @description La delibera dell'esenzione. */
+            exempt_ref?: string | null;
+            /** @description `paid` (pagata o compresa in un corso), `due` (da pagare o non registrata), `exempt`. */
+            fee_status: string;
             /** Format: uuid */
             id: string;
             /** @description `cash`, `bank_transfer`, `pos`, `check`, `other`, … dell'ultimo incasso. */
@@ -35661,6 +35695,89 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ChargeCandidate"][];
                 };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_exemptions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Exemption"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Period"];
+                };
+            };
+            /** @description `membership.invalid`: motivo vuoto */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `membership.period_charged` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_period_exemptions.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description `not_found` */
             404: {

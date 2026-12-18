@@ -1257,6 +1257,54 @@ async fn quote_e_tessere_correggibili(app: laravel::Application) {
     );
     assert!(r1["charge_id"].is_string() && r1["paid_on"] == "2025-11-05");
     assert!(row(&d, &p2).unwrap()["charge_id"].is_null());
+    assert_eq!(r1["fee_status"], "paid");
+    assert_eq!(
+        row(&d, &p2).unwrap()["fee_status"],
+        "due",
+        "senza quota né esenzione"
+    );
+
+    // l'esenzione distingue chi non paga da una quota che manca
+    let exemption = |p: &str| format!("/api/memberships/{member}/periods/{p}/exemption");
+    let charged = call(
+        &ctx,
+        &c,
+        "PUT",
+        &exemption(&p1),
+        Some(json!({"reason": "Onorario"})),
+    )
+    .await;
+    assert_eq!(charged.status, StatusCode::CONFLICT, "ha già la sua quota");
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &exemption(&p2),
+        Some(json!({"reason": "Socio onorario", "ref": "Delibera 4/2027"})),
+    )
+    .await);
+    let r2 = row(&ok(detail().await), &p2).unwrap();
+    assert_eq!(
+        (&r2["fee_status"], &r2["exempt_ref"]),
+        (&json!("exempt"), &json!("Delibera 4/2027")),
+        "{r2}"
+    );
+    let again = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/memberships/{member}/fees"),
+        Some(json!({"paid_on": "2027-03-01", "amount_cents": 500, "method": "cash"})),
+    )
+    .await;
+    assert_eq!(
+        again.status,
+        StatusCode::CONFLICT,
+        "un periodo esente ha già la sua quota"
+    );
+    let removed = call(&ctx, &c, "DELETE", &exemption(&p2), None).await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT);
+    assert_eq!(row(&ok(detail().await), &p2).unwrap()["fee_status"], "due");
 
     // le date si correggono, senza sovrapporsi; la copertura segue
     let period = |p: &str| format!("/api/memberships/{member}/periods/{p}");

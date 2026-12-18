@@ -451,6 +451,29 @@ const ENTITIES: &[Entity] = &[
                 Bool,
                 "({t}.enrollment_id is not null)",
             ),
+            // come `PaidPeriod::with_status`: esente, pagata per intero o compresa in un corso, da pagare
+            codes(
+                "feeStatus",
+                "Quota",
+                "case when {t}.exempt_reason is not null then 'exempt' when {t}.enrollment_id is not null then 'paid' when {t}.charge_id is not null and coalesce((select sum(pa.amount_cents) from installment i join payment_allocation pa on pa.installment_id = i.id join payment p on p.id = pa.payment_id where i.charge_id = {t}.charge_id and p.status not in ('failed', 'cancelled')), 0) >= (select c.list_amount_cents from charge c where c.id = {t}.charge_id) then 'paid' else 'due' end",
+                &[
+                    ("paid", "Pagata"),
+                    ("due", "Da pagare"),
+                    ("exempt", "Esente"),
+                ],
+            ),
+            f(
+                "exemptReason",
+                "Motivo dell'esenzione",
+                Text,
+                "{t}.exempt_reason",
+            ),
+            f(
+                "exemptRef",
+                "Delibera dell'esenzione",
+                Text,
+                "{t}.exempt_ref",
+            ),
         ],
         navs: &[
             one(

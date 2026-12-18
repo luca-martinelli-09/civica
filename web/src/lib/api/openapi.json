@@ -21878,6 +21878,139 @@
         ]
       }
     },
+    "/memberships/{membership}/periods/{period}/exemption": {
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Il periodo è esente dalla quota: si distingue così da una quota che manca. Non vale per un\nperiodo con la sua quota (un addebito o il corso che la comprende): `membership.period_charged`.\nPermesso `membership.admit`.",
+        "operationId": "membership_period_exemptions.update",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Exemption"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Period"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`membership.invalid`: motivo vuoto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`membership.period_charged`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Toglie l'esenzione: la quota del periodo torna da pagare. Permesso `membership.admit`.",
+        "operationId": "membership_period_exemptions.destroy",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tolta"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/memberships/{membership}/status": {
       "put": {
         "tags": [
@@ -55087,6 +55220,25 @@
           }
         }
       },
+      "Exemption": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Perché il socio non paga la quota di questo periodo (es. socio onorario, volontario)."
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La delibera, se c'è."
+          }
+        }
+      },
       "Expense": {
         "type": "object",
         "required": [
@@ -65656,7 +65808,8 @@
           "starts_on",
           "ends_on",
           "source",
-          "paid_cents"
+          "paid_cents",
+          "fee_status"
         ],
         "properties": {
           "amount_cents": {
@@ -65692,6 +65845,24 @@
               "null"
             ],
             "description": "Nome dell'offerta di quell'iscrizione, nella lingua dell'ente."
+          },
+          "exempt_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il motivo dell'esenzione dalla quota."
+          },
+          "exempt_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La delibera dell'esenzione."
+          },
+          "fee_status": {
+            "type": "string",
+            "description": "`paid` (pagata o compresa in un corso), `due` (da pagare o non registrata), `exempt`."
           },
           "id": {
             "type": "string",

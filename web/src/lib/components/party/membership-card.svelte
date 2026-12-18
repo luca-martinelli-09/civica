@@ -187,6 +187,16 @@
 			detail: m.ms_unlink_detail(),
 			run: () => api(`${periodPath(p)}/charge`, { method: 'DELETE' }).then(refresh)
 		});
+	// l'esenzione dalla quota: distingue chi non paga da una quota che manca
+	let exempting = $state<Schemas['PaidPeriod'] | null>(null);
+	let exemption = $state({ reason: '', ref: '' });
+	const saveExemption = () =>
+		api(`${periodPath(exempting!)}/exemption`, {
+			method: 'PUT',
+			body: { reason: exemption.reason, ref: exemption.ref || null } satisfies Schemas['Exemption']
+		}).then(refresh);
+	const removeExemption = (p: Schemas['PaidPeriod']) =>
+		api(`${periodPath(p)}/exemption`, { method: 'DELETE' }).then(refresh);
 	let charging = $state<Schemas['PaidPeriod'] | null>(null);
 	let periodFee = $state({ euros: 0, pay: false, on: today, method: 'cash', receipt: true });
 	function startCharge(p: Schemas['PaidPeriod']) {
@@ -299,6 +309,11 @@
 		</a>
 	{:else if p.charge_id}
 		<Badge variant="outline">{m.ms_fee_unpaid()}</Badge>
+	{:else if p.exempt_reason}
+		<Badge variant="secondary">{m.ms_fee_exempt()}</Badge>
+		<span class="text-muted-foreground"
+			>· {[p.exempt_reason, p.exempt_ref].filter(Boolean).join(' · ')}</span
+		>
 	{:else if p.enrollment_id}
 		<a
 			class="text-primary underline-offset-4 hover:underline"
@@ -329,7 +344,20 @@
 									label: m.ms_open_enrollment(),
 									href: resolve('/(app)/iscrizioni/[id]', { id: p.enrollment_id })
 								}
-							: { label: m.ms_register_charge(), onselect: () => startCharge(p) }
+							: { label: m.ms_register_charge(), onselect: () => startCharge(p) },
+						...(p.enrollment_id
+							? []
+							: p.exempt_reason
+								? [{ label: m.ms_exempt_remove(), onselect: () => removeExemption(p) }]
+								: [
+										{
+											label: m.ms_exempt(),
+											onselect: () => {
+												exemption = { reason: '', ref: '' };
+												exempting = p;
+											}
+										}
+									])
 					]),
 			{
 				label: m.edit(),
@@ -548,6 +576,24 @@
 		<Field.FieldLabel for="member-number-{id}">{m.members_number()}</Field.FieldLabel>
 		<Input id="member-number-{id}" type="number" min="1" required bind:value={number} />
 	</Field.Field>
+</FormDialog>
+
+<FormDialog
+	bind:open={() => exempting !== null, (o) => !o && (exempting = null)}
+	title={m.ms_exempt()}
+	description={exempting ? periodText(exempting) : ''}
+	onsubmit={saveExemption}
+>
+	<div class="grid gap-4 sm:grid-cols-2">
+		<Field.Field>
+			<Field.FieldLabel for="exempt-reason-{id}">{m.members_reason()}</Field.FieldLabel>
+			<Input id="exempt-reason-{id}" required bind:value={exemption.reason} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="exempt-ref-{id}">{m.members_ref()}</Field.FieldLabel>
+			<Input id="exempt-ref-{id}" bind:value={exemption.ref} />
+		</Field.Field>
+	</div>
 </FormDialog>
 
 <FormDialog
