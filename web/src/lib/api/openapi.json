@@ -5105,6 +5105,240 @@
         ]
       }
     },
+    "/bulk-changes": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Le ultime modifiche in massa eseguite o annullate. Permesso `person.read`.",
+        "operationId": "bulk_changes.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BulkChange"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "L'anteprima di una modifica in massa: chi cambia (prima e dopo) e chi si salta e perché. Fissa\ngli id: l'esecuzione (`POST /bulk-changes/{change}/run`, entro 15 minuti) tocca solo quelli.\nAl più 500 record; per prenderli tutti serve `target.all`. Permesso dell'azione:\n`membership.admit` per i soci, `person.write` per le persone.",
+        "operationId": "bulk_changes.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.action_unknown`, `bulk.target_invalid` (ids, filter o all: uno solo), `bulk.target_empty`, `bulk.too_many`, `custom.value_invalid`, `membership.invalid`, `query.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/bulk-changes/{change}": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Una modifica in massa, con l'esito di ogni record. Permesso `person.read`.",
+        "operationId": "bulk_changes.show",
+        "parameters": [
+          {
+            "name": "change",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkChange"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/bulk-changes/{change}/reversal": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Rimette i valori di prima; un record cambiato dopo la modifica non si tocca e si elenca\n(`bulk.changed`). Permesso dell'azione.",
+        "operationId": "bulk_change_reversals.store",
+        "parameters": [
+          {
+            "name": "change",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkChange"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`bulk.not_applied`: non eseguita o già annullata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/bulk-changes/{change}/run": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Esegue l'anteprima sugli id fissati: un record cambiato dopo l'anteprima si salta\n(`bulk.changed`). Permesso dell'azione.",
+        "operationId": "bulk_change_runs.store",
+        "parameters": [
+          {
+            "name": "change",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkChange"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`bulk.not_preview`: già eseguita; `bulk.expired`: anteprima scaduta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/cards": {
       "get": {
         "tags": [
@@ -50301,27 +50535,102 @@
           }
         }
       },
+      "BulkChange": {
+        "type": "object",
+        "description": "Una modifica in massa: in anteprima, eseguita o annullata.",
+        "required": [
+          "id",
+          "entity",
+          "action",
+          "values",
+          "status",
+          "changed",
+          "skipped",
+          "items",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "integer",
+            "description": "Record che cambiano (in anteprima) o cambiati.",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fino a quando l'anteprima si può eseguire."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "`preview`, `applied`, `undone`."
+          },
+          "values": {
+            "type": "object"
+          }
+        }
+      },
       "BulkInput": {
         "type": "object",
         "required": [
-          "enrollment_ids",
-          "action"
+          "entity",
+          "action",
+          "values"
         ],
         "properties": {
           "action": {
             "type": "string",
-            "description": "`approve` o `withdraw`."
+            "description": "`set_category` (soci, values.category), `set_custom` (soci o persone, values sono i campi;\n`null` toglie il valore)."
           },
-          "enrollment_ids": {
+          "all": {
+            "type": "boolean",
+            "description": "…o tutti i record dell'insieme, che vanno chiesti apposta."
+          },
+          "entity": {
+            "type": "string",
+            "description": "`memberships` o `persons`."
+          },
+          "filter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "…il `$filter` di una richiesta OData sull'insieme (come in query_data), es.\n`category eq 'allievo'`…"
+          },
+          "ids": {
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "Su quali record, uno solo fra `ids`, `filter` e `all`: gli id…"
           },
-          "reason": {
-            "type": "string",
-            "description": "Motivo del ritiro."
+          "values": {
+            "type": "object"
           }
         }
       },
@@ -59150,6 +59459,42 @@
           },
           "verification_code": {
             "type": "string"
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "before",
+          "after",
+          "outcome"
+        ],
+        "properties": {
+          "after": {
+            "type": "object"
+          },
+          "before": {
+            "type": "object"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`pending`, `applied`, `skipped`, `undone`."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`."
           }
         }
       },

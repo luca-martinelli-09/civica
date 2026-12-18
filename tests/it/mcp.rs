@@ -405,6 +405,32 @@ async fn mcp_con_oauth(app: laravel::Application) {
             .contains("read_operation"),
         "{get_write}"
     );
+    // più scritture insieme: una fallisce e le altre vanno; con la chiave una riuscita non si ripete
+    let batch = json!({ "calls": [
+        { "method": "POST", "path": "/persons", "key": "p-lotto",
+          "body": { "first_name": "Lotto", "last_name": "Uno" } },
+        { "method": "POST", "path": "/persons", "body": { "last_name": "" } },
+    ] });
+    let first = tool(&ctx, &write, "write_operations", batch.clone()).await;
+    let first: Value = serde_json::from_str(first["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        (first["ok"].as_i64(), first["failed"].as_i64()),
+        (Some(1), Some(1)),
+        "{first}"
+    );
+    assert_eq!(first["results"][1]["status"], 400, "{first}");
+    let again = tool(&ctx, &write, "write_operations", batch).await;
+    let again: Value = serde_json::from_str(again["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(again["results"][0]["replayed"], true, "{again}");
+    assert_eq!(
+        again["results"][0]["result"]["id"], first["results"][0]["result"]["id"],
+        "la stessa risposta, nessuna seconda persona"
+    );
+    assert!(
+        again["results"][1].get("replayed").is_none(),
+        "senza chiave si riprova"
+    );
+
     // metodo e parametri che il contratto non prevede si dicono, non si ignorano
     let wrong = tool(
         &ctx,

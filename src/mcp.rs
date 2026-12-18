@@ -155,6 +155,7 @@ pub(crate) async fn handle(
         inner: app.0.clone(),
         parts: &parts,
         grant,
+        tenant: tenant.id,
     };
     match msg["method"].as_str().unwrap_or_default() {
         "initialize" => {
@@ -232,6 +233,11 @@ con reason e ref; in query_data membershipPeriods ha feeStatus (paid, due, exemp
 - Rinnovare più soci lo stesso giorno: POST /memberships/renewal; salta chi è già coperto.
 - Campi aggiuntivi di un socio (gruppi con entity membership): PUT /memberships/{membership}/custom \
 con values; null toglie un valore. In query_data sono custom/<chiave> di memberships.
+- La stessa modifica su molti record (categoria dei soci, campi aggiuntivi di soci o persone): \
+POST /bulk-changes con entity, action, values e ids oppure filter (il $filter di query_data) \
+oppure all; risponde l'anteprima (prima e dopo, saltati e perché). Si esegue con \
+POST /bulk-changes/{change}/run entro 15 minuti, solo sugli id dell'anteprima; si annulla con \
+POST /bulk-changes/{change}/reversal. Scritture diverse per riga: write_operations con una key per riga.
 - Correggere uno stato: PUT /memberships/{membership}/status con code e reason \
 (senza code torna al calcolo automatico).
 - Importare soci o persone da un file: import_file carica il file e propone l'abbinamento delle \
@@ -365,6 +371,20 @@ struct Ctx<'a> {
     inner: Router,
     parts: &'a axum::http::request::Parts,
     grant: Grant,
+    tenant: Uuid,
+}
+
+/// Scritture al massimo in una chiamata di `write_operations`.
+const MAX_BATCH: usize = 100;
+
+/// Lo stato di una chiave di `write_operations`.
+enum KeyState {
+    /// Nuova: la scrittura si fa.
+    Fresh,
+    /// Già riuscita: la sua risposta.
+    Done(u16, Value),
+    /// Un'altra chiamata con la stessa chiave non ha ancora finito.
+    Running,
 }
 
 impl Ctx<'_> {
@@ -431,6 +451,120 @@ impl Ctx<'_> {
             )
         };
         (status, value)
+    }
+
+    /// Una riga di `write_operations`: la scrittura (con `write_operation`), una volta sola per
+    /// chiave. La chiave resta solo se la scrittura riesce: dopo un errore si può riprovare.
+    async fn batch_row(&self, call: &Value) -> Result<Value, crate::error::AppError> {
+        let key = call["key"]
+            .as_str()
+            .map(str::trim)
+            .filter(|k| !k.is_empty());
+        if let Some(key) = key {
+            if key.len() > 200 {
+                return Ok(
+                    json!({ "key": key, "ok": false, "error": "key: al massimo 200 caratteri" }),
+                );
+            }
+            match self.claim(key).await? {
+                KeyState::Fresh => {}
+                KeyState::Done(status, value) => {
+                    return Ok(
+                        json!({ "key": key, "ok": true, "status": status, "replayed": true, "result": value }),
+                    );
+                }
+                KeyState::Running => {
+                    return Ok(
+                        json!({ "key": key, "ok": false, "error": "una scrittura con la stessa chiave è in corso" }),
+                    );
+                }
+            }
+        }
+        let outcome = Box::pin(self.tool("write_operation", call)).await;
+        let (status, ok, result) = match outcome {
+            Ok(Outcome::Done { text, error, audit }) => {
+                let status = audit["status"].as_u64().unwrap_or(400) as u16;
+                let value = serde_json::from_str(&text).unwrap_or(Value::String(text));
+                (status, !error, value)
+            }
+            Ok(Outcome::Denied(message)) => (403, false, Value::String(message)),
+            Err(message) => (400, false, Value::String(message)),
+        };
+        if let Some(key) = key {
+            self.settle(key, ok.then_some((status, &result))).await?;
+        }
+        Ok(if ok {
+            json!({ "key": key, "ok": true, "status": status, "result": result })
+        } else {
+            json!({ "key": key, "ok": false, "status": status, "error": result })
+        })
+    }
+
+    /// Prenota la chiave, fuori dalla transazione della richiesta: resta anche se la richiesta MCP
+    /// finisce con un errore.
+    async fn claim(&self, key: &str) -> Result<KeyState, crate::error::AppError> {
+        use crate::sql::Fetch as _;
+        let account = self.grant.account_id;
+        Ok(crate::tenancy::run(self.tenant, async || {
+            let fresh: Option<String> = crate::sql::query(
+                "insert into mcp_call_key (account_id, key) values ($1, $2)
+                 on conflict do nothing returning key",
+            )
+            .bind(account)
+            .bind(key)
+            .scalar_optional()
+            .await?;
+            if fresh.is_some() {
+                return Ok::<_, laravel::Error>(KeyState::Fresh);
+            }
+            let (status, response): (Option<i32>, Option<Value>) = crate::sql::query(
+                "select status, response from mcp_call_key where account_id = $1 and key = $2",
+            )
+            .bind(account)
+            .bind(key)
+            .one()
+            .await?;
+            Ok(match status {
+                Some(s) => KeyState::Done(s as u16, response.unwrap_or(Value::Null)),
+                None => KeyState::Running,
+            })
+        })
+        .await?)
+    }
+
+    /// Chiude la chiave: la risposta se la scrittura è riuscita, altrimenti la toglie.
+    async fn settle(
+        &self,
+        key: &str,
+        done: Option<(u16, &Value)>,
+    ) -> Result<(), crate::error::AppError> {
+        use crate::sql::Fetch as _;
+        let account = self.grant.account_id;
+        crate::tenancy::run(self.tenant, async || {
+            match done {
+                Some((status, value)) => {
+                    crate::sql::query(
+                        "update mcp_call_key set status = $3, response = $4 where account_id = $1 and key = $2",
+                    )
+                    .bind(account)
+                    .bind(key)
+                    .bind(i32::from(status))
+                    .bind(crate::sql::Jsonb(value))
+                    .exec()
+                    .await?
+                }
+                None => {
+                    crate::sql::query("delete from mcp_call_key where account_id = $1 and key = $2")
+                        .bind(account)
+                        .bind(key)
+                        .exec()
+                        .await?
+                }
+            };
+            Ok::<_, laravel::Error>(())
+        })
+        .await?;
+        Ok(())
     }
 
     /// Il rifiuto, se il consenso non copre il metodo sul percorso.
@@ -555,6 +689,37 @@ impl Ctx<'_> {
                     .call(method.clone(), &path, &query_string(&args["query"]), body)
                     .await;
                 done(method.as_str(), &path, status, value)
+            }
+            "write_operations" => {
+                let Some(calls) = args["calls"].as_array().filter(|c| !c.is_empty()) else {
+                    return Err("calls: un elenco di scritture".into());
+                };
+                if calls.len() > MAX_BATCH {
+                    return Err(format!("al massimo {MAX_BATCH} scritture per chiamata"));
+                }
+                let mut results = Vec::with_capacity(calls.len());
+                let (mut ok, mut failed) = (0, 0);
+                for (index, call) in calls.iter().enumerate() {
+                    let mut row = self.batch_row(call).await.map_err(|e| e.to_string())?;
+                    row["index"] = json!(index);
+                    if row["ok"] == true {
+                        ok += 1;
+                    } else {
+                        failed += 1;
+                    }
+                    results.push(row);
+                }
+                let mut out = done(
+                    "POST",
+                    "write_operations",
+                    200,
+                    json!({ "ok": ok, "failed": failed, "results": results }),
+                );
+                if let Outcome::Done { audit, error, .. } = &mut out {
+                    *audit = json!({ "calls": calls.len(), "ok": ok, "failed": failed });
+                    *error = ok == 0;
+                }
+                out
             }
             "import_file" => {
                 if let Some(no) = self.denied(&Method::POST, "/imports") {
@@ -833,6 +998,19 @@ static TOOLS: LazyLock<Value> = LazyLock::new(|| {
                 "path": { "type": "string", "description": "Percorso con i valori al posto dei segnaposto, senza query" },
                 "query": { "type": "object", "description": "Parametri della query" },
                 "body": { "description": "Corpo JSON della richiesta; per un'operazione che vuole un file (application/octet-stream) il testo del file, che va com'è" } } },
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
+        },
+        {
+            "name": "write_operations",
+            "title": "Più scritture in una volta",
+            "description": "Esegue fino a 100 scritture come write_operation, una dopo l'altra: se una fallisce le altre vanno avanti, e ognuna ha il suo esito (ok, status, result o error). Con key (unica per account, per esempio \"quota-2026-<socio>\") una scrittura riuscita non si ripete: rilanciando la stessa riga torna la risposta di allora con replayed true. Dopo un errore la chiave è di nuovo libera. Per la stessa modifica su molti record c'è POST /bulk-changes, con anteprima e annullo.",
+            "inputSchema": { "type": "object", "required": ["calls"], "properties": {
+                "calls": { "type": "array", "maxItems": 100, "items": { "type": "object", "required": ["method", "path"], "properties": {
+                    "method": { "type": "string", "enum": ["POST", "PUT", "PATCH", "DELETE"] },
+                    "path": { "type": "string" },
+                    "query": { "type": "object" },
+                    "body": {},
+                    "key": { "type": "string", "maxLength": 200, "description": "Chiave contro i doppioni" } } } } } },
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
         },
         {

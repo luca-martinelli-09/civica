@@ -2221,3 +2221,238 @@ async fn addebito_della_quota_di_un_periodo(app: laravel::Application) {
         "{descriptions:?}"
     );
 }
+
+/// Modifiche in massa: anteprima sugli id, esecuzione che salta chi è cambiato nel frattempo,
+/// annullo che non tocca chi è cambiato dopo.
+#[laravel::test]
+async fn modifiche_in_massa(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let entity = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "banda", "name": "Banda APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await));
+    let socio = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}, {"code": "fondatore", "name": "Fondatore"}],
+        "admission_mode": "board_resolution"})),
+    )
+    .await));
+    let (mut ids, mut people) = (vec![], vec![]);
+    for first in ["Ada", "Bea", "Cesare", "Dino"] {
+        let p = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/persons",
+            Some(json!({"first_name": first, "last_name": "Massa"})),
+        )
+        .await)["id"]
+            .clone();
+        people.push(p.clone());
+        ids.push(id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": p,
+            "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await)));
+    }
+    let category = |m: String, value: &'static str| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            call(
+                ctx,
+                &c,
+                "PUT",
+                &format!("/api/memberships/{m}/category"),
+                Some(json!({"category": value})),
+            )
+            .await
+        }
+    };
+    let read = |m: String| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            ok(call(ctx, &c, "GET", &format!("/api/memberships/{m}"), None).await)["member"]
+                ["category"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    category(ids[3].clone(), "fondatore").await;
+
+    // le protezioni: un solo bersaglio, mai vuoto
+    let bad = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bulk-changes",
+        Some(json!({"entity": "memberships", "action": "set_category", "values": {"category": "fondatore"}})),
+    )
+    .await;
+    assert_eq!(bad.body["error"]["code"], "bulk.target_invalid");
+    let unknown = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bulk-changes",
+        Some(json!({"entity": "memberships", "action": "delete", "all": true, "values": {}})),
+    )
+    .await;
+    assert_eq!(unknown.body["error"]["code"], "bulk.action_unknown");
+
+    // anteprima per filtro: i tre ordinari cambiano, il fondatore non c'è
+    let preview = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bulk-changes",
+        Some(json!({"entity": "memberships", "action": "set_category",
+            "filter": "category eq 'ordinario' and holderLastName eq 'Massa'", "values": {"category": "fondatore"}})),
+    )
+    .await);
+    assert_eq!(
+        (preview["changed"].as_i64(), preview["skipped"].as_i64()),
+        (Some(3), Some(0)),
+        "{preview}"
+    );
+    // anteprima per id: il fondatore si salta perché ha già quel valore
+    let preview = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bulk-changes",
+        Some(json!({"entity": "memberships", "action": "set_category", "ids": ids, "values": {"category": "fondatore"}})),
+    )
+    .await);
+    assert_eq!(
+        (preview["changed"].as_i64(), preview["skipped"].as_i64()),
+        (Some(3), Some(1)),
+        "{preview}"
+    );
+    assert_eq!(preview["status"], "preview");
+    let change = id(preview.clone());
+    let item = |v: &Value, m: &str| {
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == m)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(item(&preview, &ids[3])["reason"], "bulk.unchanged");
+    assert_eq!(item(&preview, &ids[0])["before"], "ordinario");
+    // Bea cambia fra anteprima ed esecuzione: resta com'è e compare fra i saltati
+    category(ids[1].clone(), "sostenitore").await;
+    let run = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/bulk-changes/{change}/run"),
+        None,
+    )
+    .await);
+    assert_eq!(run["status"], "applied");
+    assert_eq!(item(&run, &ids[1])["reason"], "bulk.changed", "{run}");
+    assert_eq!(
+        (
+            read(ids[0].clone()).await,
+            read(ids[1].clone()).await,
+            read(ids[2].clone()).await
+        ),
+        ("fondatore".into(), "sostenitore".into(), "fondatore".into())
+    );
+    let twice = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/bulk-changes/{change}/run"),
+        None,
+    )
+    .await;
+    assert_eq!(twice.body["error"]["code"], "bulk.not_preview");
+
+    // annullo: Cesare è cambiato dopo e non si tocca
+    category(ids[2].clone(), "onorario").await;
+    let undo = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/bulk-changes/{change}/reversal"),
+        None,
+    )
+    .await);
+    assert_eq!(undo["status"], "undone");
+    assert_eq!(item(&undo, &ids[0])["outcome"], "undone");
+    assert_eq!(item(&undo, &ids[2])["reason"], "bulk.changed", "{undo}");
+    assert_eq!(read(ids[0].clone()).await, "ordinario");
+    assert_eq!(read(ids[2].clone()).await, "onorario");
+    let history = ok(call(&ctx, &c, "GET", "/api/bulk-changes", None).await);
+    assert!(
+        history
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["id"] == change.as_str())
+    );
+
+    // i campi aggiuntivi delle persone
+    let group = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-field-groups",
+        Some(json!({"code": "canale", "name": "Canale"})),
+    )
+    .await));
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-fields",
+        Some(
+            json!({"group_id": group, "key": "canale", "label": "Canale della domanda",
+            "type": "text", "privacy_class": "common"}),
+        ),
+    )
+    .await);
+    let preview = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bulk-changes",
+        Some(json!({"entity": "persons", "action": "set_custom", "ids": people, "values": {"canale": "cartaceo"}})),
+    )
+    .await);
+    assert_eq!(preview["changed"], 4, "{preview}");
+    let run = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/bulk-changes/{}/run", preview["id"].as_str().unwrap()),
+        None,
+    )
+    .await);
+    assert_eq!(run["changed"], 4, "{run}");
+    let values = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{}/custom", people[0].as_str().unwrap()),
+        None,
+    )
+    .await);
+    assert!(values.to_string().contains("cartaceo"), "{values}");
+}

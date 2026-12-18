@@ -18,26 +18,27 @@ use crate::http::handlers::{
     body_publications, bookable_space_hours, bookable_spaces, booking_activity,
     booking_cancellations, booking_confirmations, booking_notes, booking_pages, booking_payments,
     booking_rejections, booking_signatures, booking_statuses, booking_tags, bookings, branding,
-    branding_logos, branding_signatures, card_exports, card_numbers, card_types, cards,
-    cash_account_openings, cash_accounts, cash_closings, cash_entries, cash_statement_movements,
-    cash_statements, cash_transfers, charge_amounts, charge_cancellations,
-    checkin_access_revocations, checkin_accesses, checkin_lists, checkin_scans, children,
-    co_guardians, coming_of_age, compensation_declarations, compensation_previews, compensations,
-    conduct_acceptances, conduct_codes, conduct_pending, config_exports, config_imports,
-    config_schema, consent_kinds, consistency_check_people, consistency_checks, contact_channels,
-    contact_logs, contact_points, cost_centers, custom_field_group_names, custom_field_groups,
-    custom_fields, deceased, document_files, document_request_decisions, document_requests,
-    document_template_previews, document_template_versions, document_templates, document_types,
-    document_verifications, documents, domain_verifications, domains, donations, due_installments,
-    dunning_policies, duplicates, email_bounces, email_change_confirmations,
-    email_notice_customizations, email_notices, engagement_compensations,
-    engagement_letter_previews, engagement_letters, engagements, enrollment_acceptances,
-    enrollment_activity, enrollment_approvals, enrollment_assignments, enrollment_attendance,
-    enrollment_choices, enrollment_facets, enrollment_signatures, enrollment_suspensions,
-    enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, enrollments,
-    estimate_emails, estimate_invoices, estimate_pdfs, estimate_statuses, estimates,
-    expense_attachments, expense_claim_decisions, expense_claims, expenses, export_run_files,
-    export_runs, export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
+    branding_logos, branding_signatures, bulk_change_reversals, bulk_change_runs, bulk_changes,
+    card_exports, card_numbers, card_types, cards, cash_account_openings, cash_accounts,
+    cash_closings, cash_entries, cash_statement_movements, cash_statements, cash_transfers,
+    charge_amounts, charge_cancellations, checkin_access_revocations, checkin_accesses,
+    checkin_lists, checkin_scans, children, co_guardians, coming_of_age, compensation_declarations,
+    compensation_previews, compensations, conduct_acceptances, conduct_codes, conduct_pending,
+    config_exports, config_imports, config_schema, consent_kinds, consistency_check_people,
+    consistency_checks, contact_channels, contact_logs, contact_points, cost_centers,
+    custom_field_group_names, custom_field_groups, custom_fields, deceased, document_files,
+    document_request_decisions, document_requests, document_template_previews,
+    document_template_versions, document_templates, document_types, document_verifications,
+    documents, domain_verifications, domains, donations, due_installments, dunning_policies,
+    duplicates, email_bounces, email_change_confirmations, email_notice_customizations,
+    email_notices, engagement_compensations, engagement_letter_previews, engagement_letters,
+    engagements, enrollment_acceptances, enrollment_activity, enrollment_approvals,
+    enrollment_assignments, enrollment_attendance, enrollment_choices, enrollment_facets,
+    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    enrollment_withdrawal_previews, enrollment_withdrawals, enrollments, estimate_emails,
+    estimate_invoices, estimate_pdfs, estimate_statuses, estimates, expense_attachments,
+    expense_claim_decisions, expense_claims, expenses, export_run_files, export_runs,
+    export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
     family_signup_flows, family_signup_settings, family_signups, fiscal_credit_notes,
     fiscal_document_archives, fiscal_document_emails, fiscal_document_reissues, fiscal_documents,
     fiscal_series, five_per_thousand_statements, fundraising_statements, governance_catalog,
@@ -546,6 +547,10 @@ fn routes_1() -> Api {
         .routes(routes!(imports::destroy))
         .routes(routes!(import_runs::store))
         .routes(routes!(import_reversals::store))
+        .routes(routes!(bulk_changes::store, bulk_changes::index))
+        .routes(routes!(bulk_changes::show))
+        .routes(routes!(bulk_change_runs::store))
+        .routes(routes!(bulk_change_reversals::store))
         .routes(routes!(import_mappings::index, import_mappings::update))
         .routes(routes!(my_locale::update))
         .routes(routes!(person_data_exports::show))

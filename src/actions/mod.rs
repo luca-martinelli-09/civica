@@ -11,6 +11,7 @@ pub mod booking_guardians;
 pub mod booking_lists;
 pub mod bookings;
 pub mod branding;
+pub mod bulk;
 pub mod cash_closings;
 pub mod charges;
 pub mod checkin;

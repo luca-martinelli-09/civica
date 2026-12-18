@@ -1416,6 +1416,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bulk-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le ultime modifiche in massa eseguite o annullate. Permesso `person.read`. */
+        get: operations["bulk_changes.index"];
+        put?: never;
+        /**
+         * L'anteprima di una modifica in massa: chi cambia (prima e dopo) e chi si salta e perché. Fissa
+         *     gli id: l'esecuzione (`POST /bulk-changes/{change}/run`, entro 15 minuti) tocca solo quelli.
+         *     Al più 500 record; per prenderli tutti serve `target.all`. Permesso dell'azione:
+         *     `membership.admit` per i soci, `person.write` per le persone.
+         */
+        post: operations["bulk_changes.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-changes/{change}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Una modifica in massa, con l'esito di ogni record. Permesso `person.read`. */
+        get: operations["bulk_changes.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-changes/{change}/reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rimette i valori di prima; un record cambiato dopo la modifica non si tocca e si elenca
+         *     (`bulk.changed`). Permesso dell'azione.
+         */
+        post: operations["bulk_change_reversals.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bulk-changes/{change}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Esegue l'anteprima sugli id fissati: un record cambiato dopo l'anteprima si salta
+         *     (`bulk.changed`). Permesso dell'azione.
+         */
+        post: operations["bulk_change_runs.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards": {
         parameters: {
             query?: never;
@@ -13516,12 +13596,45 @@ export interface components {
             /** @description Colore del testo scritto sopra il colore principale: bianco o inchiostro, il più leggibile. */
             text_on_primary: string;
         };
-        BulkInput: {
-            /** @description `approve` o `withdraw`. */
+        /** @description Una modifica in massa: in anteprima, eseguita o annullata. */
+        BulkChange: {
             action: string;
-            enrollment_ids: string[];
-            /** @description Motivo del ritiro. */
-            reason?: string;
+            /** @description Record che cambiano (in anteprima) o cambiati. */
+            changed: number;
+            /** Format: date-time */
+            created_at: string;
+            entity: string;
+            /**
+             * Format: date-time
+             * @description Fino a quando l'anteprima si può eseguire.
+             */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            items: components["schemas"]["Item"][];
+            skipped: number;
+            /** @description `preview`, `applied`, `undone`. */
+            status: string;
+            values: Record<string, never>;
+        };
+        BulkInput: {
+            /**
+             * @description `set_category` (soci, values.category), `set_custom` (soci o persone, values sono i campi;
+             *     `null` toglie il valore).
+             */
+            action: string;
+            /** @description …o tutti i record dell'insieme, che vanno chiesti apposta. */
+            all?: boolean;
+            /** @description `memberships` o `persons`. */
+            entity: string;
+            /**
+             * @description …il `$filter` di una richiesta OData sull'insieme (come in query_data), es.
+             *     `category eq 'allievo'`…
+             */
+            filter?: string | null;
+            /** @description Su quali record, uno solo fra `ids`, `filter` e `all`: gli id… */
+            ids?: string[];
+            values: Record<string, never>;
         };
         BulkOutcome: {
             done: number;
@@ -16533,6 +16646,17 @@ export interface components {
             /** Format: int32 */
             template_version: number;
             verification_code: string;
+        };
+        Item: {
+            after: Record<string, never>;
+            before: Record<string, never>;
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** @description `pending`, `applied`, `skipped`, `undone`. */
+            outcome: string;
+            /** @description Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`. */
+            reason?: string | null;
         };
         JoinInput: {
             /** Format: uuid */
@@ -25540,6 +25664,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Branding"][];
+                };
+            };
+        };
+    };
+    "bulk_changes.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkChange"][];
+                };
+            };
+        };
+    };
+    "bulk_changes.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkChange"];
+                };
+            };
+            /** @description `bulk.action_unknown`, `bulk.target_invalid` (ids, filter o all: uno solo), `bulk.target_empty`, `bulk.too_many`, `custom.value_invalid`, `membership.invalid`, `query.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "bulk_changes.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkChange"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "bulk_change_reversals.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkChange"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `bulk.not_applied`: non eseguita o già annullata */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "bulk_change_runs.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkChange"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `bulk.not_preview`: già eseguita; `bulk.expired`: anteprima scaduta */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
