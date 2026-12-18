@@ -79,7 +79,7 @@
 				<Field.FieldLabel for="gift-method">{m.payments_method()}</Field.FieldLabel>
 				<Choice
 					id="gift-method"
-					items={['bank_transfer', 'pos', 'check', 'cash'].map((method) => ({
+					items={['bank_transfer', 'pos', 'check', 'paypal', 'cash'].map((method) => ({
 						value: method,
 						label: methodLabel(method)
 					}))}

@@ -66,6 +66,7 @@
 		bank_transfer: m.payment_method_bank_transfer,
 		pos: m.payment_method_pos,
 		check: m.payment_method_check,
+		paypal: m.payment_method_paypal,
 		credit: m.payment_method_credit,
 		voucher: m.payment_method_voucher,
 		other: m.payment_method_other

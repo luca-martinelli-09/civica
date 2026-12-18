@@ -700,8 +700,8 @@ async fn quota_registrata_come_incasso(app: laravel::Application) {
     let free = ok(fee(json!({"paid_on": "2027-02-01", "amount_cents": 0, "method": "cash"})).await);
     assert_eq!(free["period"]["starts_on"], "2027-01-01");
     assert!(free["payment_id"].is_null());
-    // pagata dopo, su quel periodo già coperto: si collega a quello
-    let late_paid = ok(fee(json!({"paid_on": "2027-03-01", "amount_cents": 500, "method": "cash", "issue_receipt": false})).await);
+    // pagata dopo con PayPal, fuori dal gestionale, su quel periodo già coperto: si collega a quello
+    let late_paid = ok(fee(json!({"paid_on": "2027-03-01", "amount_cents": 500, "method": "paypal", "issue_receipt": false})).await);
     assert_eq!(late_paid["period"]["id"], free["period"]["id"]);
     assert!(late_paid["payment_id"].is_string());
     assert_eq!(

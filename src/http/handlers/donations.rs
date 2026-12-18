@@ -30,7 +30,7 @@ pub struct DonationInput {
     pub legal_entity_id: Uuid,
     pub donor_person_id: Uuid,
     pub amount_cents: i64,
-    /// `cash`, `bank_transfer`, `pos` o `check`.
+    /// `cash`, `bank_transfer`, `pos`, `check` o `paypal`.
     pub method: String,
     /// Predefinita oggi.
     #[serde(default)]
@@ -58,7 +58,7 @@ pub async fn store(
     Valid(d): Valid<DonationInput>,
 ) -> laravel::Result<Created<Donation>> {
     if d.amount_cents <= 0
-        || !["cash", "bank_transfer", "pos", "check"].contains(&d.method.as_str())
+        || !["cash", "bank_transfer", "pos", "check", "paypal"].contains(&d.method.as_str())
     {
         return Err(AppError::PaymentInvalid("importo e metodo della donazione".into()).into());
     }

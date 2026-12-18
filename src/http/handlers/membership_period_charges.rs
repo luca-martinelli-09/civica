@@ -86,7 +86,7 @@ pub struct PeriodFeeInput {
     /// Giorno dell'incasso registrato subito; assente = la quota resta da pagare, con scadenza oggi.
     #[schema(value_type = Option<NaiveDate>)]
     pub paid_on: Option<laravel::time::civil::Date>,
-    /// Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `other`.
+    /// Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `paypal`, `other`.
     pub method: Option<String>,
     /// Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente.
     pub payer_person_id: Option<Uuid>,

@@ -27,7 +27,7 @@ pub struct PaymentInput {
     /// L'organizzazione che paga: per un voucher (Comune, Regione, borsa di studio) o un ente socio.
     #[serde(default)]
     pub payer_organization_id: Option<Uuid>,
-    /// `cash`, `bank_transfer`, `pos`, `check`, `credit`, `voucher` (quota pagata da terzi), `other`.
+    /// `cash`, `bank_transfer`, `pos`, `check`, `paypal`, `credit`, `voucher` (quota pagata da terzi), `other`.
     pub method: String,
     pub amount_cents: i64,
     #[schema(value_type = NaiveDate)]

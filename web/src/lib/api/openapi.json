@@ -53581,7 +53581,7 @@
           },
           "method": {
             "type": "string",
-            "description": "`cash`, `bank_transfer`, `pos` o `check`."
+            "description": "`cash`, `bank_transfer`, `pos`, `check` o `paypal`."
           },
           "received_on": {
             "type": [
@@ -56032,7 +56032,7 @@
           },
           "method": {
             "type": "string",
-            "description": "`cash`, `bank_transfer`, `pos`, `check`, `other`."
+            "description": "`cash`, `bank_transfer`, `pos`, `check`, `paypal`, `other`."
           },
           "note": {
             "type": [
@@ -66149,7 +66149,7 @@
           },
           "method": {
             "type": "string",
-            "description": "`cash`, `bank_transfer`, `pos`, `check`, `credit`, `voucher` (quota pagata da terzi), `other`."
+            "description": "`cash`, `bank_transfer`, `pos`, `check`, `paypal`, `credit`, `voucher` (quota pagata da terzi), `other`."
           },
           "note": {
             "type": [
@@ -66589,7 +66589,7 @@
               "string",
               "null"
             ],
-            "description": "Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `other`."
+            "description": "Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `paypal`, `other`."
           },
           "note": {
             "type": [

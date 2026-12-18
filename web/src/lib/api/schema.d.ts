@@ -14686,7 +14686,7 @@ export interface components {
             donor_person_id: string;
             /** Format: uuid */
             legal_entity_id: string;
-            /** @description `cash`, `bank_transfer`, `pos` o `check`. */
+            /** @description `cash`, `bank_transfer`, `pos`, `check` o `paypal`. */
             method: string;
             /**
              * Format: date
@@ -15469,7 +15469,7 @@ export interface components {
              */
             amount_cents: number;
             issue_receipt?: boolean;
-            /** @description `cash`, `bank_transfer`, `pos`, `check`, `other`. */
+            /** @description `cash`, `bank_transfer`, `pos`, `check`, `paypal`, `other`. */
             method: string;
             note?: string | null;
             /**
@@ -18908,7 +18908,7 @@ export interface components {
             installment_ids: string[];
             /** @description Emette subito la ricevuta (predefinito). */
             issue_receipt?: boolean;
-            /** @description `cash`, `bank_transfer`, `pos`, `check`, `credit`, `voucher` (quota pagata da terzi), `other`. */
+            /** @description `cash`, `bank_transfer`, `pos`, `check`, `paypal`, `credit`, `voucher` (quota pagata da terzi), `other`. */
             method: string;
             note?: string | null;
             /**
@@ -19066,7 +19066,7 @@ export interface components {
              */
             amount_cents: number;
             issue_receipt?: boolean;
-            /** @description Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `other`. */
+            /** @description Con `paid_on`: `cash`, `bank_transfer`, `pos`, `check`, `paypal`, `other`. */
             method?: string | null;
             note?: string | null;
             /**

@@ -49,6 +49,7 @@
 		{ value: 'bank_transfer', label: m.fee_method_bank_transfer() },
 		{ value: 'pos', label: m.fee_method_pos() },
 		{ value: 'check', label: m.fee_method_check() },
+		{ value: 'paypal', label: m.payment_method_paypal() },
 		{ value: 'other', label: m.fee_method_other() }
 	];
 	const methodName = (code: string | null | undefined) =>

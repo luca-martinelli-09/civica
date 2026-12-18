@@ -11,11 +11,13 @@ use laravel::db::{self, values};
 
 use crate::error::AppError;
 
-pub(crate) const MANUAL_METHODS: [&str; 7] = [
+pub(crate) const MANUAL_METHODS: [&str; 8] = [
     "cash",
     "bank_transfer",
     "pos",
     "check",
+    // un pagamento PayPal ricevuto fuori dal gestionale, registrato a mano
+    "paypal",
     "credit",
     "voucher",
     "other",

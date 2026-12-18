@@ -28,7 +28,7 @@ pub struct FeeInput {
     pub paid_on: laravel::time::civil::Date,
     /// Importo pagato; 0 = quota gratuita, solo il periodo.
     pub amount_cents: i64,
-    /// `cash`, `bank_transfer`, `pos`, `check`, `other`.
+    /// `cash`, `bank_transfer`, `pos`, `check`, `paypal`, `other`.
     pub method: String,
     /// Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente.
     pub payer_person_id: Option<Uuid>,
