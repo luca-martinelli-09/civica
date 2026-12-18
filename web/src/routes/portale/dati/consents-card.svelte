@@ -63,6 +63,13 @@
 				declaration: needsDeclaration && declaration
 			} satisfies Schemas['PortalConsentInput']
 		});
+	/** Un no senza un consenso prima (la casella non spuntata) è un rifiuto, non una revoca. */
+	const actLabel = (history: Schemas['ConsentAct'][], i: number) =>
+		history[i].granted
+			? m.consents_given()
+			: history.slice(0, i).some((a) => a.granted)
+				? m.consents_revoked()
+				: m.consents_refused();
 </script>
 
 <PageSection title={m.portal_data_consents()}>
@@ -132,9 +139,9 @@
 								/>
 							</summary>
 							<ul class="flex flex-col gap-1 text-xs text-muted-foreground">
-								{#each c.history as a (a.id)}
+								{#each c.history as a, i (a.id)}
 									<li>
-										{date(a.given_on)} · {a.granted ? m.consents_given() : m.consents_revoked()}
+										{date(a.given_on)} · {actLabel(c.history, i)}
 										· {a.given_by_name ?? m.consents_subject()}
 										· {m.notices_version({ version: a.version })}
 										{#if a.declaration}· {m.consents_declaration_short()}{/if}

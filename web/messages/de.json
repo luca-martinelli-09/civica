@@ -1158,6 +1158,7 @@
 	"consents_history": "Verlauf ({count})",
 	"consents_given": "Einwilligung",
 	"consents_revoked": "Widerruf",
+	"consents_refused": "Ablehnung",
 	"consents_subject": "Die betroffene Person",
 	"consents_declaration_short": "mit Erklärung",
 	"consents_by": "Wer sie erteilt",

@@ -1158,6 +1158,7 @@
 	"consents_history": "Storico ({count})",
 	"consents_given": "consenso",
 	"consents_revoked": "revoca",
+	"consents_refused": "rifiuto",
 	"consents_subject": "L'interessato",
 	"consents_declaration_short": "con dichiarazione",
 	"consents_by": "Chi lo dà",

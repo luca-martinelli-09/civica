@@ -1158,6 +1158,7 @@
 	"consents_history": "History ({count})",
 	"consents_given": "consent",
 	"consents_revoked": "withdrawal",
+	"consents_refused": "refusal",
 	"consents_subject": "The person",
 	"consents_declaration_short": "with declaration",
 	"consents_by": "Given by",

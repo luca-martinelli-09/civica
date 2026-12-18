@@ -34,6 +34,13 @@
 		paper_import: m.consents_channel_paper,
 		online: m.consents_channel_online
 	};
+	/** Un no senza un consenso prima (la casella non spuntata) è un rifiuto, non una revoca. */
+	const actLabel = (history: Schemas['ConsentAct'][], i: number) =>
+		history[i].granted
+			? m.consents_given()
+			: history.slice(0, i).some((a) => a.granted)
+				? m.consents_revoked()
+				: m.consents_refused();
 	type C = Schemas['PersonConsent'];
 	const columns: Column<C>[] = [
 		{ label: m.consents_col_notice(), cell: noticeCell, primary: true },
@@ -120,12 +127,12 @@
 {/snippet}
 {#snippet history(c: C)}
 	<ul class="flex flex-col gap-0.5 text-xs text-muted-foreground">
-		{#each c.history as a (a.id)}
+		{#each c.history as a, i (a.id)}
 			<li>
 				<span title={m.consents_recorded_at({ at: dateTime(a.recorded_at) })}
 					>{date(a.given_on)}</span
 				>
-				· {a.granted ? m.consents_given() : m.consents_revoked()}
+				· {actLabel(c.history, i)}
 				· {channels[a.channel]?.() ?? a.channel}
 				· {a.given_by_name ?? m.consents_subject()}
 				· {m.notices_version({ version: a.version })}
