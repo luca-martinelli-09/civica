@@ -38,7 +38,14 @@
 
 <div class="min-h-dvh bg-background">
 	<header class="border-b bg-card">
-		<div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
+		<div class="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+			{#if data.site.theme?.icon}
+				<img
+					src="/api/site/icon?v={data.site.theme.icon}"
+					alt=""
+					class="size-8 shrink-0 rounded-lg"
+				/>
+			{/if}
 			<span class="truncate font-[650]">{n.entity}</span>
 		</div>
 	</header>
