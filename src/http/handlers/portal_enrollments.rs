@@ -93,7 +93,7 @@ pub async fn store(
             },
             "online",
             Some(current.id),
-            None,
+            &Default::default(),
         )
         .await?;
     }

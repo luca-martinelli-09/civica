@@ -15,6 +15,7 @@
 	import type { FilterField } from '#lib/filters.js';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import { kindName } from '#lib/notices.js';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import KindsCard from './kinds-card.svelte';
 	import PublicPageDialog from './public-page-dialog.svelte';
 	import GlobeIcon from '@lucide/svelte/icons/globe';
@@ -48,13 +49,24 @@
 		resolve('/(app)/impostazioni/informative/[id]', { id: n.id });
 	const create = resolve('/(app)/impostazioni/informative/nuova');
 
+	let confirmation = $state<Confirmation | null>(null);
+	const publication = (n: Schemas['Notice'], accept: boolean) =>
+		api(`/notices/${n.id}/publication${accept ? '?accept_emails=true' : ''}`, { method: 'POST' });
+
+	// un testo con email che non sono dell'ente si pubblica solo dopo averle viste
 	async function publish(n: Schemas['Notice']) {
 		error = null;
 		try {
-			await api(`/notices/${n.id}/publication`, { method: 'POST' });
+			await publication(n, false);
 			await reload();
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
+			if (e instanceof ApiError && e.code === 'notice.foreign_email') {
+				confirmation = {
+					title: m.notices_foreign_email_title(),
+					detail: m.notices_foreign_email_detail({ emails: e.detail ?? '' }),
+					run: () => publication(n, true).then(reload)
+				};
+			} else error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
 
@@ -162,6 +174,9 @@
 		kind={pageKind}
 		name={kindName(data.kinds, pageKind)}
 		slug={pageOf(pageKind)?.slug ?? null}
+		position={pageOf(pageKind)?.position ?? 0}
 		onclose={() => (pageKind = null)}
 	/>
 {/if}
+
+<ConfirmDialog bind:confirmation />

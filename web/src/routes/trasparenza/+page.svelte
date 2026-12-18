@@ -12,8 +12,12 @@
 
 	/** Contributi pubblici incassati nell'anno e responsabile della tutela dei minori. */
 	let { data }: PageProps = $props();
-	const now = new Date().getFullYear();
-	const years = Array.from({ length: 6 }, (_, i) => now - i);
+	// gli anni dal primo con qualcosa da pubblicare; un anno scelto a mano resta nell'elenco
+	const years = $derived(
+		data.page.years.includes(data.page.year)
+			? data.page.years
+			: [data.page.year, ...data.page.years].sort((a, b) => b - a)
+	);
 	function pick(year: string) {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
 		goto(`${resolve('/trasparenza')}?anno=${year}`);

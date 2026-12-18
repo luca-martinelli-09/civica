@@ -696,7 +696,7 @@ async fn consent(
         given_by_person_id: None,
         declaration: false,
     };
-    record_act(person, &act, "online", Some(account), None).await
+    record_act(person, &act, "online", Some(account), &Default::default()).await
 }
 
 /// Cancella i dati di chi non ha mai aperto il link (lavoro periodico).

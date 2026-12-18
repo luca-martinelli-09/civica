@@ -280,6 +280,7 @@ const ENTITIES: &[Entity] = &[
                 "{c}.person_id = {t}.id",
             ),
             many("cards", "Tessere", "cards", "{c}.person_id = {t}.id"),
+            many("consents", "Consensi", "consents", "{c}.person_id = {t}.id"),
             many(
                 "enrollments",
                 "Iscrizioni",

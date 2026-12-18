@@ -654,7 +654,12 @@
 					<DocumentsCard personId={p.id} documents={sec.documents} />
 					<IssuedCard personId={p.id} issued={sec.issued} />
 				</div>
-				<ConsentsCard personId={p.id} consents={sec.consents} kinds={sec.kinds} />
+				<ConsentsCard
+					personId={p.id}
+					consents={sec.consents}
+					kinds={sec.kinds}
+					documents={sec.documents}
+				/>
 			{/if}
 		{:else if tab === 'famiglia'}
 			{@const sec = sections.famiglia}

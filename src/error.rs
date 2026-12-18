@@ -411,6 +411,10 @@ pub enum AppError {
     NoticePageInvalid,
     #[error("questo indirizzo è già usato da un'altra informativa")]
     NoticePageSlugTaken,
+    #[error("il testo da sostituire non compare una volta sola: {0}")]
+    NoticeReplacementInvalid(String),
+    #[error("il testo ha email che non sono dell'ente: {0}")]
+    NoticeForeignEmail(String),
     #[error("tipo di consenso non valido")]
     ConsentKindInvalid,
     #[error("esiste già un tipo di consenso con questo codice")]
@@ -427,8 +431,12 @@ pub enum AppError {
     ConsentNotRevocable,
     #[error("il giorno della firma non può essere futuro")]
     ConsentFutureDate,
-    #[error("canale del consenso non valido: `desk` o `paper`")]
+    #[error(
+        "canale del consenso non valido: `desk`, `paper`, `online_external`, `email` o `import`"
+    )]
     ConsentChannelInvalid,
+    #[error("il documento del modulo firmato non è della persona")]
+    ConsentDocumentInvalid,
     #[error("i dati di questa persona li cambia la segreteria o chi può iscriverla")]
     PortalNotEditable,
     #[error("la persona è già iscritta a questa offerta")]
@@ -499,6 +507,8 @@ impl AppError {
     pub fn detail(&self) -> Option<String> {
         match self {
             Self::TemplateInvalid(d)
+            | Self::NoticeReplacementInvalid(d)
+            | Self::NoticeForeignEmail(d)
             | Self::TemplateValuesInvalid(d)
             | Self::CheckBlocked(d)
             | Self::ConfigInvalid(d)
@@ -753,6 +763,8 @@ impl AppError {
             Self::NoticeVersionTaken => "notice.version_taken",
             Self::NoticePageInvalid => "notice_page.invalid",
             Self::NoticePageSlugTaken => "notice_page.slug_taken",
+            Self::NoticeReplacementInvalid(_) => "notice.replacement_invalid",
+            Self::NoticeForeignEmail(_) => "notice.foreign_email",
             Self::ConsentKindInvalid => "consent_kind.invalid",
             Self::ConsentKindCodeTaken => "consent_kind.code_taken",
             Self::NoticePublished => "notice.published",
@@ -762,6 +774,7 @@ impl AppError {
             Self::ConsentNotRevocable => "consent.not_revocable",
             Self::ConsentFutureDate => "consent.future_date",
             Self::ConsentChannelInvalid => "consent.invalid_channel",
+            Self::ConsentDocumentInvalid => "consent.invalid_document",
             Self::PortalNotEditable => "portal.not_editable",
             Self::CheckInvalid => "check.invalid",
             Self::CheckBlocked(_) => "check.blocked",
@@ -931,6 +944,7 @@ impl AppError {
             | Self::AlreadyInGroup
             | Self::NoticeVersionTaken
             | Self::NoticePageSlugTaken
+            | Self::NoticeForeignEmail(_)
             | Self::ConsentKindCodeTaken
             | Self::NoticePublished
             | Self::PriceInUse
@@ -987,7 +1001,9 @@ impl AppError {
             | Self::ConsentNotRevocable
             | Self::ConsentFutureDate
             | Self::NoticePageInvalid
+            | Self::NoticeReplacementInvalid(_)
             | Self::ConsentChannelInvalid
+            | Self::ConsentDocumentInvalid
             | Self::BookingGuardianRequired
             | Self::BookingDeclarationRequired
             | Self::BookingConsentRequired(_)

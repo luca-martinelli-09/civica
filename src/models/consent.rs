@@ -20,7 +20,9 @@ pub struct Consent {
     #[default]
     pub recorded_at: Timestamp,
     pub given_by_account_id: Option<Uuid>,
-    /// `online`, `desk`, `paper` (modulo firmato), `paper_import`.
+    /// `online` (dal portale, con il proprio account), `desk`, `paper` (modulo firmato),
+    /// `paper_import`, `online_external` (un modulo web fuori dal portale), `email`, `import` (da un
+    /// altro gestionale).
     pub channel: String,
     pub ip: Option<String>,
     pub user_agent: Option<String>,
@@ -31,6 +33,9 @@ pub struct Consent {
     /// Il giorno della firma; `recorded_at` è l'ora dell'inserimento.
     #[default]
     pub given_on: Date,
+    /// Il modulo firmato, fra i documenti della persona.
+    pub document_id: Option<Uuid>,
+    pub note: Option<String>,
 }
 
 pub struct ConsentPolicy;

@@ -74,6 +74,8 @@
 						? []
 						: '';
 	}
+	/** Il valore fisso di un campo data che vale il giorno dell'invio. */
+	const TODAY = '@today';
 	/** Il valore fisso come lo legge e lo scrive `CustomFieldInputs`. */
 	const fixedForm = (item: Item & { type: 'custom' }) => ({
 		get [item.key]() {
@@ -274,14 +276,28 @@
 									{#if item.type === 'custom' && hidden(item) && definitionOf(item)}
 										{@const definition = definitionOf(item)!}
 										<div class="flex flex-col gap-2">
-											<CustomFieldInputs
-												fields={[{ ...definition, required: false }]}
-												lists={definition.option_list_id
-													? [{ id: definition.option_list_id, items: definition.options }]
-													: []}
-												form={fixedForm(item)}
-												prefix="fixed-{step.id}"
-											/>
+											{#if definition.type === 'date'}
+												<Field.Field orientation="horizontal">
+													<Switch
+														id="today-{step.id}-{item.key}"
+														checked={item.value === TODAY}
+														onCheckedChange={(on) => (item.value = on ? TODAY : '')}
+													/>
+													<Field.FieldLabel for="today-{step.id}-{item.key}" class="font-normal">
+														{m.family_signup_item_today()}
+													</Field.FieldLabel>
+												</Field.Field>
+											{/if}
+											{#if item.value !== TODAY}
+												<CustomFieldInputs
+													fields={[{ ...definition, required: false }]}
+													lists={definition.option_list_id
+														? [{ id: definition.option_list_id, items: definition.options }]
+														: []}
+													form={fixedForm(item)}
+													prefix="fixed-{step.id}"
+												/>
+											{/if}
 											<p class="text-sm text-muted-foreground">
 												{m.family_signup_item_fixed_hint()}
 											</p>

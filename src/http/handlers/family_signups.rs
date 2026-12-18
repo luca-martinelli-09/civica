@@ -139,7 +139,7 @@ pub(crate) fn open(tenant: &Tenant) -> Result<(), AppError> {
 async fn visible(tenant: &Tenant) -> Result<(SignupFlow, Catalog, Vec<(String, Value)>), AppError> {
     let catalog = Catalog::load(&tenant.default_locale).await?;
     let (flow, _) = current(tenant.id, &tenant.default_locale, &catalog).await?;
-    let fixed = fixed(&flow);
+    let fixed = fixed(&flow, crate::tenancy::today().await?);
     Ok((public(flow, &catalog), catalog, fixed))
 }
 

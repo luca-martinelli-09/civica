@@ -199,7 +199,14 @@ pub(crate) async fn record(
             given_by_person_id: Some(guardian),
             declaration,
         };
-        record_act(c.person_id, &act, "online", Some(account), None).await?;
+        record_act(
+            c.person_id,
+            &act,
+            "online",
+            Some(account),
+            &Default::default(),
+        )
+        .await?;
     }
     remind(&b, &signing.waiting).await
 }

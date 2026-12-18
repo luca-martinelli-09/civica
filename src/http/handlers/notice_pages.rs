@@ -29,6 +29,9 @@ pub struct NoticePageInput {
     /// Lettere minuscole, cifre e trattini, fino a 80 caratteri; `null` toglie l'informativa dalle
     /// pagine pubbliche.
     pub slug: Option<String>,
+    /// L'ordine nella pagina trasparenza, dal più piccolo (a pari posizione per titolo); assente =
+    /// resta quella che c'è.
+    pub position: Option<i32>,
 }
 
 /// L'indirizzo è fatto di parole minuscole senza accenti separate da un trattino.
@@ -65,7 +68,7 @@ pub async fn update(
     {
         return Err(AppError::NoticePageInvalid.into());
     }
-    data::set(p.legal_entity_id, &p.kind, slug)
+    data::set(p.legal_entity_id, &p.kind, slug, p.position)
         .await
         .map_err(|e| match laravel::db::is_unique_violation(&e) {
             true => AppError::NoticePageSlugTaken,

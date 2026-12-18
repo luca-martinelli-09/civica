@@ -32,6 +32,9 @@ pub struct TransparencyEntity {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Transparency {
     pub year: i32,
+    /// Gli anni da scegliere, dal più recente: dal primo con una carica o un contributo pubblicato
+    /// a oggi.
+    pub years: Vec<i32>,
     pub entities: Vec<TransparencyEntity>,
 }
 
@@ -39,7 +42,7 @@ pub struct Transparency {
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct TransparencyQuery {
-    /// Predefinito l'anno scorso, quello da pubblicare entro giugno.
+    /// Predefinito l'anno in corso.
     #[param(nullable)]
     pub year: Option<i32>,
 }
@@ -54,9 +57,13 @@ pub async fn show(
     Query(q): Query<TransparencyQuery>,
 ) -> laravel::Result<Json<Transparency>> {
     use chrono::Datelike;
-    let year = q
-        .year
-        .unwrap_or_else(|| crate::tenancy::today_offline().year() - 1);
+    let now = crate::tenancy::today_offline().year();
+    let first = crate::actions::data::public_transparency::first_year()
+        .await?
+        .unwrap_or(now)
+        .min(now);
+    let years: Vec<i32> = (first..=now).rev().collect();
+    let year = q.year.unwrap_or(now);
     let entities = LegalEntity::query()
         .order_by(LegalEntity::name)
         .get()
@@ -87,6 +94,7 @@ pub async fn show(
     }
     Ok(Json(Transparency {
         year,
+        years,
         entities: out,
     }))
 }

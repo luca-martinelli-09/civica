@@ -12,13 +12,22 @@
 		kind,
 		name,
 		slug,
+		position,
 		onclose
-	}: { entity: string; kind: string; name: string; slug: string | null; onclose: () => void } =
-		$props();
+	}: {
+		entity: string;
+		kind: string;
+		name: string;
+		slug: string | null;
+		position: number;
+		onclose: () => void;
+	} = $props();
 
 	let open = $state(true);
 	// svelte-ignore state_referenced_locally
 	let value = $state(slug ?? toSlug(name));
+	// svelte-ignore state_referenced_locally
+	let order = $state(position);
 	$effect(() => {
 		if (!open) onclose();
 	});
@@ -29,7 +38,8 @@
 			body: {
 				legal_entity_id: entity,
 				kind,
-				slug: value.trim() || null
+				slug: value.trim() || null,
+				position: order
 			} satisfies Schemas['NoticePageInput']
 		});
 </script>
@@ -40,6 +50,11 @@
 			<Field.FieldLabel for="notice-slug">{m.notices_public_slug()}</Field.FieldLabel>
 			<Input id="notice-slug" bind:value pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength={80} />
 			<Field.FieldDescription>{m.notices_public_slug_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="notice-position">{m.notices_public_position()}</Field.FieldLabel>
+			<Input id="notice-position" type="number" step="1" bind:value={order} class="w-28" />
+			<Field.FieldDescription>{m.notices_public_position_hint()}</Field.FieldDescription>
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>

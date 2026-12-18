@@ -12,6 +12,8 @@ pub struct NoticePage {
     pub legal_entity_id: Uuid,
     pub kind: String,
     pub slug: String,
+    /// L'ordine nella pagina trasparenza (a pari posizione per titolo).
+    pub position: i32,
 }
 
 /// Un'informativa pubblica elencata nella pagina trasparenza.
@@ -38,22 +40,32 @@ pub struct PublicNoticeVersion {
 }
 
 pub async fn all() -> laravel::Result<Vec<NoticePage>> {
-    crate::sql::query("select legal_entity_id, kind, slug from notice_page order by slug")
-        .all()
-        .await
+    crate::sql::query(
+        "select legal_entity_id, kind, slug, position from notice_page order by position, slug",
+    )
+    .all()
+    .await
 }
 
-/// Imposta l'indirizzo, o lo toglie con `None`.
-pub async fn set(entity: Uuid, kind: &str, slug: Option<&str>) -> laravel::Result<()> {
+/// Imposta l'indirizzo e la posizione, o li toglie con `None`; senza posizione resta quella che
+/// c'è (0 per uno nuovo).
+pub async fn set(
+    entity: Uuid,
+    kind: &str,
+    slug: Option<&str>,
+    position: Option<i32>,
+) -> laravel::Result<()> {
     // SQL: inserimento o aggiornamento sulla chiave (entità, tipo)
     let q = match slug {
         Some(slug) => crate::sql::query(
-            "insert into notice_page (legal_entity_id, kind, slug) values ($1, $2, $3)
-             on conflict (tenant_id, legal_entity_id, kind) do update set slug = excluded.slug",
+            "insert into notice_page (legal_entity_id, kind, slug, position) values ($1, $2, $3, coalesce($4, 0))
+             on conflict (tenant_id, legal_entity_id, kind)
+             do update set slug = excluded.slug, position = coalesce($4, notice_page.position)",
         )
         .bind(entity)
         .bind(kind)
-        .bind(slug),
+        .bind(slug)
+        .bind(position),
         None => {
             crate::sql::query("delete from notice_page where legal_entity_id = $1 and kind = $2")
                 .bind(entity)
@@ -68,11 +80,13 @@ pub async fn set(entity: Uuid, kind: &str, slug: Option<&str>) -> laravel::Resul
 pub async fn links(entity: Uuid, locale: &str) -> laravel::Result<Vec<PublicNoticeLink>> {
     // SQL: `distinct on` per la versione in vigore di ogni indirizzo, nella lingua data se c'è
     crate::sql::query(
-        "select distinct on (p.slug) p.slug, n.title
-         from notice_page p
-         join notice n on n.tenant_id = p.tenant_id and n.legal_entity_id = p.legal_entity_id and n.kind = p.kind
-         where p.legal_entity_id = $1 and n.published_at is not null and n.retired_at is null
-         order by p.slug, (n.locale = $2) desc, n.locale",
+        "select slug, title from (
+             select distinct on (p.slug) p.slug, n.title, p.position
+             from notice_page p
+             join notice n on n.tenant_id = p.tenant_id and n.legal_entity_id = p.legal_entity_id and n.kind = p.kind
+             where p.legal_entity_id = $1 and n.published_at is not null and n.retired_at is null
+             order by p.slug, (n.locale = $2) desc, n.locale) x
+         order by position, title",
     )
     .bind(entity)
     .bind(locale)

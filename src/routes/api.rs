@@ -59,15 +59,15 @@ use crate::http::handlers::{
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
     membership_statuses, membership_types, memberships, merge_reversals, merges,
     movement_classifications, movement_edits, movement_impacts, movements, my_locale,
-    national_holidays, not_duplicates, notes, notice_pages, notice_publications, notices,
-    notification_attachments, notification_preferences, notifications, oauth, oauth_authorizations,
-    oauth_connections, oauth_grants, occurrence_pages, occurrence_records, occurrence_recoveries,
-    occurrences, offer_addons, offer_dunning_policies, offer_enrollment_bulk, offer_enrollments,
-    offer_loan_kits, offer_occurrence_generations, offer_occurrences, offer_options,
-    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
-    offer_teachers, offer_type_requirements, offer_types, offers, office_endings,
-    office_role_grants, offices, online_payments, open_cash, operator_actions,
-    operator_invitation_acceptances, operator_invitations, operator_statuses,
+    national_holidays, not_duplicates, notes, notice_drafts, notice_pages, notice_publications,
+    notices, notification_attachments, notification_preferences, notifications, oauth,
+    oauth_authorizations, oauth_connections, oauth_grants, occurrence_pages, occurrence_records,
+    occurrence_recoveries, occurrences, offer_addons, offer_dunning_policies,
+    offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrence_generations,
+    offer_occurrences, offer_options, offer_pass_rules, offer_prices, offer_requirements,
+    offer_rule_previews, offer_schedules, offer_teachers, offer_type_requirements, offer_types,
+    offers, office_endings, office_role_grants, offices, online_payments, open_cash,
+    operator_actions, operator_invitation_acceptances, operator_invitations, operator_statuses,
     operator_two_factor_resets, option_lists, organization_charges, organization_contact_points,
     organization_duplicates, organization_estimates, organization_invoices, organization_payments,
     organization_photos, organization_relation_endings, organization_relations,
@@ -77,16 +77,17 @@ use crate::http::handlers::{
     payment_methods, payment_receipts, payment_refunds, payment_voids, payments, payout_batch_xmls,
     payout_batches, paypal_accounts, paypal_returns, pending_loan_kits, person_access,
     person_anonymizations, person_archives, person_cards, person_charges, person_checks,
-    person_condition_checks, person_conditions, person_consents, person_contact_points,
-    person_credit, person_custom_values, person_data_exports, person_documents, person_enrollments,
-    person_expense_claims, person_exports, person_imports, person_issued_document_previews,
-    person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
-    person_photos, person_register, person_relation_endings, person_relations,
-    person_relationship_customs, person_relationship_endings, person_relationships,
-    person_restorations, person_standing_groups, person_summaries, person_tags, person_tax_summary,
-    person_tax_summary_documents, persons, places, platform_operators, platform_other_sessions,
-    platform_passkey_challenges, platform_passkey_login_challenges, platform_passkey_logins,
-    platform_passkeys, platform_profile, platform_profile_passwords, platform_profile_sessions,
+    person_condition_checks, person_conditions, person_consent_batches, person_consents,
+    person_contact_points, person_credit, person_custom_values, person_data_exports,
+    person_documents, person_enrollments, person_expense_claims, person_exports, person_imports,
+    person_issued_document_previews, person_issued_documents, person_labels, person_passes,
+    person_payee_accounts, person_payments, person_photos, person_register,
+    person_relation_endings, person_relations, person_relationship_customs,
+    person_relationship_endings, person_relationships, person_restorations, person_standing_groups,
+    person_summaries, person_tags, person_tax_summary, person_tax_summary_documents, persons,
+    places, platform_operators, platform_other_sessions, platform_passkey_challenges,
+    platform_passkey_login_challenges, platform_passkey_logins, platform_passkeys,
+    platform_profile, platform_profile_passwords, platform_profile_sessions,
     platform_recovery_codes, platform_sessions, platform_tenant_archives, platform_tenant_exports,
     platform_tenant_restorations, platform_tenant_statuses, platform_tenants,
     platform_two_factor_confirmations, platform_two_factor_setups,
@@ -654,10 +655,12 @@ fn routes_2() -> Api {
         .routes(routes!(consent_kinds::index, consent_kinds::store))
         .routes(routes!(consent_kinds::update, consent_kinds::destroy))
         .routes(routes!(notices::index, notices::store))
-        .routes(routes!(notices::update, notices::destroy))
+        .routes(routes!(notices::update, notices::destroy, notices::amend))
+        .routes(routes!(notice_drafts::store))
         .routes(routes!(notice_publications::store))
         .routes(routes!(notice_pages::index, notice_pages::update))
         .routes(routes!(person_consents::index, person_consents::store))
+        .routes(routes!(person_consent_batches::store))
         .routes(routes!(issued_document_signatures::store))
         .routes(routes!(offer_enrollment_bulk::store))
         .routes(routes!(enrollment_acceptances::store))

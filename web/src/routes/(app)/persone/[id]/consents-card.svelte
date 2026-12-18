@@ -10,15 +10,23 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { kindName } from '#lib/notices.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
+	import DocumentFile from '#lib/components/person/document-file.svelte';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { date, dateTime, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		personId,
 		consents,
-		kinds
-	}: { personId: string; consents: Schemas['PersonConsent'][]; kinds: Schemas['ConsentKind'][] } =
-		$props();
+		kinds,
+		documents = []
+	}: {
+		personId: string;
+		consents: Schemas['PersonConsent'][];
+		kinds: Schemas['ConsentKind'][];
+		/** I documenti della persona, fra cui il modulo firmato. */
+		documents?: Schemas['PersonDocument'][];
+	} = $props();
 
 	const statuses: Record<string, () => string> = {
 		missing: m.consent_status_missing,
@@ -32,8 +40,13 @@
 		desk: m.consents_channel_desk,
 		paper: m.consents_channel_paper,
 		paper_import: m.consents_channel_paper,
-		online: m.consents_channel_online
+		online: m.consents_channel_online,
+		online_external: m.consents_channel_online_external,
+		email: m.consents_channel_email,
+		import: m.consents_channel_import
 	};
+	/** I canali di chi registra dal gestionale: `online` è di chi agisce dal portale. */
+	const deskChannels = ['desk', 'paper', 'online_external', 'email', 'import'];
 	/** Un no senza un consenso prima (la casella non spuntata) è un rifiuto, non una revoca. */
 	const actLabel = (history: Schemas['ConsentAct'][], i: number) =>
 		history[i].granted
@@ -60,7 +73,9 @@
 		granted: 'true',
 		declaration: false,
 		given_on: today(),
-		channel: 'desk'
+		channel: 'desk',
+		document: '',
+		note: ''
 	});
 	// prima di un consenso il no è un rifiuto (casella non spuntata), dopo è una revoca
 	const neverGranted = $derived(!current?.history.some((a) => a.granted));
@@ -80,7 +95,9 @@
 			granted: c.status === 'granted' ? 'false' : 'true',
 			declaration: false,
 			given_on: today(),
-			channel: 'desk'
+			channel: 'desk',
+			document: '',
+			note: ''
 		};
 		open = true;
 	}
@@ -94,7 +111,9 @@
 				given_by_person_id: form.by || null,
 				declaration: needsDeclaration && form.declaration,
 				given_on: form.given_on || null,
-				channel: form.channel
+				channel: form.channel,
+				document_id: form.document || null,
+				note: form.note.trim() || null
 			} satisfies Schemas['PersonConsentInput']
 		});
 </script>
@@ -137,6 +156,16 @@
 				· {a.given_by_name ?? m.consents_subject()}
 				· {m.notices_version({ version: a.version })}
 				{#if a.declaration}· {m.consents_declaration_short()}{/if}
+				{#if a.note}· {a.note}{/if}
+				{#if a.document_id}
+					<span class="inline-flex align-middle">
+						<DocumentFile
+							fileName={a.document_file_name}
+							path="/documents/{a.document_id}/file"
+							canUpload={false}
+						/>
+					</span>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -187,16 +216,36 @@
 			<Field.FieldLabel for="consent-channel">{m.consents_channel()}</Field.FieldLabel>
 			<Choice
 				id="consent-channel"
-				items={[
-					{ value: 'desk', label: m.consents_channel_desk() },
-					{ value: 'paper', label: m.consents_channel_paper() }
-				]}
+				items={deskChannels.map((c) => ({ value: c, label: channels[c]() }))}
 				bind:value={form.channel}
 			/>
 		</Field.Field>
+		{#if documents.length > 0}
+			<Field.Field>
+				<Field.FieldLabel for="consent-document">{m.consents_document()}</Field.FieldLabel>
+				<Choice
+					id="consent-document"
+					items={[
+						{ value: '', label: m.consents_no_document() },
+						...documents.map((d) => ({
+							value: d.id,
+							label: [d.type_name, d.file_name, d.issued_on && date(d.issued_on)]
+								.filter(Boolean)
+								.join(' · ')
+						}))
+					]}
+					bind:value={form.document}
+				/>
+				<Field.FieldDescription>{m.consents_document_hint()}</Field.FieldDescription>
+			</Field.Field>
+		{/if}
 		<Field.Field>
 			<Field.FieldLabel for="consent-given-on">{m.consents_given_on()}</Field.FieldLabel>
 			<DatePicker id="consent-given-on" bind:value={form.given_on} max={today()} required />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="consent-note">{m.consents_note()}</Field.FieldLabel>
+			<Textarea id="consent-note" bind:value={form.note} rows={2} />
 		</Field.Field>
 		{#if needsDeclaration}
 			<Field.Field orientation="horizontal">

@@ -235,6 +235,14 @@ che si conosce: POST /memberships/{membership}/periods/{period}/charge.
 - Socio esente dalla quota di un periodo: PUT /memberships/{membership}/periods/{period}/exemption \
 con reason e ref; in query_data membershipPeriods ha feeStatus (paid, due, exempt).
 - Rinnovare più soci lo stesso giorno: POST /memberships/renewal; salta chi è già coperto.
+- Consensi da un modulo firmato: POST /persons/{person}/consents/batch con given_on, channel \
+(paper, online_external, email, import, desk), document_id facoltativo e consents [{notice_id, \
+granted}], tutti o nessuno; una casella vuota è granted false (stato denied). In query_data \
+consents ha l'ultimo atto di ogni persona, entità e tipo: consents?$filter=kind eq 'images' and \
+status eq 'denied'.
+- Correggere un'informativa pubblicata: POST /notices/{notice}/draft (copia in bozza con la \
+versione successiva), PATCH /notices/{notice} con replacements [{old, new}], poi \
+POST /notices/{notice}/publication.
 - Campi aggiuntivi di un socio (gruppi con entity membership): PUT /memberships/{membership}/custom \
 con values; null toglie un valore. In query_data sono custom/<chiave> di memberships.
 - La stessa modifica su molti record: POST /bulk-changes con entity, action, values e ids oppure \

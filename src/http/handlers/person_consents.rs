@@ -10,7 +10,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::consent_kinds::all;
-use crate::actions::consents::{ConsentInput, age_of, decides, record_act};
+use crate::actions::consents::{ActSource, ConsentInput, age_of, decides, record_act};
 use crate::actions::data::person_consents::{self as data, ConsentAct, CurrentNotice};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -168,6 +168,10 @@ pub(crate) async fn consents_of(id: Uuid, locale: &str) -> Result<Vec<PersonCons
     Ok(out)
 }
 
+/// I canali di chi registra un atto dal gestionale; `online` resta a chi agisce dal portale con il
+/// proprio account.
+pub(crate) const DESK_CHANNELS: [&str; 5] = ["desk", "paper", "online_external", "email", "import"];
+
 #[laravel::input]
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
@@ -183,27 +187,39 @@ pub struct PersonConsentInput {
     /// Il giorno della firma, anche prima della pubblicazione dell'informativa; assente = oggi.
     #[schema(value_type = Option<NaiveDate>)]
     pub given_on: Option<laravel::time::civil::Date>,
-    /// `desk` (predefinito, allo sportello) o `paper` (modulo cartaceo firmato).
+    /// `desk` (predefinito, allo sportello), `paper` (modulo cartaceo firmato), `online_external`
+    /// (un modulo web fuori dal portale), `email` o `import` (da un altro gestionale).
     pub channel: Option<String>,
+    /// Il modulo firmato, fra i documenti della persona (`GET /persons/{person}/documents`).
+    pub document_id: Option<Uuid>,
+    pub note: Option<String>,
 }
 
-/// Registra un consenso o una revoca allo sportello o da un modulo firmato. Finché la persona non
-/// ha l'età per decidere da sé lo dà un tutore che può firmare; con la regola
-/// `one_with_declaration` e più tutori serve la dichiarazione. Lo storico è ordinato per
-/// `given_on`; `recorded_at` resta l'ora dell'inserimento. Permesso `person.write`.
+/// Il canale, predefinito `desk`, fra quelli del gestionale.
+pub(crate) fn desk_channel(channel: Option<&str>) -> Result<&str, AppError> {
+    let channel = channel.unwrap_or("desk");
+    if DESK_CHANNELS.contains(&channel) {
+        Ok(channel)
+    } else {
+        Err(AppError::ConsentChannelInvalid)
+    }
+}
+
+/// Registra un consenso o una revoca allo sportello, da un modulo firmato, da un modulo web
+/// esterno, da un'email o da un altro gestionale. Finché la persona non ha l'età per decidere da
+/// sé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la
+/// dichiarazione. Lo storico è ordinato per `given_on`; `recorded_at` resta l'ora
+/// dell'inserimento. Permesso `person.write`.
 #[utoipa::path(post, path = "/persons/{person}/consents", tag = "persons", request_body = PersonConsentInput,
     params(("person" = Uuid, Path)), security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody,
-        description = "`consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `enrollment.signature_not_allowed`, `notice.not_published`")))]
+        description = "`consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `consent.invalid_document`, `enrollment.signature_not_allowed`, `notice.not_published`")))]
 pub async fn store(
     current: CurrentAccount,
     person: Person,
     Valid(c): Valid<PersonConsentInput>,
 ) -> laravel::Result<NoContent> {
-    let channel = c.channel.as_deref().unwrap_or("desk");
-    if !matches!(channel, "desk" | "paper") {
-        return Err(AppError::ConsentChannelInvalid.into());
-    }
+    let channel = desk_channel(c.channel.as_deref())?;
     current.authorize(ConsentPolicy::create, ()).await?;
     let act = ConsentInput {
         notice_id: c.notice_id,
@@ -211,8 +227,12 @@ pub async fn store(
         given_by_person_id: c.given_by_person_id,
         declaration: c.declaration,
     };
-    let given_on = c.given_on.map(crate::support::time::to_naive);
-    record_act(person.id, &act, channel, None, given_on).await?;
+    let source = ActSource {
+        given_on: c.given_on.map(crate::support::time::to_naive),
+        document_id: c.document_id,
+        note: c.note,
+    };
+    record_act(person.id, &act, channel, None, &source).await?;
     Ok(NoContent)
 }
 
@@ -234,6 +254,9 @@ mod tests {
             declaration: false,
             channel: "desk".into(),
             given_on: Utc::now().date_naive(),
+            document_id: None,
+            document_file_name: None,
+            note: None,
             recorded_at: Utc::now(),
         }
     }

@@ -59,6 +59,13 @@ pub async fn store(
         given_by_person_id: (p.relation == "ward").then_some(current.person_id),
         declaration: c.declaration,
     };
-    record_act(person, &input, "online", Some(current.id), None).await?;
+    record_act(
+        person,
+        &input,
+        "online",
+        Some(current.id),
+        &Default::default(),
+    )
+    .await?;
     Ok(NoContent)
 }

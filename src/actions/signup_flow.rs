@@ -8,7 +8,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::actions::consent_kinds::ConsentKind;
-use crate::actions::custom_fields::{FieldDef, PortalAccess, PrivacyClass, check_value};
+use crate::actions::custom_fields::{FieldDef, FieldType, PortalAccess, PrivacyClass, check_value};
 use crate::actions::data::family_signups as data;
 use crate::error::AppError;
 use crate::i18n::t;
@@ -49,7 +49,7 @@ pub enum SignupItem {
         #[serde(default)]
         required: bool,
         /// Valore fisso: il campo non si mostra e chi si registra lo riceve sempre così (es. il
-        /// canale della domanda «online»).
+        /// canale della domanda «online»). In un campo data `"@today"` è il giorno dell'invio.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Value>,
     },
@@ -306,12 +306,21 @@ pub async fn current_of(
     Ok((filtered(flow, alive), true))
 }
 
-/// I campi con un valore fisso, che chi si registra non vede e riceve così.
-pub fn fixed(flow: &SignupFlow) -> Vec<(String, Value)> {
+/// Il valore fisso di un campo data che vale il giorno dell'invio.
+pub const TODAY: &str = "@today";
+
+/// I campi con un valore fisso, che chi si registra non vede e riceve così; `"@today"` diventa
+/// `today`, il giorno dell'invio.
+pub fn fixed(flow: &SignupFlow, today: chrono::NaiveDate) -> Vec<(String, Value)> {
     flow.steps
         .iter()
         .flat_map(|s| &s.items)
         .filter_map(|item| match item {
+            SignupItem::Custom {
+                key,
+                value: Some(v),
+                ..
+            } if v.as_str() == Some(TODAY) => Some((key.clone(), Value::String(today.to_string()))),
             SignupItem::Custom {
                 key,
                 value: Some(v),
@@ -463,11 +472,16 @@ fn check_step(
                     value: None,
                 }),
                 v => match catalog.field(&key) {
-                    Some(f) if check_value(f, &v, &catalog.lists) => Ok(SignupItem::Custom {
-                        key,
-                        required: false,
-                        value: Some(v),
-                    }),
+                    Some(f)
+                        if check_value(f, &v, &catalog.lists)
+                            || (f.field_type == FieldType::Date && v.as_str() == Some(TODAY)) =>
+                    {
+                        Ok(SignupItem::Custom {
+                            key,
+                            required: false,
+                            value: Some(v),
+                        })
+                    }
                     _ => Err(invalid(format!("valore fisso di «{key}» non valido"))),
                 },
             },

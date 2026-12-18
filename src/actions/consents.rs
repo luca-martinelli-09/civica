@@ -222,21 +222,42 @@ pub struct ConsentInput {
     pub declaration: bool,
 }
 
+/// Da dove viene un atto registrato allo sportello: il giorno della firma, il modulo firmato fra i
+/// documenti della persona e una nota. Vuoto per gli atti dati online, oggi.
+#[derive(Default)]
+pub(crate) struct ActSource {
+    pub given_on: Option<NaiveDate>,
+    pub document_id: Option<Uuid>,
+    pub note: Option<String>,
+}
+
 /// Registra l'atto di consenso o di revoca con le sue regole: allo sportello o dal portale.
-/// `given_on` è il giorno della firma di un modulo (assente = oggi): può venire prima della
-/// pubblicazione dell'informativa, non dopo oggi.
+/// Il giorno della firma (assente = oggi) può venire prima della pubblicazione dell'informativa,
+/// non dopo oggi; il documento dev'essere della persona.
 pub(crate) async fn record_act(
     id: Uuid,
     c: &ConsentInput,
     channel: &str,
     account: Option<Uuid>,
-    given_on: Option<NaiveDate>,
+    source: &ActSource,
 ) -> Result<(), AppError> {
     let today = crate::tenancy::today().await?;
-    let given_on = given_on.unwrap_or(today);
+    let given_on = source.given_on.unwrap_or(today);
     if given_on > today {
         return Err(AppError::ConsentFutureDate);
     }
+    if let Some(d) = source.document_id
+        && models::PersonDocument::find(d)
+            .await?
+            .is_none_or(|d| d.person_id != id)
+    {
+        return Err(AppError::ConsentDocumentInvalid);
+    }
+    let note = source
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty());
     let notice = models::Notice::find(c.notice_id)
         .await?
         .ok_or(AppError::NotFound)?;
@@ -268,6 +289,8 @@ pub(crate) async fn record_act(
         channel,
         given_by_account_id: account,
         given_on: crate::support::time::from_naive(given_on),
+        document_id: source.document_id,
+        note,
     })
     .await?;
     Ok(())

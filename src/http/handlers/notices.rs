@@ -129,3 +129,58 @@ pub async fn destroy(
     notice.delete().await?;
     Ok(NoContent)
 }
+
+#[laravel::input]
+#[derive(utoipa::ToSchema)]
+pub struct NoticeReplacement {
+    /// Il testo da cambiare, com'è nell'HTML dell'informativa: deve comparire una volta sola.
+    pub old: String,
+    pub new: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct NoticePatchInput {
+    /// Sostituzioni nel testo, applicate in ordine.
+    #[serde(default)]
+    pub replacements: Vec<NoticeReplacement>,
+    pub title: Option<String>,
+}
+
+/// Correzioni puntuali di una bozza, senza rimandare tutto il testo: le sostituzioni (testo
+/// vecchio → nuovo) e il titolo. Per una pubblicata, prima `POST /notices/{notice}/draft`.
+/// Permesso `structure.manage`.
+#[utoipa::path(patch, path = "/notices/{notice}", tag = "persons", request_body = NoticePatchInput,
+    params(("notice" = Uuid, Path)), security(("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody,
+        description = "`notice.replacement_invalid` (il dettaglio è il testo che non compare una volta sola), `notice.invalid`"),
+              (status = 409, body = ErrorBody, description = "`notice.published`")))]
+pub async fn amend(
+    current: CurrentAccount,
+    mut notice: models::Notice,
+    Valid(p): Valid<NoticePatchInput>,
+) -> laravel::Result<NoContent> {
+    current.authorize(NoticePolicy::update, &notice).await?;
+    if notice.published_at.is_some() {
+        return Err(AppError::NoticePublished.into());
+    }
+    let pairs: Vec<(String, String)> = p.replacements.into_iter().map(|r| (r.old, r.new)).collect();
+    let body = crate::rich_text::html(&crate::actions::notice_drafts::replace(
+        &notice.body,
+        &pairs,
+    )?);
+    let title = p
+        .title
+        .as_deref()
+        .map_or(notice.title.clone(), |t| t.trim().to_owned());
+    if title.is_empty() || crate::rich_text::is_blank(&body) {
+        return Err(AppError::NoticeInvalid.into());
+    }
+    update!(notice {
+        title: &title,
+        body: &body
+    })
+    .await?;
+    Ok(NoContent)
+}

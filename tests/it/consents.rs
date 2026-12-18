@@ -465,6 +465,115 @@ async fn consensi_da_modulo_cartaceo(app: laravel::Application) {
     )
     .await;
     assert_eq!(channel.body["error"]["code"], "consent.invalid_channel");
+
+    // un modulo con più caselle in una chiamata, col documento firmato e una nota: tutto o niente
+    let kind = ok(call(&ctx, &c, "POST", "/api/document-types", Some(json!({"code": "modulo-privacy",
+        "name": "Modulo privacy", "has_expiry": false, "privacy_class": "common", "reminder_days": [], "active": true}))).await)["id"].clone();
+    let doc = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{who}/documents"),
+        Some(json!({"document_type_id": kind})),
+    )
+    .await)["id"]
+        .clone();
+    let other = person(&ctx, &c, json!({"first_name": "Ada", "last_name": "Prato"})).await;
+    let batch = |document: &Value, second: &str| {
+        json!({"given_on": last_month, "channel": "online_external", "document_id": document, "note": " dal sito ",
+            "consents": [{"notice_id": notices[1], "granted": true}, {"notice_id": second, "granted": false}]})
+    };
+    let batch_path = format!("/api/persons/{who}/consents/batch");
+    let wrong = call(
+        &ctx,
+        &c,
+        "POST",
+        &batch_path,
+        Some(batch(&doc, "00000000-0000-0000-0000-000000000000")),
+    )
+    .await;
+    assert_eq!(wrong.status, 404, "{}", wrong.body);
+    let foreign = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{other}/consents/batch"),
+        Some(batch(&doc, &notices[0])),
+    )
+    .await;
+    assert_eq!(foreign.body["error"]["code"], "consent.invalid_document");
+    let before = consents(&ctx, &c, &who).await;
+    let marketing = before
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["kind"] == "marketing")
+        .unwrap();
+    assert_eq!(
+        marketing["history"].as_array().unwrap().len(),
+        1,
+        "niente a metà"
+    );
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "POST",
+            &batch_path,
+            Some(batch(&doc, &notices[0]))
+        )
+        .await
+        .status,
+        204
+    );
+    let all = consents(&ctx, &c, &who).await;
+    let marketing = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["kind"] == "marketing")
+        .unwrap();
+    assert_eq!(marketing["status"], "granted");
+    let act = marketing["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(act["channel"], "online_external");
+    assert_eq!(act["document_id"], doc);
+    assert_eq!(act["note"], "dal sito");
+    for channel in ["email", "import"] {
+        assert_eq!(
+            call(
+                &ctx,
+                &c,
+                "POST",
+                &path,
+                Some(act_json(&notices[1], channel))
+            )
+            .await
+            .status,
+            204
+        );
+    }
+
+    // in query_data l'ultimo atto di ogni persona e tipo
+    let rows = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!(
+            "/api/queries/preview?q={}",
+            "consents%3F%24select%3Dperson%2FlastName%2Cstatus%2Cchannel%26%24filter%3Dkind%20eq%20%27marketing%27"
+        ),
+        None,
+    )
+    .await);
+    assert_eq!(rows["total"], 1, "{rows}");
+    assert_eq!(
+        rows["rows"][0],
+        json!(["Prato", "Dato", "Da un altro gestionale"])
+    );
+}
+
+fn act_json(notice: &str, channel: &str) -> Value {
+    json!({"notice_id": notice, "granted": true, "channel": channel})
 }
 
 /// Le informative pubbliche: un indirizzo scelto per entità e tipo mostra la versione in vigore e
@@ -578,6 +687,151 @@ async fn informative_pubbliche(app: laravel::Application) {
         listed,
         json!([{"slug": "privacy-soci", "title": "Privacy 2"}])
     );
+
+    assert!(
+        tr.body["years"]
+            .as_array()
+            .unwrap()
+            .contains(&tr.body["year"])
+    );
+
+    // la correzione di una pubblicata: bozza con la versione dopo, sostituzioni, email da confermare
+    let published = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/notices?legal_entity_id={}", entity.as_str().unwrap()),
+        None,
+    )
+    .await)
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|n| n["version"] == "2")
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // la 3 c'è già in bozza: la copia diventa la 4
+    let draft = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/notices/{published}/draft"),
+        None,
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let amend = async |body: Value| {
+        call(
+            &ctx,
+            &c,
+            "PATCH",
+            &format!("/api/notices/{draft}"),
+            Some(body),
+        )
+        .await
+    };
+    let missing = amend(json!({"replacements": [{"old": "nessuno", "new": "x"}]})).await;
+    assert_eq!(missing.body["error"]["code"], "notice.replacement_invalid");
+    assert_eq!(missing.body["error"]["detail"], "nessuno");
+    assert_eq!(
+        amend(json!({"replacements": [{"old": "Testo 2", "new": "Scrivi a dpo@altrove.it"}]}))
+            .await
+            .status,
+        204
+    );
+    let notices = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/notices?legal_entity_id={}", entity.as_str().unwrap()),
+        None,
+    )
+    .await);
+    let copy = notices
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == draft.as_str())
+        .unwrap();
+    assert_eq!(copy["version"], "4");
+    assert_eq!(copy["body"], "<p>Scrivi a dpo@altrove.it</p>");
+    let publish = format!("/api/notices/{draft}/publication");
+    let asked = call(&ctx, &c, "POST", &publish, None).await;
+    assert_eq!(asked.body["error"]["code"], "notice.foreign_email");
+    assert_eq!(asked.body["error"]["detail"], "dpo@altrove.it");
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("{publish}?accept_emails=true"),
+            None
+        )
+        .await
+        .status,
+        204
+    );
+    assert_eq!(
+        amend(json!({"title": "x"})).await.body["error"]["code"],
+        "notice.published"
+    );
+
+    // l'ordine nella trasparenza è quello scelto
+    let images = ok(call(&ctx, &c, "POST", "/api/notices", Some(json!({"legal_entity_id": entity, "kind": "images",
+        "version": "1", "locale": "it", "title": "Foto", "body": "Testo", "guardian_signature_rule": "one"}))).await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/notices/{images}/publication"),
+        None,
+    )
+    .await);
+    assert_eq!(set("images", json!("foto")).await.status, 204);
+    let order = async || {
+        send(
+            &ctx.app,
+            "GET",
+            &ctx.a,
+            "/api/public/transparency",
+            None,
+            None,
+        )
+        .await
+        .body["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == "Pubbliche")
+            .unwrap()["notices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["slug"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        order().await,
+        ["foto", "privacy-soci"],
+        "a pari posizione per titolo"
+    );
+    let moved = call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/notice-pages",
+        Some(json!({"legal_entity_id": entity, "kind": "images", "slug": "foto", "position": 5})),
+    )
+    .await;
+    assert_eq!(moved.status, 204);
+    assert_eq!(order().await, ["privacy-soci", "foto"]);
 
     // tolta, non c'è più
     assert_eq!(set("privacy", Value::Null).await.status, 204);

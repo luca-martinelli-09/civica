@@ -2,7 +2,7 @@
 //! tutti partono da una sottoquery (`source`), la stessa delle pagine dove c'è già.
 
 use super::catalog::{
-    BASE, Dynamic, Entity,
+    BASE, Dynamic, Entity, Field,
     Kind::{Bool, Date, Money, Number, Text},
     LANG, codes, f, many, one,
 };
@@ -50,6 +50,21 @@ fn tax_deductions() -> String {
                where d.kind in ('receipt', 'donation_receipt') and k.kept > 0
                group by grouping sets ((1, 2, 3, 4, d.legal_entity_id, 7, 8, 9, 10, 11, r.cap_cents), (1, 2, 3, 4, 7, 8, 9, 10, 11, r.cap_cents))) g"
     )
+}
+
+/// Il consenso di ogni persona per ogni entità e tipo: l'ultimo atto per giorno della firma, con
+/// lo stato (`revoked` se c'era un consenso prima, altrimenti `denied`).
+fn consents() -> String {
+    "select x.person_id || ':' || x.legal_entity_id || ':' || x.kind as id, x.*,
+            case when x.granted then 'granted' when x.ever_granted then 'revoked' else 'denied' end as status
+     from (select c.tenant_id, c.person_id, n.legal_entity_id, n.kind, n.version, n.locale, c.granted, c.given_on,
+                  c.channel, c.given_by_person_id, c.declaration, c.document_id, c.note, c.recorded_at,
+                  bool_or(c.granted) over w as ever_granted,
+                  row_number() over (w order by c.given_on desc, c.recorded_at desc, c.id desc) as last
+           from consent c join notice n on n.tenant_id = c.tenant_id and n.id = c.notice_id
+           window w as (partition by c.person_id, n.legal_entity_id, n.kind)) x
+     where x.last = 1"
+        .to_owned()
 }
 
 /// Le sezioni e la riga dell'ente, per gli incassi senza sezione; anche i codici di una
@@ -180,6 +195,76 @@ macro_rules! vat {
 }
 
 pub(super) const ENTITIES: &[Entity] = &[
+    Entity {
+        name: "consents",
+        label: "Consensi",
+        root: true,
+        source: Some(consents),
+        fields: &[
+            Field {
+                name: "kind",
+                label: "Tipo",
+                kind: Text,
+                sql: "{t}.kind",
+                values: &[],
+                choices: "select code, coalesce(name_i18n ->> (select default_locale from platform.tenant where id = app_tenant()), name_i18n ->> 'it', code) from consent_kind order by created_at, code",
+            },
+            codes(
+                "status",
+                "Stato",
+                "{t}.status",
+                &[
+                    ("granted", "Dato"),
+                    ("revoked", "Revocato"),
+                    ("denied", "Negato"),
+                ],
+            ),
+            f("granted", "Consenso dato", Bool, "{t}.granted"),
+            f("version", "Versione dell'informativa", Text, "{t}.version"),
+            f("locale", "Lingua dell'informativa", Text, "{t}.locale"),
+            f("givenOn", "Firmato il", Date, "{t}.given_on"),
+            codes(
+                "channel",
+                "Canale",
+                "{t}.channel",
+                &[
+                    ("desk", "Sportello"),
+                    ("paper", "Modulo cartaceo"),
+                    ("online", "Portale"),
+                    ("online_external", "Modulo web esterno"),
+                    ("email", "Email"),
+                    ("import", "Da un altro gestionale"),
+                    ("paper_import", "Modulo cartaceo importato"),
+                ],
+            ),
+            f("byGuardian", "Dato dal tutore", Bool, "({t}.given_by_person_id is not null)"),
+            f("declaration", "Dichiarazione del tutore", Bool, "{t}.declaration"),
+            f("hasDocument", "Con il modulo firmato", Bool, "({t}.document_id is not null)"),
+            f("note", "Nota", Text, "{t}.note"),
+            f(
+                "recordedOn",
+                "Registrato il",
+                Date,
+                "(({t}.recorded_at at time zone 'UTC') at time zone 'Europe/Rome')::date",
+            ),
+        ],
+        navs: &[
+            one("person", "Persona", "persons", "{c}.id = {t}.person_id"),
+            one(
+                "guardian",
+                "Tutore",
+                "persons",
+                "{c}.id = {t}.given_by_person_id",
+            ),
+            one(
+                "legalEntity",
+                "Ente",
+                "legalEntities",
+                "{c}.id = {t}.legal_entity_id",
+            ),
+        ],
+        ..BASE
+    },
     Entity {
         name: "parties",
         label: "Anagrafica",

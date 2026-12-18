@@ -132,7 +132,7 @@ async fn form(
     let locale = &current.tenant.default_locale;
     let catalog = Catalog::load_for(locale, Form::Application).await?;
     let (flow, _) = current_of(Form::Application, current.tenant.id, locale, &catalog).await?;
-    let fixed = fixed(&flow);
+    let fixed = fixed(&flow, crate::tenancy::today().await?);
     Ok((public(flow, &catalog), catalog, fixed))
 }
 
@@ -391,7 +391,14 @@ pub async fn store(
             given_by_person_id: ward.then_some(current.person_id),
             declaration: a.declaration,
         };
-        record_act(id_person, &act, "online", Some(current.id), None).await?;
+        record_act(
+            id_person,
+            &act,
+            "online",
+            Some(current.id),
+            &Default::default(),
+        )
+        .await?;
     }
     Ok(Created(Saved { id }))
 }

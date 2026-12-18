@@ -5776,6 +5776,32 @@ export interface paths {
         delete: operations["notices.destroy"];
         options?: never;
         head?: never;
+        /**
+         * Correzioni puntuali di una bozza, senza rimandare tutto il testo: le sostituzioni (testo
+         *     vecchio → nuovo) e il titolo. Per una pubblicata, prima `POST /notices/{notice}/draft`.
+         *     Permesso `structure.manage`.
+         */
+        patch: operations["notices.amend"];
+        trace?: never;
+    };
+    "/notices/{notice}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copia l'informativa in una bozza con la prima versione dopo libera (`2` → `3`), stessa lingua,
+         *     titolo, testo e regole; poi si corregge con `PATCH /notices/{notice}` o `PUT` e si pubblica.
+         *     Permesso `structure.manage`.
+         */
+        post: operations["notice_drafts.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -5790,8 +5816,10 @@ export interface paths {
         put?: never;
         /**
          * Pubblica l'informativa e ritira la versione precedente dello stesso tipo nella stessa lingua.
-         *     I consensi dati alla versione ritirata restano, segnati come "versione precedente".
-         *     Permesso `structure.manage`.
+         *     I consensi dati alla versione ritirata restano, segnati come "versione precedente". Se il testo
+         *     ha email che non sono dell'ente (indirizzo delle risposte, server di posta, responsabile della
+         *     tutela, domini dell'ente) chiede conferma con `notice.foreign_email`, che le elenca nel
+         *     dettaglio: si ripete con `accept_emails=true`. Permesso `structure.manage`.
          */
         post: operations["notice_publications.store"];
         delete?: never;
@@ -7682,12 +7710,33 @@ export interface paths {
         get: operations["person_consents.index"];
         put?: never;
         /**
-         * Registra un consenso o una revoca allo sportello o da un modulo firmato. Finché la persona non
-         *     ha l'età per decidere da sé lo dà un tutore che può firmare; con la regola
-         *     `one_with_declaration` e più tutori serve la dichiarazione. Lo storico è ordinato per
-         *     `given_on`; `recorded_at` resta l'ora dell'inserimento. Permesso `person.write`.
+         * Registra un consenso o una revoca allo sportello, da un modulo firmato, da un modulo web
+         *     esterno, da un'email o da un altro gestionale. Finché la persona non ha l'età per decidere da
+         *     sé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la
+         *     dichiarazione. Lo storico è ordinato per `given_on`; `recorded_at` resta l'ora
+         *     dell'inserimento. Permesso `person.write`.
          */
         post: operations["person_consents.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persons/{person}/consents/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registra in una volta i consensi di un modulo, con le regole di `POST /persons/{person}/consents`:
+         *     tutti o nessuno. Permesso `person.write`.
+         */
+        post: operations["person_consent_batches.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14594,9 +14643,18 @@ export interface components {
             scope: string;
         };
         ConsentAct: {
-            /** @description `desk`, `paper` (modulo firmato), `online`, `paper_import`. */
+            /**
+             * @description `desk`, `paper` (modulo firmato), `online` (dal portale), `paper_import`,
+             *     `online_external`, `email`, `import`.
+             */
             channel: string;
             declaration: boolean;
+            document_file_name?: string | null;
+            /**
+             * Format: uuid
+             * @description Il modulo firmato, fra i documenti della persona: si apre da `GET /documents/{document}/file`.
+             */
+            document_id?: string | null;
             given_by_name?: string | null;
             /**
              * Format: uuid
@@ -14611,6 +14669,7 @@ export interface components {
             granted: boolean;
             /** Format: uuid */
             id: string;
+            note?: string | null;
             /** Format: uuid */
             notice_id: string;
             /**
@@ -14619,6 +14678,12 @@ export interface components {
              */
             recorded_at: string;
             version: string;
+        };
+        ConsentAnswer: {
+            /** @description Falso per una casella non spuntata (o una revoca). */
+            granted: boolean;
+            /** Format: uuid */
+            notice_id: string;
         };
         /** @description Un tipo di consenso dell'elenco effettivo dell'ente. */
         ConsentKind: {
@@ -18016,6 +18081,11 @@ export interface components {
             kind: string;
             /** Format: uuid */
             legal_entity_id: string;
+            /**
+             * Format: int32
+             * @description L'ordine nella pagina trasparenza (a pari posizione per titolo).
+             */
+            position: number;
             slug: string;
         };
         NoticePageInput: {
@@ -18024,10 +18094,26 @@ export interface components {
             /** Format: uuid */
             legal_entity_id: string;
             /**
+             * Format: int32
+             * @description L'ordine nella pagina trasparenza, dal più piccolo (a pari posizione per titolo); assente =
+             *     resta quella che c'è.
+             */
+            position?: number | null;
+            /**
              * @description Lettere minuscole, cifre e trattini, fino a 80 caratteri; `null` toglie l'informativa dalle
              *     pagine pubbliche.
              */
             slug?: string | null;
+        };
+        NoticePatchInput: {
+            /** @description Sostituzioni nel testo, applicate in ordine. */
+            replacements?: components["schemas"]["NoticeReplacement"][];
+            title?: string | null;
+        };
+        NoticeReplacement: {
+            new: string;
+            /** @description Il testo da cambiare, com'è nell'HTML dell'informativa: deve comparire una volta sola. */
+            old: string;
         };
         NoticeSaved: {
             /** Format: uuid */
@@ -19554,11 +19640,42 @@ export interface components {
             title: string;
             version: string;
         };
+        PersonConsentBatchInput: {
+            /** @description Come in `POST /persons/{person}/consents`; predefinito `desk`. */
+            channel?: string | null;
+            /** @description Le caselle del modulo, una per informativa. */
+            consents: components["schemas"]["ConsentAnswer"][];
+            declaration?: boolean;
+            /**
+             * Format: uuid
+             * @description Il modulo firmato, fra i documenti della persona.
+             */
+            document_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Il tutore che firma il modulo; assente = l'interessato.
+             */
+            given_by_person_id?: string | null;
+            /**
+             * Format: date
+             * @description Il giorno della firma; assente = oggi.
+             */
+            given_on?: string | null;
+            note?: string | null;
+        };
         PersonConsentInput: {
-            /** @description `desk` (predefinito, allo sportello) o `paper` (modulo cartaceo firmato). */
+            /**
+             * @description `desk` (predefinito, allo sportello), `paper` (modulo cartaceo firmato), `online_external`
+             *     (un modulo web fuori dal portale), `email` o `import` (da un altro gestionale).
+             */
             channel?: string | null;
             /** @description Con la regola `one_with_declaration`: il tutore dichiara che l'altro è d'accordo. */
             declaration?: boolean;
+            /**
+             * Format: uuid
+             * @description Il modulo firmato, fra i documenti della persona (`GET /persons/{person}/documents`).
+             */
+            document_id?: string | null;
             /**
              * Format: uuid
              * @description Il tutore che dà o revoca il consenso; assente = l'interessato.
@@ -19571,6 +19688,7 @@ export interface components {
             given_on?: string | null;
             /** @description Falso per una revoca, o per un no senza un consenso prima (stato `denied`). */
             granted: boolean;
+            note?: string | null;
             /** Format: uuid */
             notice_id: string;
         };
@@ -21609,7 +21727,7 @@ export interface components {
             type: "custom";
             /**
              * @description Valore fisso: il campo non si mostra e chi si registra lo riceve sempre così (es. il
-             *     canale della domanda «online»).
+             *     canale della domanda «online»). In un campo data `"@today"` è il giorno dell'invio.
              */
             value?: unknown;
         } | {
@@ -22509,6 +22627,11 @@ export interface components {
             entities: components["schemas"]["TransparencyEntity"][];
             /** Format: int32 */
             year: number;
+            /**
+             * @description Gli anni da scegliere, dal più recente: dal primo con una carica o un contributo pubblicato
+             *     a oggi.
+             */
+            years: number[];
         };
         TransparencyEntity: {
             /** @description Gli organi che l'ente pubblica, con cariche e compensi. */
@@ -37067,9 +37190,83 @@ export interface operations {
             };
         };
     };
-    "notice_publications.store": {
+    "notices.amend": {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                notice: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticePatchInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `notice.replacement_invalid` (il dettaglio è il testo che non compare una volta sola), `notice.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `notice.published` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "notice_drafts.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSaved"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "notice_publications.store": {
+        parameters: {
+            query?: {
+                /** @description Pubblica anche se il testo ha email che non sono dell'ente. */
+                accept_emails?: boolean | null;
+            };
             header?: never;
             path: {
                 notice: string;
@@ -37084,7 +37281,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `notice.published` */
+            /** @description `notice.published`, `notice.foreign_email` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41746,7 +41943,39 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `enrollment.signature_not_allowed`, `notice.not_published` */
+            /** @description `consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `consent.invalid_document`, `enrollment.signature_not_allowed`, `notice.not_published` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_consent_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonConsentBatchInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Come `POST /persons/{person}/consents` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -48164,7 +48393,7 @@ export interface operations {
     "public_transparency.show": {
         parameters: {
             query?: {
-                /** @description Predefinito l'anno scorso, quello da pubblicare entro giugno. */
+                /** @description Predefinito l'anno in corso. */
                 year?: number | null;
             };
             header?: never;

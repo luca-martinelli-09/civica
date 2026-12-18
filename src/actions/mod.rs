@@ -60,6 +60,7 @@ pub mod membership_applications;
 pub mod membership_cards;
 pub mod memberships;
 pub mod movement_edits;
+pub mod notice_drafts;
 pub mod notifications;
 pub mod oauth;
 pub mod odata;

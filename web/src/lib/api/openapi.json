@@ -23322,15 +23322,73 @@
             "session": []
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Correzioni puntuali di una bozza, senza rimandare tutto il testo: le sostituzioni (testo\nvecchio → nuovo) e il titolo. Per una pubblicata, prima `POST /notices/{notice}/draft`.\nPermesso `structure.manage`.",
+        "operationId": "notices.amend",
+        "parameters": [
+          {
+            "name": "notice",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticePatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`notice.replacement_invalid` (il dettaglio è il testo che non compare una volta sola), `notice.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`notice.published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
-    "/notices/{notice}/publication": {
+    "/notices/{notice}/draft": {
       "post": {
         "tags": [
           "persons"
         ],
-        "summary": "Pubblica l'informativa e ritira la versione precedente dello stesso tipo nella stessa lingua.\nI consensi dati alla versione ritirata restano, segnati come \"versione precedente\".\nPermesso `structure.manage`.",
-        "operationId": "notice_publications.store",
+        "summary": "Copia l'informativa in una bozza con la prima versione dopo libera (`2` → `3`), stessa lingua,\ntitolo, testo e regole; poi si corregge con `PATCH /notices/{notice}` o `PUT` e si pubblica.\nPermesso `structure.manage`.",
+        "operationId": "notice_drafts.store",
         "parameters": [
           {
             "name": "notice",
@@ -23343,11 +23401,70 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSaved"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/notices/{notice}/publication": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Pubblica l'informativa e ritira la versione precedente dello stesso tipo nella stessa lingua.\nI consensi dati alla versione ritirata restano, segnati come \"versione precedente\". Se il testo\nha email che non sono dell'ente (indirizzo delle risposte, server di posta, responsabile della\ntutela, domini dell'ente) chiede conferma con `notice.foreign_email`, che le elenca nel\ndettaglio: si ripete con `accept_emails=true`. Permesso `structure.manage`.",
+        "operationId": "notice_publications.store",
+        "parameters": [
+          {
+            "name": "notice",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "accept_emails",
+            "in": "query",
+            "description": "Pubblica anche se il testo ha email che non sono dell'ente.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
           "204": {
             "description": ""
           },
           "409": {
-            "description": "`notice.published`",
+            "description": "`notice.published`, `notice.foreign_email`",
             "content": {
               "application/json": {
                 "schema": {
@@ -31126,7 +31243,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Registra un consenso o una revoca allo sportello o da un modulo firmato. Finché la persona non\nha l'età per decidere da sé lo dà un tutore che può firmare; con la regola\n`one_with_declaration` e più tutori serve la dichiarazione. Lo storico è ordinato per\n`given_on`; `recorded_at` resta l'ora dell'inserimento. Permesso `person.write`.",
+        "summary": "Registra un consenso o una revoca allo sportello, da un modulo firmato, da un modulo web\nesterno, da un'email o da un altro gestionale. Finché la persona non ha l'età per decidere da\nsé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la\ndichiarazione. Lo storico è ordinato per `given_on`; `recorded_at` resta l'ora\ndell'inserimento. Permesso `person.write`.",
         "operationId": "person_consents.store",
         "parameters": [
           {
@@ -31154,7 +31271,57 @@
             "description": ""
           },
           "400": {
-            "description": "`consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `enrollment.signature_not_allowed`, `notice.not_published`",
+            "description": "`consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `consent.invalid_document`, `enrollment.signature_not_allowed`, `notice.not_published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/persons/{person}/consents/batch": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Registra in una volta i consensi di un modulo, con le regole di `POST /persons/{person}/consents`:\ntutti o nessuno. Permesso `person.write`.",
+        "operationId": "person_consent_batches.store",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonConsentBatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Come `POST /persons/{person}/consents`",
             "content": {
               "application/json": {
                 "schema": {
@@ -40778,7 +40945,7 @@
           {
             "name": "year",
             "in": "query",
-            "description": "Predefinito l'anno scorso, quello da pubblicare entro giugno.",
+            "description": "Predefinito l'anno in corso.",
             "required": false,
             "schema": {
               "type": [
@@ -53544,10 +53711,24 @@
         "properties": {
           "channel": {
             "type": "string",
-            "description": "`desk`, `paper` (modulo firmato), `online`, `paper_import`."
+            "description": "`desk`, `paper` (modulo firmato), `online` (dal portale), `paper_import`,\n`online_external`, `email`, `import`."
           },
           "declaration": {
             "type": "boolean"
+          },
+          "document_file_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il modulo firmato, fra i documenti della persona: si apre da `GET /documents/{document}/file`."
           },
           "given_by_name": {
             "type": [
@@ -53575,6 +53756,12 @@
             "type": "string",
             "format": "uuid"
           },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "notice_id": {
             "type": "string",
             "format": "uuid"
@@ -53586,6 +53773,23 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "ConsentAnswer": {
+        "type": "object",
+        "required": [
+          "notice_id",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": "boolean",
+            "description": "Falso per una casella non spuntata (o una revoca)."
+          },
+          "notice_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -63643,7 +63847,8 @@
         "required": [
           "legal_entity_id",
           "kind",
-          "slug"
+          "slug",
+          "position"
         ],
         "properties": {
           "kind": {
@@ -63652,6 +63857,11 @@
           "legal_entity_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "L'ordine nella pagina trasparenza (a pari posizione per titolo)."
           },
           "slug": {
             "type": "string"
@@ -63673,12 +63883,54 @@
             "type": "string",
             "format": "uuid"
           },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "L'ordine nella pagina trasparenza, dal più piccolo (a pari posizione per titolo); assente =\nresta quella che c'è."
+          },
           "slug": {
             "type": [
               "string",
               "null"
             ],
             "description": "Lettere minuscole, cifre e trattini, fino a 80 caratteri; `null` toglie l'informativa dalle\npagine pubbliche."
+          }
+        }
+      },
+      "NoticePatchInput": {
+        "type": "object",
+        "properties": {
+          "replacements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeReplacement"
+            },
+            "description": "Sostituzioni nel testo, applicate in ordine."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "NoticeReplacement": {
+        "type": "object",
+        "required": [
+          "old",
+          "new"
+        ],
+        "properties": {
+          "new": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string",
+            "description": "Il testo da cambiare, com'è nell'HTML dell'informativa: deve comparire una volta sola."
           }
         }
       },
@@ -68253,6 +68505,61 @@
           }
         }
       },
+      "PersonConsentBatchInput": {
+        "type": "object",
+        "required": [
+          "consents"
+        ],
+        "properties": {
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Come in `POST /persons/{person}/consents`; predefinito `desk`."
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentAnswer"
+            },
+            "description": "Le caselle del modulo, una per informativa."
+          },
+          "declaration": {
+            "type": "boolean"
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il modulo firmato, fra i documenti della persona."
+          },
+          "given_by_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il tutore che firma il modulo; assente = l'interessato."
+          },
+          "given_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Il giorno della firma; assente = oggi."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PersonConsentInput": {
         "type": "object",
         "required": [
@@ -68265,11 +68572,19 @@
               "string",
               "null"
             ],
-            "description": "`desk` (predefinito, allo sportello) o `paper` (modulo cartaceo firmato)."
+            "description": "`desk` (predefinito, allo sportello), `paper` (modulo cartaceo firmato), `online_external`\n(un modulo web fuori dal portale), `email` o `import` (da un altro gestionale)."
           },
           "declaration": {
             "type": "boolean",
             "description": "Con la regola `one_with_declaration`: il tutore dichiara che l'altro è d'accordo."
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il modulo firmato, fra i documenti della persona (`GET /persons/{person}/documents`)."
           },
           "given_by_person_id": {
             "type": [
@@ -68290,6 +68605,12 @@
           "granted": {
             "type": "boolean",
             "description": "Falso per una revoca, o per un no senza un consenso prima (stato `denied`)."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "notice_id": {
             "type": "string",
@@ -74645,7 +74966,7 @@
                 ]
               },
               "value": {
-                "description": "Valore fisso: il campo non si mostra e chi si registra lo riceve sempre così (es. il\ncanale della domanda «online»)."
+                "description": "Valore fisso: il campo non si mostra e chi si registra lo riceve sempre così (es. il\ncanale della domanda «online»). In un campo data `\"@today\"` è il giorno dell'invio."
               }
             }
           },
@@ -77259,6 +77580,7 @@
         "type": "object",
         "required": [
           "year",
+          "years",
           "entities"
         ],
         "properties": {
@@ -77271,6 +77593,14 @@
           "year": {
             "type": "integer",
             "format": "int32"
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Gli anni da scegliere, dal più recente: dal primo con una carica o un contributo pubblicato\na oggi."
           }
         }
       },
