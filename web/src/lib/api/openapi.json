@@ -36045,7 +36045,7 @@
             }
           },
           "400": {
-            "description": "`membership.invalid`: tipo spento o categoria che non è del tipo",
+            "description": "`membership.invalid`: tipo spento o categoria che non è del tipo; come nella registrazione `person.*` e, con i campi in `fields`, `family_signup.required_missing`, `family_signup.consent_required`, `family_signup.field_unexpected`, `custom.value_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -36065,7 +36065,7 @@
             }
           },
           "409": {
-            "description": "`membership.already_member`, `membership.application_pending`",
+            "description": "`membership.already_member`, `membership.application_pending`, `person.tax_code_taken`",
             "content": {
               "application/json": {
                 "schema": {
@@ -46106,6 +46106,89 @@
         ]
       }
     },
+    "/tenant/membership-application-flow": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Il modulo della domanda, o quello predefinito, e le voci che si possono aggiungere.\nPermesso `structure.manage`.",
+        "operationId": "membership_application_flows.show",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilySignupSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Salva gli step della domanda, o torna a quelli predefiniti; i dati della persona già sulla\nscheda si mostrano compilati. Permesso `structure.manage`.",
+        "operationId": "membership_application_flows.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupFlowInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`signup_flow.invalid`, col motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/tenant/modules": {
       "put": {
         "tags": [
@@ -48648,6 +48731,107 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "ApplicantValues": {
+        "type": "object",
+        "required": [
+          "first_name",
+          "last_name",
+          "country",
+          "custom"
+        ],
+        "properties": {
+          "birth_country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "birth_place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "citizenship": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": "string"
+          },
+          "custom": {
+            "type": "object",
+            "description": "I campi personalizzati della persona che il modulo chiede, per chiave."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "province": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sex": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Sex"
+              }
+            ]
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_code": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -57043,6 +57227,7 @@
           "enabled",
           "flow",
           "customized",
+          "essential",
           "custom_fields",
           "consent_kinds"
         ],
@@ -57059,7 +57244,7 @@
             "items": {
               "$ref": "#/components/schemas/SignupCustomField"
             },
-            "description": "I campi personalizzati attivi delle persone, da aggiungere al flusso."
+            "description": "I campi personalizzati attivi da aggiungere al flusso: delle persone e, nella domanda, del\nsocio (senza dati particolari)."
           },
           "customized": {
             "type": "boolean",
@@ -57067,6 +57252,13 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "essential": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignupField"
+            },
+            "description": "I dati che non si tolgono e restano obbligatori."
           },
           "flow": {
             "$ref": "#/components/schemas/SignupFlow",
@@ -69038,6 +69230,7 @@
         "type": "object",
         "required": [
           "person_id",
+          "values",
           "member_of",
           "pending"
         ],
@@ -69060,6 +69253,10 @@
           "person_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "values": {
+            "$ref": "#/components/schemas/ApplicantValues",
+            "description": "I dati della scheda, per compilare il modulo: cambiati, si salvano sulla scheda."
           }
         }
       },
@@ -69516,12 +69713,80 @@
           "category"
         ],
         "properties": {
+          "birth_country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "birth_place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "category": {
             "type": "string"
           },
+          "citizenship": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Le informative accettate."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "custom": {
+            "type": "object",
+            "description": "I campi personalizzati del modulo, della persona e del socio, per chiave."
+          },
           "declaration": {
             "type": "boolean",
-            "description": "Per un figlio: il genitore dichiara che l'altro è d'accordo (quando il tipo lo chiede)."
+            "description": "Per un figlio: il genitore dichiara che l'altro è d'accordo (quando il tipo o un'informativa\nlo chiede)."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "I dati del modulo: quelli che chiede, come nella registrazione; vuoto = resta il dato della\nscheda."
+          },
+          "last_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "membership_type_id": {
             "type": "string",
@@ -69530,6 +69795,46 @@
           "person_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "province": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sex": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Sex"
+              }
+            ]
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_code": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -69537,7 +69842,8 @@
         "type": "object",
         "required": [
           "types",
-          "people"
+          "people",
+          "steps"
         ],
         "properties": {
           "people": {
@@ -69546,6 +69852,13 @@
               "$ref": "#/components/schemas/PortalApplicant"
             },
             "description": "Le persone della famiglia per cui si può chiedere, con lo stato di oggi."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSignupStep"
+            },
+            "description": "Gli step del modulo scelto dall'ente, dopo tessera e categoria."
           },
           "types": {
             "type": "array",

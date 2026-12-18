@@ -8,7 +8,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::actions::consent_kinds::ConsentKind;
-use crate::actions::custom_fields::{FieldDef, PortalAccess, check_value};
+use crate::actions::custom_fields::{FieldDef, PortalAccess, PrivacyClass, check_value};
 use crate::actions::data::family_signups as data;
 use crate::error::AppError;
 use crate::i18n::t;
@@ -99,6 +99,15 @@ pub struct Catalog {
     pub notices: Vec<SignupNotice>,
     /// Le voci attive di ogni elenco, per controllare i valori fissi.
     pub lists: HashMap<Uuid, Vec<String>>,
+    /// Le chiavi dei campi del socio, nel modulo della domanda: si salvano sulla domanda.
+    pub membership: HashSet<String>,
+}
+
+/// Quale modulo: la registrazione delle famiglie o la domanda di ammissione dall'area personale.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    Signup,
+    Application,
 }
 
 #[derive(Clone, Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -116,17 +125,34 @@ pub struct SignupNotice {
 
 impl Catalog {
     pub async fn load(locale: &str) -> Result<Self, AppError> {
-        let defs = crate::actions::custom_fields::defs(locale).await?;
-        let groups = crate::actions::data::custom_fields::groups(locale, "person").await?;
-        Ok(Self {
-            fields: groups
+        Self::load_for(locale, Form::Signup).await
+    }
+
+    /// Per la domanda anche i campi del socio; niente dati particolari, che la domanda non cifra.
+    // shortcut: i campi `special` non si possono mettere nella domanda, se servono vanno cifrati
+    pub async fn load_for(locale: &str, form: Form) -> Result<Self, AppError> {
+        let fields_of = async |entity: &str| -> Result<Vec<(String, FieldDef)>, AppError> {
+            let defs = crate::actions::custom_fields::defs_of(locale, entity).await?;
+            let groups = crate::actions::data::custom_fields::groups(locale, entity).await?;
+            Ok(groups
                 .into_iter()
                 .flat_map(|(id, _, _, name, _)| {
                     defs.iter()
                         .filter(move |f| f.active && f.group_id == id)
                         .map(move |f| (name.clone(), f.clone()))
                 })
-                .collect(),
+                .collect())
+        };
+        let mut fields = fields_of("person").await?;
+        let mut membership = HashSet::new();
+        if form == Form::Application {
+            let of_member = fields_of("membership").await?;
+            membership = of_member.iter().map(|(_, f)| f.key.clone()).collect();
+            fields.extend(of_member);
+            fields.retain(|(_, f)| f.privacy_class != PrivacyClass::Special);
+        }
+        Ok(Self {
+            fields,
             kinds: crate::actions::consent_kinds::all(locale)
                 .await?
                 .into_iter()
@@ -134,6 +160,7 @@ impl Catalog {
                 .collect(),
             notices: data::notices(locale).await?,
             lists: crate::actions::custom_fields::list_items().await?,
+            membership,
         })
     }
 
@@ -206,6 +233,42 @@ pub fn default_flow(locale: &str, catalog: &Catalog) -> SignupFlow {
     }
 }
 
+/// La domanda predefinita: i dati del libro soci e i consensi obbligatori.
+pub fn default_application(locale: &str, catalog: &Catalog) -> SignupFlow {
+    use SignupField as F;
+    let field = |required: bool| move |field: F| SignupItem::Field { field, required };
+    let step = |id: &str, items: Vec<SignupItem>| SignupStep {
+        id: id.into(),
+        title: t(locale, &format!("membership-application-step-{id}"), &[]),
+        text: None,
+        items,
+    };
+    SignupFlow {
+        steps: vec![
+            step(
+                "data",
+                [F::FirstName, F::LastName, F::TaxCode, F::Address]
+                    .map(field(true))
+                    .into_iter()
+                    .chain([F::BirthDate, F::BirthPlace, F::Email, F::Phone].map(field(false)))
+                    .collect(),
+            ),
+            step(
+                "consents",
+                catalog
+                    .kinds
+                    .iter()
+                    .filter(|k| k.required)
+                    .map(|k| SignupItem::Consent {
+                        kind: k.code.clone(),
+                        required: true,
+                    })
+                    .collect(),
+            ),
+        ],
+    }
+}
+
 /// Il flusso dell'ente, o quello predefinito, e se è quello dell'ente. I campi spenti e i tipi
 /// archiviati dopo il salvataggio non ci sono più.
 pub async fn current(
@@ -213,8 +276,25 @@ pub async fn current(
     locale: &str,
     catalog: &Catalog,
 ) -> Result<(SignupFlow, bool), AppError> {
-    let Some(saved) = data::flow(tenant).await? else {
-        return Ok((default_flow(locale, catalog), false));
+    current_of(Form::Signup, tenant, locale, catalog).await
+}
+
+pub async fn current_of(
+    form: Form,
+    tenant: Uuid,
+    locale: &str,
+    catalog: &Catalog,
+) -> Result<(SignupFlow, bool), AppError> {
+    let saved = match form {
+        Form::Signup => data::flow(tenant).await?,
+        Form::Application => data::application_flow(tenant).await?,
+    };
+    let Some(saved) = saved else {
+        let flow = match form {
+            Form::Signup => default_flow(locale, catalog),
+            Form::Application => default_application(locale, catalog),
+        };
+        return Ok((filtered(flow, |_| true), false));
     };
     let flow: SignupFlow =
         serde_json::from_value(saved).map_err(|e| AppError::Internal(e.to_string()))?;
@@ -284,17 +364,22 @@ fn filtered(flow: SignupFlow, keep: impl Fn(&SignupItem) -> bool) -> SignupFlow 
     }
 }
 
-/// Il flusso inviato dall'editor, controllato e ripulito.
-pub fn check(sent: Value, catalog: &Catalog) -> Result<SignupFlow, AppError> {
+/// Il flusso inviato dall'editor, controllato e ripulito; nella registrazione nome, cognome ed
+/// email ci sono sempre, nella domanda si prendono dalla scheda se mancano.
+pub fn check(sent: Value, catalog: &Catalog, form: Form) -> Result<SignupFlow, AppError> {
     let invalid = |why: String| AppError::SignupFlowInvalid(why);
     let flow: SignupFlow = serde_json::from_value(sent).map_err(|e| invalid(e.to_string()))?;
     if !(1..=MAX_STEPS).contains(&flow.steps.len()) {
         return Err(invalid(format!("da 1 a {MAX_STEPS} step")));
     }
+    let essential: &[SignupField] = match form {
+        Form::Signup => &SignupField::ESSENTIAL,
+        Form::Application => &[],
+    };
     let steps = flow
         .steps
         .into_iter()
-        .map(|s| check_step(s, catalog))
+        .map(|s| check_step(s, catalog, essential))
         .collect::<Result<Vec<_>, _>>()?;
     let mut ids = HashSet::new();
     if let Some(s) = steps.iter().find(|s| !ids.insert(s.id.as_str())) {
@@ -309,7 +394,7 @@ pub fn check(sent: Value, catalog: &Catalog) -> Result<SignupFlow, AppError> {
     if let Some(name) = doubled {
         return Err(invalid(format!("«{name}» c'è due volte")));
     }
-    for essential in SignupField::ESSENTIAL {
+    for &essential in essential {
         let there = steps.iter().flat_map(|s| &s.items).any(
             |i| matches!(i, SignupItem::Field { field, required: true } if *field == essential),
         );
@@ -320,7 +405,11 @@ pub fn check(sent: Value, catalog: &Catalog) -> Result<SignupFlow, AppError> {
     Ok(SignupFlow { steps })
 }
 
-fn check_step(step: SignupStep, catalog: &Catalog) -> Result<SignupStep, AppError> {
+fn check_step(
+    step: SignupStep,
+    catalog: &Catalog,
+    essential: &[SignupField],
+) -> Result<SignupStep, AppError> {
     let invalid = |why: String| AppError::SignupFlowInvalid(why);
     let title = step.title.trim().to_owned();
     let long = |s: &str, max: usize| s.chars().count() > max;
@@ -347,7 +436,7 @@ fn check_step(step: SignupStep, catalog: &Catalog) -> Result<SignupStep, AppErro
         .map(|item| match item {
             SignupItem::Field { field, required } => Ok(SignupItem::Field {
                 field,
-                required: required || SignupField::ESSENTIAL.contains(&field),
+                required: required || essential.contains(&field),
             }),
             SignupItem::Custom { ref key, .. } if catalog.field(key).is_none() => {
                 Err(invalid(format!("campo «{key}» inesistente o spento")))

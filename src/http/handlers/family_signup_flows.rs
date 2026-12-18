@@ -5,7 +5,7 @@ use laravel::http::NoContent;
 use serde_json::{Value, json};
 
 use crate::actions::data::family_signups::set_flow;
-use crate::actions::signup_flow::{Catalog, SignupFlow, check};
+use crate::actions::signup_flow::{Catalog, Form, SignupFlow, check};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::permissions::STRUCTURE_MANAGE;
@@ -33,7 +33,7 @@ pub async fn update(
     let flow = match input.flow {
         Some(sent) => {
             let catalog = Catalog::load(&current.tenant.default_locale).await?;
-            Some(json!(check(sent, &catalog)?))
+            Some(json!(check(sent, &catalog, Form::Signup)?))
         }
         None => None,
     };

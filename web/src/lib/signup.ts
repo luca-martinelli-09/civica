@@ -108,8 +108,8 @@ export function fieldValue(form: SignupForm, field: string): string | undefined 
 export const signupControlId = (field: string): string =>
 	field.replace(/^custom\./, 'cf-').replace(/^consents\./, 'consent-');
 
-/** Ciò che si invia: solo i dati del flusso, senza i vuoti. */
-export function signupBody(steps: SignupStep[], form: SignupForm): Schemas['FamilySignup'] {
+/** Solo i dati del flusso, senza i vuoti. */
+export function formBody(steps: SignupStep[], form: SignupForm) {
 	const items = steps.flatMap((s) => s.items);
 	const asked = new Set(items.flatMap(itemFields));
 	// il paese è già scelto: da solo non è un indirizzo
@@ -124,9 +124,6 @@ export function signupBody(steps: SignupStep[], form: SignupForm): Schemas['Fami
 	);
 	return {
 		...person,
-		first_name: form.person.first_name.trim(),
-		last_name: form.person.last_name.trim(),
-		email: form.person.email.trim(),
 		custom: Object.fromEntries(
 			Object.entries(form.custom).filter(([key, v]) => asked.has(`custom.${key}`) && !isEmpty(v))
 		) as Record<string, never>,
@@ -135,3 +132,11 @@ export function signupBody(steps: SignupStep[], form: SignupForm): Schemas['Fami
 		)
 	};
 }
+
+/** Ciò che si invia con la registrazione: nome, cognome ed email ci sono sempre. */
+export const signupBody = (steps: SignupStep[], form: SignupForm): Schemas['FamilySignup'] => ({
+	...formBody(steps, form),
+	first_name: form.person.first_name.trim(),
+	last_name: form.person.last_name.trim(),
+	email: form.person.email.trim()
+});

@@ -151,6 +151,17 @@ pub async fn show(tenant: Tenant) -> laravel::Result<Json<PublicSignup>> {
     open(&tenant)?;
     let (flow, catalog, _) = visible(&tenant).await?;
     let options = options(&tenant.default_locale).await?;
+    Ok(Json(PublicSignup {
+        steps: public_steps(flow, &catalog, &options),
+    }))
+}
+
+/// Gli step come li vede chi compila: le informative e i campi con le loro voci.
+pub(crate) fn public_steps(
+    flow: SignupFlow,
+    catalog: &Catalog,
+    options: &std::collections::HashMap<Uuid, Vec<crate::http::handlers::option_lists::OptionItem>>,
+) -> Vec<PublicSignupStep> {
     let item = |item: SignupItem| {
         Some(match item {
             SignupItem::Field { field, required } => PublicSignupItem::Field { field, required },
@@ -165,24 +176,21 @@ pub async fn show(tenant: Tenant) -> laravel::Result<Json<PublicSignup>> {
                 PublicSignupItem::Custom {
                     definition: PortalField {
                         required,
-                        ..PortalField::new(f, &options)
+                        ..PortalField::new(f, options)
                     },
                 }
             }
         })
     };
-    Ok(Json(PublicSignup {
-        steps: flow
-            .steps
-            .into_iter()
-            .map(|s| PublicSignupStep {
-                id: s.id,
-                title: s.title,
-                text: s.text,
-                items: s.items.into_iter().filter_map(item).collect(),
-            })
-            .collect(),
-    }))
+    flow.steps
+        .into_iter()
+        .map(|s| PublicSignupStep {
+            id: s.id,
+            title: s.title,
+            text: s.text,
+            items: s.items.into_iter().filter_map(item).collect(),
+        })
+        .collect()
 }
 
 /// Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password

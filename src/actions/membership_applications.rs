@@ -20,6 +20,8 @@ pub(crate) struct NewApplication<'a> {
     pub channel: &'a str,
     pub account_id: Uuid,
     pub signatures: &'a [SignatureInput],
+    /// I campi del socio compilati con la domanda.
+    pub custom: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Registra la domanda; le firme dei tutori presenti si raccolgono con lo stesso canale (lo
@@ -54,6 +56,7 @@ pub(crate) async fn submit(a: NewApplication<'_>) -> Result<Uuid, AppError> {
         category: a.category.trim(),
         submitted_by_account_id: a.account_id,
         channel: a.channel,
+        custom: serde_json::Value::Object(a.custom),
     })
     .await?;
     if !a.signatures.is_empty() {

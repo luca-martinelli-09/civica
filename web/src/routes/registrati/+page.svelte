@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import MailCheckIcon from '@lucide/svelte/icons/mail-check';
 	import { api, ApiError } from '#lib/api.js';
 	import AuthCard from '#lib/components/auth/auth-card.svelte';
@@ -27,6 +28,9 @@
 	 */
 	let { data }: PageProps = $props();
 	const steps = $derived(data.steps);
+	/** Da `/tesseramento`: gli stessi step, coi testi di chi vuole diventare socio. */
+	const membership = $derived(page.route.id === '/tesseramento');
+	const title = $derived(membership ? m.membership_signup_title() : m.signup_family_title());
 
 	// svelte-ignore state_referenced_locally
 	let form = $state(emptySignup(data.steps));
@@ -119,15 +123,17 @@
 	}
 </script>
 
-<svelte:head><title>{m.signup_family_title()} · {data.site.name}</title></svelte:head>
+<svelte:head><title>{title} · {data.site.name}</title></svelte:head>
 
 <AuthCard
 	wide={steps.length > 0 && !sentTo}
-	title={m.signup_family_title()}
+	{title}
 	description={!data.site.family_signup
 		? m.signup_family_closed({ name: data.site.name })
 		: at === 0 || sentTo
-			? m.signup_family_description({ name: data.site.name })
+			? membership
+				? m.membership_signup_description({ name: data.site.name })
+				: m.signup_family_description({ name: data.site.name })
 			: undefined}
 >
 	{#if sentTo}
@@ -137,6 +143,7 @@
 			<Alert.Description>
 				<p class="wrap-anywhere">{m.signup_family_sent({ email: sentTo })}</p>
 				<p>{m.signup_family_sent_data()}</p>
+				{#if membership}<p>{m.membership_signup_next()}</p>{/if}
 			</Alert.Description>
 		</Alert.Root>
 	{:else if step}

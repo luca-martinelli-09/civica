@@ -102,6 +102,7 @@ pub async fn store(
         channel,
         account_id: current.id,
         signatures: &a.signatures,
+        custom: Default::default(),
     })
     .await?;
     Ok(Created(Saved { id }))

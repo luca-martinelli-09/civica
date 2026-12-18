@@ -47,7 +47,7 @@ pub struct Signup {
     pub consents: Vec<Uuid>,
 }
 
-fn refused(code: &'static str, fields: Vec<String>) -> AppError {
+pub(crate) fn refused(code: &'static str, fields: Vec<String>) -> AppError {
     AppError::FamilySignup { code, fields }
 }
 
@@ -59,12 +59,73 @@ pub fn check(
     lists: &HashMap<Uuid, Vec<String>>,
     today: NaiveDate,
 ) -> Result<Signup, AppError> {
+    let items = check_items(&sent, flow, catalog)?;
+    // la data di nascita può venire anche dal codice fiscale: l'errore va sul campo compilato
+    let born_field = match sent.person.birth_date {
+        Some(_) => "birth_date",
+        None => "tax_code",
+    };
+    check_texts(&sent.person)?;
+    let person = validate(sent.person, today)?;
+    let adult_from = today.checked_sub_months(Months::new(18 * 12));
+    let minor = |born: NaiveDate| adult_from.is_some_and(|limit| born > limit);
+    if person.birth_date.map(to_naive).is_some_and(minor) {
+        return Err(refused("family_signup.adult_only", vec![born_field.into()]));
+    }
+    items.finish(catalog, lists, person)
+}
+
+/// I dati inviati confrontati col flusso: niente di più, niente di meno.
+pub(crate) struct Items {
+    custom: Map<String, Value>,
+    consents: HashSet<Uuid>,
+    refused_consents: Vec<String>,
+}
+
+impl Items {
+    /// Gli ultimi controlli, dopo l'anagrafica: i valori dei campi e i consensi obbligatori.
+    pub(crate) fn finish(
+        self,
+        catalog: &Catalog,
+        lists: &HashMap<Uuid, Vec<String>>,
+        person: PersonInput,
+    ) -> Result<Signup, AppError> {
+        let wrong: Vec<String> = self
+            .custom
+            .iter()
+            .filter(|(k, v)| catalog.field(k).is_none_or(|f| !check_value(f, v, lists)))
+            .map(|(k, _)| format!("custom.{k}"))
+            .collect();
+        if !wrong.is_empty() {
+            return Err(refused("custom.value_invalid", wrong));
+        }
+        if !self.refused_consents.is_empty() {
+            return Err(refused(
+                "family_signup.consent_required",
+                self.refused_consents,
+            ));
+        }
+        Ok(Signup {
+            person,
+            custom: self.custom,
+            consents: self.consents.into_iter().collect(),
+        })
+    }
+}
+
+/// Le voci inviate contro il flusso: niente fuori dal flusso, gli obbligatori compilati.
+pub(crate) fn check_items(
+    sent: &Signup,
+    flow: &SignupFlow,
+    catalog: &Catalog,
+) -> Result<Items, AppError> {
     let custom: Map<String, Value> = sent
         .custom
-        .into_iter()
+        .iter()
         .filter(|(_, v)| !is_empty(v))
+        .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let consents: HashSet<Uuid> = sent.consents.into_iter().collect();
+    let consents: HashSet<Uuid> = sent.consents.iter().copied().collect();
     let items: Vec<&SignupItem> = flow.steps.iter().flat_map(|s| &s.items).collect();
 
     let mut allowed: HashSet<String> = HashSet::new();
@@ -115,50 +176,33 @@ pub fn check(
     if !missing.is_empty() {
         return Err(refused("family_signup.required_missing", missing));
     }
+    Ok(Items {
+        custom,
+        consents,
+        refused_consents,
+    })
+}
 
-    // la data di nascita può venire anche dal codice fiscale: l'errore va sul campo compilato
-    let born_field = match sent.person.birth_date {
-        Some(_) => "birth_date",
-        None => "tax_code",
-    };
+/// I testi della scheda non più lunghi di quelli dei campi personalizzati.
+pub(crate) fn check_texts(p: &PersonInput) -> Result<(), AppError> {
     let long: Vec<String> = [
-        ("first_name", Some(&sent.person.first_name)),
-        ("last_name", Some(&sent.person.last_name)),
-        ("birth_place", sent.person.birth_place.as_ref()),
-        ("street", sent.person.street.as_ref()),
-        ("postal_code", sent.person.postal_code.as_ref()),
-        ("city", sent.person.city.as_ref()),
-        ("province", sent.person.province.as_ref()),
+        ("first_name", Some(&p.first_name)),
+        ("last_name", Some(&p.last_name)),
+        ("birth_place", p.birth_place.as_ref()),
+        ("street", p.street.as_ref()),
+        ("postal_code", p.postal_code.as_ref()),
+        ("city", p.city.as_ref()),
+        ("province", p.province.as_ref()),
     ]
     .into_iter()
     .filter(|(_, v)| v.is_some_and(|v| v.chars().count() > MAX_TEXT))
     .map(|(name, _)| name.to_owned())
     .collect();
-    if !long.is_empty() {
-        return Err(refused("custom.value_invalid", long));
+    if long.is_empty() {
+        Ok(())
+    } else {
+        Err(refused("custom.value_invalid", long))
     }
-    let person = validate(sent.person, today)?;
-    let adult_from = today.checked_sub_months(Months::new(18 * 12));
-    let minor = |born: NaiveDate| adult_from.is_some_and(|limit| born > limit);
-    if person.birth_date.map(to_naive).is_some_and(minor) {
-        return Err(refused("family_signup.adult_only", vec![born_field.into()]));
-    }
-    let wrong: Vec<String> = custom
-        .iter()
-        .filter(|(k, v)| catalog.field(k).is_none_or(|f| !check_value(f, v, lists)))
-        .map(|(k, _)| format!("custom.{k}"))
-        .collect();
-    if !wrong.is_empty() {
-        return Err(refused("custom.value_invalid", wrong));
-    }
-    if !refused_consents.is_empty() {
-        return Err(refused("family_signup.consent_required", refused_consents));
-    }
-    Ok(Signup {
-        person,
-        custom,
-        consents: consents.into_iter().collect(),
-    })
 }
 
 const ALL_FIELDS: [SignupField; 11] = [
@@ -177,7 +221,7 @@ const ALL_FIELDS: [SignupField; 11] = [
 
 /// Gli input di una voce: nome, se è compilato, se serve quando la voce è obbligatoria (la provincia
 /// manca all'estero, il paese vuoto è l'Italia).
-fn inputs(field: SignupField, p: &PersonInput) -> Vec<(&'static str, bool, bool)> {
+pub(crate) fn inputs(field: SignupField, p: &PersonInput) -> Vec<(&'static str, bool, bool)> {
     let text = |v: &Option<String>| v.as_deref().is_some_and(|v| !v.trim().is_empty());
     let one = |name, filled| vec![(name, filled, true)];
     match field {
@@ -625,14 +669,14 @@ async fn can_record(person: Uuid, notice: Uuid, sent_at: Timestamp) -> Result<bo
 }
 
 /// La persona ha già dato questo consenso e non l'ha revocato.
-async fn granted(person: Uuid, notice: Uuid) -> Result<bool, AppError> {
+pub(crate) async fn granted(person: Uuid, notice: Uuid) -> Result<bool, AppError> {
     let acts = Consent::query()
         .filter(Consent::person_id.eq(person) & Consent::notice_id.eq(notice))
         .get()
         .await?;
     Ok(acts
         .iter()
-        .max_by_key(|c| c.recorded_at)
+        .max_by_key(|c| (c.given_on, c.recorded_at))
         .is_some_and(|c| c.granted))
 }
 

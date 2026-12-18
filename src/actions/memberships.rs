@@ -104,8 +104,10 @@ pub(crate) async fn insert_membership(m: &NewMembership<'_>) -> Result<Uuid, App
     // SQL: `insert … select` col numero successivo in una sola istruzione
     let id: Uuid = crate::sql::query(
         "insert into membership (legal_entity_id, person_id, organization_id, representative_person_id, membership_type_id,
-                                 category, admitted_on, admission_ref, ratified_on, application_id, member_number)
-         select $1, $2, $9, $10, $3, $4, $5, $6, $7, $8, coalesce(max(member_number), 0) + 1 from membership where legal_entity_id = $1
+                                 category, admitted_on, admission_ref, ratified_on, application_id, member_number, custom)
+         select $1, $2, $9, $10, $3, $4, $5, $6, $7, $8, coalesce(max(member_number), 0) + 1,
+                coalesce((select a.custom from membership_application a where a.id = $8), '{}')
+         from membership where legal_entity_id = $1
          returning id",
     )
     .bind(m.legal_entity_id)

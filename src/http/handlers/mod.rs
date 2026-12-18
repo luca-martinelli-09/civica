@@ -209,6 +209,7 @@ pub mod mail_servers;
 pub mod me;
 pub mod members;
 pub mod membership_application_decisions;
+pub mod membership_application_flows;
 pub mod membership_application_payments;
 pub mod membership_application_signatures;
 pub mod membership_applications;

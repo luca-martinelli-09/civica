@@ -28,6 +28,9 @@ pub struct MembershipApplication {
     /// `desk` (allo sportello), `paper` (modulo cartaceo), `online` (dall'area personale).
     #[default]
     pub channel: String,
+    /// I campi del socio compilati con la domanda: passano al socio quando è approvata.
+    #[default]
+    pub custom: serde_json::Value,
 }
 
 impl MembershipApplication {

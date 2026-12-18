@@ -36,6 +36,24 @@ pub async fn set_flow(tenant: Uuid, flow: Option<Value>) -> laravel::Result<()> 
     Ok(())
 }
 
+/// Il modulo della domanda di ammissione salvato dall'ente; `None` = quello predefinito.
+pub async fn application_flow(tenant: Uuid) -> laravel::Result<Option<Value>> {
+    let flow: Option<Option<Value>> = db::table("platform.tenant")
+        .select(["membership_application_flow"])
+        .filter(col("id").eq(tenant))
+        .first()
+        .await?;
+    Ok(flow.flatten())
+}
+
+pub async fn set_application_flow(tenant: Uuid, flow: Option<Value>) -> laravel::Result<()> {
+    db::table("platform.tenant")
+        .filter(col("id").eq(tenant))
+        .update(values! { membership_application_flow: flow })
+        .await?;
+    Ok(())
+}
+
 /// L'informativa in vigore di ogni entità e tipo, nella lingua dell'ente se c'è.
 pub async fn notices(locale: &str) -> laravel::Result<Vec<SignupNotice>> {
     // SQL: `distinct on` per l'informativa di ogni entità e tipo

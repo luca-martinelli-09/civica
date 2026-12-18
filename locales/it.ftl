@@ -420,6 +420,8 @@ operator-invite-body =
 family-signup-step-who = Chi sei
 family-signup-step-data = I tuoi dati
 family-signup-step-consents = Consensi
+membership-application-step-data = I dati del socio
+membership-application-step-consents = Informative e consensi
 
 mail-server-test-title = Email di prova · { $tenant }
 mail-server-test-text =

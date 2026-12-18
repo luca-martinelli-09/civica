@@ -45,9 +45,9 @@
 	const kinds = $derived(data.signup.consent_kinds);
 	const kindOf = (item: Item) =>
 		item.type === 'consent' ? kinds.find((k) => k.code === item.kind) : undefined;
-	/** Nome, cognome ed email non si tolgono. */
+	/** Nella registrazione nome, cognome ed email non si tolgono. */
 	const essential = (item: Item) =>
-		item.type === 'field' && ['first_name', 'last_name', 'email'].includes(item.field);
+		item.type === 'field' && data.signup.essential.includes(item.field);
 	const title = (step: Step) => step.title || m.family_signup_step_new();
 	const typeName: Record<Item['type'], () => string> = {
 		field: m.family_signup_item_field,
@@ -97,7 +97,7 @@
 	}
 
 	const save = (flow: Schemas['SignupFlow'] | null) =>
-		api('/tenant/family-signup/flow', {
+		api(data.application ? '/tenant/membership-application-flow' : '/tenant/family-signup/flow', {
 			method: 'PUT',
 			body: { flow } satisfies Schemas['SignupFlowInput']
 		});
@@ -120,6 +120,10 @@
 		to.items = [...to.items, item];
 	}
 
+	const pageTitle = $derived(
+		data.application ? m.membership_form_editor_title() : m.family_signup_editor_title()
+	);
+
 	// ripristinato il predefinito, la pagina si ridisegna appena i dati sono ricaricati
 	let restored = false;
 	$effect(() => {
@@ -129,16 +133,21 @@
 	});
 </script>
 
-<svelte:head><title>{m.family_signup_editor_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{pageTitle} · {m.app_name()}</title></svelte:head>
 
 <FormPage
-	title={m.family_signup_editor_title()}
-	description={m.family_signup_editor_hint()}
+	title={pageTitle}
+	description={data.application ? m.membership_form_editor_hint() : m.family_signup_editor_hint()}
 	value={steps}
 	onsubmit={saveSteps}
 >
 	{#snippet header()}
-		{#if data.site.family_signup}
+		{#if data.application}
+			<Button variant="outline" href={resolve('/portale/socio')} target="_blank">
+				<ExternalLinkIcon data-icon="inline-start" />
+				{m.membership_form_open()}
+			</Button>
+		{:else if data.site.family_signup}
 			<Button variant="outline" href={resolve('/registrati')} target="_blank">
 				<ExternalLinkIcon data-icon="inline-start" />
 				{m.family_signup_open()}
@@ -151,7 +160,26 @@
 		{/if}
 	{/snippet}
 
-	<FamilySignupCard enabled={data.site.family_signup} customize={false} />
+	<!-- i due moduli: la pagina si ricarica, perché gli step sono dell'uno o dell'altro -->
+	<nav aria-label={m.membership_form_switch()} class="flex flex-wrap gap-1">
+		{#each [false, true] as application (application)}
+			<Button
+				size="sm"
+				variant={data.application === application ? 'secondary' : 'ghost'}
+				href={application ? '?modulo=domanda' : '?'}
+				data-sveltekit-reload
+				aria-current={data.application === application ? 'page' : undefined}
+			>
+				{application ? m.membership_form_tab() : m.family_signup_tab()}
+			</Button>
+		{/each}
+	</nav>
+
+	{#if data.application}
+		<p class="text-sm text-muted-foreground">{m.membership_form_prefill_hint()}</p>
+	{:else}
+		<FamilySignupCard enabled={data.site.family_signup} customize={false} />
+	{/if}
 
 	<SortableList bind:items={steps} name={title} class="gap-4 [&>li]:items-start">
 		{#snippet row(step, n)}

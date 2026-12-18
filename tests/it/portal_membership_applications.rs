@@ -54,6 +54,62 @@ async fn domanda_dal_portale_per_se_e_per_il_figlio(app: laravel::Application) {
     let stranger = person(&ctx, &c, "Ugo", "2016-01-01").await;
     ok(call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": mom, "ward_id": kid, "kind": "parent",
         "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await);
+    // il modulo dell'ente: il telefono obbligatorio, un campo del socio e il canale fisso
+    let group = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-field-groups",
+        Some(json!({"code": "domanda", "name": "Domanda", "entity": "membership"})),
+    )
+    .await)["id"]
+        .clone();
+    for (key, label) in [("presentato_da", "Presentato da"), ("canale", "Canale")] {
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/custom-fields",
+            Some(json!({"group_id": group, "key": key, "label": label,
+                "type": "text", "privacy_class": "common"})),
+        )
+        .await);
+    }
+    let default = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/tenant/membership-application-flow",
+        None,
+    )
+    .await);
+    assert_eq!(default["customized"], false);
+    assert!(default["essential"].as_array().unwrap().is_empty());
+    let keys: Vec<&str> = default["custom_fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["key"].as_str().unwrap())
+        .collect();
+    assert!(
+        keys.contains(&"presentato_da"),
+        "i campi del socio si possono aggiungere"
+    );
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/tenant/membership-application-flow",
+        Some(
+            json!({"flow": {"steps": [{"id": "dati", "title": "Dati", "items": [
+                {"type": "field", "field": "first_name", "required": true},
+                {"type": "field", "field": "phone", "required": true},
+                {"type": "custom", "key": "presentato_da", "required": false},
+                {"type": "custom", "key": "canale", "value": "online"}
+            ]}]}}),
+        ),
+    )
+    .await);
     let marta = account_for(&ctx, &c, &mom, "marta.bassi@example.org").await;
     let portal = |method: &'static str, body: Option<serde_json::Value>| {
         let (ctx, marta) = (&ctx, marta.clone());
@@ -69,7 +125,10 @@ async fn domanda_dal_portale_per_se_e_per_il_figlio(app: laravel::Application) {
             .await
         }
     };
-    let apply = |p: &str, category: &str| json!({"person_id": p, "membership_type_id": socio, "category": category, "declaration": true});
+    let apply = |p: &str, category: &str| {
+        json!({"person_id": p, "membership_type_id": socio, "category": category, "declaration": true,
+            "phone": "333 1234567", "custom": {"presentato_da": "Anna"}})
+    };
 
     let start = portal("GET", None).await.body;
     assert_eq!(start["types"][0]["code"], "socio");
@@ -78,11 +137,35 @@ async fn domanda_dal_portale_per_se_e_per_il_figlio(app: laravel::Application) {
         2,
         "lei e il figlio"
     );
-
     assert_eq!(
-        portal("POST", Some(apply(&mom, "ordinario"))).await.status,
-        201
+        start["steps"][0]["items"].as_array().unwrap().len(),
+        3,
+        "il canale non si vede"
     );
+    let me = start["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["person_id"] == mom.as_str())
+        .unwrap();
+    assert_eq!(
+        me["values"]["first_name"], "Marta",
+        "i dati della scheda già compilati"
+    );
+
+    let no_phone = portal(
+        "POST",
+        Some(json!({"person_id": mom, "membership_type_id": socio, "category": "ordinario"})),
+    )
+    .await;
+    assert_eq!(no_phone.status, 400);
+    assert_eq!(
+        no_phone.body["error"]["fields"]["phone"],
+        "family_signup.required_missing"
+    );
+
+    let first = portal("POST", Some(apply(&mom, "ordinario"))).await;
+    assert_eq!(first.status, 201, "{:?}", first.body);
     let again = portal("POST", Some(apply(&mom, "ordinario"))).await;
     assert_eq!(again.status, 409);
     assert_eq!(
@@ -159,4 +242,22 @@ async fn domanda_dal_portale_per_se_e_per_il_figlio(app: laravel::Application) {
     )
     .await);
     assert_eq!(member[0]["application_channel"], "online");
+    let detail = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/memberships/{}", member[0]["id"].as_str().unwrap()),
+        None,
+    )
+    .await);
+    assert_eq!(
+        detail["custom"]["presentato_da"], "Anna",
+        "il campo del socio passa al socio"
+    );
+    assert_eq!(detail["custom"]["canale"], "online");
+    let card = ok(call(&ctx, &c, "GET", &format!("/api/persons/{mom}"), None).await);
+    assert_eq!(
+        card["phone"], "+393331234567",
+        "il telefono del modulo va sulla scheda"
+    );
 }

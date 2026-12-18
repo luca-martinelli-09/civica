@@ -12015,6 +12015,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenant/membership-application-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Il modulo della domanda, o quello predefinito, e le voci che si possono aggiungere.
+         *     Permesso `structure.manage`.
+         */
+        get: operations["membership_application_flows.show"];
+        /**
+         * Salva gli step della domanda, o torna a quelli predefiniti; i dati della persona già sulla
+         *     scheda si mostrano compilati. Permesso `structure.manage`.
+         */
+        put: operations["membership_application_flows.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tenant/modules": {
         parameters: {
             query?: never;
@@ -12829,6 +12853,26 @@ export interface components {
             /** Format: date */
             starts_on?: string | null;
             status: string;
+        };
+        ApplicantValues: {
+            birth_country?: string | null;
+            /** Format: date */
+            birth_date?: string | null;
+            birth_place?: string | null;
+            citizenship?: string | null;
+            city?: string | null;
+            country: string;
+            /** @description I campi personalizzati della persona che il modulo chiede, per chiave. */
+            custom: Record<string, never>;
+            email?: string | null;
+            first_name: string;
+            last_name: string;
+            phone?: string | null;
+            postal_code?: string | null;
+            province?: string | null;
+            sex?: null | components["schemas"]["Sex"];
+            street?: string | null;
+            tax_code?: string | null;
         };
         Application: {
             /** @description `board_resolution`, `on_payment_with_ratification`, `delegated`. */
@@ -15750,11 +15794,16 @@ export interface components {
         FamilySignupSettings: {
             /** @description I tipi di consenso non archiviati, da aggiungere al flusso. */
             consent_kinds: components["schemas"]["SignupConsentKind"][];
-            /** @description I campi personalizzati attivi delle persone, da aggiungere al flusso. */
+            /**
+             * @description I campi personalizzati attivi da aggiungere al flusso: delle persone e, nella domanda, del
+             *     socio (senza dati particolari).
+             */
             custom_fields: components["schemas"]["SignupCustomField"][];
             /** @description Il flusso è dell'ente; falso = predefinito. */
             customized: boolean;
             enabled: boolean;
+            /** @description I dati che non si tolgono e restano obbligatori. */
+            essential: components["schemas"]["SignupField"][];
             /** @description Il flusso dell'ente, o quello predefinito. */
             flow: components["schemas"]["SignupFlow"];
         };
@@ -19863,6 +19912,8 @@ export interface components {
             pending: components["schemas"]["PortalPendingApplication"][];
             /** Format: uuid */
             person_id: string;
+            /** @description I dati della scheda, per compilare il modulo: cambiati, si salvano sulla scheda. */
+            values: components["schemas"]["ApplicantValues"];
         };
         PortalBooking: {
             booking: components["schemas"]["Booking"];
@@ -19990,17 +20041,46 @@ export interface components {
             name: string;
         };
         PortalMembershipApplication: {
+            birth_country?: string | null;
+            /** Format: date */
+            birth_date?: string | null;
+            birth_place?: string | null;
             category: string;
-            /** @description Per un figlio: il genitore dichiara che l'altro è d'accordo (quando il tipo lo chiede). */
+            citizenship?: string | null;
+            city?: string | null;
+            /** @description Le informative accettate. */
+            consents?: string[];
+            country?: string | null;
+            /** @description I campi personalizzati del modulo, della persona e del socio, per chiave. */
+            custom?: Record<string, never>;
+            /**
+             * @description Per un figlio: il genitore dichiara che l'altro è d'accordo (quando il tipo o un'informativa
+             *     lo chiede).
+             */
             declaration?: boolean;
+            email?: string | null;
+            /**
+             * @description I dati del modulo: quelli che chiede, come nella registrazione; vuoto = resta il dato della
+             *     scheda.
+             */
+            first_name?: string | null;
+            last_name?: string | null;
             /** Format: uuid */
             membership_type_id: string;
             /** Format: uuid */
             person_id: string;
+            phone?: string | null;
+            postal_code?: string | null;
+            province?: string | null;
+            sex?: null | components["schemas"]["Sex"];
+            street?: string | null;
+            tax_code?: string | null;
         };
         PortalMembershipApplications: {
             /** @description Le persone della famiglia per cui si può chiedere, con lo stato di oggi. */
             people: components["schemas"]["PortalApplicant"][];
+            /** @description Gli step del modulo scelto dall'ente, dopo tessera e categoria. */
+            steps: components["schemas"]["PublicSignupStep"][];
             /** @description I tipi di tessera attivi, con le categorie da scegliere. */
             types: components["schemas"]["MembershipType"][];
         };
@@ -45022,7 +45102,7 @@ export interface operations {
                     "application/json": components["schemas"]["Saved"];
                 };
             };
-            /** @description `membership.invalid`: tipo spento o categoria che non è del tipo */
+            /** @description `membership.invalid`: tipo spento o categoria che non è del tipo; come nella registrazione `person.*` e, con i campi in `fields`, `family_signup.required_missing`, `family_signup.consent_required`, `family_signup.field_unexpected`, `custom.value_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -45039,7 +45119,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `membership.already_member`, `membership.application_pending` */
+            /** @description `membership.already_member`, `membership.application_pending`, `person.tax_code_taken` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -51561,6 +51641,71 @@ export interface operations {
             };
             /** @description `locale.unsupported` */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_application_flows.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilySignupSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_application_flows.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupFlowInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `signup_flow.invalid`, col motivo */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

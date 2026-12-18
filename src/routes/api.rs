@@ -52,21 +52,22 @@ use crate::http::handlers::{
     lapsing_memberships, legal_entities, lesson_checkin_codes, list_files, list_previews, lists,
     loan_request_decisions, loan_requests, login_failures, magic_link_confirmations, magic_links,
     mail_reply_tos, mail_server_tests, mail_servers, me, members, membership_application_decisions,
-    membership_application_payments, membership_application_signatures, membership_applications,
-    membership_book, membership_categories, membership_custom_values, membership_fees,
-    membership_numbers, membership_period_charge_candidates, membership_period_charges,
-    membership_period_exemptions, membership_periods, membership_ratifications,
-    membership_renewals, membership_status_rules, membership_statuses, membership_types,
-    memberships, merge_reversals, merges, movement_classifications, movement_edits,
-    movement_impacts, movements, my_locale, national_holidays, not_duplicates, notes, notice_pages,
-    notice_publications, notices, notification_attachments, notification_preferences,
-    notifications, oauth, oauth_authorizations, oauth_connections, oauth_grants, occurrence_pages,
-    occurrence_records, occurrence_recoveries, occurrences, offer_addons, offer_dunning_policies,
-    offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrence_generations,
-    offer_occurrences, offer_options, offer_pass_rules, offer_prices, offer_requirements,
-    offer_rule_previews, offer_schedules, offer_teachers, offer_type_requirements, offer_types,
-    offers, office_endings, office_role_grants, offices, online_payments, open_cash,
-    operator_actions, operator_invitation_acceptances, operator_invitations, operator_statuses,
+    membership_application_flows, membership_application_payments,
+    membership_application_signatures, membership_applications, membership_book,
+    membership_categories, membership_custom_values, membership_fees, membership_numbers,
+    membership_period_charge_candidates, membership_period_charges, membership_period_exemptions,
+    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
+    membership_statuses, membership_types, memberships, merge_reversals, merges,
+    movement_classifications, movement_edits, movement_impacts, movements, my_locale,
+    national_holidays, not_duplicates, notes, notice_pages, notice_publications, notices,
+    notification_attachments, notification_preferences, notifications, oauth, oauth_authorizations,
+    oauth_connections, oauth_grants, occurrence_pages, occurrence_records, occurrence_recoveries,
+    occurrences, offer_addons, offer_dunning_policies, offer_enrollment_bulk, offer_enrollments,
+    offer_loan_kits, offer_occurrence_generations, offer_occurrences, offer_options,
+    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
+    offer_teachers, offer_type_requirements, offer_types, offers, office_endings,
+    office_role_grants, offices, online_payments, open_cash, operator_actions,
+    operator_invitation_acceptances, operator_invitations, operator_statuses,
     operator_two_factor_resets, option_lists, organization_charges, organization_contact_points,
     organization_duplicates, organization_estimates, organization_invoices, organization_payments,
     organization_photos, organization_relation_endings, organization_relations,
@@ -622,6 +623,10 @@ fn routes_2() -> Api {
         .routes(routes!(
             membership_applications::index,
             membership_applications::store
+        ))
+        .routes(routes!(
+            membership_application_flows::show,
+            membership_application_flows::update
         ))
         .routes(routes!(membership_application_decisions::store))
         .routes(routes!(membership_application_signatures::store))
