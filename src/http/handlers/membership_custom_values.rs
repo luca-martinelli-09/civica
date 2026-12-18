@@ -14,7 +14,7 @@ use crate::models::{Membership, MembershipPolicy};
 #[laravel::input]
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
-pub struct CustomValues {
+pub struct MembershipCustomInput {
     /// Solo i campi da cambiare; `null` toglie il valore.
     pub values: Map<String, Value>,
 }
@@ -22,7 +22,7 @@ pub struct CustomValues {
 /// Cambia i campi personalizzati di un socio. Permesso `membership.admit`, e i campi che l'account
 /// può leggere.
 #[utoipa::path(put, path = "/memberships/{membership}/custom", tag = "members", params(("membership" = Uuid, Path)),
-    request_body = CustomValues, security(("session" = [])),
+    request_body = MembershipCustomInput, security(("session" = [])),
     responses((status = 204, description = "Salvati"),
               (status = 400, body = ErrorBody, description = "`custom.value_invalid`"),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`: campo che l'account non legge"),
@@ -30,7 +30,7 @@ pub struct CustomValues {
 pub async fn update(
     current: CurrentAccount,
     mut membership: Membership,
-    Valid(c): Valid<CustomValues>,
+    Valid(c): Valid<MembershipCustomInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(MembershipPolicy::admit, ()).await?;
     let mut custom = match &membership.custom {

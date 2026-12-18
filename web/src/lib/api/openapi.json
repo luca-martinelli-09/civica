@@ -5143,7 +5143,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BulkInput"
+                "$ref": "#/components/schemas/BulkChangeInput"
               }
             }
           },
@@ -21541,7 +21541,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CustomValues"
+                "$ref": "#/components/schemas/MembershipCustomInput"
               }
             }
           },
@@ -50866,7 +50866,7 @@
           }
         }
       },
-      "BulkInput": {
+      "BulkChangeInput": {
         "type": "object",
         "required": [
           "entity",
@@ -50903,6 +50903,30 @@
           },
           "values": {
             "type": "object"
+          }
+        }
+      },
+      "BulkInput": {
+        "type": "object",
+        "required": [
+          "enrollment_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`approve` o `withdraw`."
+          },
+          "enrollment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Motivo del ritiro."
           }
         }
       },
@@ -53697,16 +53721,20 @@
       "CustomValues": {
         "type": "object",
         "required": [
-          "values"
+          "values",
+          "hidden"
         ],
         "properties": {
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Chiavi dei campi che l'account non può vedere: l'interfaccia mostra \"riservato\"."
+          },
           "values": {
             "type": "object",
-            "description": "Solo i campi da cambiare; `null` toglie il valore.",
-            "additionalProperties": {},
-            "propertyNames": {
-              "type": "string"
-            }
+            "description": "Valori dei campi leggibili, per chiave."
           }
         }
       },
@@ -61690,6 +61718,22 @@
               "$ref": "#/components/schemas/MonthValue"
             },
             "description": "I soci alla fine di ognuno degli ultimi dodici mesi (oggi, per quello in corso)."
+          }
+        }
+      },
+      "MembershipCustomInput": {
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "object",
+            "description": "Solo i campi da cambiare; `null` toglie il valore.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },

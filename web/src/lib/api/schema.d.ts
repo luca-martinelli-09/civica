@@ -13675,7 +13675,7 @@ export interface components {
             status: string;
             values: Record<string, never>;
         };
-        BulkInput: {
+        BulkChangeInput: {
             /**
              * @description Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il
              *     valore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con
@@ -13695,6 +13695,13 @@ export interface components {
             /** @description Su quali record, uno solo fra `ids`, `filter` e `all`: gli id… */
             ids?: string[];
             values: Record<string, never>;
+        };
+        BulkInput: {
+            /** @description `approve` o `withdraw`. */
+            action: string;
+            enrollment_ids: string[];
+            /** @description Motivo del ritiro. */
+            reason?: string;
         };
         BulkOutcome: {
             done: number;
@@ -14673,10 +14680,10 @@ export interface components {
             values: Record<string, never>;
         };
         CustomValues: {
-            /** @description Solo i campi da cambiare; `null` toglie il valore. */
-            values: {
-                [key: string]: unknown;
-            };
+            /** @description Chiavi dei campi che l'account non può vedere: l'interfaccia mostra "riservato". */
+            hidden: string[];
+            /** @description Valori dei campi leggibili, per chiave. */
+            values: Record<string, never>;
         };
         DeadlinesWidget: {
             /** @description I tipi con documenti scaduti o in scadenza, di chi frequenta, è socio o collabora. */
@@ -17336,6 +17343,12 @@ export interface components {
             active: number;
             /** @description I soci alla fine di ognuno degli ultimi dodici mesi (oggi, per quello in corso). */
             months: components["schemas"]["MonthValue"][];
+        };
+        MembershipCustomInput: {
+            /** @description Solo i campi da cambiare; `null` toglie il valore. */
+            values: {
+                [key: string]: unknown;
+            };
         };
         MembershipType: {
             active: boolean;
@@ -25788,7 +25801,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BulkInput"];
+                "application/json": components["schemas"]["BulkChangeInput"];
             };
         };
         responses: {
@@ -35747,7 +35760,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CustomValues"];
+                "application/json": components["schemas"]["MembershipCustomInput"];
             };
         };
         responses: {

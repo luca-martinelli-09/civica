@@ -15,7 +15,7 @@ use crate::models::MembershipPolicy;
 #[laravel::input]
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
-pub struct BulkInput {
+pub struct BulkChangeInput {
     /// `memberships` o `persons`.
     pub entity: String,
     /// Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il
@@ -40,13 +40,13 @@ pub struct BulkInput {
 /// gli id: l'esecuzione (`POST /bulk-changes/{change}/run`, entro 15 minuti) tocca solo quelli.
 /// Al più 500 record; per prenderli tutti serve `target.all`. Permesso dell'azione:
 /// `membership.admit` per i soci, `person.write` per le persone.
-#[utoipa::path(post, path = "/bulk-changes", tag = "persons", request_body = BulkInput,
+#[utoipa::path(post, path = "/bulk-changes", tag = "persons", request_body = BulkChangeInput,
     security(("session" = [])),
     responses((status = 201, body = BulkChange),
               (status = 400, body = ErrorBody, description = "`bulk.action_unknown`, `bulk.target_invalid` (ids, filter o all: uno solo), `bulk.target_empty`, `bulk.too_many`, `custom.value_invalid`, `membership.invalid`, `query.invalid`")))]
 pub async fn store(
     current: CurrentAccount,
-    Valid(input): Valid<BulkInput>,
+    Valid(input): Valid<BulkChangeInput>,
 ) -> laravel::Result<Created<BulkChange>> {
     Ok(Created(
         bulk::preview(

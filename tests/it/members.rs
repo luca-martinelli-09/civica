@@ -2608,10 +2608,10 @@ async fn archivio_tag_e_stato_in_massa(app: laravel::Application) {
     );
     let used = ok(call(&ctx, &c, "GET", "/api/person-tags", None).await);
     assert!(
-        used.as_array()
-            .unwrap()
-            .iter()
-            .any(|t| t["tag"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("coro")) && t["people"] == 3),
+        used.as_array().unwrap().iter().any(|t| t["tag"]
+            .as_str()
+            .is_some_and(|t| t.eq_ignore_ascii_case("coro"))
+            && t["people"] == 3),
         "{used}"
     );
     let q = "persons?$select=firstName,tags&$filter=contains(tags,'CORO')";

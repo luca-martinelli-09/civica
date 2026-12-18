@@ -106,8 +106,8 @@
 					tag: mode === 'remove' ? 'remove_tag' : 'add_tag'
 				}[target.kind],
 				ids,
-				values: values() as Schemas['BulkInput']['values']
-			} satisfies Schemas['BulkInput']
+				values: values() as Schemas['BulkChangeInput']['values']
+			} satisfies Schemas['BulkChangeInput']
 		});
 		reviewOpen = true;
 	}
