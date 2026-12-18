@@ -3512,7 +3512,7 @@
 	"channels_title": "Mezzi di contatto",
 	"channels_description": "Telefono, email, di persona: i mezzi fra cui scegliere quando si registra un contatto.",
 	"channels_edit": "Modifica i mezzi",
-	"tasks_mention_hint": "Scrivi qui chi vuoi citare per «{text}»",
+	"tasks_mention_hint": "Chi vuoi citare per «{text}»?",
 	"tasks_overdue": "Scaduta",
 	"tasks_category_open": "Aperto",
 	"tasks_category_waiting": "In attesa",

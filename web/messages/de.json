@@ -3512,7 +3512,7 @@
 	"channels_title": "Kontaktkanäle",
 	"channels_description": "Telefon, E-Mail, persönlich: die Kanäle zur Auswahl beim Erfassen eines Kontakts.",
 	"channels_edit": "Kanäle bearbeiten",
-	"tasks_mention_hint": "Wen Sie für „{text}“ nennen wollen",
+	"tasks_mention_hint": "Wen möchten Sie für „{text}“ nennen?",
 	"tasks_overdue": "Überfällig",
 	"tasks_category_open": "Offen",
 	"tasks_category_waiting": "Wartend",
