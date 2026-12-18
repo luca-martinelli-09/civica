@@ -1116,18 +1116,29 @@ async fn import_rows(
                     "payment_instructions",
                     "payment_methods",
                 ];
-                let id = upsert(
-                    &current.tenant.default_locale,
-                    name,
-                    "legal_entity",
-                    "code",
-                    "(tenant_id, code)",
-                    &columns,
-                    &[],
-                    row,
-                    &[],
-                )
-                .await?;
+                // senza nome la riga completa un'entità che c'è già (così fanno i profili):
+                // l'insert dell'upsert fallirebbe sul nome anche quando l'entità esiste
+                let id = if row.get("name").is_none() {
+                    let code = key_of(section, row);
+                    let found: Option<Uuid> = db::table("legal_entity")
+                        .filter(col("code").eq(code.as_str()))
+                        .value("id")
+                        .await?;
+                    found.ok_or_else(|| invalid(name, &code, "entità sconosciuta"))?
+                } else {
+                    upsert(
+                        &current.tenant.default_locale,
+                        name,
+                        "legal_entity",
+                        "code",
+                        "(tenant_id, code)",
+                        &columns,
+                        &[],
+                        row,
+                        &[],
+                    )
+                    .await?
+                };
                 if let Some(regs) = row.get("registrations") {
                     // i registri sono un attributo dell'entità: il file li sostituisce
                     #[derive(serde::Deserialize)]

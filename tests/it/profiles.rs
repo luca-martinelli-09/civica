@@ -41,7 +41,28 @@ async fn profili_applicati_come_copia(app: laravel::Application) {
         .collect();
     assert_eq!(codes, ["sport", "banda", "aps", "oratorio"]);
 
-    // ogni profilo passa i vincoli del database su un ente vuoto
+    // senza l'entità `principale` il profilo «aps» non sa dove mettere la tessera
+    let dry = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/profiles/aps/application",
+        Some(json!({"mode": "dry_run"})),
+    )
+    .await;
+    assert_eq!(dry.status, StatusCode::BAD_REQUEST, "{}", dry.body);
+    let entity = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "principale", "name": "Pro Loco APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await;
+    assert_eq!(entity.status, StatusCode::CREATED, "{}", entity.body);
+
+    // ogni profilo passa i vincoli del database su un ente vuoto (con la sua entità, come all'attivazione)
     for code in &codes {
         let dry = call(
             &ctx,

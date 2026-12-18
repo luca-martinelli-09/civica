@@ -1,30 +1,54 @@
 # Profilo «aps»: associazione di promozione sociale (es. Pro Loco) con volontari ed eventi.
 format_version: "1"
 format: 3
+# Completa l'entità `principale` che l'ente ha già (nome e codice fiscale restano i suoi):
+# tessera annuale e stati del libro soci secondo il Codice del terzo settore.
+legal_entities:
+  - code: principale
+    membership_types:
+      - code: socio
+        name: { it: Socio }
+        period_kind: fixed
+        duration: 1 year
+        fixed_start: "01-01"
+        rollover_day: "11-30"
+        categories: [ordinario, fondatore, sostenitore]
+        category_names: { ordinario: Socio ordinario, fondatore: Socio fondatore, sostenitore: Socio sostenitore }
+        admission_mode: board_resolution
+        guardian_signature_rule: one
+    membership_status_rules:
+      # il voto arriva dopo tre mesi dall'ammissione (art. 24 CTS) e con la quota versata
+      - { code: nuovo, label: { it: "Nuovo socio (meno di 3 mesi, senza voto)" }, start_anchor: admission, end_anchor: admission, end_offset: 3 mons -1 days, counts_as_member: true, can_vote: false, portal_access: true, card_valid: true, sort: 1 }
+      - { code: in_regola, label: { it: Socio in regola }, start_anchor: period_start, end_anchor: period_end, counts_as_member: true, can_vote: true, portal_access: true, card_valid: true, sort: 2 }
+      - { code: quota_da_versare, label: { it: Quota da versare (senza voto) }, start_anchor: admission, counts_as_member: true, can_vote: false, portal_access: true, card_valid: false, sort: 3 }
+      - { code: recesso, label: { it: Recesso }, is_manual: true, ends_membership: true, end_reason_code: recesso, sort: 4 }
+      - { code: escluso, label: { it: Escluso }, is_manual: true, ends_membership: true, end_reason_code: esclusione, sort: 5 }
+      - { code: decaduto, label: { it: Decaduto per mancato versamento della quota }, is_manual: true, ends_membership: true, end_reason_code: decadenza, sort: 6 }
+      - { code: deceduto, label: { it: Deceduto }, is_manual: true, ends_membership: true, end_reason_code: decesso, sort: 7 }
 unit_types:
   - { code: area, name: Area, modules: [membership, bookings] }
 option_lists:
   - code: disponibilita
     name: Disponibilità dei volontari
     items:
-      - { code: allestimenti, label: Allestimenti, sort: 1 }
-      - { code: cucina, label: Cucina, sort: 2 }
-      - { code: cassa, label: Cassa, sort: 3 }
-      - { code: accoglienza, label: Accoglienza, sort: 4 }
+      - { code: allestimenti, label: { it: Allestimenti }, sort: 1 }
+      - { code: cucina, label: { it: Cucina }, sort: 2 }
+      - { code: cassa, label: { it: Cassa }, sort: 3 }
+      - { code: accoglienza, label: { it: Accoglienza }, sort: 4 }
 custom_fields:
   - code: volontariato
     entity: person
     name: Volontariato
     sort: 1
     fields:
-      - { key: disponibile_per, label: Disponibile per, type: multi_choice, option_list: disponibilita, privacy_class: common, sort: 1 }
-      - { key: haccp, label: Attestato HACCP, type: boolean, privacy_class: common, sort: 2 }
+      - { key: disponibile_per, label: { it: Disponibile per }, type: multi_choice, option_list: disponibilita, privacy_class: common, sort: 1 }
+      - { key: haccp, label: { it: Attestato HACCP }, type: boolean, privacy_class: common, sort: 2 }
   - code: rapporto-volontario
     entity: relationship
     name: Volontariato
     sort: 90
     fields:
-      - { key: attivita_occasionale, label: Attività occasionale, type: boolean, privacy_class: common, sort: 1 }
+      - { key: attivita_occasionale, label: { it: Attività occasionale }, type: boolean, privacy_class: common, sort: 1 }
 relationship_types:
   - { code: volontario, name: Volontario, min_age: 16, guardian_consent_under: 18, active: true }
 document_types:

@@ -207,11 +207,16 @@ pub async fn build(
         "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true})))
         .await?;
 
-    let socio = id(&api
-        .ok("POST", "/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio", "name": "Socio",
-            "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
-            "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution"})))
-        .await?)?;
+    // il profilo «aps» porta già la tessera `socio`
+    let types = api.ok("GET", "/membership-types", None).await?;
+    let socio = match types.as_array().and_then(|t| t.iter().find(|t| t["code"] == "socio")) {
+        Some(t) => id(t)?,
+        None => id(&api
+            .ok("POST", "/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio", "name": "Socio",
+                "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
+                "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution"})))
+            .await?)?,
+    };
     // senza regole lo stato dei soci resta vuoto
     api.ok(
         "PUT",

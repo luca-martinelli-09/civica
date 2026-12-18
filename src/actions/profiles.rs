@@ -47,7 +47,7 @@ pub(crate) const PROFILES: [Profile; 4] = [
     },
     Profile {
         code: "aps",
-        version: 1,
+        version: 2,
         name: "Associazione di promozione sociale",
         description: "Soci e volontari con le loro disponibilità, eventi a biglietto, turni.",
         yaml: include_str!("../../profiles/aps.yaml"),
@@ -129,9 +129,20 @@ mod tests {
                     p.code
                 );
             }
-            // niente di specifico di un ente: entità, identità, unità
-            for own in ["legal_entities", "branding", "units"] {
+            // niente di specifico di un ente: identità, unità, dati delle entità
+            for own in ["branding", "units"] {
                 assert!(doc.get(own).is_none(), "{}: {own}", p.code);
+            }
+            // un'entità si completa con tessere e stati, mai con nome, codice fiscale o altro
+            for e in doc["legal_entities"].as_array().into_iter().flatten() {
+                for key in e.as_object().unwrap().keys() {
+                    assert!(
+                        ["code", "membership_types", "membership_status_rules"]
+                            .contains(&key.as_str()),
+                        "{}: legal_entities.{key}",
+                        p.code
+                    );
+                }
             }
         }
     }
