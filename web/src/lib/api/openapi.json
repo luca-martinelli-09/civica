@@ -20400,7 +20400,7 @@
             }
           },
           "409": {
-            "description": "`membership.already_member`",
+            "description": "`membership.already_member`, `membership.application_pending`",
             "content": {
               "application/json": {
                 "schema": {
@@ -35916,6 +35916,96 @@
         ]
       }
     },
+    "/portal/membership-applications": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "I tipi di tessera e, per sé e per i figli che si possono iscrivere, se sono già soci o hanno\nuna domanda in attesa. Basta l'accesso.",
+        "operationId": "portal_membership_applications.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalMembershipApplications"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Fa domanda di ammissione per sé o per un figlio che si può iscrivere; per un figlio firma chi\naccede. La segreteria la decide come quelle dello sportello. Basta l'accesso.",
+        "operationId": "portal_membership_applications.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalMembershipApplication"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`membership.invalid`: tipo spento o categoria che non è del tipo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`membership.already_member`, `membership.application_pending`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/notification-preferences": {
       "get": {
         "tags": [
@@ -48429,6 +48519,7 @@
           "name",
           "submitted_at",
           "status",
+          "channel",
           "signatures"
         ],
         "properties": {
@@ -48444,6 +48535,10 @@
               "string",
               "null"
             ]
+          },
+          "channel": {
+            "type": "string",
+            "description": "`desk`, `paper` o `online`."
           },
           "decided_on": {
             "type": [
@@ -48557,6 +48652,13 @@
         "properties": {
           "category": {
             "type": "string"
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`desk` (predefinito) o `paper`, se arriva su un modulo cartaceo."
           },
           "membership_type_id": {
             "type": "string",
@@ -61519,6 +61621,13 @@
             ],
             "format": "int32"
           },
+          "application_channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il canale della domanda da cui è nato il rapporto: `desk`, `paper` o `online`."
+          },
           "can_vote": {
             "type": "boolean"
           },
@@ -66042,6 +66151,13 @@
                   ],
                   "format": "int32"
                 },
+                "application_channel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Il canale della domanda da cui è nato il rapporto: `desk`, `paper` o `online`."
+                },
                 "can_vote": {
                   "type": "boolean"
                 },
@@ -68709,6 +68825,35 @@
           }
         }
       },
+      "PortalApplicant": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "member_of",
+          "pending"
+        ],
+        "properties": {
+          "member_of": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Le entità di cui è già socio."
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalPendingApplication"
+            },
+            "description": "Le domande in attesa: entità e data."
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "PortalBooking": {
         "type": "object",
         "required": [
@@ -69154,6 +69299,54 @@
           }
         }
       },
+      "PortalMembershipApplication": {
+        "type": "object",
+        "required": [
+          "person_id",
+          "membership_type_id",
+          "category"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "declaration": {
+            "type": "boolean",
+            "description": "Per un figlio: il genitore dichiara che l'altro è d'accordo (quando il tipo lo chiede)."
+          },
+          "membership_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PortalMembershipApplications": {
+        "type": "object",
+        "required": [
+          "types",
+          "people"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalApplicant"
+            },
+            "description": "Le persone della famiglia per cui si può chiedere, con lo stato di oggi."
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MembershipType"
+            },
+            "description": "I tipi di tessera attivi, con le categorie da scegliere."
+          }
+        }
+      },
       "PortalOffer": {
         "type": "object",
         "required": [
@@ -69242,6 +69435,23 @@
               "null"
             ],
             "description": "La pagina del portale dove tornare dopo il pagamento (es. `/portale/prenotazioni/{id}`),\ncon `?pagamento=ok` o `annullato`. Solo percorsi `/portale…`; senza, `/portale/pagamenti`."
+          }
+        }
+      },
+      "PortalPendingApplication": {
+        "type": "object",
+        "required": [
+          "legal_entity_id",
+          "submitted_at"
+        ],
+        "properties": {
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

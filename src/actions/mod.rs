@@ -56,6 +56,7 @@ pub mod lists;
 pub mod loans;
 pub mod mail_server;
 pub mod media;
+pub mod membership_applications;
 pub mod membership_cards;
 pub mod memberships;
 pub mod movement_edits;

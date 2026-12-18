@@ -22,6 +22,7 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		spaces,
 		signup,
 		gaps,
+		applications,
 		cards
 	] = await Promise.all([
 		details(fetch),
@@ -38,6 +39,10 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		// i dati da aggiungere o da completare sono un di più: se non rispondono, la home resta
 		api<Schemas['PendingSignup'] | null>('/portal/family-signup', { fetch }).catch(() => null),
 		api<Schemas['ProfileGaps'][]>('/portal/profile-gaps', { fetch }).catch(() => []),
+		// l'invito a fare domanda di ammissione è un di più: se non risponde, la home resta
+		api<Schemas['PortalMembershipApplications']>('/portal/membership-applications', {
+			fetch
+		}).catch(() => null),
 		// le tessere di tutta la famiglia, ognuna con la sua persona; se non rispondono, la home resta
 		Promise.all(
 			family.map(async (person) => {
@@ -57,6 +62,10 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		people,
 		signup,
 		gaps,
+		// l'invito solo a chi non è socio e non ha domande, di nessuno della famiglia
+		inviteMember:
+			!!applications?.types.length &&
+			applications.people.every((p) => !p.member_of.length && !p.pending.length),
 		cards: cards.flat(),
 		docs: each((d) => d.documents),
 		issued: each((d) => d.issued),

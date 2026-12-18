@@ -16,7 +16,13 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { admitteeBody, categoryName, noAdmittee } from '#lib/membership.js';
+	import {
+		admitteeBody,
+		applicationChannels,
+		categoryName,
+		channelName,
+		noAdmittee
+	} from '#lib/membership.js';
 
 	let {
 		applications,
@@ -31,13 +37,13 @@
 	// nuova domanda
 	let creating = $state(false);
 	let who = $state(noAdmittee());
-	let form = $state({ type: '', category: '' });
+	let form = $state({ type: '', category: '', channel: 'desk' });
 	const chosen = $derived(types.find((t) => t.id === form.type));
 
 	function create() {
 		const first = types.find((t) => t.active);
 		who = noAdmittee();
-		form = { type: first?.id ?? '', category: first?.categories[0]?.code ?? '' };
+		form = { type: first?.id ?? '', category: first?.categories[0]?.code ?? '', channel: 'desk' };
 		creating = true;
 	}
 
@@ -47,7 +53,8 @@
 			body: {
 				...admitteeBody(who),
 				membership_type_id: form.type,
-				category: form.category
+				category: form.category,
+				channel: form.channel
 			} satisfies Schemas['ApplicationInput']
 		});
 
@@ -111,6 +118,7 @@
 		{ label: m.members_type(), cell: typeCell, has: (a) => !!a.type_name },
 		{ label: m.members_category(), cell: categoryCell, from: 'lg' },
 		{ label: m.apps_col_submitted(), cell: submittedCell, from: 'lg' },
+		{ label: m.apps_col_channel(), cell: channelCell, from: 'lg' },
 		{ label: m.issued_signatures(), cell: signCell, has: (a) => !!a.signatures.rule }
 	];
 </script>
@@ -121,6 +129,7 @@
 	{categoryName(types, a.category, a.membership_type_id)}
 {/snippet}
 {#snippet submittedCell(a: Schemas['Application'])}{date(a.submitted_at)}{/snippet}
+{#snippet channelCell(a: Schemas['Application'])}{channelName(a.channel)}{/snippet}
 {#snippet signCell(a: Schemas['Application'])}
 	{#if a.signatures.rule}
 		<span class="flex flex-wrap items-center gap-2 text-xs">
@@ -211,6 +220,17 @@
 			{:else}
 				<Input id="app-category" required bind:value={form.category} />
 			{/if}
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="app-channel">{m.apps_col_channel()}</Field.FieldLabel>
+			<Choice
+				id="app-channel"
+				items={(['desk', 'paper'] as const).map((c) => ({
+					value: c,
+					label: applicationChannels[c]()
+				}))}
+				bind:value={form.channel}
+			/>
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>

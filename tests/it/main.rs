@@ -83,6 +83,7 @@ mod portal;
 mod portal_access;
 mod portal_bookings;
 mod portal_data;
+mod portal_membership_applications;
 mod practices;
 mod profiles;
 mod projects;

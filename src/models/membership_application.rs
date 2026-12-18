@@ -25,6 +25,9 @@ pub struct MembershipApplication {
     pub rejection_reason: Option<String>,
     pub membership_type_id: Option<Uuid>,
     pub category: Option<String>,
+    /// `desk` (allo sportello), `paper` (modulo cartaceo), `online` (dall'area personale).
+    #[default]
+    pub channel: String,
 }
 
 impl MembershipApplication {

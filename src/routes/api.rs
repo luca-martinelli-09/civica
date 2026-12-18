@@ -96,20 +96,21 @@ use crate::http::handlers::{
     portal_documents, portal_engagement_acknowledgements, portal_engagements, portal_enrollments,
     portal_family, portal_family_signups, portal_fiscal_documents,
     portal_issued_document_signatures, portal_issued_documents, portal_lesson_checkins,
-    portal_lessons, portal_loan_requests, portal_notices, portal_offer_notices, portal_offers,
-    portal_payment_options, portal_payments, portal_people, portal_person_documents,
-    portal_person_photos, portal_primary_contact_points, portal_profile_gaps, portal_profiles,
-    portal_recoveries, portal_register, portal_safeguarding_reports, portal_tax_summary,
-    practice_types, practices, price_lists, price_rule_catalog, price_rule_previews, price_rules,
-    profile_applications, profiles, project_images, project_statuses, project_tasks, projects,
-    public_access_recoveries, public_bookable_spaces, public_booking_payments,
-    public_booking_slots, public_bookings, public_cards, public_checkin, public_documents,
-    public_exports, public_offers, public_places, public_space_slots, public_tax_codes,
-    public_transparency, public_unsubscribes, public_widget_origins, public_widgets, query_catalog,
-    query_files, query_previews, rasd_records, receipt_counters, recovery_grants, relation_types,
-    relationship_types, reminder_previews, report_lines, resolved_terms, revenue_categories,
-    revenue_natures, revenue_overview, role_assignment_endings, role_assignments, roles,
-    safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_report_statuses,
+    portal_lessons, portal_loan_requests, portal_membership_applications, portal_notices,
+    portal_offer_notices, portal_offers, portal_payment_options, portal_payments, portal_people,
+    portal_person_documents, portal_person_photos, portal_primary_contact_points,
+    portal_profile_gaps, portal_profiles, portal_recoveries, portal_register,
+    portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
+    price_rule_catalog, price_rule_previews, price_rules, profile_applications, profiles,
+    project_images, project_statuses, project_tasks, projects, public_access_recoveries,
+    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
+    public_cards, public_checkin, public_documents, public_exports, public_offers, public_places,
+    public_space_slots, public_tax_codes, public_transparency, public_unsubscribes,
+    public_widget_origins, public_widgets, query_catalog, query_files, query_previews,
+    rasd_records, receipt_counters, recovery_grants, relation_types, relationship_types,
+    reminder_previews, report_lines, resolved_terms, revenue_categories, revenue_natures,
+    revenue_overview, role_assignment_endings, role_assignments, roles, safeguarding,
+    safeguarding_channels, safeguarding_officers, safeguarding_report_statuses,
     safeguarding_reports, search, seasons, section_revenue, section_revenue_exports,
     seen_notifications, sent_email_cancellations, sent_email_resends, sent_email_retries,
     sent_emails, sessions, signups, site, site_icon, site_manifest, space_booking_exports,
@@ -738,6 +739,10 @@ fn routes_3() -> Api {
         .routes(routes!(portal_issued_document_signatures::store))
         .routes(routes!(portal_offers::index))
         .routes(routes!(portal_enrollments::store))
+        .routes(routes!(
+            portal_membership_applications::index,
+            portal_membership_applications::store
+        ))
         .routes(routes!(portal_offer_notices::index))
         .routes(routes!(public_offers::index))
         .routes(routes!(public_offers::calendar))

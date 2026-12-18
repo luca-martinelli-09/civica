@@ -3,19 +3,18 @@
 
 use crate::http::Query;
 use crate::http::Valid;
-use laravel::db::col;
 use laravel::http::{Created, Json};
-use laravel::model::create;
 use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
 use crate::actions::enrollments::SignatureInput;
+use crate::actions::membership_applications::{NewApplication, submit};
 use crate::actions::memberships::admittee;
 use crate::actions::signatures::{self, DocumentSignatures};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::memberships::Saved;
-use crate::models::{Membership, MembershipApplication, MembershipPolicy};
+use crate::models::{MembershipApplication, MembershipPolicy};
 use crate::permissions::PERSON_WRITE;
 
 pub use crate::actions::data::membership_applications::Application;
@@ -33,6 +32,8 @@ pub struct ApplicationInput {
     /// Per un minore: i tutori che firmano la domanda (la regola è del tipo di tessera).
     #[serde(default)]
     pub signatures: Vec<SignatureInput>,
+    /// `desk` (predefinito) o `paper`, se arriva su un modulo cartaceo.
+    pub channel: Option<String>,
 }
 
 #[laravel::query]
@@ -75,7 +76,7 @@ pub async fn index(
     security(("session" = [])),
     responses((status = 201, body = Saved),
               (status = 400, body = ErrorBody, description = "`membership.invalid`, `enrollment.signature_not_allowed`"),
-              (status = 409, body = ErrorBody, description = "`membership.already_member`")))]
+              (status = 409, body = ErrorBody, description = "`membership.already_member`, `membership.application_pending`")))]
 pub async fn store(
     current: CurrentAccount,
     Valid(a): Valid<ApplicationInput>,
@@ -88,33 +89,22 @@ pub async fn store(
         crate::actions::data::membership_applications::active_type_entity(a.membership_type_id)
             .await?
             .ok_or(AppError::MembershipInvalid)?;
-    let who = admittee(entity, a.party_id, a.representative_person_id).await?;
-    let member = Membership::query()
-        .filter(Membership::legal_entity_id.eq(entity) & col("party_id").eq(who.party_id()))
-        .filter(Membership::is_active())
-        .exists()
-        .await?;
-    if member {
-        return Err(AppError::AlreadyMember.into());
+    let channel = a.channel.as_deref().unwrap_or("desk");
+    if !matches!(channel, "desk" | "paper") {
+        return Err(AppError::MembershipInvalid.into());
     }
-    let application = create!(MembershipApplication {
+    let who = admittee(entity, a.party_id, a.representative_person_id).await?;
+    let id = submit(NewApplication {
         legal_entity_id: entity,
-        person_id: who.person_id,
-        organization_id: who.organization_id,
-        representative_person_id: who.representative_person_id,
+        who,
         membership_type_id: a.membership_type_id,
-        category: a.category.trim(),
-        submitted_by_account_id: current.id,
+        category: &a.category,
+        channel,
+        account_id: current.id,
+        signatures: &a.signatures,
     })
     .await?;
-    if !a.signatures.is_empty() {
-        // firmano solo i tutori di una persona
-        let ward = who.person_id.ok_or(AppError::MembershipInvalid)?;
-        for sig in &a.signatures {
-            signatures::record("membership_application", application.id, ward, sig, "desk").await?;
-        }
-    }
-    Ok(Created(Saved { id: application.id }))
+    Ok(Created(Saved { id }))
 }
 
 /// Firme di una domanda, con la regola del tipo di tessera se chi chiede è minorenne.

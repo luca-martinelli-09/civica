@@ -36,6 +36,8 @@ pub struct Member {
     pub admitted_on: Option<NaiveDate>,
     pub admitted_year: Option<i16>,
     pub admission_ref: Option<String>,
+    /// Il canale della domanda da cui è nato il rapporto: `desk`, `paper` o `online`.
+    pub application_channel: Option<String>,
     pub ended_on: Option<NaiveDate>,
     pub end_reason: Option<String>,
     /// Fine dell'ultimo periodo coperto dalla quota.
@@ -50,7 +52,10 @@ pub const MEMBER_SELECT: &str = "select m.id, m.legal_entity_id, m.party_id, m.p
         coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name, m.status_code,
         coalesce(r.label_i18n ->> $1, r.label_i18n ->> 'it') as status_label, m.status_is_manual,
         coalesce(r.counts_as_member, false) as counts_as_member, coalesce(r.can_vote, false) as can_vote,
-        m.admitted_on, m.admitted_year, m.admission_ref, m.ended_on, m.end_reason,
+        m.admitted_on, m.admitted_year, m.admission_ref,
+        (select a.channel from membership_application a
+          where a.tenant_id = m.tenant_id and a.id = m.application_id) as application_channel,
+        m.ended_on, m.end_reason,
         (select max(ends_on) from membership_period x where x.tenant_id = m.tenant_id and x.membership_id = m.id) as covered_until
      from membership m
      left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id

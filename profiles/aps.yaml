@@ -35,12 +35,6 @@ option_lists:
       - { code: cucina, label: { it: Cucina }, sort: 2 }
       - { code: cassa, label: { it: Cassa }, sort: 3 }
       - { code: accoglienza, label: { it: Accoglienza }, sort: 4 }
-  - code: canali-domanda
-    name: Canali della domanda di ammissione
-    items:
-      - { code: cartaceo, label: { it: Cartaceo }, sort: 1 }
-      - { code: online, label: { it: Online }, sort: 2 }
-      - { code: segreteria, label: { it: In segreteria }, sort: 3 }
 custom_fields:
   - code: volontariato
     entity: person
@@ -55,12 +49,6 @@ custom_fields:
     sort: 90
     fields:
       - { key: attivita_occasionale, label: { it: Attività occasionale }, type: boolean, privacy_class: common, sort: 1 }
-  - code: domanda-ammissione
-    entity: membership
-    name: Domanda di ammissione
-    sort: 10
-    fields:
-      - { key: domanda_canale, label: { it: Canale }, type: choice, option_list: canali-domanda, privacy_class: common, sort: 1 }
 relationship_types:
   - { code: volontario, name: Volontario, min_age: 16, guardian_consent_under: 18, active: true }
 document_types:

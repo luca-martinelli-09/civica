@@ -34,6 +34,8 @@ pub struct Application {
     pub decided_on: Option<NaiveDate>,
     pub decision_ref: Option<String>,
     pub rejection_reason: Option<String>,
+    /// `desk`, `paper` o `online`.
+    pub channel: String,
     /// Regola delle firme del tipo di tessera, se chi chiede è minorenne.
     #[serde(skip)]
     pub signature_rule: Option<String>,
@@ -46,7 +48,7 @@ const APPLICATION_SELECT: &str = "select a.id, a.legal_entity_id, a.party_id, a.
         coalesce(nullif(concat_ws(' ', p.first_name, p.last_name), ''), o.name) as name, p.first_name, p.last_name,
         a.representative_person_id, nullif(concat_ws(' ', r.first_name, r.last_name), '') as representative_name,
         a.membership_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
-        t.admission_mode, a.category, a.submitted_at, a.status, a.decided_on, a.decision_ref, a.rejection_reason,
+        t.admission_mode, a.category, a.submitted_at, a.status, a.decided_on, a.decision_ref, a.rejection_reason, a.channel,
         case when p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years' then t.guardian_signature_rule end as signature_rule
      from membership_application a
      left join person p on p.tenant_id = a.tenant_id and p.id = a.person_id

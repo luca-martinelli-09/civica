@@ -24,7 +24,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { date as day, today as todayIso } from '#lib/format.js';
-	import { categoryName } from '#lib/membership.js';
+	import { categoryName, channelName } from '#lib/membership.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money, toCents } from '#lib/revenue.js';
 
@@ -260,7 +260,9 @@
 			out.push({
 				on: d.admitted_on,
 				title: m.ms_ev_admitted(),
-				detail: d.admission_ref ?? undefined,
+				detail:
+					[d.admission_ref, channelName(d.application_channel)].filter(Boolean).join(' · ') ||
+					undefined,
 				tone: 'start'
 			});
 		for (const p of detail.periods)

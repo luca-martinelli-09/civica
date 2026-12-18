@@ -9181,6 +9181,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/membership-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I tipi di tessera e, per sé e per i figli che si possono iscrivere, se sono già soci o hanno
+         *     una domanda in attesa. Basta l'accesso.
+         */
+        get: operations["portal_membership_applications.index"];
+        put?: never;
+        /**
+         * Fa domanda di ammissione per sé o per un figlio che si può iscrivere; per un figlio firma chi
+         *     accede. La segreteria la decide come quelle dello sportello. Basta l'accesso.
+         */
+        post: operations["portal_membership_applications.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/notification-preferences": {
         parameters: {
             query?: never;
@@ -12767,6 +12791,8 @@ export interface components {
             /** @description `board_resolution`, `on_payment_with_ratification`, `delegated`. */
             admission_mode?: string | null;
             category?: string | null;
+            /** @description `desk`, `paper` o `online`. */
+            channel: string;
             /** Format: date */
             decided_on?: string | null;
             decision_ref?: string | null;
@@ -12803,6 +12829,8 @@ export interface components {
         };
         ApplicationInput: {
             category: string;
+            /** @description `desk` (predefinito) o `paper`, se arriva su un modulo cartaceo. */
+            channel?: string | null;
             /** Format: uuid */
             membership_type_id: string;
             /**
@@ -17278,6 +17306,8 @@ export interface components {
             admitted_on?: string | null;
             /** Format: int32 */
             admitted_year?: number | null;
+            /** @description Il canale della domanda da cui è nato il rapporto: `desk`, `paper` o `online`. */
+            application_channel?: string | null;
             can_vote: boolean;
             category: string;
             /** @description Effetti dello stato. */
@@ -18811,6 +18841,8 @@ export interface components {
                 admitted_on?: string | null;
                 /** Format: int32 */
                 admitted_year?: number | null;
+                /** @description Il canale della domanda da cui è nato il rapporto: `desk`, `paper` o `online`. */
+                application_channel?: string | null;
                 can_vote: boolean;
                 category: string;
                 /** @description Effetti dello stato. */
@@ -19746,6 +19778,14 @@ export interface components {
             /** Format: date */
             visible_until?: string | null;
         };
+        PortalApplicant: {
+            /** @description Le entità di cui è già socio. */
+            member_of: string[];
+            /** @description Le domande in attesa: entità e data. */
+            pending: components["schemas"]["PortalPendingApplication"][];
+            /** Format: uuid */
+            person_id: string;
+        };
         PortalBooking: {
             booking: components["schemas"]["Booking"];
             /** @description Il modulo dello spazio, per le etichette delle risposte. */
@@ -19871,6 +19911,21 @@ export interface components {
             id: string;
             name: string;
         };
+        PortalMembershipApplication: {
+            category: string;
+            /** @description Per un figlio: il genitore dichiara che l'altro è d'accordo (quando il tipo lo chiede). */
+            declaration?: boolean;
+            /** Format: uuid */
+            membership_type_id: string;
+            /** Format: uuid */
+            person_id: string;
+        };
+        PortalMembershipApplications: {
+            /** @description Le persone della famiglia per cui si può chiedere, con lo stato di oggi. */
+            people: components["schemas"]["PortalApplicant"][];
+            /** @description I tipi di tessera attivi, con le categorie da scegliere. */
+            types: components["schemas"]["MembershipType"][];
+        };
         PortalOffer: {
             /**
              * Format: int64
@@ -19900,6 +19955,12 @@ export interface components {
              *     con `?pagamento=ok` o `annullato`. Solo percorsi `/portale…`; senza, `/portale/pagamenti`.
              */
             return_to?: string | null;
+        };
+        PortalPendingApplication: {
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** Format: date-time */
+            submitted_at: string;
         };
         PortalPerson: {
             /** @description Può iscriverlo alle attività. */
@@ -35100,7 +35161,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `membership.already_member` */
+            /** @description `membership.already_member`, `membership.application_pending` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44736,6 +44797,74 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_membership_applications.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalMembershipApplications"];
+                };
+            };
+        };
+    };
+    "portal_membership_applications.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalMembershipApplication"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `membership.invalid`: tipo spento o categoria che non è del tipo */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `membership.already_member`, `membership.application_pending` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

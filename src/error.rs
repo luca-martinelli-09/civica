@@ -435,6 +435,8 @@ pub enum AppError {
     RepresentativeRequired,
     #[error("la persona è già socia di questa entità")]
     AlreadyMember,
+    #[error("c'è già una domanda di ammissione in attesa")]
+    ApplicationPending,
     #[error("numero socio già usato nell'entità")]
     MemberNumberTaken,
     #[error("il periodo coperto ha già la sua quota")]
@@ -653,6 +655,7 @@ impl AppError {
             Self::MembershipFeePaid => "membership.fee_paid",
             Self::MembershipChargeUnavailable => "membership.charge_unavailable",
             Self::AlreadyMember => "membership.already_member",
+            Self::ApplicationPending => "membership.application_pending",
             Self::MemberNumberTaken => "membership.number_taken",
             Self::MembershipPeriodCharged => "membership.period_charged",
             Self::MembershipHasPeriods => "membership.has_periods",
@@ -974,6 +977,7 @@ impl AppError {
             | Self::BookingConsentRequired(_)
             | Self::BookingSignaturesMissing => StatusCode::BAD_REQUEST,
             Self::AlreadyMember
+            | Self::ApplicationPending
             | Self::MemberNumberTaken
             | Self::MembershipPeriodCharged
             | Self::MembershipHasPeriods => StatusCode::CONFLICT,

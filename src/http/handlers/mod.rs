@@ -397,6 +397,7 @@ pub mod portal_issued_documents;
 pub mod portal_lesson_checkins;
 pub mod portal_lessons;
 pub mod portal_loan_requests;
+pub mod portal_membership_applications;
 pub mod portal_notices;
 pub mod portal_offer_notices;
 pub mod portal_offers;

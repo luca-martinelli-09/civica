@@ -4,6 +4,7 @@
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import CompassIcon from '@lucide/svelte/icons/compass';
 	import FileWarningIcon from '@lucide/svelte/icons/file-warning';
+	import IdCardIcon from '@lucide/svelte/icons/id-card';
 	import GraduationCapIcon from '@lucide/svelte/icons/graduation-cap';
 	import MegaphoneIcon from '@lucide/svelte/icons/megaphone';
 	import PenLineIcon from '@lucide/svelte/icons/pen-line';
@@ -20,6 +21,7 @@
 	import PayDialog from '#lib/components/app/pay-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -170,6 +172,17 @@
 
 {#if data.signup}<PendingSignupCard signup={data.signup} />{/if}
 {#if gaps.length}<ProfileGapsAlert {gaps} />{/if}
+{#if data.inviteMember}
+	<Alert.Root role="status">
+		<IdCardIcon aria-hidden="true" />
+		<Alert.Title>{m.portal_membership_cta_hint()}</Alert.Title>
+		<Alert.Description>
+			<Button size="sm" variant="outline" href={resolve('/portale/socio')}
+				>{m.portal_membership_cta()}</Button
+			>
+		</Alert.Description>
+	</Alert.Root>
+{/if}
 
 {#if data.announcements.length || data.featured.length}
 	<FeaturedBand>
