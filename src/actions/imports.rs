@@ -75,6 +75,9 @@ impl ImportKind {
                     "admission_ref",
                     "period_start",
                     "period_end",
+                    "fee_amount",
+                    "fee_paid_on",
+                    "fee_method",
                     "external_ref",
                 ],
                 2,
@@ -127,6 +130,9 @@ pub fn guess(kind: ImportKind, header: &str) -> Option<&'static str> {
             "member_number"
         }
         "delibera" | "delibera di ammissione" | "rif delibera" | "admission ref" => "admission_ref",
+        "quota pagata" | "quota versata" | "importo quota" | "fee amount" => "fee_amount",
+        "pagata il" | "data pagamento" | "data versamento" | "fee paid on" => "fee_paid_on",
+        "metodo" | "metodo di pagamento" | "pagata con" | "fee method" => "fee_method",
         "quota dal" | "inizio periodo" | "valida dal" | "period start" => "period_start",
         "quota al" | "fine periodo" | "valida al" | "scadenza tessera" | "period end" => {
             "period_end"
@@ -346,6 +352,7 @@ async fn person(
 async fn member(
     run: &Run,
     row: &Row<'_>,
+    line: usize,
     person: Uuid,
 ) -> Result<(&'static str, Uuid, i64), AppError> {
     let kind = row.required("membership_type")?;
@@ -402,9 +409,9 @@ async fn member(
             _ => e.into(),
         })?;
     }
-    match (row.date("period_start")?, row.date("period_end")?) {
-        (None, None) => {}
-        (Some(start), Some(end)) if end >= start => {
+    let period = match (row.date("period_start")?, row.date("period_end")?) {
+        (None, None) => None,
+        (Some(start), Some(end)) if end >= start => Some(
             create!(models::MembershipPeriod {
                 membership_id: id,
                 membership_type_id: type_id,
@@ -412,12 +419,121 @@ async fn member(
                 ends_on: from_naive(end),
                 source: "import",
             })
-            .await?;
-            crate::membership::recompute(Some(id), run.today, "import").await?;
-        }
+            .await?
+            .id,
+        ),
         _ => return Err(invalid("periodo della quota incompleto o rovesciato")),
+    };
+    let fee = member_fee(run, row, line, id, legal_entity, type_id, person, period).await?;
+    crate::membership::recompute(Some(id), run.today, "import").await?;
+    Ok(("membership", id, fee))
+}
+
+/// Il codice del metodo di una quota scritto nel file, anche in italiano.
+fn fee_method_code(text: &str) -> Option<&'static str> {
+    let code = match person_io::header_key(text).as_str() {
+        "contanti" | "cash" => "cash",
+        "bonifico" | "bank transfer" | "bank_transfer" => "bank_transfer",
+        "pos" | "bancomat" | "carta" => "pos",
+        "assegno" | "check" => "check",
+        "paypal" => "paypal",
+        "altro" | "other" => "other",
+        _ => return None,
+    };
+    Some(code)
+}
+
+/// La quota pagata scritta nella riga: addebito e incasso come da `/fees`, sul periodo del file o
+/// su quello che il giorno del pagamento copre. Annullando l'import si tolgono anche loro.
+#[allow(clippy::too_many_arguments)]
+async fn member_fee(
+    run: &Run,
+    row: &Row<'_>,
+    line: usize,
+    membership: Uuid,
+    entity: Uuid,
+    type_id: Uuid,
+    person: Uuid,
+    period: Option<Uuid>,
+) -> Result<i64, AppError> {
+    let Some(amount) = row.cents("fee_amount")?.filter(|a| *a > 0) else {
+        return Ok(0);
+    };
+    let paid_on = row
+        .date("fee_paid_on")?
+        .ok_or_else(|| invalid("giorno del pagamento della quota mancante"))?;
+    let method = match row.text("fee_method") {
+        None => "cash",
+        Some(m) => fee_method_code(&m)
+            .ok_or_else(|| invalid(format!("metodo della quota sconosciuto: {m}")))?,
+    };
+    let period = match period {
+        Some(p) => p,
+        None => {
+            // SQL: durata del tipo di tessera, come in `fee_terms`
+            let (kind, months, fixed_start, rollover): (String, i32, Option<String>, Option<String>) =
+                crate::sql::query(
+                    "select period_kind, duration_months, fixed_start, rollover_day from membership_type where id = $1",
+                )
+                .bind(type_id)
+                .one()
+                .await?;
+            let (starts_on, ends_on) = crate::membership::period_for(
+                kind == "rolling",
+                crate::membership::Duration { months, days: 0 },
+                fixed_start.as_deref(),
+                rollover.as_deref(),
+                paid_on,
+            )
+            .ok_or(AppError::MembershipInvalid)?;
+            match crate::actions::data::membership_fees::insert_period(
+                membership, type_id, starts_on, ends_on, "import",
+            )
+            .await?
+            {
+                Some(p) => p.id,
+                None => {
+                    crate::actions::data::membership_fees::covering_period(membership, ends_on)
+                        .await?
+                        .ok_or(AppError::MembershipInvalid)?
+                        .0
+                        .id
+                }
+            }
+        }
+    };
+    let ends_year: i32 = models::MembershipPeriod::query()
+        .filter(models::MembershipPeriod::id.eq(period))
+        .value(models::MembershipPeriod::ends_on)
+        .await?
+        .map(|d| d.year() as i32)
+        .unwrap_or(paid_on.year());
+    let (charge, payment) = crate::membership_fees::fee_charge(
+        run.account,
+        &crate::membership_fees::FeePayer {
+            entity,
+            person: Some(person),
+            organization: None,
+        },
+        ends_year,
+        amount,
+        paid_on,
+        Some(crate::membership_fees::FeePay {
+            method,
+            payer_person_id: None,
+            note: None,
+        }),
+    )
+    .await?;
+    update!(models::MembershipPeriod::query().filter(models::MembershipPeriod::id.eq(period)) {
+        charge_id: Some(charge),
+    })
+    .await?;
+    record(run.id, line, "charge", charge, None).await?;
+    if let Some(payment) = payment {
+        record(run.id, line, "payment", payment, None).await?;
     }
-    Ok(("membership", id, 0))
+    Ok(amount)
 }
 
 async fn installment(
@@ -554,7 +670,7 @@ async fn import_line(
     crate::sql::savepoint(async || {
         let person = person(run, fields, cells, line).await?;
         let (entity, id, _amount) = match run.kind {
-            ImportKind::Members => member(run, &row, person.1).await?,
+            ImportKind::Members => member(run, &row, line, person.1).await?,
             ImportKind::Installments => installment(run, &row, person.1).await?,
             ImportKind::Loans => loan(run, &row, person.1).await?,
         };
@@ -576,7 +692,7 @@ fn line_amount(kind: ImportKind, fields: &[Option<&'static str>], cells: &[Cell]
     let field = match kind {
         ImportKind::Installments => "amount",
         ImportKind::Loans => "deposit",
-        ImportKind::Members => return 0,
+        ImportKind::Members => "fee_amount",
     };
     let row = Row {
         cells: fields
@@ -709,7 +825,7 @@ pub async fn run(job: Job<'_>, file: &[u8]) -> laravel::Result<GuidedImportRepor
         }
         // SQL: i totali letti dal database, con le sottoquery per tipo di riga
         let (count, total): (i64, i64) = crate::sql::query(
-            "select count(*), coalesce(sum(case r.entity
+            "select count(distinct r.line), coalesce(sum(case r.entity
                         when 'charge' then (select sum(i.amount_cents) from installment i where i.charge_id = r.entity_id)
                         when 'asset_loan' then (select sum(i.amount_cents) from asset_loan l
                                                 join installment i on i.charge_id = l.deposit_charge_id where l.id = r.entity_id)
@@ -822,7 +938,23 @@ async fn remove(entity: &str, id: Uuid) -> laravel::Result<()> {
                     .map_err(|e| laravel::Error::msg(e.to_string()))?;
             }
         }
+        "payment" => {
+            // la quota pagata di un socio importato: l'incasso e la sua ripartizione
+            db::table("payment_allocation")
+                .filter(col("payment_id").eq(id))
+                .delete()
+                .await?;
+            models::Payment::query()
+                .filter(models::Payment::id.eq(id))
+                .delete()
+                .await?;
+        }
         "charge" => {
+            // il periodo coperto torna senza addebito, se c'è ancora
+            update!(models::MembershipPeriod::query().filter(models::MembershipPeriod::charge_id.eq(id)) {
+                charge_id: None::<Uuid>,
+            })
+            .await?;
             models::Installment::query()
                 .filter(models::Installment::charge_id.eq(id))
                 .delete()

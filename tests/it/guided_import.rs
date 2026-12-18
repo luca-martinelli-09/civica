@@ -11,17 +11,17 @@ use uuid::Uuid;
 
 async fn counts(ctx: &Ctx) -> Vec<i64> {
     let tenant: Uuid = ctx.tenant(&ctx.a).await;
-    let row: (i64, i64, i64, i64, i64) = tenancy::run(tenant, async || {
-        let row: (i64, i64, i64, i64, i64) = sql::query(
+    let row: (i64, i64, i64, i64, i64, i64) = tenancy::run(tenant, async || {
+        let row: (i64, i64, i64, i64, i64, i64) = sql::query(
             "select (select count(*) from person), (select count(*) from membership), (select count(*) from charge),
-                    (select count(*) from installment), (select count(*) from asset_loan)",
+                    (select count(*) from installment), (select count(*) from asset_loan), (select count(*) from payment)",
         )
         .one().await?;
         Ok::<_, laravel::Error>(row)
     })
     .await
     .unwrap();
-    vec![row.0, row.1, row.2, row.3, row.4]
+    vec![row.0, row.1, row.2, row.3, row.4, row.5]
 }
 
 /// Carica il file e lo importa con l'abbinamento suggerito.
@@ -102,11 +102,12 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
     let before = counts(&ctx).await;
 
     // soci: tre righe buone, una con un tipo di tessera che non c'è
-    let members = "Cognome;Nome;Codice fiscale;Tipo tessera;Categoria;Data ammissione;Numero socio;Delibera;Quota dal;Quota al;ID\n\
-        Rossi;Mario;RSSMRA80A01L781K;socio;ordinario;10/01/2020;12;Verbale 3/2020;01/01/2026;31/12/2026;S1\n\
-        Bianchi;Lia;BNCLIA05E41L781Z;Socio;allievo;15/09/2024;;;;;S2\n\
-        Verdi;Ugo;;socio;;01/02/2025;;;;;S3\n\
-        Neri;Ada;;vip;;01/02/2025;;;;;S4\n";
+    // con la quota pagata: sul periodo del file (Mario) o su quello del giorno del pagamento (Ugo)
+    let members = "Cognome;Nome;Codice fiscale;Tipo tessera;Categoria;Data ammissione;Numero socio;Delibera;Quota dal;Quota al;Quota pagata;Pagata il;Metodo;ID\n\
+        Rossi;Mario;RSSMRA80A01L781K;socio;ordinario;10/01/2020;12;Verbale 3/2020;01/01/2026;31/12/2026;25,00;10/01/2026;Bonifico;S1\n\
+        Bianchi;Lia;BNCLIA05E41L781Z;Socio;allievo;15/09/2024;;;;;;;;S2\n\
+        Verdi;Ugo;;socio;;01/02/2025;;;;;20;01/02/2025;contanti;S3\n\
+        Neri;Ada;;vip;;01/02/2025;;;;;15;01/02/2025;;S4\n";
     let (dry_id, mapping, dry) = import(&ctx, &c, "members", members, true).await;
     assert_eq!(
         (
@@ -114,11 +115,21 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
             dry["imported"].as_i64(),
             dry["persons_created"].as_i64()
         ),
-        (Some(4), Some(3), Some(3))
+        (Some(4), Some(3), Some(3)),
+        "{dry}"
     );
     assert_eq!(dry["errors"][0]["line"], 5);
     assert_eq!(dry["errors"][0]["code"], "import.invalid");
     assert_eq!(dry["balanced"], true, "{dry}");
+    assert_eq!(
+        (
+            dry["file_amount_cents"].as_i64(),
+            dry["imported_amount_cents"].as_i64(),
+            dry["rejected_amount_cents"].as_i64()
+        ),
+        (Some(6000), Some(4500), Some(1500)),
+        "la quadratura comprende le quote pagate: {dry}"
+    );
     assert_eq!(
         counts(&ctx).await,
         before,
@@ -141,6 +152,24 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
         ),
         (Some(3), Some(3), Some(true))
     );
+    let after = counts(&ctx).await;
+    assert_eq!(
+        (after[2] - before[2], after[5] - before[5]),
+        (2, 2),
+        "le due quote pagate: un addebito e un incasso ciascuna"
+    );
+    let open: i64 = tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        let (n,): (i64,) = sql::query(
+            "select count(*) from membership_period
+             where charge_id in (select entity_id from import_row where entity = 'charge')",
+        )
+        .one()
+        .await?;
+        Ok::<_, laravel::Error>(n)
+    })
+    .await
+    .unwrap();
+    assert_eq!(open, 2, "l'addebito è sul periodo coperto");
     let again = call(
         &ctx,
         &c,

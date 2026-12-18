@@ -141,7 +141,7 @@ pub async fn store(
         organization,
     };
     let (charge, payment) = fee_charge(
-        &current,
+        current.id,
         &payer,
         to_naive(row.ends_on).year(),
         f.amount_cents,
