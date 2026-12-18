@@ -1,6 +1,6 @@
 //! Le query di `http::handlers::person_consents`.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use laravel::db::{self, col};
 use serde::Serialize;
 use uuid::Uuid;
@@ -21,7 +21,11 @@ pub struct ConsentAct {
     pub given_by_person_id: Option<Uuid>,
     pub given_by_name: Option<String>,
     pub declaration: bool,
+    /// `desk`, `paper` (modulo firmato), `online`, `paper_import`.
     pub channel: String,
+    /// Il giorno della firma: l'ordine dello storico.
+    pub given_on: NaiveDate,
+    /// Quando l'atto è stato inserito.
     #[sqlx(try_from = "crate::support::time::Instant")]
     pub recorded_at: DateTime<Utc>,
 }
@@ -51,16 +55,16 @@ pub async fn current_notices(id: Uuid) -> laravel::Result<Vec<CurrentNotice>> {
     .await
 }
 
-/// Tutti gli atti di consenso della persona, dal più vecchio.
+/// Tutti gli atti di consenso della persona, dal più vecchio per giorno della firma.
 pub async fn acts(id: Uuid) -> laravel::Result<Vec<ConsentAct>> {
     // SQL: letta nella struttura del contratto, con le date di chrono che il query builder non decodifica
     crate::sql::query(
         "select c.id, c.notice_id, n.legal_entity_id, n.kind, n.version, c.granted, c.given_by_person_id,
-                g.first_name || ' ' || g.last_name as given_by_name, c.declaration, c.channel, c.recorded_at
+                g.first_name || ' ' || g.last_name as given_by_name, c.declaration, c.channel, c.given_on, c.recorded_at
          from consent c
          join notice n on n.tenant_id = c.tenant_id and n.id = c.notice_id
          left join person g on g.tenant_id = c.tenant_id and g.id = c.given_by_person_id
-         where c.person_id = $1 order by c.recorded_at, c.id",
+         where c.person_id = $1 order by c.given_on, c.recorded_at, c.id",
     )
     .bind(id).all()
     .await

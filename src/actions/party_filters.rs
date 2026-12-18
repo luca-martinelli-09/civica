@@ -171,7 +171,7 @@ pub async fn conditions(
         db::raw!(
             "id in (select x.person_id from (select distinct on (c.person_id) c.person_id, c.granted
                from consent c join notice n on n.tenant_id = c.tenant_id and n.id = c.notice_id
-              where n.kind = {kind} order by c.person_id, c.recorded_at desc) x where x.granted)"
+              where n.kind = {kind} order by c.person_id, c.given_on desc, c.recorded_at desc) x where x.granted)"
         )
     };
     if let Some(kind) = &f.consent_given {

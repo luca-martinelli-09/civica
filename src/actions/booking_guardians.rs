@@ -68,6 +68,7 @@ pub(crate) async fn given(person: Uuid, notices: &[Uuid]) -> Result<Vec<Uuid>, A
     }
     let acts = Consent::query()
         .filter(Consent::person_id.eq(person) & Consent::notice_id.is_in(notices))
+        .order_by(Consent::given_on)
         .order_by(Consent::recorded_at)
         .order_by(Consent::id)
         .get()
@@ -198,7 +199,7 @@ pub(crate) async fn record(
             given_by_person_id: Some(guardian),
             declaration,
         };
-        record_act(c.person_id, &act, "online", Some(account)).await?;
+        record_act(c.person_id, &act, "online", Some(account), None).await?;
     }
     remind(&b, &signing.waiting).await
 }

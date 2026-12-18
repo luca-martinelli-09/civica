@@ -123,7 +123,7 @@ async fn missing_consents(
     Ok(consents_of(p.id, &current.tenant.default_locale)
         .await?
         .into_iter()
-        .filter(|c| c.required && matches!(c.status.as_str(), "missing" | "revoked"))
+        .filter(|c| c.required && matches!(c.status.as_str(), "missing" | "revoked" | "denied"))
         .filter(|c| ward || c.subject_decides)
         .map(|c| c.title)
         .collect())

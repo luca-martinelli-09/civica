@@ -8,7 +8,9 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		? await api<Schemas['Notice'][]>(`/notices?legal_entity_id=${entity}`, { fetch })
 		: [];
 	const kinds = await api<Schemas['ConsentKind'][]>('/consent-kinds', { fetch });
+	const pages = await api<Schemas['NoticePage'][]>('/notice-pages', { fetch });
 	return {
+		pages: pages.filter((p) => p.legal_entity_id === entity),
 		kinds,
 		entity,
 		entities: entities.map((e) => ({ id: e.legal_entity_id, name: e.name })),

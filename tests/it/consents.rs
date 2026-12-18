@@ -342,3 +342,244 @@ async fn informativa_formattata(app: laravel::Application) {
     .await;
     assert_eq!(blank.body["error"]["code"], "notice.invalid");
 }
+
+/// Un modulo cartaceo firmato prima della pubblicazione dell'informativa: la data della firma
+/// ordina lo storico, il canale è `paper`, la casella non spuntata è un rifiuto (`denied`), non una
+/// revoca; una data futura e un canale sconosciuto si rifiutano.
+#[laravel::test]
+async fn consensi_da_modulo_cartaceo(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(
+            json!({"code": "moduli", "name": "Moduli", "legal_form": "aps",
+            "tax_code": "01234567897", "fiscal_year_start_month": 1}),
+        ),
+    )
+    .await)["id"]
+        .clone();
+    let mut notices = vec![];
+    for kind in ["images", "marketing"] {
+        let id = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/notices",
+            Some(json!({
+            "legal_entity_id": entity, "kind": kind, "version": "1", "locale": "it",
+            "title": kind, "body": "Testo.", "guardian_signature_rule": "one"})),
+        )
+        .await)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/notices/{id}/publication"),
+            None,
+        )
+        .await);
+        notices.push(id);
+    }
+    let who = person(&ctx, &c, json!({"first_name": "Ugo", "last_name": "Prato"})).await;
+    let path = format!("/api/persons/{who}/consents");
+    let today = app::tenancy::today_offline();
+    let act = |notice: &str, granted: bool, on: Option<String>, channel: &str| json!({"notice_id": notice, "granted": granted, "given_on": on, "channel": channel});
+
+    // prima il consenso inserito oggi allo sportello, poi la revoca firmata su carta il mese scorso:
+    // conta la data della firma, quindi l'ultimo atto è il consenso di oggi
+    let last_month = (today - Duration::days(30)).to_string();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &path,
+        Some(act(&notices[0], true, None, "desk")),
+    )
+    .await);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &path,
+        Some(act(&notices[0], false, Some(last_month.clone()), "paper")),
+    )
+    .await);
+    // casella non spuntata: un no senza consenso prima
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &path,
+        Some(act(&notices[1], false, Some(last_month.clone()), "paper")),
+    )
+    .await);
+
+    let all = consents(&ctx, &c, &who).await;
+    let of = |kind: &str| {
+        all.as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["kind"] == kind)
+            .unwrap()
+            .clone()
+    };
+    let images = of("images");
+    assert_eq!(images["status"], "granted", "{images}");
+    let history = images["history"].as_array().unwrap();
+    assert_eq!(history[0]["given_on"], last_month.as_str());
+    assert_eq!(history[0]["channel"], "paper");
+    assert_eq!(history[1]["given_on"], today.to_string());
+    assert_eq!(history[1]["channel"], "desk");
+    assert_eq!(of("marketing")["status"], "denied");
+
+    let future = call(
+        &ctx,
+        &c,
+        "POST",
+        &path,
+        Some(act(
+            &notices[0],
+            true,
+            Some((today + Duration::days(1)).to_string()),
+            "paper",
+        )),
+    )
+    .await;
+    assert_eq!(future.body["error"]["code"], "consent.future_date");
+    let channel = call(
+        &ctx,
+        &c,
+        "POST",
+        &path,
+        Some(act(&notices[0], true, None, "online")),
+    )
+    .await;
+    assert_eq!(channel.body["error"]["code"], "consent.invalid_channel");
+}
+
+/// Le informative pubbliche: un indirizzo scelto per entità e tipo mostra la versione in vigore e
+/// le precedenti, mai le bozze, ed è elencato nella pagina trasparenza; l'indirizzo è unico.
+#[laravel::test]
+async fn informative_pubbliche(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(
+            json!({"code": "pubbliche", "name": "Pubbliche", "legal_form": "aps",
+            "tax_code": "01234567897", "fiscal_year_start_month": 1}),
+        ),
+    )
+    .await)["id"]
+        .clone();
+    let notice = |version: &str| {
+        json!({"legal_entity_id": entity, "kind": "privacy", "version": version, "locale": "it",
+            "title": format!("Privacy {version}"), "body": format!("Testo {version}"),
+            "guardian_signature_rule": "one"})
+    };
+    for version in ["1", "2"] {
+        let id = ok(call(&ctx, &c, "POST", "/api/notices", Some(notice(version))).await)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/notices/{id}/publication"),
+            None,
+        )
+        .await);
+    }
+    // una bozza non si vede
+    ok(call(&ctx, &c, "POST", "/api/notices", Some(notice("3"))).await);
+
+    let set = async |kind: &str, slug: Value| {
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            "/api/notice-pages",
+            Some(json!({"legal_entity_id": entity, "kind": kind, "slug": slug})),
+        )
+        .await
+    };
+    assert_eq!(
+        set("privacy", json!("Privacy soci")).await.body["error"]["code"],
+        "notice_page.invalid"
+    );
+    assert_eq!(set("privacy", json!("privacy-soci")).await.status, 204);
+    assert_eq!(
+        set("images", json!("privacy-soci")).await.body["error"]["code"],
+        "notice_page.slug_taken"
+    );
+
+    let public = async |query: &str| {
+        send(
+            &ctx.app,
+            "GET",
+            &ctx.a,
+            &format!("/api/public/notices/privacy-soci{query}"),
+            None,
+            None,
+        )
+        .await
+    };
+    let page = public("").await;
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert_eq!(page.body["version"], "2");
+    assert_eq!(page.body["body"], "<p>Testo 2</p>");
+    assert_eq!(page.body["entity"], "Pubbliche");
+    let versions: Vec<&str> = page.body["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["version"].as_str().unwrap())
+        .collect();
+    assert_eq!(versions, ["2", "1"]);
+    let old = public("?version=1").await;
+    assert_eq!(old.body["title"], "Privacy 1");
+    assert!(old.body["retired_at"].is_string());
+    assert_eq!(public("?version=3").await.status, 404);
+
+    let tr = send(
+        &ctx.app,
+        "GET",
+        &ctx.a,
+        "/api/public/transparency",
+        None,
+        None,
+    )
+    .await;
+    let listed = tr.body["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == "Pubbliche")
+        .unwrap()["notices"]
+        .clone();
+    assert_eq!(
+        listed,
+        json!([{"slug": "privacy-soci", "title": "Privacy 2"}])
+    );
+
+    // tolta, non c'è più
+    assert_eq!(set("privacy", Value::Null).await.status, 204);
+    assert_eq!(public("").await.status, 404);
+}

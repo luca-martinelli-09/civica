@@ -32,8 +32,9 @@ pub struct PersonConsent {
     pub kind: String,
     pub version: String,
     pub title: String,
-    /// `missing`, `granted`, `revoked`, `pending_signature` (manca un tutore), `to_confirm`
-    /// (l'interessato decide ormai da sé e c'è solo il consenso del tutore).
+    /// `missing`, `granted`, `revoked`, `denied` (negato senza un consenso prima, come una casella
+    /// non spuntata sul modulo), `pending_signature` (manca un tutore), `to_confirm` (l'interessato
+    /// decide ormai da sé e c'è solo il consenso del tutore).
     pub status: String,
     /// L'ultimo consenso è stato dato a una versione precedente dell'informativa.
     pub older_version: bool,
@@ -44,7 +45,7 @@ pub struct PersonConsent {
     pub required: bool,
     /// Tutori che possono firmare, con chi ha già dato il consenso.
     pub guardians: Vec<GuardianConsent>,
-    /// Tutti gli atti, anche sulle versioni precedenti, dal più vecchio.
+    /// Tutti gli atti, anche sulle versioni precedenti, dal più vecchio per giorno della firma.
     pub history: Vec<ConsentAct>,
 }
 
@@ -54,7 +55,7 @@ fn since_last_revoke(acts: &[ConsentAct]) -> &[ConsentAct] {
     &acts[from..]
 }
 
-/// Stato del consenso dagli atti in ordine cronologico.
+/// Stato del consenso dagli atti in ordine cronologico. Un no senza un consenso prima è `denied`.
 fn status(
     acts: &[ConsentAct],
     subject_decides: bool,
@@ -65,7 +66,11 @@ fn status(
         return "missing";
     };
     if !last.granted {
-        return "revoked";
+        return if acts.iter().any(|a| a.granted) {
+            "revoked"
+        } else {
+            "denied"
+        };
     }
     if subject_decides {
         return if last.given_by_person_id.is_none() {
@@ -142,11 +147,9 @@ pub(crate) async fn consents_of(id: Uuid, locale: &str) -> Result<Vec<PersonCons
                 version: n.version,
                 title: n.title,
                 status: st.to_owned(),
-                older_version: history
-                    .iter()
-                    .rev()
-                    .find(|a| a.granted)
-                    .is_some_and(|a| st != "revoked" && a.notice_id != n.id),
+                older_version: history.iter().rev().find(|a| a.granted).is_some_and(|a| {
+                    a.notice_id != n.id && history.last().is_some_and(|l| l.granted)
+                }),
                 subject_decides,
                 guardian_signature_rule: n.guardian_signature_rule,
                 guardians: guardians
@@ -154,7 +157,7 @@ pub(crate) async fn consents_of(id: Uuid, locale: &str) -> Result<Vec<PersonCons
                     .map(|(g, name)| GuardianConsent {
                         id: *g,
                         name: name.clone(),
-                        given: st != "revoked"
+                        given: history.last().is_some_and(|l| l.granted)
                             && given.iter().any(|a| a.given_by_person_id == Some(*g)),
                     })
                     .collect(),
@@ -165,20 +168,51 @@ pub(crate) async fn consents_of(id: Uuid, locale: &str) -> Result<Vec<PersonCons
     Ok(out)
 }
 
-/// Registra un consenso o una revoca allo sportello. Finché la persona non ha l'età per decidere da
-/// sé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la
-/// dichiarazione. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{person}/consents", tag = "persons", request_body = ConsentInput,
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct PersonConsentInput {
+    pub notice_id: Uuid,
+    /// Falso per una revoca, o per un no senza un consenso prima (stato `denied`).
+    pub granted: bool,
+    /// Il tutore che dà o revoca il consenso; assente = l'interessato.
+    pub given_by_person_id: Option<Uuid>,
+    /// Con la regola `one_with_declaration`: il tutore dichiara che l'altro è d'accordo.
+    #[serde(default)]
+    pub declaration: bool,
+    /// Il giorno della firma, anche prima della pubblicazione dell'informativa; assente = oggi.
+    #[schema(value_type = Option<NaiveDate>)]
+    pub given_on: Option<laravel::time::civil::Date>,
+    /// `desk` (predefinito, allo sportello) o `paper` (modulo cartaceo firmato).
+    pub channel: Option<String>,
+}
+
+/// Registra un consenso o una revoca allo sportello o da un modulo firmato. Finché la persona non
+/// ha l'età per decidere da sé lo dà un tutore che può firmare; con la regola
+/// `one_with_declaration` e più tutori serve la dichiarazione. Lo storico è ordinato per
+/// `given_on`; `recorded_at` resta l'ora dell'inserimento. Permesso `person.write`.
+#[utoipa::path(post, path = "/persons/{person}/consents", tag = "persons", request_body = PersonConsentInput,
     params(("person" = Uuid, Path)), security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody,
-        description = "`consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published`")))]
+        description = "`consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `enrollment.signature_not_allowed`, `notice.not_published`")))]
 pub async fn store(
     current: CurrentAccount,
     person: Person,
-    Valid(c): Valid<ConsentInput>,
+    Valid(c): Valid<PersonConsentInput>,
 ) -> laravel::Result<NoContent> {
+    let channel = c.channel.as_deref().unwrap_or("desk");
+    if !matches!(channel, "desk" | "paper") {
+        return Err(AppError::ConsentChannelInvalid.into());
+    }
     current.authorize(ConsentPolicy::create, ()).await?;
-    record_act(person.id, &c, "desk", None).await?;
+    let act = ConsentInput {
+        notice_id: c.notice_id,
+        granted: c.granted,
+        given_by_person_id: c.given_by_person_id,
+        declaration: c.declaration,
+    };
+    let given_on = c.given_on.map(crate::support::time::to_naive);
+    record_act(person.id, &act, channel, None, given_on).await?;
     Ok(NoContent)
 }
 
@@ -199,6 +233,7 @@ mod tests {
             given_by_name: None,
             declaration: false,
             channel: "desk".into(),
+            given_on: Utc::now().date_naive(),
             recorded_at: Utc::now(),
         }
     }
@@ -207,6 +242,8 @@ mod tests {
     fn stati_del_consenso() {
         let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
         assert_eq!(status(&[], false, "one", &[a]), "missing");
+        // la casella non spuntata del modulo: un no senza consenso prima
+        assert_eq!(status(&[act(false, None)], true, "one", &[]), "denied");
         assert_eq!(
             status(&[act(true, Some(a))], false, "one", &[a, b]),
             "granted"

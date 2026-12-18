@@ -100,6 +100,7 @@ pub mod movements;
 pub mod national_holidays;
 pub mod not_duplicates;
 pub mod notes;
+pub mod notice_pages;
 pub mod notification_preferences;
 pub mod notifications;
 pub mod oauth;

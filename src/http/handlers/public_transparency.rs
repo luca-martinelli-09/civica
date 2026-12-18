@@ -7,6 +7,7 @@ use crate::http::Query;
 use laravel::http::Json;
 use serde::Serialize;
 
+use crate::actions::data::notice_pages::PublicNoticeLink;
 use crate::actions::data::public_transparency::{PublicBody, PublicGrant};
 use crate::models::LegalEntity;
 
@@ -24,6 +25,8 @@ pub struct TransparencyEntity {
     pub safeguarding_officer: Option<PublicOfficer>,
     /// Gli organi che l'ente pubblica, con cariche e compensi.
     pub bodies: Vec<PublicBody>,
+    /// Le informative pubblicate all'indirizzo `/informative/<slug>`.
+    pub notices: Vec<PublicNoticeLink>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -42,7 +45,7 @@ pub struct TransparencyQuery {
 }
 
 /// Pagina trasparenza: i contributi pubblici incassati nell'anno, il responsabile della tutela e
-/// gli organi pubblicati con le cariche dell'anno e i compensi.
+/// gli organi pubblicati con le cariche dell'anno e i compensi, le informative pubbliche.
 /// Pubblica, senza accesso.
 #[utoipa::path(get, path = "/public/transparency", tag = "public", params(TransparencyQuery),
     responses((status = 200, body = Transparency)))]
@@ -72,12 +75,14 @@ pub async fn show(
         let bodies =
             crate::actions::data::public_transparency::bodies(id, year, &tenant.default_locale)
                 .await?;
+        let notices = crate::actions::data::notice_pages::links(id, &tenant.default_locale).await?;
         out.push(TransparencyEntity {
             name: entity.name,
             tax_code: Some(entity.tax_code),
             grants,
             safeguarding_officer,
             bodies,
+            notices,
         });
     }
     Ok(Json(Transparency {

@@ -80,7 +80,7 @@ pub const FLAGS: &str = "select
                                                 join notice n2 on n2.tenant_id = c.tenant_id and n2.id = c.notice_id
                                                 where c.tenant_id = e.tenant_id and c.person_id = e.person_id
                                                   and n2.legal_entity_id = n.legal_entity_id and n2.kind = n.kind
-                                                order by c.recorded_at desc limit 1), false))
+                                                order by c.given_on desc, c.recorded_at desc limit 1), false))
                then 'consents' end,
           case when e.status in ('active', 'trial', 'suspended')
                 and exists (select 1 from offer ko join asset_category kc on kc.tenant_id = ko.tenant_id and ko.loan_kit ? kc.code

@@ -23043,6 +23043,82 @@
         ]
       }
     },
+    "/notice-pages": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Gli indirizzi pubblici delle informative. Permesso `person.read`.",
+        "operationId": "notice_pages.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NoticePage"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Pubblica le informative di un tipo dell'entità all'indirizzo `/informative/<slug>`, con tutte le\nversioni pubblicate, e le elenca nella pagina trasparenza; `slug: null` le toglie. Una bozza\nnon si vede mai. Permesso `structure.manage`.",
+        "operationId": "notice_pages.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticePageInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`notice_page.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`notice_page.slug_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/notices": {
       "get": {
         "tags": [
@@ -31050,7 +31126,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Registra un consenso o una revoca allo sportello. Finché la persona non ha l'età per decidere da\nsé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la\ndichiarazione. Permesso `person.write`.",
+        "summary": "Registra un consenso o una revoca allo sportello o da un modulo firmato. Finché la persona non\nha l'età per decidere da sé lo dà un tutore che può firmare; con la regola\n`one_with_declaration` e più tutori serve la dichiarazione. Lo storico è ordinato per\n`given_on`; `recorded_at` resta l'ora dell'inserimento. Permesso `person.write`.",
         "operationId": "person_consents.store",
         "parameters": [
           {
@@ -31067,7 +31143,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConsentInput"
+                "$ref": "#/components/schemas/PersonConsentInput"
               }
             }
           },
@@ -31078,7 +31154,7 @@
             "description": ""
           },
           "400": {
-            "description": "`consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published`",
+            "description": "`consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `enrollment.signature_not_allowed`, `notice.not_published`",
             "content": {
               "application/json": {
                 "schema": {
@@ -40340,6 +40416,71 @@
         }
       }
     },
+    "/public/notices/{slug}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Un'informativa pubblica: la versione chiesta (predefinita quella in vigore) con l'elenco di tutte\nle versioni pubblicate. Le bozze non si vedono. Pubblica, senza accesso.",
+        "operationId": "public_notices.show",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "Predefinita la versione in vigore.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "description": "Predefinita la lingua dell'ente, se la versione c'è in quella lingua.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicNotice"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/public/offers": {
       "get": {
         "tags": [
@@ -40631,7 +40772,7 @@
         "tags": [
           "public"
         ],
-        "summary": "Pagina trasparenza: i contributi pubblici incassati nell'anno, il responsabile della tutela e\ngli organi pubblicati con le cariche dell'anno e i compensi.\nPubblica, senza accesso.",
+        "summary": "Pagina trasparenza: i contributi pubblici incassati nell'anno, il responsabile della tutela e\ngli organi pubblicati con le cariche dell'anno e i compensi, le informative pubbliche.\nPubblica, senza accesso.",
         "operationId": "public_transparency.show",
         "parameters": [
           {
@@ -53213,11 +53354,13 @@
           "granted",
           "declaration",
           "channel",
+          "given_on",
           "recorded_at"
         ],
         "properties": {
           "channel": {
-            "type": "string"
+            "type": "string",
+            "description": "`desk`, `paper` (modulo firmato), `online`, `paper_import`."
           },
           "declaration": {
             "type": "boolean"
@@ -53236,6 +53379,11 @@
             "format": "uuid",
             "description": "Il tutore; assente = l'interessato."
           },
+          "given_on": {
+            "type": "string",
+            "format": "date",
+            "description": "Il giorno della firma: l'ordine dello storico."
+          },
           "granted": {
             "type": "boolean"
           },
@@ -53249,39 +53397,11 @@
           },
           "recorded_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Quando l'atto è stato inserito."
           },
           "version": {
             "type": "string"
-          }
-        }
-      },
-      "ConsentInput": {
-        "type": "object",
-        "required": [
-          "notice_id",
-          "granted"
-        ],
-        "properties": {
-          "declaration": {
-            "type": "boolean",
-            "description": "Con la regola `one_with_declaration`: il tutore dichiara che l'altro è d'accordo."
-          },
-          "given_by_person_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "Il tutore che dà o revoca il consenso; assente = l'interessato."
-          },
-          "granted": {
-            "type": "boolean",
-            "description": "Falso per una revoca."
-          },
-          "notice_id": {
-            "type": "string",
-            "format": "uuid"
           }
         }
       },
@@ -63325,6 +63445,51 @@
           }
         }
       },
+      "NoticePage": {
+        "type": "object",
+        "description": "L'indirizzo pubblico delle informative di un tipo dell'entità: `/informative/<slug>`.",
+        "required": [
+          "legal_entity_id",
+          "kind",
+          "slug"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
+      "NoticePageInput": {
+        "type": "object",
+        "required": [
+          "legal_entity_id",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Codice del tipo di consenso (`GET /consent-kinds`)."
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lettere minuscole, cifre e trattini, fino a 80 caratteri; `null` toglie l'informativa dalle\npagine pubbliche."
+          }
+        }
+      },
       "NoticeSaved": {
         "type": "object",
         "required": [
@@ -67858,7 +68023,7 @@
             "items": {
               "$ref": "#/components/schemas/ConsentAct"
             },
-            "description": "Tutti gli atti, anche sulle versioni precedenti, dal più vecchio."
+            "description": "Tutti gli atti, anche sulle versioni precedenti, dal più vecchio per giorno della firma."
           },
           "kind": {
             "type": "string"
@@ -67882,7 +68047,7 @@
           },
           "status": {
             "type": "string",
-            "description": "`missing`, `granted`, `revoked`, `pending_signature` (manca un tutore), `to_confirm`\n(l'interessato decide ormai da sé e c'è solo il consenso del tutore)."
+            "description": "`missing`, `granted`, `revoked`, `denied` (negato senza un consenso prima, come una casella\nnon spuntata sul modulo), `pending_signature` (manca un tutore), `to_confirm` (l'interessato\ndecide ormai da sé e c'è solo il consenso del tutore)."
           },
           "subject_decides": {
             "type": "boolean",
@@ -67893,6 +68058,50 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "PersonConsentInput": {
+        "type": "object",
+        "required": [
+          "notice_id",
+          "granted"
+        ],
+        "properties": {
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`desk` (predefinito, allo sportello) o `paper` (modulo cartaceo firmato)."
+          },
+          "declaration": {
+            "type": "boolean",
+            "description": "Con la regola `one_with_declaration`: il tutore dichiara che l'altro è d'accordo."
+          },
+          "given_by_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il tutore che dà o revoca il consenso; assente = l'interessato."
+          },
+          "given_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Il giorno della firma, anche prima della pubblicazione dell'informativa; assente = oggi."
+          },
+          "granted": {
+            "type": "boolean",
+            "description": "Falso per una revoca, o per un no senza un consenso prima (stato `denied`)."
+          },
+          "notice_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -70749,6 +70958,110 @@
             "format": "date"
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PublicNotice": {
+        "type": "object",
+        "required": [
+          "slug",
+          "entity",
+          "version",
+          "locale",
+          "title",
+          "body",
+          "published_at",
+          "versions"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "In HTML sicuro."
+          },
+          "entity": {
+            "type": "string",
+            "description": "L'entità che la pubblica."
+          },
+          "locale": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Assente per la versione in vigore."
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicNoticeVersion"
+            },
+            "description": "Tutte le versioni pubblicate in ogni lingua, la più recente prima."
+          }
+        }
+      },
+      "PublicNoticeLink": {
+        "type": "object",
+        "description": "Un'informativa pubblica elencata nella pagina trasparenza.",
+        "required": [
+          "slug",
+          "title"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Il titolo della versione in vigore."
+          }
+        }
+      },
+      "PublicNoticeVersion": {
+        "type": "object",
+        "description": "Una versione pubblicata di un'informativa pubblica.",
+        "required": [
+          "version",
+          "locale",
+          "title",
+          "published_at"
+        ],
+        "properties": {
+          "locale": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Assente per la versione in vigore."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           }
         }
@@ -76653,7 +76966,8 @@
         "required": [
           "name",
           "grants",
-          "bodies"
+          "bodies",
+          "notices"
         ],
         "properties": {
           "bodies": {
@@ -76671,6 +76985,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicNoticeLink"
+            },
+            "description": "Le informative pubblicate all'indirizzo `/informative/<slug>`."
           },
           "safeguarding_officer": {
             "oneOf": [

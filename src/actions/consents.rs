@@ -5,7 +5,7 @@
 //! dalla regola delle firme dell'informativa; chi ha raggiunto l'età per decidere da sé e ha solo
 //! il consenso del tutore lo deve confermare.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use laravel::db::{self, col};
 use laravel::model::{create, update};
 use serde::Serialize;
@@ -223,12 +223,20 @@ pub struct ConsentInput {
 }
 
 /// Registra l'atto di consenso o di revoca con le sue regole: allo sportello o dal portale.
+/// `given_on` è il giorno della firma di un modulo (assente = oggi): può venire prima della
+/// pubblicazione dell'informativa, non dopo oggi.
 pub(crate) async fn record_act(
     id: Uuid,
     c: &ConsentInput,
     channel: &str,
     account: Option<Uuid>,
+    given_on: Option<NaiveDate>,
 ) -> Result<(), AppError> {
+    let today = crate::tenancy::today().await?;
+    let given_on = given_on.unwrap_or(today);
+    if given_on > today {
+        return Err(AppError::ConsentFutureDate);
+    }
     let notice = models::Notice::find(c.notice_id)
         .await?
         .ok_or(AppError::NotFound)?;
@@ -259,6 +267,7 @@ pub(crate) async fn record_act(
         declaration: c.declaration,
         channel,
         given_by_account_id: account,
+        given_on: crate::support::time::from_naive(given_on),
     })
     .await?;
     Ok(())

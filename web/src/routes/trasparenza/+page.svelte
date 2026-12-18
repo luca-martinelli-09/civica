@@ -106,6 +106,26 @@
 						</Card.Content>
 					</Card.Root>
 				{/if}
+				{#if e.notices.length > 0}
+					<Card.Root>
+						<Card.Header>
+							<Card.Title><h3>{m.transparency_notices()}</h3></Card.Title>
+							<Card.Description>{m.transparency_notices_hint()}</Card.Description>
+						</Card.Header>
+						<Card.Content>
+							<ul class="flex flex-col gap-1 text-sm">
+								{#each e.notices as n (n.slug)}
+									<li>
+										<a
+											class="font-medium underline-offset-4 hover:underline"
+											href={resolve('/informative/[slug]', { slug: n.slug })}>{n.title}</a
+										>
+									</li>
+								{/each}
+							</ul>
+						</Card.Content>
+					</Card.Root>
+				{/if}
 				{#each e.bodies as b, n (n)}
 					<Card.Root>
 						<Card.Header>

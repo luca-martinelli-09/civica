@@ -5715,6 +5715,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notice-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gli indirizzi pubblici delle informative. Permesso `person.read`. */
+        get: operations["notice_pages.index"];
+        /**
+         * Pubblica le informative di un tipo dell'entità all'indirizzo `/informative/<slug>`, con tutte le
+         *     versioni pubblicate, e le elenca nella pagina trasparenza; `slug: null` le toglie. Una bozza
+         *     non si vede mai. Permesso `structure.manage`.
+         */
+        put: operations["notice_pages.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notices": {
         parameters: {
             query?: never;
@@ -7660,9 +7682,10 @@ export interface paths {
         get: operations["person_consents.index"];
         put?: never;
         /**
-         * Registra un consenso o una revoca allo sportello. Finché la persona non ha l'età per decidere da
-         *     sé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la
-         *     dichiarazione. Permesso `person.write`.
+         * Registra un consenso o una revoca allo sportello o da un modulo firmato. Finché la persona non
+         *     ha l'età per decidere da sé lo dà un tutore che può firmare; con la regola
+         *     `one_with_declaration` e più tutori serve la dichiarazione. Lo storico è ordinato per
+         *     `given_on`; `recorded_at` resta l'ora dell'inserimento. Permesso `person.write`.
          */
         post: operations["person_consents.store"];
         delete?: never;
@@ -10384,6 +10407,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/notices/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un'informativa pubblica: la versione chiesta (predefinita quella in vigore) con l'elenco di tutte
+         *     le versioni pubblicate. Le bozze non si vedono. Pubblica, senza accesso.
+         */
+        get: operations["public_notices.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/offers": {
         parameters: {
             query?: never;
@@ -10504,7 +10547,7 @@ export interface paths {
         };
         /**
          * Pagina trasparenza: i contributi pubblici incassati nell'anno, il responsabile della tutela e
-         *     gli organi pubblicati con le cariche dell'anno e i compensi.
+         *     gli organi pubblicati con le cariche dell'anno e i compensi, le informative pubbliche.
          *     Pubblica, senza accesso.
          */
         get: operations["public_transparency.show"];
@@ -14507,6 +14550,7 @@ export interface components {
             scope: string;
         };
         ConsentAct: {
+            /** @description `desk`, `paper` (modulo firmato), `online`, `paper_import`. */
             channel: string;
             declaration: boolean;
             given_by_name?: string | null;
@@ -14515,27 +14559,22 @@ export interface components {
              * @description Il tutore; assente = l'interessato.
              */
             given_by_person_id?: string | null;
+            /**
+             * Format: date
+             * @description Il giorno della firma: l'ordine dello storico.
+             */
+            given_on: string;
             granted: boolean;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             notice_id: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Quando l'atto è stato inserito.
+             */
             recorded_at: string;
             version: string;
-        };
-        ConsentInput: {
-            /** @description Con la regola `one_with_declaration`: il tutore dichiara che l'altro è d'accordo. */
-            declaration?: boolean;
-            /**
-             * Format: uuid
-             * @description Il tutore che dà o revoca il consenso; assente = l'interessato.
-             */
-            given_by_person_id?: string | null;
-            /** @description Falso per una revoca. */
-            granted: boolean;
-            /** Format: uuid */
-            notice_id: string;
         };
         /** @description Un tipo di consenso dell'elenco effettivo dell'ente. */
         ConsentKind: {
@@ -17923,6 +17962,24 @@ export interface components {
             title: string;
             version: string;
         };
+        /** @description L'indirizzo pubblico delle informative di un tipo dell'entità: `/informative/<slug>`. */
+        NoticePage: {
+            kind: string;
+            /** Format: uuid */
+            legal_entity_id: string;
+            slug: string;
+        };
+        NoticePageInput: {
+            /** @description Codice del tipo di consenso (`GET /consent-kinds`). */
+            kind: string;
+            /** Format: uuid */
+            legal_entity_id: string;
+            /**
+             * @description Lettere minuscole, cifre e trattini, fino a 80 caratteri; `null` toglie l'informativa dalle
+             *     pagine pubbliche.
+             */
+            slug?: string | null;
+        };
         NoticeSaved: {
             /** Format: uuid */
             id: string;
@@ -19423,7 +19480,7 @@ export interface components {
             guardian_signature_rule: string;
             /** @description Tutori che possono firmare, con chi ha già dato il consenso. */
             guardians: components["schemas"]["GuardianConsent"][];
-            /** @description Tutti gli atti, anche sulle versioni precedenti, dal più vecchio. */
+            /** @description Tutti gli atti, anche sulle versioni precedenti, dal più vecchio per giorno della firma. */
             history: components["schemas"]["ConsentAct"][];
             kind: string;
             /** Format: uuid */
@@ -19438,14 +19495,35 @@ export interface components {
             /** @description Il tipo è obbligatorio per iscriversi dal portale: lì non si revoca. */
             required: boolean;
             /**
-             * @description `missing`, `granted`, `revoked`, `pending_signature` (manca un tutore), `to_confirm`
-             *     (l'interessato decide ormai da sé e c'è solo il consenso del tutore).
+             * @description `missing`, `granted`, `revoked`, `denied` (negato senza un consenso prima, come una casella
+             *     non spuntata sul modulo), `pending_signature` (manca un tutore), `to_confirm` (l'interessato
+             *     decide ormai da sé e c'è solo il consenso del tutore).
              */
             status: string;
             /** @description L'interessato ha l'età per decidere da sé. */
             subject_decides: boolean;
             title: string;
             version: string;
+        };
+        PersonConsentInput: {
+            /** @description `desk` (predefinito, allo sportello) o `paper` (modulo cartaceo firmato). */
+            channel?: string | null;
+            /** @description Con la regola `one_with_declaration`: il tutore dichiara che l'altro è d'accordo. */
+            declaration?: boolean;
+            /**
+             * Format: uuid
+             * @description Il tutore che dà o revoca il consenso; assente = l'interessato.
+             */
+            given_by_person_id?: string | null;
+            /**
+             * Format: date
+             * @description Il giorno della firma, anche prima della pubblicazione dell'informativa; assente = oggi.
+             */
+            given_on?: string | null;
+            /** @description Falso per una revoca, o per un no senza un consenso prima (stato `denied`). */
+            granted: boolean;
+            /** Format: uuid */
+            notice_id: string;
         };
         PersonDocument: {
             attrs: unknown;
@@ -20373,6 +20451,44 @@ export interface components {
             /** Format: date */
             received_on: string;
             title: string;
+        };
+        PublicNotice: {
+            /** @description In HTML sicuro. */
+            body: string;
+            /** @description L'entità che la pubblica. */
+            entity: string;
+            locale: string;
+            /** Format: date-time */
+            published_at: string;
+            /**
+             * Format: date-time
+             * @description Assente per la versione in vigore.
+             */
+            retired_at?: string | null;
+            slug: string;
+            title: string;
+            version: string;
+            /** @description Tutte le versioni pubblicate in ogni lingua, la più recente prima. */
+            versions: components["schemas"]["PublicNoticeVersion"][];
+        };
+        /** @description Un'informativa pubblica elencata nella pagina trasparenza. */
+        PublicNoticeLink: {
+            slug: string;
+            /** @description Il titolo della versione in vigore. */
+            title: string;
+        };
+        /** @description Una versione pubblicata di un'informativa pubblica. */
+        PublicNoticeVersion: {
+            locale: string;
+            /** Format: date-time */
+            published_at: string;
+            /**
+             * Format: date-time
+             * @description Assente per la versione in vigore.
+             */
+            retired_at?: string | null;
+            title: string;
+            version: string;
         };
         PublicOffice: {
             /**
@@ -22319,6 +22435,8 @@ export interface components {
             bodies: components["schemas"]["PublicBody"][];
             grants: components["schemas"]["PublicGrant"][];
             name: string;
+            /** @description Le informative pubblicate all'indirizzo `/informative/<slug>`. */
+            notices: components["schemas"]["PublicNoticeLink"][];
             safeguarding_officer?: null | components["schemas"]["PublicOfficer"];
             tax_code?: string | null;
         };
@@ -36670,6 +36788,64 @@ export interface operations {
             };
         };
     };
+    "notice_pages.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticePage"][];
+                };
+            };
+        };
+    };
+    "notice_pages.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticePageInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `notice_page.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `notice_page.slug_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "notices.index": {
         parameters: {
             query?: {
@@ -41480,7 +41656,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ConsentInput"];
+                "application/json": components["schemas"]["PersonConsentInput"];
             };
         };
         responses: {
@@ -41490,7 +41666,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published` */
+            /** @description `consent.guardian_required`, `consent.declaration_required`, `consent.future_date`, `consent.invalid_channel`, `enrollment.signature_not_allowed`, `notice.not_published` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -47681,6 +47857,40 @@ export interface operations {
                 };
             };
             /** @description `not_found`: l'ente non accetta registrazioni */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "public_notices.show": {
+        parameters: {
+            query?: {
+                /** @description Predefinita la versione in vigore. */
+                version?: string | null;
+                /** @description Predefinita la lingua dell'ente, se la versione c'è in quella lingua. */
+                locale?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicNotice"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -9,7 +9,8 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { kindName } from '#lib/notices.js';
-	import { dateTime } from '#lib/format.js';
+	import DatePicker from '#lib/components/app/date-picker.svelte';
+	import { date, dateTime, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -23,8 +24,15 @@
 		missing: m.consent_status_missing,
 		granted: m.consent_status_granted,
 		revoked: m.consent_status_revoked,
+		denied: m.consent_status_denied,
 		pending_signature: m.consent_status_pending_signature,
 		to_confirm: m.consent_status_to_confirm
+	};
+	const channels: Record<string, () => string> = {
+		desk: m.consents_channel_desk,
+		paper: m.consents_channel_paper,
+		paper_import: m.consents_channel_paper,
+		online: m.consents_channel_online
 	};
 	type C = Schemas['PersonConsent'];
 	const columns: Column<C>[] = [
@@ -40,7 +48,15 @@
 
 	let open = $state(false);
 	let current = $state<Schemas['PersonConsent'] | null>(null);
-	let form = $state({ by: '', granted: 'true', declaration: false });
+	let form = $state({
+		by: '',
+		granted: 'true',
+		declaration: false,
+		given_on: today(),
+		channel: 'desk'
+	});
+	// prima di un consenso il no è un rifiuto (casella non spuntata), dopo è una revoca
+	const neverGranted = $derived(!current?.history.some((a) => a.granted));
 	const needsDeclaration = $derived(
 		current?.guardian_signature_rule === 'one_with_declaration' &&
 			current.guardians.length > 1 &&
@@ -55,7 +71,9 @@
 		form = {
 			by: c.subject_decides || !missing ? '' : missing.id,
 			granted: c.status === 'granted' ? 'false' : 'true',
-			declaration: false
+			declaration: false,
+			given_on: today(),
+			channel: 'desk'
 		};
 		open = true;
 	}
@@ -67,8 +85,10 @@
 				notice_id: current!.notice_id,
 				granted: form.granted === 'true',
 				given_by_person_id: form.by || null,
-				declaration: needsDeclaration && form.declaration
-			} satisfies Schemas['ConsentInput']
+				declaration: needsDeclaration && form.declaration,
+				given_on: form.given_on || null,
+				channel: form.channel
+			} satisfies Schemas['PersonConsentInput']
 		});
 </script>
 
@@ -102,7 +122,11 @@
 	<ul class="flex flex-col gap-0.5 text-xs text-muted-foreground">
 		{#each c.history as a (a.id)}
 			<li>
-				{dateTime(a.recorded_at)} · {a.granted ? m.consents_given() : m.consents_revoked()}
+				<span title={m.consents_recorded_at({ at: dateTime(a.recorded_at) })}
+					>{date(a.given_on)}</span
+				>
+				· {a.granted ? m.consents_given() : m.consents_revoked()}
+				· {channels[a.channel]?.() ?? a.channel}
 				· {a.given_by_name ?? m.consents_subject()}
 				· {m.notices_version({ version: a.version })}
 				{#if a.declaration}· {m.consents_declaration_short()}{/if}
@@ -147,10 +171,25 @@
 				id="consent-granted"
 				items={[
 					{ value: 'true', label: m.consents_give() },
-					{ value: 'false', label: m.consents_revoke() }
+					{ value: 'false', label: neverGranted ? m.consents_deny() : m.consents_revoke() }
 				]}
 				bind:value={form.granted}
 			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="consent-channel">{m.consents_channel()}</Field.FieldLabel>
+			<Choice
+				id="consent-channel"
+				items={[
+					{ value: 'desk', label: m.consents_channel_desk() },
+					{ value: 'paper', label: m.consents_channel_paper() }
+				]}
+				bind:value={form.channel}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="consent-given-on">{m.consents_given_on()}</Field.FieldLabel>
+			<DatePicker id="consent-given-on" bind:value={form.given_on} max={today()} required />
 		</Field.Field>
 		{#if needsDeclaration}
 			<Field.Field orientation="horizontal">

@@ -16,6 +16,8 @@
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import { kindName } from '#lib/notices.js';
 	import KindsCard from './kinds-card.svelte';
+	import PublicPageDialog from './public-page-dialog.svelte';
+	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -39,6 +41,8 @@
 	});
 
 	let error = $state<string | null>(null);
+	let pageKind = $state<string | null>(null);
+	const pageOf = (kind: string) => data.pages.find((p) => p.kind === kind);
 
 	const open = (n: Schemas['Notice']) =>
 		resolve('/(app)/impostazioni/informative/[id]', { id: n.id });
@@ -119,6 +123,23 @@
 
 	{#each byKind as g (g.kind)}
 		<PageSection bare title={kindName(data.kinds, g.kind)}>
+			{#snippet description()}
+				{@const page = pageOf(g.kind)}
+				{#if page}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+					<a
+						class="underline-offset-4 hover:underline"
+						href={resolve('/informative/[slug]', { slug: page.slug })}
+						target="_blank">{m.notices_public_at({ path: `/informative/${page.slug}` })}</a
+					>
+				{/if}
+			{/snippet}
+			{#snippet action()}
+				<Button size="sm" variant="outline" onclick={() => (pageKind = g.kind)}>
+					<GlobeIcon data-icon="inline-start" />
+					{m.notices_public_page()}
+				</Button>
+			{/snippet}
 			<DataTable
 				rows={g.notices}
 				key={(n) => n.id}
@@ -134,3 +155,13 @@
 		<EmptyState title={m.notices_empty()} />
 	{/each}
 </div>
+
+{#if pageKind}
+	<PublicPageDialog
+		entity={data.entity}
+		kind={pageKind}
+		name={kindName(data.kinds, pageKind)}
+		slug={pageOf(pageKind)?.slug ?? null}
+		onclose={() => (pageKind = null)}
+	/>
+{/if}

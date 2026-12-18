@@ -2,6 +2,7 @@ use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::time::civil::Date;
 
 use crate::auth::CurrentAccount;
 use crate::permissions::{PERSON_READ, PERSON_WRITE};
@@ -19,7 +20,7 @@ pub struct Consent {
     #[default]
     pub recorded_at: Timestamp,
     pub given_by_account_id: Option<Uuid>,
-    /// `online`, `desk`, `paper_import`.
+    /// `online`, `desk`, `paper` (modulo firmato), `paper_import`.
     pub channel: String,
     pub ip: Option<String>,
     pub user_agent: Option<String>,
@@ -27,6 +28,9 @@ pub struct Consent {
     pub given_by_person_id: Option<Uuid>,
     #[default]
     pub declaration: bool,
+    /// Il giorno della firma; `recorded_at` è l'ora dell'inserimento.
+    #[default]
+    pub given_on: Date,
 }
 
 pub struct ConsentPolicy;

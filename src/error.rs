@@ -407,6 +407,10 @@ pub enum AppError {
     AddonParentInvalid,
     #[error("esiste già questa versione dell'informativa in questa lingua")]
     NoticeVersionTaken,
+    #[error("indirizzo dell'informativa non valido: lettere minuscole, cifre e trattini")]
+    NoticePageInvalid,
+    #[error("questo indirizzo è già usato da un'altra informativa")]
+    NoticePageSlugTaken,
     #[error("tipo di consenso non valido")]
     ConsentKindInvalid,
     #[error("esiste già un tipo di consenso con questo codice")]
@@ -421,6 +425,10 @@ pub enum AppError {
     ConsentDeclarationRequired,
     #[error("un consenso obbligatorio non si revoca dal portale: chiedi alla segreteria")]
     ConsentNotRevocable,
+    #[error("il giorno della firma non può essere futuro")]
+    ConsentFutureDate,
+    #[error("canale del consenso non valido: `desk` o `paper`")]
+    ConsentChannelInvalid,
     #[error("i dati di questa persona li cambia la segreteria o chi può iscriverla")]
     PortalNotEditable,
     #[error("la persona è già iscritta a questa offerta")]
@@ -743,6 +751,8 @@ impl AppError {
             Self::AddonParentRequired => "enrollment.addon_parent_required",
             Self::AddonParentInvalid => "enrollment.addon_invalid",
             Self::NoticeVersionTaken => "notice.version_taken",
+            Self::NoticePageInvalid => "notice_page.invalid",
+            Self::NoticePageSlugTaken => "notice_page.slug_taken",
             Self::ConsentKindInvalid => "consent_kind.invalid",
             Self::ConsentKindCodeTaken => "consent_kind.code_taken",
             Self::NoticePublished => "notice.published",
@@ -750,6 +760,8 @@ impl AppError {
             Self::ConsentGuardianRequired => "consent.guardian_required",
             Self::ConsentDeclarationRequired => "consent.declaration_required",
             Self::ConsentNotRevocable => "consent.not_revocable",
+            Self::ConsentFutureDate => "consent.future_date",
+            Self::ConsentChannelInvalid => "consent.invalid_channel",
             Self::PortalNotEditable => "portal.not_editable",
             Self::CheckInvalid => "check.invalid",
             Self::CheckBlocked(_) => "check.blocked",
@@ -918,6 +930,7 @@ impl AppError {
             | Self::AlreadyEnrolled
             | Self::AlreadyInGroup
             | Self::NoticeVersionTaken
+            | Self::NoticePageSlugTaken
             | Self::ConsentKindCodeTaken
             | Self::NoticePublished
             | Self::PriceInUse
@@ -972,6 +985,9 @@ impl AppError {
             | Self::ConsentGuardianRequired
             | Self::ConsentDeclarationRequired
             | Self::ConsentNotRevocable
+            | Self::ConsentFutureDate
+            | Self::NoticePageInvalid
+            | Self::ConsentChannelInvalid
             | Self::BookingGuardianRequired
             | Self::BookingDeclarationRequired
             | Self::BookingConsentRequired(_)

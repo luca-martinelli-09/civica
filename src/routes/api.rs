@@ -58,7 +58,7 @@ use crate::http::handlers::{
     membership_period_exemptions, membership_periods, membership_ratifications,
     membership_renewals, membership_status_rules, membership_statuses, membership_types,
     memberships, merge_reversals, merges, movement_classifications, movement_edits,
-    movement_impacts, movements, my_locale, national_holidays, not_duplicates, notes,
+    movement_impacts, movements, my_locale, national_holidays, not_duplicates, notes, notice_pages,
     notice_publications, notices, notification_attachments, notification_preferences,
     notifications, oauth, oauth_authorizations, oauth_connections, oauth_grants, occurrence_pages,
     occurrence_records, occurrence_recoveries, occurrences, offer_addons, offer_dunning_policies,
@@ -104,8 +104,8 @@ use crate::http::handlers::{
     price_rule_catalog, price_rule_previews, price_rules, profile_applications, profiles,
     project_images, project_statuses, project_tasks, projects, public_access_recoveries,
     public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
-    public_cards, public_checkin, public_documents, public_exports, public_offers, public_places,
-    public_space_slots, public_tax_codes, public_transparency, public_unsubscribes,
+    public_cards, public_checkin, public_documents, public_exports, public_notices, public_offers,
+    public_places, public_space_slots, public_tax_codes, public_transparency, public_unsubscribes,
     public_widget_origins, public_widgets, query_catalog, query_files, query_previews,
     rasd_records, receipt_counters, recovery_grants, relation_types, relationship_types,
     reminder_previews, report_lines, resolved_terms, revenue_categories, revenue_natures,
@@ -270,6 +270,7 @@ fn ledger_routes() -> Api {
             practices::destroy
         ))
         .routes(routes!(public_transparency::show))
+        .routes(routes!(public_notices::show))
         .routes(routes!(home::show))
         .routes(routes!(home_layout::update))
         .routes(routes!(announcements::index, announcements::store))
@@ -650,6 +651,7 @@ fn routes_2() -> Api {
         .routes(routes!(notices::index, notices::store))
         .routes(routes!(notices::update, notices::destroy))
         .routes(routes!(notice_publications::store))
+        .routes(routes!(notice_pages::index, notice_pages::update))
         .routes(routes!(person_consents::index, person_consents::store))
         .routes(routes!(issued_document_signatures::store))
         .routes(routes!(offer_enrollment_bulk::store))

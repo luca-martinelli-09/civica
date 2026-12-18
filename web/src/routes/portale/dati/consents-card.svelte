@@ -9,7 +9,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { date, dateTime } from '#lib/format.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import NoticeDialog from './notice-dialog.svelte';
 
@@ -25,6 +25,7 @@
 		missing: m.consent_status_missing,
 		granted: m.consent_status_granted,
 		revoked: m.consent_status_revoked,
+		denied: m.consent_status_denied,
 		pending_signature: m.consent_status_pending_signature,
 		to_confirm: m.consent_status_to_confirm
 	};
@@ -86,7 +87,7 @@
 								</Badge>
 								{#if c.required}<Badge variant="outline">{m.portal_data_consent_required()}</Badge
 									>{/if}
-								{#if last}{m.portal_data_consent_since({ date: date(last.recorded_at) })}{/if}
+								{#if last}{m.portal_data_consent_since({ date: date(last.given_on) })}{/if}
 							</span>
 						</span>
 						{#if canAct(c) && !c.required}
@@ -133,9 +134,7 @@
 							<ul class="flex flex-col gap-1 text-xs text-muted-foreground">
 								{#each c.history as a (a.id)}
 									<li>
-										{dateTime(a.recorded_at)} · {a.granted
-											? m.consents_given()
-											: m.consents_revoked()}
+										{date(a.given_on)} · {a.granted ? m.consents_given() : m.consents_revoked()}
 										· {a.given_by_name ?? m.consents_subject()}
 										· {m.notices_version({ version: a.version })}
 										{#if a.declaration}· {m.consents_declaration_short()}{/if}
