@@ -25,6 +25,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { downloadCsv } from '#lib/csv.js';
 	import BulkEditDialog, { type BulkTarget } from '#lib/components/app/bulk-edit-dialog.svelte';
 	import CardDialog from '#lib/components/person/card-dialog.svelte';
 	import AdmitteeFields from '#lib/components/membership/admittee-fields.svelte';
@@ -98,7 +99,28 @@
 		picked = all.map((s) => s.id);
 	}
 	let notice = $state<string | null>(null);
-	// modifica in massa: la categoria e i campi aggiuntivi dei soci
+	/** I soci spuntati in un CSV, con le colonne del libro. */
+	function exportPicked() {
+		downloadCsv('soci.csv', [
+			[
+				m.members_number(),
+				m.people_name(),
+				m.bulk_edit_category(),
+				m.bulk_status(),
+				m.bulk_export_admitted(),
+				m.bulk_export_covered()
+			],
+			...pickedMembers.map((s) => [
+				s.member_number,
+				s.name,
+				categories.find((c) => c.value === s.category)?.label ?? s.category,
+				s.status_label ?? s.status_code ?? '',
+				s.admitted_on ? day(s.admitted_on) : '',
+				s.covered_until ? day(s.covered_until) : ''
+			])
+		]);
+	}
+	// modifica in massa: la categoria, lo stato manuale e i campi aggiuntivi dei soci
 	let editOpen = $state(false);
 	let editTargets = $state<BulkTarget[]>([]);
 	let editLists = $state<Schemas['OptionList'][]>([]);
@@ -110,6 +132,9 @@
 			: [];
 		editTargets = [
 			{ kind: 'category', label: m.bulk_edit_category(), choices: categories },
+			...(data.manual.length && data.me.permissions.includes('membership.status_set')
+				? [{ kind: 'status' as const, label: m.bulk_status(), choices: data.manual }]
+				: []),
 			...fields.map((field) => ({ kind: 'custom' as const, label: field.label, field }))
 		];
 		editOpen = true;
@@ -417,6 +442,7 @@
 		{m.bulk_card()}
 	</Button>
 	<Button size="sm" variant="outline" onclick={edit}>{m.bulk_edit()}</Button>
+	<Button size="sm" variant="outline" onclick={exportPicked}>{m.bulk_export()}</Button>
 </SelectionBar>
 
 <BulkEditDialog

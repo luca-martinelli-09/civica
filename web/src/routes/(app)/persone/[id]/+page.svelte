@@ -4,7 +4,9 @@
 	import { goto } from '$app/navigation';
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
+	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import CopyIcon from '@lucide/svelte/icons/copy';
+	import TagIcon from '@lucide/svelte/icons/tag';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlowerIcon from '@lucide/svelte/icons/flower';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -22,6 +24,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { countryName } from '#lib/countries.js';
 	import { date, dateTime, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -96,6 +99,28 @@
 	}
 
 	const restore = () => act(() => api(`/persons/${p.id}/restoration`, { method: 'POST' }));
+	const archive = () => act(() => api(`/persons/${p.id}/archive`, { method: 'PUT' }));
+	const unarchive = () => act(() => api(`/persons/${p.id}/archive`, { method: 'DELETE' }));
+
+	// i tag: uno per riga nel modulo, suggeriti fra quelli già in uso
+	let tagsOpen = $state(false);
+	let tagsText = $state('');
+	let knownTags = $state<string[]>([]);
+	async function editTags() {
+		tagsText = p.tags.join('\n');
+		tagsOpen = true;
+		knownTags = (await api<{ tag: string }[]>('/person-tags')).map((t) => t.tag);
+	}
+	const saveTags = () =>
+		api(`/persons/${p.id}/tags`, {
+			method: 'PUT',
+			body: {
+				tags: tagsText
+					.split(/[\n,]/)
+					.map((t) => t.trim())
+					.filter(Boolean)
+			}
+		});
 
 	const age = (iso: string) => {
 		const birth = new Date(iso);
@@ -255,6 +280,8 @@
 		{#if p.city}<Chip tone="muted">{p.city}</Chip>{/if}
 		{#if p.account_status === 'active'}<Chip>{m.person_has_account()}</Chip>{/if}
 		{#if p.deleted_at}<Chip tone="danger"><Trash2Icon />{m.person_in_trash()}</Chip>{/if}
+		{#if p.archived_at}<Chip tone="warning"><ArchiveIcon />{m.person_archived()}</Chip>{/if}
+		{#each p.tags as tag (tag)}<Chip tone="muted"><TagIcon />{tag}</Chip>{/each}
 		{#if p.email}<a
 				class="truncate text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
 				href="mailto:{p.email}">{p.email}</a
@@ -283,6 +310,16 @@
 						<CopyIcon />
 						{m.dup_title()}
 					</DropdownMenu.Item>
+					<DropdownMenu.Item onSelect={editTags}>
+						<TagIcon />
+						{m.person_tags_edit()}
+					</DropdownMenu.Item>
+					{#if !p.archived_at}
+						<DropdownMenu.Item onSelect={archive}>
+							<ArchiveIcon />
+							{m.person_archive()}
+						</DropdownMenu.Item>
+					{/if}
 					{#if !p.deceased_on}
 						<DropdownMenu.Item onSelect={() => (deceasedOpen = true)}>
 							<FlowerIcon />
@@ -339,6 +376,35 @@
 			</Alert.Description>
 		</Alert.Root>
 	{/each}
+
+	{#if p.archived_at}
+		<Alert.Root>
+			<ArchiveIcon />
+			<Alert.Title>{m.person_archived_banner({ date: date(p.archived_at) })}</Alert.Title>
+			<Alert.Description class="flex flex-col items-start gap-2">
+				{m.person_archived_description()}
+				<Button size="sm" variant="outline" onclick={unarchive}>{m.person_unarchive()}</Button>
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+
+	<FormDialog
+		bind:open={tagsOpen}
+		title={m.person_tags_edit()}
+		description={m.person_tags_description()}
+		submitLabel={m.save()}
+		onsubmit={saveTags}
+	>
+		<Field.Field>
+			<Field.FieldLabel for="person-tags">{m.bulk_tag()}</Field.FieldLabel>
+			<Textarea id="person-tags" rows={4} bind:value={tagsText} />
+			{#if knownTags.length}
+				<Field.FieldDescription>
+					{m.person_tags_known({ tags: knownTags.slice(0, 20).join(', ') })}
+				</Field.FieldDescription>
+			{/if}
+		</Field.Field>
+	</FormDialog>
 
 	{#if restoreError && !p.deleted_at}
 		<div><ErrorAlert message={restoreError} /></div>

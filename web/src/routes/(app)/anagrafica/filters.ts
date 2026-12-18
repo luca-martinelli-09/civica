@@ -1,3 +1,4 @@
+import ArchiveIcon from '@lucide/svelte/icons/archive';
 import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
 import CakeIcon from '@lucide/svelte/icons/cake';
 import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
@@ -31,6 +32,10 @@ export type FilterData = {
 	fieldGroups: Schemas['FieldGroup'][];
 	lists: Schemas['OptionList'][];
 	cities: string[];
+	/** I tag delle persone in uso. */
+	tags: Schemas['TagCount'][];
+	/** L'elenco è quello delle persone: c'è anche il filtro delle archiviate. */
+	persons: boolean;
 };
 
 /** Il prefisso dei campi personalizzati nell'indirizzo: `cf_<chiave>`. */
@@ -102,6 +107,30 @@ export function partyFields(d: FilterData): FilterField[] {
 						kind: 'select' as const,
 						nullable: true,
 						options: d.cities.map((c) => ({ value: c, label: c }))
+					}
+				]
+			: []),
+		...(d.tags.length > 0
+			? [
+					{
+						key: 'tag',
+						label: m.parties_filter_tag(),
+						icon: TagIcon,
+						group: g.who,
+						kind: 'select' as const,
+						nullable: true,
+						options: d.tags.map((t) => ({ value: t.tag, label: `${t.tag} (${t.people})` }))
+					}
+				]
+			: []),
+		...(d.persons
+			? [
+					{
+						key: 'archiviate',
+						label: m.parties_filter_archived(),
+						icon: ArchiveIcon,
+						group: g.who,
+						kind: 'bool' as const
 					}
 				]
 			: []),
@@ -261,6 +290,9 @@ export function apiFilters(url: URL): URLSearchParams {
 	copy('q', 'q');
 	copy('eta', 'age', (v) => ({ minorenni: 'minor', maggiorenni: 'adult' })[v] ?? v);
 	copy('comune', 'city');
+	copy('tag', 'tag');
+	// solo l'elenco delle persone ha le archiviate
+	if (q.get('tipo') === 'persone' && q.get('archiviate') === '1') out.set('archived', 'true');
 	copy('senza_email', 'without_email', bool);
 	copy('senza_telefono', 'without_phone', bool);
 	copy('socio', 'member', bool);

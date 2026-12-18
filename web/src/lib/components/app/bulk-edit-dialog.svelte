@@ -1,19 +1,29 @@
 <script lang="ts" module>
 	import type { CustomField } from '#lib/custom-fields.js';
 
-	/** Una cosa da cambiare in massa: la categoria (con le sue scelte) o un campo aggiuntivo. */
+	type Choices = { value: string; label: string }[];
+
+	/**
+	 * Una cosa da cambiare in massa: la categoria o lo stato manuale dei soci (con le loro scelte),
+	 * un campo aggiuntivo, l'archivio o un tag delle persone (con i tag già in uso).
+	 */
 	export type BulkTarget =
-		| { kind: 'category'; label: string; choices: { value: string; label: string }[] }
-		| { kind: 'custom'; label: string; field: CustomField };
+		| { kind: 'category'; label: string; choices: Choices }
+		| { kind: 'status'; label: string; choices: Choices }
+		| { kind: 'custom'; label: string; field: CustomField }
+		| { kind: 'archive'; label: string }
+		| { kind: 'tag'; label: string; known: string[] };
 </script>
 
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { customValue, type CustomList } from '#lib/custom-fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -43,6 +53,12 @@
 	let form = $state<Record<string, unknown>>({});
 	let clear = $state(false);
 	let category = $state('');
+	// lo stato manuale: codice, motivo e delibera
+	let statusReason = $state('');
+	let ref = $state('');
+	// archivio: `archive` o `restore`; tag: `add` o `remove`
+	let mode = $state('');
+	let tag = $state('');
 	let change = $state<Change | null>(null);
 	let reviewOpen = $state(false);
 	let doneOpen = $state(false);
@@ -51,13 +67,24 @@
 	$effect(() => {
 		if (!open) return;
 		pick = '0';
+		reset();
+	});
+
+	function reset() {
 		form = {};
 		clear = false;
 		category = '';
-	});
+		statusReason = '';
+		ref = '';
+		mode = target?.kind === 'archive' ? 'archive' : 'add';
+		tag = '';
+	}
 
 	function values(): Record<string, unknown> {
 		if (target.kind === 'category') return { category };
+		if (target.kind === 'status') return { code: category, reason: statusReason, ref: ref || null };
+		if (target.kind === 'archive') return { archived: mode === 'archive' };
+		if (target.kind === 'tag') return { tag };
 		const key = target.field.key;
 		const value = form[key];
 		// un valore vuoto non cancella: per togliere il valore serve «Svuota il campo»
@@ -71,7 +98,13 @@
 			method: 'POST',
 			body: {
 				entity,
-				action: target.kind === 'category' ? 'set_category' : 'set_custom',
+				action: {
+					category: 'set_category',
+					status: 'set_status',
+					custom: 'set_custom',
+					archive: 'set_archived',
+					tag: mode === 'remove' ? 'remove_tag' : 'add_tag'
+				}[target.kind],
 				ids,
 				values: values() as Schemas['BulkInput']['values']
 			} satisfies Schemas['BulkInput']
@@ -90,6 +123,12 @@
 	function shown(v: unknown): string {
 		if (target.kind === 'category')
 			return target.choices.find((c) => c.value === v)?.label ?? String(v ?? '—');
+		if (target.kind === 'status') {
+			const code = (v as { code?: string | null } | null)?.code;
+			return target.choices.find((c) => c.value === code)?.label ?? code ?? '—';
+		}
+		if (target.kind === 'archive') return v ? m.bulk_archived() : m.bulk_in_registry();
+		if (target.kind === 'tag') return (v as string[] | null)?.join(', ') || '—';
 		const value = (v as Record<string, unknown> | null)?.[target.field.key];
 		return customValue(target.field, value, lists);
 	}
@@ -97,6 +136,7 @@
 		'bulk.unchanged': m.bulk_reason_unchanged,
 		'bulk.changed': m.bulk_reason_changed,
 		'membership.ended': m.bulk_reason_ended,
+		'bulk.status_unavailable': m.bulk_reason_status_unavailable,
 		not_found: m.bulk_reason_not_found
 	};
 	const reason = (code: string | null | undefined) => (code && reasons[code]?.()) ?? code ?? '';
@@ -120,13 +160,59 @@
 				id="bulk-what"
 				items={targets.map((t, i) => ({ value: String(i), label: t.label }))}
 				bind:value={pick}
-				onchange={() => ((form = {}), (clear = false), (category = ''))}
+				onchange={reset}
 			/>
 		</Field.Field>
 		{#if target?.kind === 'category'}
 			<Field.Field>
 				<Field.FieldLabel for="bulk-category">{m.bulk_edit_new_value()}</Field.FieldLabel>
 				<Choice id="bulk-category" required items={target.choices} bind:value={category} />
+			</Field.Field>
+		{:else if target?.kind === 'status'}
+			<Field.Field>
+				<Field.FieldLabel for="bulk-status">{m.bulk_edit_new_value()}</Field.FieldLabel>
+				<Choice id="bulk-status" required items={target.choices} bind:value={category} />
+				<Field.FieldDescription>{m.bulk_status_hint()}</Field.FieldDescription>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="bulk-reason">{m.bulk_status_reason()}</Field.FieldLabel>
+				<Input id="bulk-reason" required bind:value={statusReason} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="bulk-ref">{m.bulk_status_ref()}</Field.FieldLabel>
+				<Input id="bulk-ref" bind:value={ref} />
+			</Field.Field>
+		{:else if target?.kind === 'archive'}
+			<Field.Field>
+				<Field.FieldLabel for="bulk-archive">{m.bulk_edit_new_value()}</Field.FieldLabel>
+				<Choice
+					id="bulk-archive"
+					items={[
+						{ value: 'archive', label: m.bulk_archive_do() },
+						{ value: 'restore', label: m.bulk_archive_undo() }
+					]}
+					bind:value={mode}
+				/>
+				<Field.FieldDescription>{m.bulk_archive_hint()}</Field.FieldDescription>
+			</Field.Field>
+		{:else if target?.kind === 'tag'}
+			<Field.Field>
+				<Field.FieldLabel for="bulk-tag-mode">{m.bulk_tag_mode()}</Field.FieldLabel>
+				<Choice
+					id="bulk-tag-mode"
+					items={[
+						{ value: 'add', label: m.bulk_tag_add() },
+						{ value: 'remove', label: m.bulk_tag_remove() }
+					]}
+					bind:value={mode}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="bulk-tag">{m.bulk_tag()}</Field.FieldLabel>
+				<Input id="bulk-tag" required maxlength={40} list="bulk-tags" bind:value={tag} />
+				<datalist id="bulk-tags">
+					{#each target.known as t (t)}<option value={t}></option>{/each}
+				</datalist>
 			</Field.Field>
 		{:else if target?.kind === 'custom'}
 			{#if !clear}
@@ -180,6 +266,10 @@
 				{m.bulk_edit_reselect({ count: items('skipped').length })}
 			</button>
 		{/if}
+		<a
+			class="self-start text-sm text-muted-foreground underline underline-offset-4"
+			href={resolve('/(app)/persone/modifiche')}>{m.bulk_history_title()}</a
+		>
 	</FormDialog>
 {/if}
 

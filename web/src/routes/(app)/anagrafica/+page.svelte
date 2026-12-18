@@ -8,6 +8,7 @@
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TagIcon from '@lucide/svelte/icons/tag';
+	import HistoryIcon from '@lucide/svelte/icons/history';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import UserIcon from '@lucide/svelte/icons/user';
@@ -140,6 +141,10 @@
 					<UploadIcon />
 					{m.import_title()}
 				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/modifiche'))}>
+					<HistoryIcon />
+					{m.bulk_history_title()}
+				</DropdownMenu.Item>
 				<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/cestino'))}>
 					<Trash2Icon />
 					{m.trash_title()}
@@ -196,6 +201,7 @@
 		onclear={clearSearch}
 		fieldGroups={data.filters.fieldGroups}
 		lists={data.filters.lists}
+		tags={data.filters.tags.map((t) => t.tag)}
 	/>
 {:else if data.organizations}
 	<OrgList organizations={data.organizations.items} filtered={searching} onclear={clearSearch} />

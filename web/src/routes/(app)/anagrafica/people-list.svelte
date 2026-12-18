@@ -14,6 +14,8 @@
 	import BulkEditDialog, { type BulkTarget } from '#lib/components/app/bulk-edit-dialog.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { allPages } from '#lib/filters.js';
+	import { downloadCsv } from '#lib/csv.js';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { apiFilters } from './filters.js';
 
 	/** Le persone, con le colonne e le azioni del loro elenco (`/anagrafica?tipo=persone`). */
@@ -22,7 +24,8 @@
 		filtered,
 		onclear,
 		fieldGroups = [],
-		lists = []
+		lists = [],
+		tags = []
 	}: {
 		people: Schemas['Page_PersonRow'];
 		filtered: boolean;
@@ -30,6 +33,8 @@
 		/** I gruppi dei campi dell'anagrafica: quelli delle persone si cambiano in massa. */
 		fieldGroups?: Schemas['FieldGroup'][];
 		lists?: Schemas['OptionList'][];
+		/** I tag in uso, suggeriti nella modifica in massa. */
+		tags?: string[];
 	} = $props();
 	type Person = Schemas['PersonRow'];
 
@@ -43,17 +48,58 @@
 		lastQuery = query;
 		picked = [];
 	});
+	// le righe viste restano note, per esportare anche le spuntate di altre pagine
+	const seen = new SvelteMap<string, Person>();
+	$effect(() => {
+		for (const p of people.items) seen.set(p.id, p);
+	});
 	async function pickAll() {
-		picked = (await allPages<Person>(`/persons?${query}`)).map((p) => p.id);
+		const all = await allPages<Person>(`/persons?${query}`);
+		for (const p of all) seen.set(p.id, p);
+		picked = all.map((p) => p.id);
 	}
-	// niente dati particolari: si scrivono solo dalla scheda
-	const targets = $derived<BulkTarget[]>(
-		fieldGroups
+	/** Le persone spuntate in un CSV, con le colonne dell'elenco. */
+	function exportPicked() {
+		downloadCsv('persone.csv', [
+			[
+				m.person_last_name(),
+				m.person_first_name(),
+				m.people_birth_date(),
+				m.people_tax_code(),
+				m.bulk_export_email(),
+				m.person_phone(),
+				m.people_city(),
+				m.bulk_tag()
+			],
+			...picked.flatMap((id) => {
+				const p = seen.get(id);
+				return p
+					? [
+							[
+								p.last_name,
+								p.first_name,
+								p.birth_date ? date(p.birth_date) : '',
+								p.tax_code ?? '',
+								p.email ?? '',
+								p.phone ?? '',
+								p.city ?? '',
+								p.tags.join(', ')
+							]
+						]
+					: [];
+			})
+		]);
+	}
+	// archivio, tag e campi aggiuntivi; niente dati particolari: si scrivono solo dalla scheda
+	const targets = $derived<BulkTarget[]>([
+		{ kind: 'tag', label: m.bulk_tag(), known: tags },
+		{ kind: 'archive', label: m.bulk_archive() },
+		...fieldGroups
 			.filter((g) => g.entity !== 'organization')
 			.flatMap((g) => g.fields)
 			.filter((f) => f.active && f.privacy_class !== 'special')
-			.map((field) => ({ kind: 'custom', label: field.label, field }))
-	);
+			.map((field) => ({ kind: 'custom' as const, label: field.label, field }))
+	]);
 	// le schede seguono la ricerca e l'ordine dell'elenco
 	const withSearch = (path: string) => `${path}${page.url.search}`;
 
@@ -90,6 +136,7 @@
 		<a class="font-semibold underline-offset-4 hover:underline" href={personHref(person.id)}
 			>{person.last_name} {person.first_name}</a
 		>
+		{#each person.tags as tag (tag)}<Chip tone="muted">{tag}</Chip>{/each}
 		{#if person.document_light === 'expired'}
 			<Chip tone="danger">{m.doc_expired()}</Chip>
 		{:else if person.document_light === 'expiring'}
@@ -152,6 +199,7 @@
 	<Button size="sm" disabled={targets.length === 0} onclick={() => (editOpen = true)}>
 		{m.bulk_edit()}
 	</Button>
+	<Button size="sm" variant="outline" onclick={exportPicked}>{m.bulk_export()}</Button>
 </SelectionBar>
 
 <BulkEditDialog

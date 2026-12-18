@@ -33,17 +33,22 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		get<Schemas['ConsentKind']>('/consent-kinds'),
 		get<Schemas['FieldGroup']>('/custom-fields?entity=party'),
 		get<Schemas['OptionList']>('/option-lists'),
-		get<string>('/parties/cities')
-	]).then(([members, types, offers, groups, kinds, fieldGroups, lists, cities]): FilterData => ({
-		members,
-		types,
-		offers,
-		groups,
-		kinds,
-		fieldGroups,
-		lists,
-		cities
-	}));
+		get<string>('/parties/cities'),
+		get<Schemas['TagCount']>('/person-tags')
+	]).then(
+		([members, types, offers, groups, kinds, fieldGroups, lists, cities, tags]): FilterData => ({
+			members,
+			types,
+			offers,
+			groups,
+			kinds,
+			fieldGroups,
+			lists,
+			cities,
+			tags,
+			persons: tipo === 'persone'
+		})
+	);
 	// ogni tipo ha il suo elenco, con le sue colonne; «Tutti» è l'elenco unico
 	if (tipo === 'persone') {
 		const [people, filters] = await Promise.all([
