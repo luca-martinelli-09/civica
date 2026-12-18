@@ -1058,3 +1058,51 @@ async fn il_portale_dice_chi_ha_dati_da_completare(app: laravel::Application) {
     .unwrap();
     assert_eq!(gaps().await, json!([]));
 }
+
+#[laravel::test]
+async fn un_campo_con_valore_fisso_non_si_mostra_e_si_salva(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = admin(&ctx).await;
+    turn_on(&ctx, &c).await;
+    fields(&ctx, &c).await;
+    let fixed = |value: Value| {
+        flow(&[json!({"type": "custom", "key": "note_mensa", "required": true, "value": value})])
+    };
+
+    // il valore deve andar bene al campo
+    let wrong = save_flow(&ctx, &c, fixed(json!(4))).await;
+    assert_eq!(wrong.status, 400, "{}", wrong.body);
+    ok(save_flow(&ctx, &c, fixed(json!("online"))).await);
+    let saved = ok(call(&ctx, &c, "GET", "/api/tenant/family-signup", None).await);
+    assert_eq!(
+        saved["flow"]["steps"][1]["items"][0],
+        json!({"type": "custom", "key": "note_mensa", "required": false, "value": "online"})
+    );
+
+    // chi si registra non lo vede e non lo può mandare
+    let shown = ok(public(&ctx, "GET", "/api/public/family-signup", None).await);
+    assert_eq!(shown["steps"].as_array().unwrap().len(), 1, "{shown}");
+    let body = |custom: Value| {
+        json!({"first_name": "Lia", "last_name": "Neri", "email": "lia@example.org",
+            "custom": custom, "consents": []})
+    };
+    let sent = signup(&ctx, body(json!({"note_mensa": "mio"}))).await;
+    assert_eq!(
+        code(&sent),
+        "family_signup.field_unexpected",
+        "{}",
+        sent.body
+    );
+    assert_eq!(signup(&ctx, body(json!({}))).await.status, 204);
+    accept(&ctx, &last_link(&ctx, "lia@example.org").await.unwrap()).await;
+
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let custom: Value = tenancy::run(tenant, async || {
+        sql::query("select custom from person where email = 'lia@example.org'")
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(custom, json!({"note_mensa": "online"}));
+}

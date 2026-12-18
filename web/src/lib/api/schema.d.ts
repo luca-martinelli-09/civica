@@ -21305,6 +21305,8 @@ export interface components {
             required: boolean;
         };
         SignupCustomField: {
+            /** @description Il campo con le sue voci, per scegliere un valore fisso. */
+            definition: components["schemas"]["PortalField"];
             /** @description Il nome del gruppo. */
             group: string;
             key: string;
@@ -21348,6 +21350,11 @@ export interface components {
             required?: boolean;
             /** @enum {string} */
             type: "custom";
+            /**
+             * @description Valore fisso: il campo non si mostra e chi si registra lo riceve sempre così (es. il
+             *     canale della domanda «online»).
+             */
+            value?: unknown;
         } | {
             kind: string;
             required?: boolean;

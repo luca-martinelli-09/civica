@@ -80,7 +80,7 @@ pub fn check(
                     allowed.insert(name.to_owned());
                 }
             }
-            SignupItem::Custom { key, required } => {
+            SignupItem::Custom { key, required, .. } => {
                 let name = format!("custom.{key}");
                 if *required && !custom.contains_key(key) {
                     missing.push(name.clone());

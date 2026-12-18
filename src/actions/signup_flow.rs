@@ -1,14 +1,14 @@
 //! Il flusso della registrazione delle famiglie: gli step con le loro voci (dati anagrafici, campi
 //! personalizzati, consensi, testi), quello predefinito e i controlli di quello scelto dall'ente.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::actions::consent_kinds::ConsentKind;
-use crate::actions::custom_fields::{FieldDef, PortalAccess};
+use crate::actions::custom_fields::{FieldDef, PortalAccess, check_value};
 use crate::actions::data::family_signups as data;
 use crate::error::AppError;
 use crate::i18n::t;
@@ -48,6 +48,10 @@ pub enum SignupItem {
         key: String,
         #[serde(default)]
         required: bool,
+        /// Valore fisso: il campo non si mostra e chi si registra lo riceve sempre così (es. il
+        /// canale della domanda «online»).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Value>,
     },
     /// Le informative in vigore di un tipo di consenso.
     Consent {
@@ -93,6 +97,8 @@ pub struct Catalog {
     pub kinds: Vec<ConsentKind>,
     /// Le informative in vigore, una per entità e tipo.
     pub notices: Vec<SignupNotice>,
+    /// Le voci attive di ogni elenco, per controllare i valori fissi.
+    pub lists: HashMap<Uuid, Vec<String>>,
 }
 
 #[derive(Clone, Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -127,6 +133,7 @@ impl Catalog {
                 .filter(|k| !k.archived)
                 .collect(),
             notices: data::notices(locale).await?,
+            lists: crate::actions::custom_fields::list_items().await?,
         })
     }
 
@@ -182,6 +189,7 @@ pub fn default_flow(locale: &str, catalog: &Catalog) -> SignupFlow {
                 .chain(custom.map(|(_, f)| SignupItem::Custom {
                     key: f.key.clone(),
                     required: true,
+                    value: None,
                 }))
                 .collect(),
             ),
@@ -218,11 +226,29 @@ pub async fn current(
     Ok((filtered(flow, alive), true))
 }
 
-/// Il flusso come lo vede chi si registra: senza i consensi che non hanno un'informativa in vigore
-/// né gli step rimasti vuoti; un consenso obbligatorio per l'ente lo è anche qui.
+/// I campi con un valore fisso, che chi si registra non vede e riceve così.
+pub fn fixed(flow: &SignupFlow) -> Vec<(String, Value)> {
+    flow.steps
+        .iter()
+        .flat_map(|s| &s.items)
+        .filter_map(|item| match item {
+            SignupItem::Custom {
+                key,
+                value: Some(v),
+                ..
+            } => Some((key.clone(), v.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Il flusso come lo vede chi si registra: senza i campi con un valore fisso, i consensi che non
+/// hanno un'informativa in vigore e gli step rimasti vuoti; un consenso obbligatorio per l'ente lo
+/// è anche qui.
 pub fn public(flow: SignupFlow, catalog: &Catalog) -> SignupFlow {
     let flow = filtered(flow, |item| match item {
         SignupItem::Consent { kind, .. } => catalog.notices_of(kind).next().is_some(),
+        SignupItem::Custom { value, .. } => value.is_none(),
         _ => true,
     });
     let strict = |item| match item {
@@ -326,6 +352,36 @@ fn check_step(step: SignupStep, catalog: &Catalog) -> Result<SignupStep, AppErro
             SignupItem::Custom { ref key, .. } if catalog.field(key).is_none() => {
                 Err(invalid(format!("campo «{key}» inesistente o spento")))
             }
+            // un valore fisso vuoto è come nessun valore; uno pieno deve andar bene al campo
+            SignupItem::Custom {
+                key,
+                required,
+                value: Some(v),
+            } => match v {
+                Value::Null => Ok(SignupItem::Custom {
+                    key,
+                    required,
+                    value: None,
+                }),
+                Value::String(s) if s.trim().is_empty() => Ok(SignupItem::Custom {
+                    key,
+                    required,
+                    value: None,
+                }),
+                Value::Array(a) if a.is_empty() => Ok(SignupItem::Custom {
+                    key,
+                    required,
+                    value: None,
+                }),
+                v => match catalog.field(&key) {
+                    Some(f) if check_value(f, &v, &catalog.lists) => Ok(SignupItem::Custom {
+                        key,
+                        required: false,
+                        value: Some(v),
+                    }),
+                    _ => Err(invalid(format!("valore fisso di «{key}» non valido"))),
+                },
+            },
             SignupItem::Consent { ref kind, .. } if !catalog.has_kind(kind) => Err(invalid(
                 format!("tipo di consenso «{kind}» inesistente o archiviato"),
             )),

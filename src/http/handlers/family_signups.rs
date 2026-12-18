@@ -20,7 +20,7 @@ use crate::actions::families::{adult, email_is, is_same_person, person_for};
 use crate::actions::family_signups::{Signup, check, keep};
 use crate::actions::persons::PersonInput;
 use crate::actions::signup_flow::{
-    Catalog, SignupField, SignupFlow, SignupItem, SignupNotice, current, public,
+    Catalog, SignupField, SignupFlow, SignupItem, SignupNotice, current, fixed, public,
 };
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::portal_custom_values::{PortalField, options};
@@ -135,11 +135,12 @@ pub(crate) fn open(tenant: &Tenant) -> Result<(), AppError> {
     }
 }
 
-/// Il flusso da mostrare e ciò che contiene.
-async fn visible(tenant: &Tenant) -> Result<(SignupFlow, Catalog), AppError> {
+/// Il flusso da mostrare, ciò che contiene e i campi con un valore fisso, che non si mostrano.
+async fn visible(tenant: &Tenant) -> Result<(SignupFlow, Catalog, Vec<(String, Value)>), AppError> {
     let catalog = Catalog::load(&tenant.default_locale).await?;
     let (flow, _) = current(tenant.id, &tenant.default_locale, &catalog).await?;
-    Ok((public(flow, &catalog), catalog))
+    let fixed = fixed(&flow);
+    Ok((public(flow, &catalog), catalog, fixed))
 }
 
 /// Gli step della registrazione di una famiglia, senza accesso. 404 se l'ente non la consente.
@@ -148,7 +149,7 @@ async fn visible(tenant: &Tenant) -> Result<(SignupFlow, Catalog), AppError> {
               (status = 404, body = ErrorBody, description = "`not_found`: l'ente non accetta registrazioni")))]
 pub async fn show(tenant: Tenant) -> laravel::Result<Json<PublicSignup>> {
     open(&tenant)?;
-    let (flow, catalog) = visible(&tenant).await?;
+    let (flow, catalog, _) = visible(&tenant).await?;
     let options = options(&tenant.default_locale).await?;
     let item = |item: SignupItem| {
         Some(match item {
@@ -159,7 +160,7 @@ pub async fn show(tenant: Tenant) -> laravel::Result<Json<PublicSignup>> {
                 kind,
                 required,
             },
-            SignupItem::Custom { key, required } => {
+            SignupItem::Custom { key, required, .. } => {
                 let f = catalog.field(&key)?;
                 PublicSignupItem::Custom {
                     definition: PortalField {
@@ -200,14 +201,15 @@ pub async fn store(
 ) -> laravel::Result<NoContent> {
     open(&tenant)?;
     let input = adult(r.first_name.clone(), r.last_name.clone(), r.email.clone())?;
-    let (flow, catalog) = visible(&tenant).await?;
-    let signup = check(
+    let (flow, catalog, fixed) = visible(&tenant).await?;
+    let mut signup = check(
         r.into(),
         &flow,
         &catalog,
         &list_items().await?,
         crate::tenancy::today().await?,
     )?;
+    signup.custom.extend(fixed);
     let email = input.email.clone().unwrap_or_default();
     let origin = origin(&headers, state.secure_cookies);
     lock_email(tenant.id, &email).await?;

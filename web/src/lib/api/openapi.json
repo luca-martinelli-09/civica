@@ -73637,9 +73637,14 @@
           "label",
           "type",
           "required",
-          "group"
+          "group",
+          "definition"
         ],
         "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/PortalField",
+            "description": "Il campo con le sue voci, per scegliere un valore fisso."
+          },
           "group": {
             "type": "string",
             "description": "Il nome del gruppo."
@@ -73802,6 +73807,9 @@
                 "enum": [
                   "custom"
                 ]
+              },
+              "value": {
+                "description": "Valore fisso: il campo non si mostra e chi si registra lo riceve sempre così (es. il\ncanale della domanda «online»)."
               }
             }
           },

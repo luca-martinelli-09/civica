@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
+	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import SortableList from '#lib/components/app/sortable-list.svelte';
@@ -54,6 +55,34 @@
 		consent: m.family_signup_item_consent,
 		text: m.family_signup_item_text
 	};
+	const definitionOf = (item: Item) =>
+		item.type === 'custom'
+			? data.signup.custom_fields.find((f) => f.key === item.key)?.definition
+			: undefined;
+	/** Un campo personalizzato con un valore fisso: chi si registra non lo vede. */
+	const hidden = (item: Item) => item.type === 'custom' && item.value != null;
+	function hide(item: Item) {
+		const f = definitionOf(item);
+		if (item.type !== 'custom' || !f) return;
+		item.required = false;
+		item.value =
+			f.type === 'choice'
+				? (f.options[0]?.code ?? '')
+				: f.type === 'boolean'
+					? true
+					: f.type === 'multi_choice'
+						? []
+						: '';
+	}
+	/** Il valore fisso come lo legge e lo scrive `CustomFieldInputs`. */
+	const fixedForm = (item: Item & { type: 'custom' }) => ({
+		get [item.key]() {
+			return item.value;
+		},
+		set [item.key](v: unknown) {
+			item.value = v;
+		}
+	});
 	function itemName(item: Item): string {
 		switch (item.type) {
 			case 'field':
@@ -180,7 +209,10 @@
 												{m.family_signup_no_notice()}
 											</Chip>
 										{/if}
-										{#if item.type !== 'text'}
+										{#if hidden(item)}
+											<Chip tone="muted">{m.family_signup_item_hidden()}</Chip>
+										{/if}
+										{#if item.type !== 'text' && !hidden(item)}
 											<label class="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
 												{m.family_signup_item_required()}
 												<Switch
@@ -210,6 +242,20 @@
 											maxlength={MAX_TEXT}
 											bind:value={item.body}
 										/>
+									{/if}
+									{#if item.type === 'custom' && hidden(item) && definitionOf(item)}
+										{@const definition = definitionOf(item)!}
+										<div class="flex flex-col gap-2">
+											<CustomFieldInputs
+												fields={[{ ...definition, required: false }]}
+												lists={definition.option_list_id
+													? [{ id: definition.option_list_id, items: definition.options }]
+													: []}
+												form={fixedForm(item)}
+												prefix="fixed-{step.id}"
+											/>
+											<p class="text-sm text-muted-foreground">{m.family_signup_item_fixed_hint()}</p>
+										</div>
 									{/if}
 								</div>
 								{#if steps.length > 1 || !essential(item)}
@@ -243,6 +289,13 @@
 														{/each}
 													</DropdownMenu.SubContent>
 												</DropdownMenu.Sub>
+											{/if}
+											{#if item.type === 'custom' && definitionOf(item)}
+												<DropdownMenu.Item
+													onSelect={() => (hidden(item) ? (item.value = null) : hide(item))}
+												>
+													{hidden(item) ? m.family_signup_item_show() : m.family_signup_item_hide()}
+												</DropdownMenu.Item>
 											{/if}
 											{#if !essential(item)}
 												<DropdownMenu.Item

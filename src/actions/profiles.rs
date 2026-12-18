@@ -47,7 +47,7 @@ pub(crate) const PROFILES: [Profile; 4] = [
     },
     Profile {
         code: "aps",
-        version: 2,
+        version: 3,
         name: "Associazione di promozione sociale",
         description: "Soci e volontari con le loro disponibilità, eventi a biglietto, turni.",
         yaml: include_str!("../../profiles/aps.yaml"),

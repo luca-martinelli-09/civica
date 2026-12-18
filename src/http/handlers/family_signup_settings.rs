@@ -9,6 +9,7 @@ use crate::actions::custom_fields::FieldType;
 use crate::actions::signup_flow::{Catalog, SignupFlow, current};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
+use crate::http::handlers::portal_custom_values::{PortalField, options};
 use crate::permissions::STRUCTURE_MANAGE;
 
 #[laravel::input]
@@ -40,6 +41,8 @@ pub struct SignupCustomField {
     pub required: bool,
     /// Il nome del gruppo.
     pub group: String,
+    /// Il campo con le sue voci, per scegliere un valore fisso.
+    pub definition: PortalField,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -60,6 +63,7 @@ pub async fn show(current_account: CurrentAccount) -> laravel::Result<Json<Famil
     current_account.require(STRUCTURE_MANAGE).await?;
     let tenant = &current_account.tenant;
     let catalog = Catalog::load(&tenant.default_locale).await?;
+    let options = options(&tenant.default_locale).await?;
     let (flow, customized) = current(tenant.id, &tenant.default_locale, &catalog).await?;
     let consent_kinds = catalog
         .kinds
@@ -80,6 +84,7 @@ pub async fn show(current_account: CurrentAccount) -> laravel::Result<Json<Famil
             .fields
             .into_iter()
             .map(|(group, f)| SignupCustomField {
+                definition: PortalField::new(&f, &options),
                 key: f.key,
                 label: f.label,
                 field_type: f.field_type,
