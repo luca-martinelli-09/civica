@@ -3318,6 +3318,8 @@
 	"bookable_link_copied": "Copied",
 	"fields_relationship_title": "Relationship fields",
 	"fields_relationship_description": "Shown on every relationship (volunteer, staff…) and in the relationships export, for example \"occasional activity\". No special-category data: that belongs on people.",
+	"fields_membership_title": "Member fields",
+	"fields_membership_description": "Shown on the membership card and in member queries: for example the section or the register. No special category data: that belongs on people.",
 	"fields_asset_title": "Asset fields",
 	"fields_asset_description": "Shown on every inventory item: for example brand, model, key or size. A group applies to every item or to one category only. No special-category data.",
 	"fields_group_all_categories": "All categories",

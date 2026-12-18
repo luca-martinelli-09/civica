@@ -2293,7 +2293,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Gruppi e campi personalizzati delle persone, dei rapporti o dei beni (definizioni, senza
+         * Gruppi e campi personalizzati delle persone, dei rapporti, dei beni o dei soci (definizioni, senza
          *     valori). Permesso `person.read`.
          */
         get: operations["custom_fields.index"];
@@ -5306,6 +5306,26 @@ export interface paths {
         get?: never;
         /** Cambia la categoria di un socio (es. da allievo a ordinario). Permesso `membership.admit`. */
         put: operations["membership_categories.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memberships/{membership}/custom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambia i campi personalizzati di un socio. Permesso `membership.admit`, e i campi che l'account
+         *     può leggere.
+         */
+        put: operations["membership_custom_values.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14479,10 +14499,10 @@ export interface components {
             values: Record<string, never>;
         };
         CustomValues: {
-            /** @description Chiavi dei campi che l'account non può vedere: l'interfaccia mostra "riservato". */
-            hidden: string[];
-            /** @description Valori dei campi leggibili, per chiave. */
-            values: Record<string, never>;
+            /** @description Solo i campi da cambiare; `null` toglie il valore. */
+            values: {
+                [key: string]: unknown;
+            };
         };
         DeadlinesWidget: {
             /** @description I tipi con documenti scaduti o in scadenza, di chi frequenta, è socio o collabora. */
@@ -15545,7 +15565,7 @@ export interface components {
             /** @description Solo per i beni: il codice della categoria a cui vale il gruppo; assente = tutte. */
             asset_category?: string | null;
             code: string;
-            /** @description A chi vale: `person`, `organization`, `party` (entrambi), `relationship` o `asset`. */
+            /** @description A chi vale: `person`, `organization`, `party` (entrambi), `relationship`, `asset` o `membership` (i soci). */
             entity: string;
             fields: components["schemas"]["FieldDef"][];
             /** Format: uuid */
@@ -15557,8 +15577,8 @@ export interface components {
             asset_category?: string | null;
             code: string;
             /**
-             * @description `person` (predefinito), `organization`, `party` (persone e organizzazioni), `relationship`
-             *     o `asset`.
+             * @description `person` (predefinito), `organization`, `party` (persone e organizzazioni), `relationship`,
+             *     `asset` o `membership` (i soci).
              */
             entity?: string;
             name: string;
@@ -17107,6 +17127,8 @@ export interface components {
         MemberDetail: {
             /** @description Può cambiare il numero socio (`structure.manage`). */
             can_edit_number: boolean;
+            /** @description I campi personalizzati che l'account può leggere. */
+            custom: Record<string, never>;
             history: components["schemas"]["HistoryItem"][];
             member: components["schemas"]["Member"];
             periods: components["schemas"]["PaidPeriod"][];
@@ -27645,7 +27667,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description `person` (predefinito), `organization`, `relationship` o `asset`; con `person` e
+                 * @description `person` (predefinito), `organization`, `relationship`, `asset` o `membership`; con `person` e
                  *     `organization` anche i gruppi che valgono per entrambi; `party` = tutti quelli
                  *     dell'anagrafica.
                  */
@@ -35327,6 +35349,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_custom_values.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomValues"];
+            };
+        };
+        responses: {
+            /** @description Salvati */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `custom.value_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.forbidden`: campo che l'account non legge */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description `not_found` */
             404: {

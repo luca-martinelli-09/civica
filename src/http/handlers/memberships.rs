@@ -203,6 +203,9 @@ pub struct MemberDetail {
     pub history: Vec<HistoryItem>,
     /// Può cambiare il numero socio (`structure.manage`).
     pub can_edit_number: bool,
+    /// I campi personalizzati che l'account può leggere.
+    #[schema(value_type = Object)]
+    pub custom: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Un socio con i periodi coperti e lo storico degli stati. Permesso `person.read`.
@@ -227,7 +230,15 @@ pub async fn show(
         .map(HistoryItem::from)
         .collect();
     let can_edit_number = crate::permissions::has(current.id, STRUCTURE_MANAGE).await?;
+    let visible = crate::actions::custom_fields::visible_values(&current, "membership").await?;
+    let custom = match membership.custom {
+        serde_json::Value::Object(m) => {
+            m.into_iter().filter(|(k, _)| visible.contains(k)).collect()
+        }
+        _ => serde_json::Map::new(),
+    };
     Ok(Json(MemberDetail {
+        custom,
         can_edit_number,
         member,
         periods,

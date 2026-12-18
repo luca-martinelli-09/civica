@@ -211,6 +211,7 @@ pub mod membership_application_signatures;
 pub mod membership_applications;
 pub mod membership_book;
 pub mod membership_categories;
+pub mod membership_custom_values;
 pub mod membership_fees;
 pub mod membership_numbers;
 pub mod membership_period_charge_candidates;

@@ -3318,6 +3318,8 @@
 	"bookable_link_copied": "Copiato",
 	"fields_relationship_title": "Campi dei rapporti",
 	"fields_relationship_description": "Compaiono su ogni rapporto (volontario, staff…) e nell'esportazione dei rapporti: ad esempio «attività occasionale». Niente dati particolari: quelli stanno sulle persone.",
+	"fields_membership_title": "Campi dei soci",
+	"fields_membership_description": "Compaiono nella scheda di socio e nelle interrogazioni dei soci: ad esempio la sezione o il registro. Niente dati particolari: quelli stanno sulle persone.",
 	"fields_asset_title": "Campi dei beni",
 	"fields_asset_description": "Compaiono nella scheda di ogni bene dell'inventario: ad esempio marca, modello, tonalità o taglia. Un gruppo vale per tutti i beni o per una sola categoria. Niente dati particolari.",
 	"fields_group_all_categories": "Tutte le categorie",

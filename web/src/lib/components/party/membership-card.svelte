@@ -12,6 +12,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import CustomFieldsCard from '#lib/components/party/custom-fields-card.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -43,6 +44,10 @@
 	let rules = $state<Schemas['StatusRule'][]>([]);
 	let manual = $state<Schemas['StatusRule'][]>([]);
 	let error = $state<string | null>(null);
+	// i campi personalizzati dei soci: i gruppi con almeno un campo attivo
+	let fieldGroups = $state<Schemas['FieldGroup'][]>([]);
+	let lists = $state<Schemas['OptionList'][]>([]);
+	const customGroups = $derived(fieldGroups.filter((g) => g.fields.some((f) => f.active)));
 
 	const methods = [
 		{ value: 'cash', label: m.fee_method_cash() },
@@ -63,6 +68,10 @@
 		error = null;
 		try {
 			detail = await api<Schemas['MemberDetail']>(`/memberships/${memberId}`);
+			if (fieldGroups.length === 0) {
+				fieldGroups = await api<Schemas['FieldGroup'][]>('/custom-fields?entity=membership');
+				if (fieldGroups.length > 0) lists = await api<Schemas['OptionList'][]>('/option-lists');
+			}
 			rules = await api<Schemas['StatusRule'][]>(
 				`/membership-status-rules?legal_entity_id=${detail.member.legal_entity_id}`
 			);
@@ -81,6 +90,11 @@
 	// dopo ogni modifica: la scheda (stato, copertura) e il dettaglio
 	const refresh = async () => {
 		await reload();
+		await load(id);
+	};
+
+	const saveCustom = async (values: Record<string, unknown>) => {
+		await api(`/memberships/${id}/custom`, { method: 'PUT', body: { values } });
 		await load(id);
 	};
 
@@ -537,6 +551,14 @@
 			{/if}
 		</PageSection>
 	</div>
+	{#each customGroups as group (group.id)}
+		<CustomFieldsCard
+			{group}
+			values={detail.custom as Record<string, unknown>}
+			{lists}
+			save={saveCustom}
+		/>
+	{/each}
 {/if}
 
 <FormDialog bind:open={feeOpen} title={m.members_add_period()} onsubmit={addFee}>

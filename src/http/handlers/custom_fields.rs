@@ -26,7 +26,7 @@ pub struct FieldGroup {
     pub id: Uuid,
     pub code: String,
     pub name: String,
-    /// A chi vale: `person`, `organization`, `party` (entrambi), `relationship` o `asset`.
+    /// A chi vale: `person`, `organization`, `party` (entrambi), `relationship`, `asset` o `membership` (i soci).
     pub entity: String,
     /// Solo per i beni: il codice della categoria a cui vale il gruppo; assente = tutte.
     pub asset_category: Option<String>,
@@ -37,14 +37,14 @@ pub struct FieldGroup {
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct EntityQuery {
-    /// `person` (predefinito), `organization`, `relationship` o `asset`; con `person` e
+    /// `person` (predefinito), `organization`, `relationship`, `asset` o `membership`; con `person` e
     /// `organization` anche i gruppi che valgono per entrambi; `party` = tutti quelli
     /// dell'anagrafica.
     #[param(nullable)]
     pub entity: Option<String>,
 }
 
-/// Gruppi e campi personalizzati delle persone, dei rapporti o dei beni (definizioni, senza
+/// Gruppi e campi personalizzati delle persone, dei rapporti, dei beni o dei soci (definizioni, senza
 /// valori). Permesso `person.read`.
 #[utoipa::path(get, path = "/custom-fields", tag = "structure", params(EntityQuery), security(("session" = [])),
     responses((status = 200, body = Vec<FieldGroup>)))]

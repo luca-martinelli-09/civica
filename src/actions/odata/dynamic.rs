@@ -1,4 +1,4 @@
-//! I campi che decide l'ente: quelli personalizzati di persone e rapporti (`custom/<chiave>`) e le
+//! I campi che decide l'ente: quelli personalizzati di persone, rapporti e soci (`custom/<chiave>`) e le
 //! risposte ai moduli di prenotazione (`answers/<chiave>`). Si leggono dal database solo quando una
 //! richiesta li nomina, con le regole di riservatezza di `custom_fields`; mai i dati particolari.
 
@@ -68,6 +68,7 @@ pub async fn load(account: Uuid) -> Result<Vec<DynamicField>, AppError> {
     for (of, entity) in [
         (Dynamic::Person, "person"),
         (Dynamic::Relationship, "relationship"),
+        (Dynamic::Membership, "membership"),
     ] {
         let all = custom_fields::defs_of(&locale, entity).await?;
         for f in custom_fields::readable(account, all).await? {

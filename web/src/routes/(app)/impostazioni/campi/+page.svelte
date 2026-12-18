@@ -23,6 +23,12 @@
 		roles={data.roles}
 	/>
 	<FieldsCard
+		entity="membership"
+		groups={data.membershipGroups}
+		lists={data.lists}
+		roles={data.roles}
+	/>
+	<FieldsCard
 		entity="asset"
 		groups={data.assetGroups}
 		categories={data.categories.filter((c) => c.mode === 'item')}

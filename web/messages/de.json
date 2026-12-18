@@ -3318,6 +3318,8 @@
 	"bookable_link_copied": "Kopiert",
 	"fields_relationship_title": "Felder der Beziehungen",
 	"fields_relationship_description": "Erscheinen bei jeder Beziehung (Freiwillige, Personal…) und im Export der Beziehungen, zum Beispiel „gelegentliche Tätigkeit“. Keine besonderen Daten: die gehören zu den Personen.",
+	"fields_membership_title": "Mitgliedsfelder",
+	"fields_membership_description": "Erscheinen auf der Mitgliedskarte und in den Mitgliederabfragen: zum Beispiel die Sektion oder das Register. Keine besonderen Daten: diese gehören zu den Personen.",
 	"fields_asset_title": "Felder der Inventargegenstände",
 	"fields_asset_description": "Erscheinen bei jedem Gegenstand im Inventar: zum Beispiel Marke, Modell, Stimmung oder Größe. Eine Gruppe gilt für alle Gegenstände oder nur für eine Kategorie. Keine besonderen Daten.",
 	"fields_group_all_categories": "Alle Kategorien",

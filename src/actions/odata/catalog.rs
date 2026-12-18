@@ -47,6 +47,8 @@ pub enum Dynamic {
     Person,
     /// Campi personalizzati dei rapporti (`custom/<chiave>`).
     Relationship,
+    /// Campi personalizzati dei soci (`custom/<chiave>`).
+    Membership,
     /// Risposte della prenotazione al modulo dello spazio (`answers/<chiave>`).
     Booking,
     /// Risposte di ogni partecipante (`answers/<chiave>`).
@@ -417,6 +419,7 @@ const ENTITIES: &[Entity] = &[
                 "{c}.membership_id = {t}.id",
             ),
         ],
+        dynamic: Some(Dynamic::Membership),
         ..BASE
     },
     Entity {

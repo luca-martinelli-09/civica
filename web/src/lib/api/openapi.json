@@ -8458,13 +8458,13 @@
         "tags": [
           "structure"
         ],
-        "summary": "Gruppi e campi personalizzati delle persone, dei rapporti o dei beni (definizioni, senza\nvalori). Permesso `person.read`.",
+        "summary": "Gruppi e campi personalizzati delle persone, dei rapporti, dei beni o dei soci (definizioni, senza\nvalori). Permesso `person.read`.",
         "operationId": "custom_fields.index",
         "parameters": [
           {
             "name": "entity",
             "in": "query",
-            "description": "`person` (predefinito), `organization`, `relationship` o `asset`; con `person` e\n`organization` anche i gruppi che valgono per entrambi; `party` = tutti quelli\ndell'anagrafica.",
+            "description": "`person` (predefinito), `organization`, `relationship`, `asset` o `membership`; con `person` e\n`organization` anche i gruppi che valgono per entrambi; `party` = tutti quelli\ndell'anagrafica.",
             "required": false,
             "schema": {
               "type": [
@@ -21266,6 +21266,76 @@
         "responses": {
           "204": {
             "description": "Cambiata"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/memberships/{membership}/custom": {
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Cambia i campi personalizzati di un socio. Permesso `membership.admit`, e i campi che l'account\npuò leggere.",
+        "operationId": "membership_custom_values.update",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomValues"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvati"
+          },
+          "400": {
+            "description": "`custom.value_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`: campo che l'account non legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "404": {
             "description": "`not_found`",
@@ -53035,20 +53105,16 @@
       "CustomValues": {
         "type": "object",
         "required": [
-          "values",
-          "hidden"
+          "values"
         ],
         "properties": {
-          "hidden": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Chiavi dei campi che l'account non può vedere: l'interfaccia mostra \"riservato\"."
-          },
           "values": {
             "type": "object",
-            "description": "Valori dei campi leggibili, per chiave."
+            "description": "Solo i campi da cambiare; `null` toglie il valore.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -56339,7 +56405,7 @@
           },
           "entity": {
             "type": "string",
-            "description": "A chi vale: `person`, `organization`, `party` (entrambi), `relationship` o `asset`."
+            "description": "A chi vale: `person`, `organization`, `party` (entrambi), `relationship`, `asset` o `membership` (i soci)."
           },
           "fields": {
             "type": "array",
@@ -56375,7 +56441,7 @@
           },
           "entity": {
             "type": "string",
-            "description": "`person` (predefinito), `organization`, `party` (persone e organizzazioni), `relationship`\no `asset`."
+            "description": "`person` (predefinito), `organization`, `party` (persone e organizzazioni), `relationship`,\n`asset` o `membership` (i soci)."
           },
           "name": {
             "type": "string"
@@ -60924,12 +60990,17 @@
           "member",
           "periods",
           "history",
-          "can_edit_number"
+          "can_edit_number",
+          "custom"
         ],
         "properties": {
           "can_edit_number": {
             "type": "boolean",
             "description": "Può cambiare il numero socio (`structure.manage`)."
+          },
+          "custom": {
+            "type": "object",
+            "description": "I campi personalizzati che l'account può leggere."
           },
           "history": {
             "type": "array",

@@ -1064,6 +1064,75 @@ async fn numero_socio_modificabile(app: laravel::Application) {
         bea["member"]["member_number"], 1235,
         "il prossimo dopo il più alto"
     );
+
+    // i campi personalizzati dei soci: gruppo, valore, scheda e interrogazione
+    let group = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-field-groups",
+        Some(json!({"code": "banda", "name": "Banda", "entity": "membership"})),
+    )
+    .await));
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-fields",
+        Some(
+            json!({"group_id": group, "key": "sezione", "label": "Sezione",
+            "type": "text", "privacy_class": "common"}),
+        ),
+    )
+    .await);
+    let custom = format!("/api/memberships/{ada}/custom");
+    let put = call(
+        &ctx,
+        &c,
+        "PUT",
+        &custom,
+        Some(json!({"values": {"sezione": "ottoni"}})),
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT, "{:?}", put.body);
+    let unknown = call(
+        &ctx,
+        &c,
+        "PUT",
+        &custom,
+        Some(json!({"values": {"nessuno": 1}})),
+    )
+    .await;
+    assert_eq!(unknown.body["error"]["code"], "auth.forbidden");
+    let detail = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{ada}"), None).await);
+    assert_eq!(detail["custom"], json!({"sezione": "ottoni"}));
+    let text = "memberships?$select=number,custom/sezione&$filter=custom/sezione eq 'ottoni'";
+    let encoded: String = text
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    let found = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/queries/preview?q={encoded}"),
+        None,
+    )
+    .await);
+    assert_eq!(found["rows"], json!([["1234", "ottoni"]]), "{found}");
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &custom,
+        Some(json!({"values": {"sezione": null}})),
+    )
+    .await);
+    let detail = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{ada}"), None).await);
+    assert_eq!(detail["custom"], json!({}), "null toglie il valore");
 }
 
 /// Categorie di un tipo di tessera con codice e nome; minorenni e categoria a 18 anni si scelgono

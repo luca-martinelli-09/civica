@@ -20,8 +20,8 @@ pub struct FieldGroupInput {
     pub code: String,
     #[validate(required.message("structure.name_required"))]
     pub name: String,
-    /// `person` (predefinito), `organization`, `party` (persone e organizzazioni), `relationship`
-    /// o `asset`.
+    /// `person` (predefinito), `organization`, `party` (persone e organizzazioni), `relationship`,
+    /// `asset` o `membership` (i soci).
     #[serde(default = "person")]
     pub entity: String,
     /// Solo per i beni: il codice della categoria a cui vale il gruppo; assente = tutte.
@@ -43,8 +43,15 @@ pub async fn store(
     let code = valid_code(&input.code)?;
     let name = input.name.trim();
     let category = input.asset_category.as_deref().filter(|c| !c.is_empty());
-    if !["person", "organization", "party", "relationship", "asset"]
-        .contains(&input.entity.as_str())
+    if ![
+        "person",
+        "organization",
+        "party",
+        "relationship",
+        "asset",
+        "membership",
+    ]
+    .contains(&input.entity.as_str())
         || (category.is_some() && input.entity != "asset")
     {
         return Err(AppError::CustomValueInvalid.into());

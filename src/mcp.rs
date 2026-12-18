@@ -230,6 +230,8 @@ che si conosce: POST /memberships/{membership}/periods/{period}/charge.
 - Socio esente dalla quota di un periodo: PUT /memberships/{membership}/periods/{period}/exemption \
 con reason e ref; in query_data membershipPeriods ha feeStatus (paid, due, exempt).
 - Rinnovare più soci lo stesso giorno: POST /memberships/renewal; salta chi è già coperto.
+- Campi aggiuntivi di un socio (gruppi con entity membership): PUT /memberships/{membership}/custom \
+con values; null toglie un valore. In query_data sono custom/<chiave> di memberships.
 - Correggere uno stato: PUT /memberships/{membership}/status con code e reason \
 (senza code torna al calcolo automatico).
 - Importare soci o persone da un file: import_file carica il file e propone l'abbinamento delle \

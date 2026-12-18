@@ -26,8 +26,8 @@
 		groups: Schemas['FieldGroup'][];
 		lists: Schemas['OptionList'][];
 		roles: Schemas['Role'][];
-		/** `party` (persone e organizzazioni), `relationship` o `asset`: i dati particolari stanno solo sulle persone. */
-		entity?: 'party' | 'relationship' | 'asset';
+		/** `party` (persone e organizzazioni), `relationship`, `asset` o `membership` (i soci): i dati particolari stanno solo sulle persone. */
+		entity?: 'party' | 'relationship' | 'asset' | 'membership';
 		/** Per i beni: le categorie a cui si può legare un gruppo. */
 		categories?: Schemas['AssetCategory'][];
 	} = $props();
@@ -41,7 +41,8 @@
 	const titles = {
 		party: [m.fields_party_title, m.fields_party_description],
 		relationship: [m.fields_relationship_title, m.fields_relationship_description],
-		asset: [m.fields_asset_title, m.fields_asset_description]
+		asset: [m.fields_asset_title, m.fields_asset_description],
+		membership: [m.fields_membership_title, m.fields_membership_description]
 	};
 	const categoryName = (code?: string | null) =>
 		code
