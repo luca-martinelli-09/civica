@@ -25,6 +25,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import BulkEditDialog, { type BulkTarget } from '#lib/components/app/bulk-edit-dialog.svelte';
 	import CardDialog from '#lib/components/person/card-dialog.svelte';
 	import AdmitteeFields from '#lib/components/membership/admittee-fields.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -97,6 +98,22 @@
 		picked = all.map((s) => s.id);
 	}
 	let notice = $state<string | null>(null);
+	// modifica in massa: la categoria e i campi aggiuntivi dei soci
+	let editOpen = $state(false);
+	let editTargets = $state<BulkTarget[]>([]);
+	let editLists = $state<Schemas['OptionList'][]>([]);
+	async function edit() {
+		const groups = await api<Schemas['FieldGroup'][]>('/custom-fields?entity=membership');
+		const fields = groups.flatMap((g) => g.fields.filter((f) => f.active));
+		editLists = fields.some((f) => f.option_list_id)
+			? await api<Schemas['OptionList'][]>('/option-lists')
+			: [];
+		editTargets = [
+			{ kind: 'category', label: m.bulk_edit_category(), choices: categories },
+			...fields.map((field) => ({ kind: 'custom' as const, label: field.label, field }))
+		];
+		editOpen = true;
+	}
 	let renewOpen = $state(false);
 	let paidOn = $state('');
 	let cardOpen = $state(false);
@@ -110,6 +127,13 @@
 		picked = [];
 	}
 
+	const categories = $derived(
+		[
+			...new Map<string, string>(
+				data.types.flatMap((t) => t.categories.map((c) => [c.code, c.name] as const))
+			).entries()
+		].map(([value, label]) => ({ value, label }))
+	);
 	// i filtri sono nell'indirizzo e li applica l'API (`/members`)
 	const fields = $derived<FilterField[]>([
 		{
@@ -136,11 +160,7 @@
 			label: m.members_category(),
 			icon: LayersIcon,
 			kind: 'select',
-			options: [
-				...new Map(
-					data.types.flatMap((t) => t.categories.map((c) => [c.code, c.name] as const))
-				).entries()
-			].map(([value, label]) => ({ value, label }))
+			options: categories
 		},
 		{ key: 'quota', label: m.members_fee_paid(), icon: WalletIcon, kind: 'bool' },
 		{
@@ -396,7 +416,17 @@
 	>
 		{m.bulk_card()}
 	</Button>
+	<Button size="sm" variant="outline" onclick={edit}>{m.bulk_edit()}</Button>
 </SelectionBar>
+
+<BulkEditDialog
+	bind:open={editOpen}
+	entity="memberships"
+	ids={picked}
+	targets={editTargets}
+	lists={editLists}
+	onreselect={(ids) => (picked = ids)}
+/>
 
 <FormDialog
 	bind:open={renewOpen}

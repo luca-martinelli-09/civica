@@ -11,14 +11,49 @@
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Schemas } from '#lib/api.js';
+	import BulkEditDialog, { type BulkTarget } from '#lib/components/app/bulk-edit-dialog.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { allPages } from '#lib/filters.js';
+	import { apiFilters } from './filters.js';
 
 	/** Le persone, con le colonne e le azioni del loro elenco (`/anagrafica?tipo=persone`). */
 	let {
 		people,
 		filtered,
-		onclear
-	}: { people: Schemas['Page_PersonRow']; filtered: boolean; onclear: () => void } = $props();
+		onclear,
+		fieldGroups = [],
+		lists = []
+	}: {
+		people: Schemas['Page_PersonRow'];
+		filtered: boolean;
+		onclear: () => void;
+		/** I gruppi dei campi dell'anagrafica: quelli delle persone si cambiano in massa. */
+		fieldGroups?: Schemas['FieldGroup'][];
+		lists?: Schemas['OptionList'][];
+	} = $props();
 	type Person = Schemas['PersonRow'];
+
+	// modifica in massa dei campi aggiuntivi, anche su tutte le pagine dei filtri
+	let picked = $state<string[]>([]);
+	let editOpen = $state(false);
+	const query = $derived(apiFilters(new URL(page.url.href)).toString());
+	let lastQuery = '';
+	$effect(() => {
+		if (query === lastQuery) return;
+		lastQuery = query;
+		picked = [];
+	});
+	async function pickAll() {
+		picked = (await allPages<Person>(`/persons?${query}`)).map((p) => p.id);
+	}
+	// niente dati particolari: si scrivono solo dalla scheda
+	const targets = $derived<BulkTarget[]>(
+		fieldGroups
+			.filter((g) => g.entity !== 'organization')
+			.flatMap((g) => g.fields)
+			.filter((f) => f.active && f.privacy_class !== 'special')
+			.map((field) => ({ kind: 'custom', label: field.label, field }))
+	);
 	// le schede seguono la ricerca e l'ordine dell'elenco
 	const withSearch = (path: string) => `${path}${page.url.search}`;
 
@@ -94,6 +129,9 @@
 	label={m.nav_people()}
 	{columns}
 	{menu}
+	bind:selected={picked}
+	paged
+	name={(p) => `${p.last_name} ${p.first_name}`}
 	empty={{
 		title: m.people_none(),
 		description: m.people_empty_description(),
@@ -102,4 +140,25 @@
 	{filtered}
 	{onclear}
 	defaultSort="nome"
+/>
+
+<SelectionBar
+	count={picked.length}
+	label={m.bulk_people_selected({ count: picked.length })}
+	onclear={() => (picked = [])}
+	total={people.total}
+	onall={pickAll}
+>
+	<Button size="sm" disabled={targets.length === 0} onclick={() => (editOpen = true)}>
+		{m.bulk_edit()}
+	</Button>
+</SelectionBar>
+
+<BulkEditDialog
+	bind:open={editOpen}
+	entity="persons"
+	ids={picked}
+	{targets}
+	{lists}
+	onreselect={(ids) => (picked = ids)}
 />

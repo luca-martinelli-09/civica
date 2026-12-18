@@ -190,7 +190,13 @@
 </FilterBar>
 
 {#if data.people}
-	<PeopleList people={data.people} filtered={searching} onclear={clearSearch} />
+	<PeopleList
+		people={data.people}
+		filtered={searching}
+		onclear={clearSearch}
+		fieldGroups={data.filters.fieldGroups}
+		lists={data.filters.lists}
+	/>
 {:else if data.organizations}
 	<OrgList organizations={data.organizations.items} filtered={searching} onclear={clearSearch} />
 {:else if data.parties}
