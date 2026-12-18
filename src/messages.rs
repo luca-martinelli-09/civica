@@ -81,6 +81,23 @@ pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>>
 /// Come `enqueue_email`, col messaggio scritto anche se non parte (`false`).
 pub async fn enqueue_logged(email: NewEmail<'_>) -> laravel::Result<(Uuid, bool)> {
     let skip = skip_reason(&email).await?;
+    // la stessa comunicazione su Telegram, se la persona l'ha acceso: anche con l'indirizzo sospeso
+    let telegram = match (email.person_id, skip) {
+        (Some(person), None | Some("suppressed"))
+            if crate::actions::telegram::notification(email.template, &email.payload) =>
+        {
+            Some(crate::actions::telegram::channels(person).await?)
+        }
+        _ => None,
+    };
+    // l'email spenta dalla persona: solo per le comunicazioni che Telegram può portare
+    let skip = match (skip, &telegram) {
+        (None, Some((false, _, _))) => Some("opt_out"),
+        (skip, _) => skip,
+    };
+    if let Some((_, true, Some(chat))) = &telegram {
+        enqueue_telegram(&email, chat).await?;
+    }
     // l'oggetto di sistema, finché il worker non scrive quello composto col modello dell'ente
     let subject = render(
         email.template,
@@ -118,6 +135,44 @@ pub async fn enqueue_logged(email: NewEmail<'_>) -> laravel::Result<(Uuid, bool)
     .dispatch()
     .await?;
     Ok((message.id, true))
+}
+
+/// La copia su Telegram di una comunicazione, se c'è un bot che la può mandare.
+async fn enqueue_telegram(email: &NewEmail<'_>, chat: &str) -> laravel::Result<()> {
+    let state = laravel::resolve::<crate::AppState>().await?;
+    let bot = crate::actions::telegram::token(&state)
+        .await
+        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    if bot.is_none() {
+        return Ok(());
+    }
+    let subject = render(
+        email.template,
+        email.locale,
+        &without_secrets(&email.payload),
+    )
+    .0;
+    let (source_type, source_id) = (email.source.map(|s| s.0), email.source.map(|s| s.1));
+    let message = create!(Message {
+        person_id: email.person_id,
+        channel: "telegram",
+        recipient: chat,
+        template: email.template,
+        locale: email.locale,
+        subject: subject,
+        payload: email.payload.clone(),
+        status: "queued",
+        source_type: source_type,
+        source_id: source_id,
+    })
+    .await?;
+    crate::jobs::SendMessage {
+        tenant: message.tenant_id,
+        message_id: message.id,
+    }
+    .dispatch()
+    .await?;
+    Ok(())
 }
 
 /// La categoria facoltativa di un modello: `None` per le comunicazioni di servizio.

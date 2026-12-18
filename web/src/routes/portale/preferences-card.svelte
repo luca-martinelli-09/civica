@@ -3,12 +3,17 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
+	import ChannelsCard from '#lib/components/party/notification-channels-card.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Le comunicazioni facoltative: si spengono qui; solleciti, ricevute e accessi arrivano sempre. */
 	let items = $state<Schemas['Preference'][]>([]);
 	let loadError = $state<string | null>(null);
+	let channels = $state<Schemas['NotificationChannels'] | null>(null);
 	$effect(() => {
+		api<Schemas['NotificationChannels']>('/portal/notification-channels')
+			.then((c) => (channels = c))
+			.catch((e) => (loadError = errorText(e)));
 		api<Schemas['Preference'][]>('/portal/notification-preferences')
 			.then((p) => (items = p))
 			.catch((e) => {
@@ -48,4 +53,7 @@
 			{/each}
 		</Card.Content>
 	</Card.Root>
+{/if}
+{#if channels}
+	<ChannelsCard path="/portal/notification-channels" {channels} />
 {/if}

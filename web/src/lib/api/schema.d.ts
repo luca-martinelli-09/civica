@@ -7977,6 +7977,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persons/{person}/notification-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I canali delle notifiche della persona. Permesso `person.read`. */
+        get: operations["notification_channels.show"];
+        /** Accende o spegne i canali della persona. Permesso `person.write`. */
+        put: operations["notification_channels.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persons/{person}/passes": {
         parameters: {
             query?: never;
@@ -9271,6 +9289,24 @@ export interface paths {
          *     accede. La segreteria la decide come quelle dello sportello. Basta l'accesso.
          */
         post: operations["portal_membership_applications.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/notification-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I canali delle notifiche di chi accede. Basta l'accesso. */
+        get: operations["portal_notification_channels.show"];
+        /** Accende o spegne i canali di chi accede. Basta l'accesso. */
+        put: operations["portal_notification_channels.update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11983,6 +12019,28 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/telegram-bot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il bot Telegram dell'ente. Permesso `role.manage`. */
+        get: operations["telegram_bots.show"];
+        /** Imposta il bot dell'ente, dopo aver chiesto a Telegram il suo nome. Permesso `role.manage`. */
+        put: operations["telegram_bots.update"];
+        post?: never;
+        /**
+         * Toglie il bot dell'ente: le notifiche tornano a partire da quello della piattaforma.
+         *     Permesso `role.manage`.
+         */
+        delete: operations["telegram_bots.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -18146,6 +18204,23 @@ export interface components {
             /** Format: int64 */
             unread: number;
         };
+        NotificationChannels: {
+            /** @description Spenta, le comunicazioni che vanno anche su Telegram non partono per email. */
+            email: boolean;
+            telegram: boolean;
+            /** @description C'è un bot, dell'ente o della piattaforma, che può mandarle. */
+            telegram_available: boolean;
+            /** @description Il bot dell'ente che le manda; assente = quello della piattaforma, se c'è. */
+            telegram_bot?: string | null;
+            /** @description L'id numerico della chat Telegram della persona. */
+            telegram_id?: string | null;
+        };
+        NotificationChannelsInput: {
+            email: boolean;
+            telegram: boolean;
+            /** @description Obbligatorio con Telegram acceso: es. `123456789`. */
+            telegram_id?: string | null;
+        };
         NumberChange: {
             /** Format: int32 */
             member_number: number;
@@ -22352,6 +22427,16 @@ export interface components {
              */
             person_id: string;
             pupils: components["schemas"]["TaughtPupil"][];
+        };
+        TelegramBotInput: {
+            /** @description Il token che dà @BotFather, es. `123456:ABC-DEF…`. */
+            token: string;
+        };
+        TelegramBotSettings: {
+            /** @description La piattaforma ha un suo bot. */
+            platform_bot: boolean;
+            /** @description Il nome del bot dell'ente; assente = le notifiche partono da quello della piattaforma. */
+            username?: string | null;
         };
         TemplateDetail: {
             /** @description Chi accede può modificare il codice (`template.code`), non solo i testi. */
@@ -42495,6 +42580,91 @@ export interface operations {
             };
         };
     };
+    "notification_channels.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "notification_channels.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChannelsInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `notification.invalid` (con `detail`): id Telegram mancante o non valido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "person_passes.index": {
         parameters: {
             query?: never;
@@ -45350,6 +45520,55 @@ export interface operations {
             };
             /** @description `membership.already_member`, `membership.application_pending`, `person.tax_code_taken` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_notification_channels.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannels"];
+                };
+            };
+        };
+    };
+    "portal_notification_channels.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChannelsInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `notification.invalid` (con `detail`): id Telegram mancante o non valido */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -51712,6 +51931,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Teaching"];
+                };
+            };
+        };
+    };
+    "telegram_bots.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramBotSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "telegram_bots.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelegramBotInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramBotSettings"];
+                };
+            };
+            /** @description `notification.invalid` (con `detail`): token che Telegram non riconosce */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "telegram_bots.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

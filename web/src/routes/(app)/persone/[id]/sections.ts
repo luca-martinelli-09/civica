@@ -131,9 +131,13 @@ const loaders = {
 		]);
 		return { family, relationships, relations, relationshipFields, lists };
 	},
-	accesso: async ({ id, fetch }: Ctx) => ({
-		access: await api<Schemas['Access']>(`/persons/${id}/access`, { fetch })
-	}),
+	accesso: async ({ id, fetch }: Ctx) => {
+		const [access, channels] = await Promise.all([
+			api<Schemas['Access']>(`/persons/${id}/access`, { fetch }),
+			api<Schemas['NotificationChannels']>(`/persons/${id}/notification-channels`, { fetch })
+		]);
+		return { access, channels };
+	},
 	storico: async ({ id, me, fetch }: Ctx) => {
 		const [tasks, logs, notes] = await Promise.all([
 			// le cose da fare: senza il modulo o il permesso la card non c'è

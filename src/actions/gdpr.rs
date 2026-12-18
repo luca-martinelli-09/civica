@@ -78,6 +78,7 @@ const ERASE: &[(&str, &str)] = &[
     ("message", "person_id"),
     ("unsubscribe_token", "person_id"),
     ("notification_preference", "person_id"),
+    ("notification_channel", "person_id"),
     ("person_not_duplicate", "person_id"),
     ("person_not_duplicate", "other_person_id"),
     ("payee_bank_account", "person_id"),

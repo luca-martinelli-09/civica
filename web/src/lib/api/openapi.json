@@ -32141,6 +32141,131 @@
         ]
       }
     },
+    "/persons/{person}/notification-channels": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "I canali delle notifiche della persona. Permesso `person.read`.",
+        "operationId": "notification_channels.show",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannels"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Accende o spegne i canali della persona. Permesso `person.write`.",
+        "operationId": "notification_channels.update",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`notification.invalid` (con `detail`): id Telegram mancante o non valido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/persons/{person}/passes": {
       "get": {
         "tags": [
@@ -36233,6 +36358,69 @@
           },
           "409": {
             "description": "`membership.already_member`, `membership.application_pending`, `person.tax_code_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/notification-channels": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "I canali delle notifiche di chi accede. Basta l'accesso.",
+        "operationId": "portal_notification_channels.show",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannels"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Accende o spegne i canali di chi accede. Basta l'accesso.",
+        "operationId": "portal_notification_channels.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`notification.invalid` (con `detail`): id Telegram mancante o non valido",
             "content": {
               "application/json": {
                 "schema": {
@@ -46054,6 +46242,123 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Teaching"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/telegram-bot": {
+      "get": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Il bot Telegram dell'ente. Permesso `role.manage`.",
+        "operationId": "telegram_bots.show",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramBotSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Imposta il bot dell'ente, dopo aver chiesto a Telegram il suo nome. Permesso `role.manage`.",
+        "operationId": "telegram_bots.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramBotInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramBotSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`notification.invalid` (con `detail`): token che Telegram non riconosce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Toglie il bot dell'ente: le notifiche tornano a partire da quello della piattaforma.\nPermesso `role.manage`.",
+        "operationId": "telegram_bots.destroy",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -64039,6 +64344,63 @@
           }
         }
       },
+      "NotificationChannels": {
+        "type": "object",
+        "required": [
+          "email",
+          "telegram",
+          "telegram_available"
+        ],
+        "properties": {
+          "email": {
+            "type": "boolean",
+            "description": "Spenta, le comunicazioni che vanno anche su Telegram non partono per email."
+          },
+          "telegram": {
+            "type": "boolean"
+          },
+          "telegram_available": {
+            "type": "boolean",
+            "description": "C'è un bot, dell'ente o della piattaforma, che può mandarle."
+          },
+          "telegram_bot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il bot dell'ente che le manda; assente = quello della piattaforma, se c'è."
+          },
+          "telegram_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'id numerico della chat Telegram della persona."
+          }
+        }
+      },
+      "NotificationChannelsInput": {
+        "type": "object",
+        "required": [
+          "email",
+          "telegram"
+        ],
+        "properties": {
+          "email": {
+            "type": "boolean"
+          },
+          "telegram": {
+            "type": "boolean"
+          },
+          "telegram_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obbligatorio con Telegram acceso: es. `123456789`."
+          }
+        }
+      },
       "NumberChange": {
         "type": "object",
         "required": [
@@ -76810,6 +77172,37 @@
             "items": {
               "$ref": "#/components/schemas/TaughtPupil"
             }
+          }
+        }
+      },
+      "TelegramBotInput": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Il token che dà @BotFather, es. `123456:ABC-DEF…`."
+          }
+        }
+      },
+      "TelegramBotSettings": {
+        "type": "object",
+        "required": [
+          "platform_bot"
+        ],
+        "properties": {
+          "platform_bot": {
+            "type": "boolean",
+            "description": "La piattaforma ha un suo bot."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il nome del bot dell'ente; assente = le notifiche partono da quello della piattaforma."
           }
         }
       },

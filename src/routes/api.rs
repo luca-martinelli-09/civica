@@ -127,6 +127,7 @@ use crate::http::handlers::{
     two_factor_setups, two_factor_verifications, unit_types, units, volunteer_coverage,
     webhook_tests, webhooks, widget_origins, widgets,
 };
+use crate::http::handlers::{notification_channels, portal_notification_channels, telegram_bots};
 use crate::*;
 
 /// Contratto dell'API: generato dalle annotazioni degli handler, da cui il frontend genera i tipi
@@ -806,6 +807,19 @@ fn routes_3() -> Api {
             mail_servers::show,
             mail_servers::update,
             mail_servers::destroy
+        ))
+        .routes(routes!(
+            telegram_bots::show,
+            telegram_bots::update,
+            telegram_bots::destroy
+        ))
+        .routes(routes!(
+            notification_channels::show,
+            notification_channels::update
+        ))
+        .routes(routes!(
+            portal_notification_channels::show,
+            portal_notification_channels::update
         ))
         .routes(routes!(mail_reply_tos::update))
         .routes(routes!(mail_server_tests::store))

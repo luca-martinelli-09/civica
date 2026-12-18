@@ -46,6 +46,7 @@
 	import StaffCard from './staff-card.svelte';
 	import PayeeCard from './payee-card.svelte';
 	import PrivacyCard from './privacy-card.svelte';
+	import ChannelsCard from '#lib/components/party/notification-channels-card.svelte';
 	import ConsentsCard from './consents-card.svelte';
 	import GroupsCard from './groups-card.svelte';
 	import RelationsCard from './relations-card.svelte';
@@ -686,6 +687,7 @@
 				<div class="grid items-stretch gap-4 lg:grid-cols-2">
 					<AccessCard person={p} access={sec.access} />
 					<PrivacyCard person={p} />
+					<ChannelsCard path={`/persons/${p.id}/notification-channels`} channels={sec.channels} />
 				</div>
 			{/if}
 		{:else if tab === 'storico'}

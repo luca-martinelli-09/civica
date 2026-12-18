@@ -86,6 +86,10 @@ pub struct AppState {
     /// La verifica in due passaggi degli operatori della console (`OPERATOR_2FA`, predefinita
     /// attiva). Spenta, l'accesso chiede solo email e password; segreti e codici restano salvati.
     pub operator_two_factor: bool,
+    /// Il bot Telegram della piattaforma (`TELEGRAM_BOT_TOKEN`), per gli enti senza un bot proprio.
+    pub telegram_bot_token: Option<Arc<str>>,
+    /// Indirizzo dell'API di Telegram (`TELEGRAM_API_BASE`) al posto di quello vero: un finto, nei test.
+    pub telegram_api_base: Option<Arc<str>>,
 }
 
 /// La `MASTER_KEY` di `.env.example`, pubblica: va bene solo in sviluppo (`SECURE_COOKIES=false`).
@@ -143,6 +147,11 @@ impl AppState {
                 .filter(|s| !s.trim().is_empty())
                 .map(Into::into),
             webhook_allow_private: env("WEBHOOK_ALLOW_PRIVATE").is_ok_and(|v| v == "1"),
+            telegram_bot_token: env("TELEGRAM_BOT_TOKEN")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .map(Into::into),
+            telegram_api_base: env("TELEGRAM_API_BASE").ok().map(Into::into),
         })
     }
 }

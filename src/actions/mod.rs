@@ -107,6 +107,7 @@ pub mod statements;
 pub mod stripe;
 pub mod suspensions;
 pub mod tasks;
+pub mod telegram;
 pub mod template_texts;
 pub mod tenant_defaults;
 pub mod tenant_modules;

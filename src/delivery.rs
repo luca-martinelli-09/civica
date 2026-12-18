@@ -151,6 +151,9 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
     else {
         return Ok(());
     };
+    if channel == "telegram" {
+        return send_telegram(tenant, id, &recipient, &subject, &text).await;
+    }
     if channel != "email" {
         return Err(laravel::Error::msg(format!(
             "canale non ancora supportato: {channel}"
@@ -207,6 +210,46 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
     mark_message(tenant, id, "sent", sent.id(), None)
         .await
         .map_err(|e| laravel::Error::msg(e.to_string()))
+}
+
+/// Manda su Telegram oggetto e testo, col bot dell'ente o con quello della piattaforma.
+async fn send_telegram(
+    tenant: Uuid,
+    id: Uuid,
+    chat: &str,
+    subject: &str,
+    text: &str,
+) -> laravel::Result<()> {
+    let state = laravel::resolve::<AppState>().await?;
+    let token = crate::tenancy::run(tenant, async || {
+        crate::actions::telegram::token(&state)
+            .await
+            .map_err(|e| laravel::Error::msg(e.to_string()))
+    })
+    .await?;
+    let sent = match token {
+        Some(token) => {
+            crate::actions::telegram::send(&state, &token, chat, &format!("{subject}\n\n{text}"))
+                .await
+        }
+        None => Err(laravel::Error::msg("nessun bot Telegram")),
+    };
+    match sent {
+        Ok(reference) => mark_message(tenant, id, "sent", Some(&reference), None)
+            .await
+            .map_err(|e| laravel::Error::msg(e.to_string())),
+        Err(e) => {
+            let error = e.to_string();
+            crate::tenancy::run(tenant, async || {
+                Queued::query()
+                    .filter(Queued::id.eq(id))
+                    .update_values(values! { error: error.as_str() })
+                    .await
+            })
+            .await?;
+            Err(e)
+        }
+    }
 }
 
 /// Stato finale di un messaggio ancora in coda (uno annullato resta com'è). Inviato, i segreti del

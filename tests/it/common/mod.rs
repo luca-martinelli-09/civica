@@ -92,6 +92,8 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
         // i webhook dei test vanno a un server in locale
         webhook_allow_private: true,
         operator_two_factor: true,
+        telegram_bot_token: Some("1:bot-della-piattaforma".into()),
+        telegram_api_base: Some(fake_telegram().await.into()),
     };
     // lo stato dell'API di questo test al posto di quello dell'ambiente
     app.swap(state);
@@ -432,6 +434,51 @@ pub async fn fake_paypal() -> String {
             }),
         )
         .with_state(orders);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{address}")
+}
+
+/// I messaggi ricevuti dal finto Telegram: il token del bot e il corpo di `sendMessage`.
+pub static TELEGRAM_SENT: std::sync::LazyLock<std::sync::Mutex<Vec<(String, Value)>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Un finto Telegram in locale: ogni token va bene tranne quelli con `sbagliato`; il bot si chiama
+/// `bot_<numero del token>`.
+pub async fn fake_telegram() -> String {
+    use axum::extract::Path;
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+    use axum::routing::{get, post};
+    let app = axum::Router::new()
+        .route(
+            "/{bot}/getMe",
+            get(|Path(bot): Path<String>| async move {
+                let token = bot.trim_start_matches("bot");
+                if token.contains("sbagliato") {
+                    return (
+                        StatusCode::UNAUTHORIZED,
+                        axum::Json(json!({"ok": false, "description": "Unauthorized"})),
+                    )
+                        .into_response();
+                }
+                let id = token.split(':').next().unwrap_or_default();
+                axum::Json(json!({"ok": true, "result": {"username": format!("bot_{id}")}}))
+                    .into_response()
+            }),
+        )
+        .route(
+            "/{bot}/sendMessage",
+            post(
+                |Path(bot): Path<String>, axum::Json(body): axum::Json<Value>| async move {
+                    let token = bot.trim_start_matches("bot").to_owned();
+                    let mut sent = TELEGRAM_SENT.lock().unwrap();
+                    sent.push((token, body));
+                    axum::Json(json!({"ok": true, "result": {"message_id": sent.len()}}))
+                },
+            ),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

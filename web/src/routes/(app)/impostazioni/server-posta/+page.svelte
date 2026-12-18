@@ -13,6 +13,7 @@
 	import { encryptions } from './encryptions.js';
 	import ReplyDialog from './reply-dialog.svelte';
 	import ServerDialog from './server-dialog.svelte';
+	import TelegramDialog from './telegram-dialog.svelte';
 	import type { PageProps } from './$types';
 
 	/** Da dove partono le email: il server e il mittente dell'ente, o quelli dell'installazione. */
@@ -24,6 +25,7 @@
 
 	let dialog: ServerDialog;
 	let replyDialog: ReplyDialog;
+	let telegramDialog: TelegramDialog;
 	let confirmation = $state<Confirmation | null>(null);
 	let testing = $state(false);
 	let failed = $state<string | null>(null);
@@ -123,6 +125,38 @@
 	<DescList items={[{ label: m.mail_reply_to(), value: replyTo ?? m.mail_reply_default() }]} />
 </PageSection>
 
+<PageSection title={m.tg_title()}>
+	{#snippet description()}{m.tg_hint()}{/snippet}
+	{#snippet action()}
+		<div class="flex flex-wrap gap-2">
+			<Button variant="outline" size="sm" onclick={() => telegramDialog.edit()}>
+				{data.telegram.username ? m.edit() : m.tg_set()}
+			</Button>
+			{#if data.telegram.username}
+				<Button
+					variant="ghost"
+					size="sm"
+					onclick={() =>
+						(confirmation = {
+							title: m.tg_delete_confirm(),
+							detail: m.tg_delete_hint(),
+							run: () => api('/telegram-bot', { method: 'DELETE' })
+						})}>{m.delete()}</Button
+				>
+			{/if}
+		</div>
+	{/snippet}
+	<div>
+		{#if data.telegram.username}<Chip tone="success">{m.tg_own()}</Chip>
+		{:else if data.telegram.platform_bot}<Chip tone="muted">{m.tg_platform()}</Chip>
+		{:else}<Chip tone="muted">{m.tg_none()}</Chip>{/if}
+	</div>
+	{#if data.telegram.username}
+		<DescList items={[{ label: m.tg_username(), value: `@${data.telegram.username}` }]} />
+	{/if}
+</PageSection>
+
 <ReplyDialog bind:this={replyDialog} />
+<TelegramDialog bind:this={telegramDialog} />
 <ServerDialog bind:this={dialog} />
 <ConfirmDialog bind:confirmation />
