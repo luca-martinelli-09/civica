@@ -37,3 +37,16 @@ pub async fn lock_period(membership: Uuid, period: Uuid) -> laravel::Result<Opti
     .scalar_optional()
     .await
 }
+
+/// L'iscrizione è della persona socia e non è ritirata.
+pub async fn enrollment_of_member(membership: Uuid, enrollment: Uuid) -> laravel::Result<bool> {
+    // SQL: `exists` con il join fra socio e iscrizione sulla stessa persona
+    crate::sql::query(
+        "select exists (select 1 from enrollment e join membership m on m.tenant_id = e.tenant_id and m.person_id = e.person_id
+                        where m.id = $1 and e.id = $2 and e.status <> 'withdrawn')",
+    )
+    .bind(membership)
+    .bind(enrollment)
+    .scalar_one()
+    .await
+}

@@ -66,6 +66,10 @@ pub struct PeriodChange {
     pub starts_on: laravel::time::civil::Date,
     #[schema(value_type = chrono::NaiveDate)]
     pub ends_on: laravel::time::civil::Date,
+    /// L'iscrizione al corso che comprende la quota (della stessa persona, non ritirata); assente =
+    /// nessuna.
+    #[serde(default)]
+    pub enrollment_id: Option<Uuid>,
 }
 
 /// Il periodo di un socio, chiuso col lucchetto: 404 se non è di quel socio.
@@ -84,8 +88,9 @@ pub(crate) async fn locked(
     Ok((row, paid))
 }
 
-/// Corregge le date di un periodo coperto; l'incasso della quota non cambia (si annulla e si
-/// registra di nuovo). Il periodo non può sovrapporsi a un altro dello stesso socio. Ricalcola lo
+/// Corregge le date di un periodo coperto e l'iscrizione al corso che ne comprende la quota;
+/// l'incasso della quota non cambia (si annulla e si registra di nuovo). Il periodo non può
+/// sovrapporsi a un altro dello stesso socio, l'iscrizione dev'essere del socio. Ricalcola lo
 /// stato. Permesso `membership.admit`.
 #[utoipa::path(put, path = "/memberships/{membership}/periods/{period}", tag = "members",
     params(("membership" = Uuid, Path), ("period" = Uuid, Path)),
@@ -108,7 +113,20 @@ pub async fn update(
     if ends_on < starts_on || overlap {
         return Err(AppError::MembershipInvalid.into());
     }
-    update!(row { starts_on, ends_on }).await?;
+    if let Some(enrollment) = c.enrollment_id {
+        let theirs =
+            crate::actions::data::membership_periods::enrollment_of_member(id, enrollment).await?;
+        if !theirs {
+            return Err(AppError::MembershipInvalid.into());
+        }
+    }
+    let enrollment_id = c.enrollment_id;
+    update!(row {
+        starts_on,
+        ends_on,
+        enrollment_id
+    })
+    .await?;
     let today = crate::tenancy::today().await?;
     membership::recompute(Some(id), today, "correzione di un periodo della quota").await?;
     Ok(laravel::http::Json(Period::from(row)))

@@ -33,8 +33,8 @@ use crate::http::handlers::{
     duplicates, email_bounces, email_change_confirmations, email_notice_customizations,
     email_notices, engagement_compensations, engagement_letter_previews, engagement_letters,
     engagements, enrollment_acceptances, enrollment_activity, enrollment_approvals,
-    enrollment_assignments, enrollment_attendance, enrollment_choices, enrollment_facets,
-    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    enrollment_assignments, enrollment_attendance, enrollment_choices, enrollment_dates,
+    enrollment_facets, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, enrollments, estimate_emails,
     estimate_invoices, estimate_pdfs, estimate_statuses, estimates, expense_attachments,
     expense_claim_decisions, expense_claims, expenses, export_run_files, export_runs,
@@ -45,29 +45,30 @@ use crate::http::handlers::{
     governance_warnings, guardianship_endings, guardianships, handoff_checks, handoff_redemptions,
     handoffs, holidays, home, home_layout, import_mappings, import_reversals, import_runs, imports,
     inbound_hook_calls, inbound_hooks, inherited_offer_types, injuries, injury_files,
-    installment_plans, insurance_policies, inventory_scans, inventory_session_closures,
-    inventory_session_reports, inventory_sessions, invitation_acceptances, invoice_counters,
-    invoice_draft_issuances, invoice_draft_pdfs, invoice_drafts, invoice_xmls, invoices,
-    issued_document_pdfs, issued_document_previews, issued_document_signatures,
-    lapsing_memberships, legal_entities, lesson_checkin_codes, list_files, list_previews, lists,
-    loan_request_decisions, loan_requests, login_failures, magic_link_confirmations, magic_links,
-    mail_reply_tos, mail_server_tests, mail_servers, me, members, membership_application_decisions,
-    membership_application_flows, membership_application_payments,
-    membership_application_signatures, membership_applications, membership_book,
-    membership_categories, membership_custom_values, membership_fees, membership_numbers,
-    membership_period_charge_candidates, membership_period_charges, membership_period_exemptions,
-    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
-    membership_statuses, membership_types, memberships, merge_reversals, merges,
-    movement_classifications, movement_edits, movement_impacts, movements, my_locale,
-    national_holidays, not_duplicates, notes, notice_drafts, notice_pages, notice_publications,
-    notices, notification_attachments, notification_preferences, notifications, oauth,
-    oauth_authorizations, oauth_connections, oauth_grants, occurrence_pages, occurrence_records,
-    occurrence_recoveries, occurrences, offer_addons, offer_dunning_policies,
-    offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrence_generations,
-    offer_occurrences, offer_options, offer_pass_rules, offer_prices, offer_requirements,
-    offer_rule_previews, offer_schedules, offer_teachers, offer_type_requirements, offer_types,
-    offers, office_endings, office_role_grants, offices, online_payments, open_cash,
-    operator_actions, operator_invitation_acceptances, operator_invitations, operator_statuses,
+    installment_due_dates, installment_plans, insurance_policies, inventory_scans,
+    inventory_session_closures, inventory_session_reports, inventory_sessions,
+    invitation_acceptances, invoice_counters, invoice_draft_issuances, invoice_draft_pdfs,
+    invoice_drafts, invoice_xmls, invoices, issued_document_pdfs, issued_document_previews,
+    issued_document_signatures, lapsing_memberships, legal_entities, lesson_checkin_codes,
+    list_files, list_previews, lists, loan_request_decisions, loan_requests, login_failures,
+    magic_link_confirmations, magic_links, mail_reply_tos, mail_server_tests, mail_servers, me,
+    members, membership_application_decisions, membership_application_flows,
+    membership_application_payments, membership_application_signatures, membership_applications,
+    membership_book, membership_categories, membership_custom_values, membership_fees,
+    membership_numbers, membership_period_charge_candidates, membership_period_charges,
+    membership_period_exemptions, membership_periods, membership_ratifications,
+    membership_renewals, membership_status_changes, membership_status_rules, membership_statuses,
+    membership_types, memberships, merge_reversals, merges, movement_classifications,
+    movement_edits, movement_impacts, movements, my_locale, national_holidays, not_duplicates,
+    notes, notice_drafts, notice_pages, notice_publications, notices, notification_attachments,
+    notification_preferences, notifications, oauth, oauth_authorizations, oauth_connections,
+    oauth_grants, occurrence_pages, occurrence_records, occurrence_recoveries, occurrences,
+    offer_addons, offer_dunning_policies, offer_enrollment_bulk, offer_enrollments,
+    offer_loan_kits, offer_occurrence_generations, offer_occurrences, offer_options,
+    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
+    offer_teachers, offer_type_requirements, offer_types, offers, office_endings,
+    office_role_grants, offices, online_payments, open_cash, operator_actions,
+    operator_invitation_acceptances, operator_invitations, operator_statuses,
     operator_two_factor_resets, option_lists, organization_charges, organization_contact_points,
     organization_duplicates, organization_estimates, organization_invoices, organization_payments,
     organization_photos, organization_relation_endings, organization_relations,
@@ -235,6 +236,7 @@ fn ledger_routes() -> Api {
         .routes(routes!(cash_transfers::destroy))
         .routes(routes!(charge_cancellations::store))
         .routes(routes!(charge_amounts::update))
+        .routes(routes!(installment_due_dates::update))
         .routes(routes!(cash_entries::store))
         .routes(routes!(cash_entries::update, cash_entries::destroy))
         .routes(routes!(expenses::index, expenses::store))
@@ -622,6 +624,11 @@ fn routes_2() -> Api {
         .routes(routes!(membership_fees::store))
         .routes(routes!(membership_numbers::update))
         .routes(routes!(membership_statuses::update))
+        .routes(routes!(membership_status_changes::store))
+        .routes(routes!(
+            membership_status_changes::update,
+            membership_status_changes::destroy
+        ))
         .routes(routes!(
             membership_applications::index,
             membership_applications::store
@@ -945,6 +952,7 @@ fn routes_4() -> Api {
         .routes(routes!(enrollment_withdrawals::store))
         .routes(routes!(enrollment_withdrawal_previews::show))
         .routes(routes!(enrollment_choices::update))
+        .routes(routes!(enrollment_dates::update))
         .routes(routes!(enrollment_approvals::store))
         .routes(routes!(enrollment_signatures::store))
         .routes(routes!(standing_groups::index, standing_groups::store))

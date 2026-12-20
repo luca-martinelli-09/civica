@@ -40,8 +40,8 @@ pub async fn index(
 
 /// Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si
 /// chiude il giorno prima e le sue lezioni da lì in poi, se non registrate, si tolgono. Le nuove
-/// lezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi e non
-/// crea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette
+/// lezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi (o dal
+/// giorno dato) e non crea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette
 /// l'orario a sé stesso.
 #[utoipa::path(post, path = "/enrollments/{enrollment}/assignments", tag = "register", params(("enrollment" = Uuid, Path)),
     request_body = AssignmentInput, security(("session" = [])),
@@ -70,9 +70,10 @@ pub async fn store(
             return Err(AppError::Forbidden(ASSIGNMENT_WRITE).into());
         }
     }
-    let from_day = match timing {
-        Some((start, _)) => start.date(),
-        None => crate::tenancy::today().await?,
+    let from_day = match (a.valid_from, timing) {
+        (Some(day), _) => to_naive(day),
+        (None, Some((start, _))) => start.date(),
+        (None, None) => crate::tenancy::today().await?,
     };
     let offer = Enrollment::query()
         .filter(Enrollment::id.eq(enrollment))

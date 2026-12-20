@@ -34,6 +34,10 @@ pub struct AssignmentInput {
     pub duration_minutes: Option<i32>,
     /// Es. `FREQ=WEEKLY;BYDAY=MO`; vuota = una lezione sola.
     pub rrule: Option<String>,
+    /// Il giorno da cui vale l'assegnazione; assente = il giorno della prima lezione, o oggi.
+    #[serde(default)]
+    #[schema(value_type = Option<chrono::NaiveDate>)]
+    pub valid_from: Option<laravel::time::civil::Date>,
 }
 
 /// Le assegnazioni dell'iscrizione, dalla più recente, coi nomi degli spazi nella lingua data.
