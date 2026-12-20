@@ -3,6 +3,7 @@ import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
 import CakeIcon from '@lucide/svelte/icons/cake';
 import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
 import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
+import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check';
 import HistoryIcon from '@lucide/svelte/icons/file-clock';
 import IdCardIcon from '@lucide/svelte/icons/id-card';
 import LayersIcon from '@lucide/svelte/icons/layers';
@@ -130,6 +131,13 @@ export function partyFields(d: FilterData): FilterField[] {
 						label: m.parties_filter_archived(),
 						icon: ArchiveIcon,
 						group: g.who,
+						kind: 'bool' as const
+					},
+					{
+						key: 'revisione_dati',
+						label: m.parties_filter_data_review(),
+						icon: ClipboardCheckIcon,
+						group: g.privacy,
 						kind: 'bool' as const
 					}
 				]
@@ -295,6 +303,7 @@ export function apiFilters(url: URL): URLSearchParams {
 	if (q.get('tipo') === 'persone' && q.get('archiviate') === '1') out.set('archived', 'true');
 	copy('senza_email', 'without_email', bool);
 	copy('senza_telefono', 'without_phone', bool);
+	if (q.get('tipo') === 'persone') copy('revisione_dati', 'data_review_open', bool);
 	copy('socio', 'member', bool);
 	copy('stato_socio', 'member_status');
 	copy('categoria', 'member_category');

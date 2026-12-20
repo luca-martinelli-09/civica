@@ -90,10 +90,11 @@
 			})
 		]);
 	}
-	// archivio, tag e campi aggiuntivi; niente dati particolari: si scrivono solo dalla scheda
+	// archivio, tag, revisione dei dati e campi aggiuntivi; niente dati particolari: si scrivono solo dalla scheda
 	const targets = $derived<BulkTarget[]>([
 		{ kind: 'tag', label: m.bulk_tag(), known: tags },
 		{ kind: 'archive', label: m.bulk_archive() },
+		{ kind: 'review', label: m.data_review_request() },
 		...fieldGroups
 			.filter((g) => g.entity !== 'organization')
 			.flatMap((g) => g.fields)

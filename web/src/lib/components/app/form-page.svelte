@@ -40,6 +40,7 @@
 		header,
 		extra,
 		full = false,
+		cancel = true,
 		children
 	}: {
 		submitLabel?: string;
@@ -68,6 +69,8 @@
 		extra?: Snippet;
 		/** Senza titolo, dentro una pagina a tutta larghezza (es. una scheda): niente colonna stretta. */
 		full?: boolean;
+		/** `false`: niente Annulla, e Salva attivo anche senza modifiche (una conferma). */
+		cancel?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -140,8 +143,8 @@
 			{cancelHref}
 			{extra}
 			{full}
-			clean={editing && value !== undefined && !dirty}
-			oncancel={() => (editing ? redrawForm() : (leaving = true))}
+			clean={cancel && editing && value !== undefined && !dirty}
+			oncancel={cancel ? () => (editing ? redrawForm() : (leaving = true)) : undefined}
 		/>
 	</form>
 {/snippet}

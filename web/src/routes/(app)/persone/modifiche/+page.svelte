@@ -41,6 +41,8 @@
 					return m.bulk_history_tag_added({ value: String(v.tag ?? '') });
 				case 'remove_tag':
 					return m.bulk_history_tag_removed({ value: String(v.tag ?? '') });
+				case 'request_review':
+					return m.data_review_request();
 				default:
 					return m.bulk_history_fields({ keys: Object.keys(v).join(', ') });
 			}

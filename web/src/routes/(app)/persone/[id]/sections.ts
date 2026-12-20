@@ -132,11 +132,12 @@ const loaders = {
 		return { family, relationships, relations, relationshipFields, lists };
 	},
 	accesso: async ({ id, fetch }: Ctx) => {
-		const [access, channels] = await Promise.all([
+		const [access, channels, reviews] = await Promise.all([
 			api<Schemas['Access']>(`/persons/${id}/access`, { fetch }),
-			api<Schemas['NotificationChannels']>(`/persons/${id}/notification-channels`, { fetch })
+			api<Schemas['NotificationChannels']>(`/persons/${id}/notification-channels`, { fetch }),
+			api<Schemas['DataReviews']>(`/persons/${id}/data-reviews`, { fetch })
 		]);
-		return { access, channels };
+		return { access, channels, reviews };
 	},
 	storico: async ({ id, me, fetch }: Ctx) => {
 		const [tasks, logs, notes] = await Promise.all([
