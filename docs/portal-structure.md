@@ -230,6 +230,18 @@ con l'interruttore, gli obbligatori si danno ma si revocano solo in segreteria);
 Contatti e indirizzo di un figlio solo per chi può iscriverlo; i suoi consensi solo per il tutore
 che firma. Ogni persona della famiglia ha il suo collegamento.
 
+### Rivedi i tuoi dati
+
+`/portale/revisione`: chi accede ci finisce da ogni pagina del portale (il layout chiede
+`GET /portal/review`) finché c'è qualcosa da rivedere, per sé o per i figli di cui firma:
+un consenso di sé mai dato, un'informativa con una versione nuova rispetto all'ultimo atto, un
+consenso dato dal tutore da confermare da maggiorenne, o una richiesta della segreteria
+(`data_review_request`, dalla scheda della persona o in blocco, con un motivo che il portale
+mostra). Una persona alla volta: il motivo, il modulo di «I miei dati › Modifica» se c'è una
+richiesta e chi accede può modificare i dati, i consensi da dare (gli obbligatori con «Ho letto
+e acconsento», i facoltativi sì o no). «Conferma» salva anche senza modifiche, registra i
+consensi (canale `online`) e chiude le richieste aperte; «Esci» al posto di «Annulla».
+
 ### Scheda di una persona
 
 `/portale/persona/[id]`: percorso «Profilo › Nome» (nel menu accende «La mia famiglia»), foto, tessera con QR, iscrizioni, registro

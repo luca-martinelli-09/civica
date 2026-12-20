@@ -1704,6 +1704,8 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 
 **`consent`** · `0001` — Consenso, solo inserimenti: `person_id`, `notice_id uuid`, `granted boolean`, `recorded_at timestamp`, `given_by_account_id uuid`, `channel text`, `ip inet`, `user_agent text`.
 
+**`data_review_request`** · `0140` — Richiesta della segreteria di rivedere i dati dal portale: `person_id`, `reason` (1–1000 caratteri), `created_by_account_id`, `created_at`, `completed_at`, `completed_by_account_id`. Al più una aperta per persona (indice parziale `data_review_request_open_key` su `completed_at is null`); si chiude quando chi accede conferma in `/portale/revisione`. Si crea dalla scheda o in blocco (`persons.request_review`, che salta chi nessuno vede nel portale).
+
 **`document_template`** · `0021` — Modelli di documento (analisi §20.4). Nella `0021`: `code`, `kind` (per ora `receipt`, `membership_card`, `ticket`, `letter`), `version`, `locale`, `name`, `paper`, `html` (con il suo `<style>`: niente colonna `css` separata), `created_by_account_id`; ogni riga è una versione e non si modifica (trigger `frozen`). Le altre colonne arrivano con carta intestata ed editor visivo.
 
 | Campo | Tipo | Descrizione |
