@@ -253,7 +253,8 @@ POST /bulk-changes/{change}/reversal; GET /bulk-changes è la cronologia. Azioni
 set_category (category), set_custom (i campi), set_status (code di uno stato manuale che non chiude \
 il rapporto, reason, ref); persons set_custom, set_archived (archived true o false), add_tag e \
 remove_tag (tag), request_review (reason: la persona rivede i dati nel portale; salta chi non ha \
-accesso, data_review.unreachable). Scritture diverse per riga: write_operations con una key per riga.
+accesso, data_review.unreachable; notify true la avvisa per email all'esecuzione, chi non si \
+raggiunge ha reason data_review.not_notified). Scritture diverse per riga: write_operations con una key per riga.
 - Correggere uno stato: PUT /memberships/{membership}/status con code e reason \
 (senza code torna al calcolo automatico).
 - Importare soci o persone da un file: import_file carica il file e propone l'abbinamento delle \

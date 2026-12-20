@@ -63,6 +63,8 @@
 	// archivio: `archive` o `restore`; tag: `add` o `remove`
 	let mode = $state('');
 	let tag = $state('');
+	// la richiesta di revisione: avvisare chi la vede nel portale, all'esecuzione
+	let notify = $state(false);
 	let change = $state<Change | null>(null);
 	let reviewOpen = $state(false);
 	let doneOpen = $state(false);
@@ -85,6 +87,7 @@
 		ref = '';
 		mode = target?.kind === 'archive' ? 'archive' : 'add';
 		tag = '';
+		notify = false;
 	}
 
 	function values(): Record<string, unknown> {
@@ -92,7 +95,7 @@
 		if (target.kind === 'status') return { code: category, reason: statusReason, ref: ref || null };
 		if (target.kind === 'archive') return { archived: mode === 'archive' };
 		if (target.kind === 'tag') return { tag };
-		if (target.kind === 'review') return { reason: statusReason };
+		if (target.kind === 'review') return { reason: statusReason, notify };
 		const key = target.field.key;
 		const value = form[key];
 		// un valore vuoto non cancella: per togliere il valore serve «Svuota il campo»
@@ -148,10 +151,14 @@
 		'membership.ended': m.bulk_reason_ended,
 		'bulk.status_unavailable': m.bulk_reason_status_unavailable,
 		'data_review.unreachable': m.bulk_reason_review_unreachable,
+		'data_review.not_notified': m.bulk_reason_review_not_notified,
 		not_found: m.bulk_reason_not_found
 	};
 	const reason = (code: string | null | undefined) => (code && reasons[code]?.()) ?? code ?? '';
 	const items = (outcome: string) => change?.items.filter((i) => i.outcome === outcome) ?? [];
+	const missed = $derived(
+		change?.items.filter((i) => i.reason === 'data_review.not_notified').length ?? 0
+	);
 	const LIMIT = 50;
 </script>
 
@@ -238,6 +245,15 @@
 				/>
 				<Field.FieldDescription>{m.bulk_review_hint()}</Field.FieldDescription>
 			</Field.Field>
+			<Field.Field orientation="horizontal">
+				<Checkbox id="bulk-review-notify" bind:checked={notify} />
+				<Field.FieldContent>
+					<Field.FieldLabel for="bulk-review-notify" class="font-normal"
+						>{m.data_review_notify()}</Field.FieldLabel
+					>
+					<Field.FieldDescription>{m.bulk_review_notify_hint()}</Field.FieldDescription>
+				</Field.FieldContent>
+			</Field.Field>
 		{:else if target?.kind === 'custom'}
 			{#if !clear}
 				<CustomFieldInputs fields={[target.field]} {lists} bind:form prefix="bulk" />
@@ -280,6 +296,9 @@
 		onsubmit={undo}
 	>
 		{@render outcome('applied', true)}
+		{#if missed > 0}
+			<p class="text-sm text-muted-foreground">{m.bulk_review_not_notified({ count: missed })}</p>
+		{/if}
 		{@render outcome('skipped', false)}
 		{#if items('skipped').length > 0}
 			<button
@@ -310,6 +329,7 @@
 						<span class="font-medium">{i.label || '—'}</span>
 						{#if values}
 							<span class="text-muted-foreground">{shown(i.before)} → {shown(i.after)}</span>
+							{#if i.reason}<span class="text-muted-foreground">· {reason(i.reason)}</span>{/if}
 						{:else}
 							<span class="text-muted-foreground">{reason(i.reason)}</span>
 						{/if}

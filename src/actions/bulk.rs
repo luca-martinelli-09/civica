@@ -80,7 +80,8 @@ pub struct Item {
     pub outcome: String,
     /// Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,
     /// `bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto),
-    /// `data_review.unreachable` (nessuno può vedere la persona nel portale).
+    /// `data_review.unreachable` (nessuno può vedere la persona nel portale). Su un record applicato,
+    /// `data_review.not_notified`: l'avviso chiesto non è partito per nessuno.
     pub reason: Option<String>,
 }
 
@@ -200,6 +201,9 @@ async fn checked_values(
                 .get("reason")
                 .and_then(Value::as_str)
                 .ok_or(AppError::DataReviewReasonInvalid)?;
+            if values.get("notify").is_some_and(|n| !n.is_boolean()) {
+                return Err(AppError::BulkChangeInvalid("bulk.values_invalid"));
+            }
             Ok(json!(data_reviews::clean_reason(reason)?))
         }
     }
@@ -577,8 +581,13 @@ async fn save(id: Uuid, status: &str, items: &[Item]) -> Result<BulkChange, AppE
     Ok(row.into())
 }
 
-/// Esegue un'anteprima ancora valida, solo sui suoi id: chi è cambiato dopo si salta.
-pub async fn apply(current: &CurrentAccount, id: Uuid) -> Result<BulkChange, AppError> {
+/// Esegue un'anteprima ancora valida, solo sui suoi id: chi è cambiato dopo si salta. `origin` è
+/// l'indirizzo dell'ente per i link degli avvisi (la richiesta di revisione con `notify`).
+pub async fn apply(
+    current: &CurrentAccount,
+    origin: &str,
+    id: Uuid,
+) -> Result<BulkChange, AppError> {
     let (action, row) = locked(current, id).await?;
     if row.status != "preview" {
         return Err(AppError::InUse("bulk.not_preview"));
@@ -604,8 +613,13 @@ pub async fn apply(current: &CurrentAccount, id: Uuid) -> Result<BulkChange, App
             continue;
         }
         write(action, item.id, &item.after, &row.payload).await?;
+        // l'avviso facoltativo della richiesta di revisione: chi non si raggiunge resta segnato
+        let notify = action == Action::PersonRequestReview
+            && row.payload.get("notify") == Some(&Value::Bool(true));
+        let missed = notify && !data_reviews::notify(current, origin, item.id).await?;
         items.push(Item {
             outcome: "applied".into(),
+            reason: missed.then(|| "data_review.not_notified".into()),
             ..item
         });
     }

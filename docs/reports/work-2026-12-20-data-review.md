@@ -78,5 +78,37 @@ Schermate in `storage/screenshots/2026-12-20-data-review/`: `01-revisione-consen
   volta.
 - Chi entra con un figlio da rivedere e non può modificarne i dati (tutore che non iscrive) vede
   solo i consensi; la richiesta della segreteria resta aperta finché non la conferma chi può.
-- Nessuna email o notifica quando si crea una richiesta: la persona la vede al prossimo accesso.
 - Sara Neri resta nell'ente `esempio-sport` come persona di prova.
+
+## Seguito: avviso facoltativo (20/12/2026, sera)
+
+Luca ha chiesto di rendere facoltativo l'avviso alla persona.
+
+- **Scheda**: nel dialogo «Chiedi di rivedere i dati» la casella «Avvisa la persona», spenta di
+  serie; nella modifica del motivo non c'è. `POST /persons/{person}/data-reviews` prende `notify` e
+  risponde `{id, notified}`; il messaggio finale dice se l'avviso è partito o no.
+- **In blocco**: la stessa casella nella voce «Chiedi di rivedere i dati» (`values.notify`).
+  L'avviso parte all'esecuzione, non all'anteprima; chi non si è potuto avvisare resta applicato con
+  `reason` `data_review.not_notified`, e l'esito lo conta («Non avvisati: N»). L'annullo non manda
+  nulla. Anche via MCP.
+- **A chi**: la persona, se ha un account; altrimenti i tutori con account che possono iscriverla
+  (cioè cambiarne i dati). L'indirizzo è quello di accesso, la lingua quella dell'account.
+- **Come**: il sistema delle notifiche esistente (`messages::enqueue_logged`): email in coda, con
+  invio dopo il commit; anche su Telegram se la persona l'ha acceso (`data-review` aggiunto alle
+  comunicazioni che Telegram porta); email spenta dalla persona, sospesa o persona deceduta: niente.
+  Modello `data-review` (oggetto «Controlla i tuoi dati», il motivo e il link a
+  `/portale/revisione`), personalizzabile in Modelli › Email come gli altri, in it/en/de.
+- Il controllo «è partito» conta i messaggi in coda prima e dopo: la richiesta aperta tiene lo
+  stesso id quando il motivo cambia in blocco, e un avviso precedente non deve contare.
+
+Controlli: fmt e clippy puliti; 156 test unitari e 405 d'integrazione passati (1 ignorato), con il
+nuovo `avviso_facoltativo_della_richiesta` (senza avviso, tutore al posto del minore, nessuno da
+avvisare, modifica del motivo, in blocco con e senza email accesa, `notify` non booleano);
+contratto OpenAPI identico; web build, lint, check e traduzioni puliti. Nessuna migrazione.
+
+Prova su `esempio-sport`: richiesta a Sara Neri con avviso dalla scheda («Richiesta creata e
+persona avvisata»), poi in blocco con avviso; l'email composta si vede in Impostazioni › Email
+inviate. Non ho avviato un worker sul database di sviluppo (potrebbe inviare le email in coda
+anche di enti con un server di posta vero): le due email di prova restano «In coda», a
+`sara.neri@esempio.invalid`, che non esiste. Schermate: `05-scheda-richiesta-*`,
+`06-modifica-in-blocco-con-avviso*`, `07-email-*`.

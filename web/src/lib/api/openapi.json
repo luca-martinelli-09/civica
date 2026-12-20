@@ -5287,7 +5287,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Esegue l'anteprima sugli id fissati: un record cambiato dopo l'anteprima si salta\n(`bulk.changed`). Permesso dell'azione.",
+        "summary": "Esegue l'anteprima sugli id fissati: un record cambiato dopo l'anteprima si salta\n(`bulk.changed`). La richiesta di revisione con `values.notify` avvisa chi la vede nel portale;\nchi non si è potuto avvisare resta applicato con `reason` `data_review.not_notified`. Permesso\ndell'azione.",
         "operationId": "bulk_change_runs.store",
         "parameters": [
           {
@@ -31662,7 +31662,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Chiede alla persona di rivedere i dati nel portale. Permesso `person.write`.",
+        "summary": "Chiede alla persona di rivedere i dati nel portale e, con `notify`, la avvisa. Permesso\n`person.write`.",
         "operationId": "data_reviews.store",
         "parameters": [
           {
@@ -31679,7 +31679,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DataReviewInput"
+                "$ref": "#/components/schemas/NewDataReviewInput"
               }
             }
           },
@@ -31691,7 +31691,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Saved"
+                  "$ref": "#/components/schemas/DataReviewCreated"
                 }
               }
             }
@@ -52207,7 +52207,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere\ni dati nel portale)."
+            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere\ni dati nel portale; values.notify, facoltativo, avvisa chi la vede all'esecuzione)."
           },
           "all": {
             "type": "boolean",
@@ -55125,6 +55125,23 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "DataReviewCreated": {
+        "type": "object",
+        "required": [
+          "id",
+          "notified"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "notified": {
+            "type": "boolean",
+            "description": "È partito almeno un avviso; falso se non è stato chiesto o se nessuno si può avvisare\n(nessun account, email spenta o sospesa)."
           }
         }
       },
@@ -61235,7 +61252,7 @@
               "string",
               "null"
             ],
-            "description": "Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,\n`bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto),\n`data_review.unreachable` (nessuno può vedere la persona nel portale)."
+            "description": "Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,\n`bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto),\n`data_review.unreachable` (nessuno può vedere la persona nel portale). Su un record applicato,\n`data_review.not_notified`: l'avviso chiesto non è partito per nessuno."
           }
         }
       },
@@ -64050,6 +64067,22 @@
               "null"
             ],
             "description": "Facoltativo; se c'è deve tornare con data di nascita e sesso."
+          }
+        }
+      },
+      "NewDataReviewInput": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "notify": {
+            "type": "boolean",
+            "description": "Avvisa per email (e su Telegram, se acceso) la persona o, senza account, i tutori che possono\niscriverla. Di serie no: la richiesta si vede comunque al prossimo accesso."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Perché si chiede di rivedere i dati: lo legge chi accede al portale. Da 1 a 1000 caratteri."
           }
         }
       },

@@ -1487,7 +1487,9 @@ export interface paths {
         put?: never;
         /**
          * Esegue l'anteprima sugli id fissati: un record cambiato dopo l'anteprima si salta
-         *     (`bulk.changed`). Permesso dell'azione.
+         *     (`bulk.changed`). La richiesta di revisione con `values.notify` avvisa chi la vede nel portale;
+         *     chi non si è potuto avvisare resta applicato con `reason` `data_review.not_notified`. Permesso
+         *     dell'azione.
          */
         post: operations["bulk_change_runs.store"];
         delete?: never;
@@ -7831,7 +7833,10 @@ export interface paths {
         /** Le richieste di revisione dei dati della persona. Permesso `person.read`. */
         get: operations["data_reviews.index"];
         put?: never;
-        /** Chiede alla persona di rivedere i dati nel portale. Permesso `person.write`. */
+        /**
+         * Chiede alla persona di rivedere i dati nel portale e, con `notify`, la avvisa. Permesso
+         *     `person.write`.
+         */
         post: operations["data_reviews.store"];
         delete?: never;
         options?: never;
@@ -13997,7 +14002,7 @@ export interface components {
              *     valore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con
              *     values.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),
              *     `add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere
-             *     i dati nel portale).
+             *     i dati nel portale; values.notify, facoltativo, avvisa chi la vede all'esecuzione).
              */
             action: string;
             /** @description …o tutti i record dell'insieme, che vanno chiesti apposta. */
@@ -15029,6 +15034,15 @@ export interface components {
             /** Format: uuid */
             id: string;
             reason: string;
+        };
+        DataReviewCreated: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description È partito almeno un avviso; falso se non è stato chiesto o se nessuno si può avvisare
+             *     (nessun account, email spenta o sospesa).
+             */
+            notified: boolean;
         };
         DataReviewInput: {
             /** @description Perché si chiede di rivedere i dati: lo legge chi accede al portale. Da 1 a 1000 caratteri. */
@@ -17089,7 +17103,8 @@ export interface components {
             /**
              * @description Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,
              *     `bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto),
-             *     `data_review.unreachable` (nessuno può vedere la persona nel portale).
+             *     `data_review.unreachable` (nessuno può vedere la persona nel portale). Su un record applicato,
+             *     `data_review.not_notified`: l'avviso chiesto non è partito per nessuno.
              */
             reason?: string | null;
         };
@@ -18061,6 +18076,15 @@ export interface components {
             sex?: null | components["schemas"]["Sex"];
             /** @description Facoltativo; se c'è deve tornare con data di nascita e sesso. */
             tax_code?: string | null;
+        };
+        NewDataReviewInput: {
+            /**
+             * @description Avvisa per email (e su Telegram, se acceso) la persona o, senza account, i tutori che possono
+             *     iscriverla. Di serie no: la richiesta si vede comunque al prossimo accesso.
+             */
+            notify?: boolean;
+            /** @description Perché si chiede di rivedere i dati: lo legge chi accede al portale. Da 1 a 1000 caratteri. */
+            reason: string;
         };
         NewDomain: {
             /** @description Es. `iscrizioni.esempio.it`. */
@@ -42428,7 +42452,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DataReviewInput"];
+                "application/json": components["schemas"]["NewDataReviewInput"];
             };
         };
         responses: {
@@ -42437,7 +42461,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Saved"];
+                    "application/json": components["schemas"]["DataReviewCreated"];
                 };
             };
             /** @description `data_review.reason_invalid` */

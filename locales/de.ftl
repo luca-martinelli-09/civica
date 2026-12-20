@@ -185,6 +185,21 @@ document-request-rejected-body =
 
     { $tenant }
 
+data-review-subject = Bitte prüfen Sie Ihre Daten · { $tenant }
+data-review-body =
+    Hallo { $name },
+
+    das Sekretariat bittet Sie, { $own ->
+        [yes] Ihre Daten
+       *[other] die Daten von { $person }
+    } im persönlichen Bereich zu prüfen: { $reason }
+
+    Wenn alles stimmt, genügt eine Bestätigung; wenn etwas nicht stimmt, korrigieren Sie es vor der Bestätigung.
+
+    { $link }
+
+    { $tenant }
+
 payment-how-bank = Per Überweisung: IBAN { $iban }, Inhaber { $holder }, Verwendungszweck „{ $reference }“.
 
 enrollment-summary-subject = Anmeldung zu { $offer } · { $tenant }
@@ -350,6 +365,8 @@ notice-document-request-ready-name = Bescheinigung bereit
 notice-document-request-ready-description = An wer sie angefordert hat: die Bescheinigung liegt im geschützten Bereich bereit.
 notice-document-request-rejected-name = Bescheinigung abgelehnt
 notice-document-request-rejected-description = An wer sie angefordert hat: die Bescheinigung kann nicht ausgestellt werden, mit Grund.
+notice-data-review-name = Datenprüfung
+notice-data-review-description = An wer das Portal nutzt (oder den Vormund), wenn das Sekretariat um eine Prüfung der Daten bittet und benachrichtigen will: der Grund und der Link.
 notice-announcement-name = Mitteilung
 notice-announcement-description = An die gewählte Zielgruppe (alle, eine Abteilung, eine Aktivität, eine Gruppe) und die Erziehungsberechtigten: eine Mitteilung des Sekretariats.
 notice-enrollments-digest-name = Anmeldungsübersicht
@@ -397,6 +414,7 @@ email-arg-code = der Buchungscode
 email-arg-status = der Status: held (zu bezahlen), pending, waitlist, rejected, cancelled oder bestätigt
 email-arg-org = die Organisation: org.name, org.address, org.tax_code, org.primary_color, org.secondary_color
 email-arg-subject = der Betreff der E-Mail, bereits zusammengesetzt
+email-arg-own = yes, wenn die Daten dem Empfänger gehören, sonst no
 
 # Invio di un documento (fattura, nota di credito, preventivo): oggetto e testo li scrive chi invia
 document-email-subject = { $subject }

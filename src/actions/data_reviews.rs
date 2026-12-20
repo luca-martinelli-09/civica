@@ -5,9 +5,12 @@
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use serde_json::json;
 use uuid::Uuid;
 
+use crate::auth::CurrentAccount;
 use crate::error::AppError;
+use crate::messages::{NewEmail, enqueue_logged};
 use crate::sql::Fetch as _;
 
 /// Caratteri al massimo del motivo.
@@ -145,4 +148,88 @@ pub async fn complete(person: Uuid, account: Uuid) -> Result<(), AppError> {
     .exec()
     .await?;
     Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+struct Recipient {
+    person_id: Uuid,
+    email: String,
+    first_name: String,
+    locale: Option<String>,
+}
+
+/// Avvisa della richiesta chi la vede nel portale: la persona, se ha un account, altrimenti i
+/// tutori con account che possono iscriverla. Per email e, se l'ha acceso, su Telegram, dopo il
+/// commit. Restituisce se almeno un messaggio è partito; senza una richiesta aperta, nessuno.
+pub async fn notify(
+    current: &CurrentAccount,
+    origin: &str,
+    person: Uuid,
+) -> Result<bool, AppError> {
+    let open: Option<(Uuid, String)> = crate::sql::query(
+        "select id, reason from data_review_request where person_id = $1 and completed_at is null",
+    )
+    .bind(person)
+    .optional()
+    .await?;
+    let Some((review, reason)) = open else {
+        return Ok(false);
+    };
+    // SQL: le tutele valide oggi, come in `unreachable`
+    let mut to: Vec<Recipient> = crate::sql::query(
+        "select p.id as person_id, a.email, p.first_name, a.locale from account a
+           join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
+          where a.person_id = $1 and a.status <> 'disabled'",
+    )
+    .bind(person)
+    .all()
+    .await?;
+    if to.is_empty() {
+        to = crate::sql::query(
+            "select p.id as person_id, a.email, p.first_name, a.locale from guardianship g
+               join account a on a.tenant_id = g.tenant_id and a.person_id = g.guardian_id
+               join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
+              where g.ward_id = $1 and g.can_view and g.can_enroll and a.status <> 'disabled'
+                and g.valid_from <= (now() at time zone 'Europe/Rome')::date
+                and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)",
+        )
+        .bind(person)
+        .all()
+        .await?;
+    }
+    let (first, last): (String, String) =
+        crate::sql::query("select first_name, last_name from person where id = $1")
+            .bind(person)
+            .one()
+            .await?;
+    let tenant = &current.tenant;
+    let before = queued(review).await?;
+    for r in &to {
+        let locale = r.locale.as_deref().unwrap_or(&tenant.default_locale);
+        enqueue_logged(NewEmail {
+            source: Some(("data_review_request", review)),
+            person_id: Some(r.person_id),
+            recipient: &r.email,
+            template: "data-review",
+            locale,
+            payload: json!({"name": r.first_name, "person": format!("{first} {last}"),
+                            "own": if r.person_id == person { "yes" } else { "no" },
+                            "reason": reason, "link": format!("{origin}/portale/revisione"),
+                            "tenant": tenant.name}),
+        })
+        .await?;
+    }
+    Ok(queued(review).await? > before)
+}
+
+/// I messaggi in coda per la richiesta, email e Telegram: la stessa richiesta aperta (il motivo
+/// corretto in massa) può averne già.
+async fn queued(review: Uuid) -> Result<i64, AppError> {
+    Ok(crate::sql::query(
+        "select count(*) from message where source_type = 'data_review_request'
+           and source_id = $1 and status = 'queued'",
+    )
+    .bind(review)
+    .scalar_one::<i64>()
+    .await?)
 }
