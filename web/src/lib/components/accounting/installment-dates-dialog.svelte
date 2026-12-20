@@ -36,7 +36,10 @@
 				<Field.FieldLabel for="due-{i.id}" class="min-w-40 font-normal">
 					{m.pay_installment({ seq: n + 1 })} · {money(i.amount_cents)}
 				</Field.FieldLabel>
-				<DatePicker id="due-{i.id}" bind:value={dates[i.id]} />
+				<DatePicker
+					id="due-{i.id}"
+					bind:value={() => dates[i.id] ?? i.due_date, (v) => (dates[i.id] = v)}
+				/>
 			</Field.Field>
 		{/each}
 	</Field.FieldGroup>
