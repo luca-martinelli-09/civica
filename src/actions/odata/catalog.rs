@@ -259,6 +259,12 @@ const ENTITIES: &[Entity] = &[
                 "({t}.archived_at is not null)",
             ),
             f(
+                "dataReviewOpen",
+                "Revisione dei dati da confermare",
+                Bool,
+                "(exists (select 1 from data_review_request h where h.person_id = {t}.id and h.completed_at is null))",
+            ),
+            f(
                 "tags",
                 "Tag",
                 Text,

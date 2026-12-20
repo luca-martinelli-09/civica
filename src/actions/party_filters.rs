@@ -78,6 +78,9 @@ pub struct PartyFilters {
     /// Senza telefono (`false`: con il telefono).
     #[param(nullable)]
     pub without_phone: Option<bool>,
+    /// Con una richiesta di revisione dei dati non ancora confermata (`false`: senza).
+    #[param(nullable)]
+    pub data_review_open: Option<bool>,
     /// Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
     /// è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli
     /// ultimi cinque solo sulle persone.
@@ -276,6 +279,14 @@ pub async fn conditions(
         out.push(within(
             yes,
             db::raw!("id in (select pa.id from party pa where coalesce(pa.phone, '') = '')"),
+        ));
+    }
+    if let Some(yes) = f.data_review_open {
+        out.push(within(
+            yes,
+            db::raw!(
+                "id in (select r.person_id from data_review_request r where r.completed_at is null)"
+            ),
         ));
     }
     Ok(out)
