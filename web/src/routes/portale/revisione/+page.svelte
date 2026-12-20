@@ -126,16 +126,18 @@
 					<li class="flex flex-col gap-3 py-4">
 						<div class="flex flex-col gap-1">
 							<span class="font-medium">{c.title}</span>
-							<span class="flex flex-wrap items-center gap-2">
-								{#if c.required}
-									<Badge variant="outline">{m.portal_data_consent_required()}</Badge>
-								{/if}
-								{#if updated(c)}
-									<Badge variant="secondary">{m.portal_review_updated()}</Badge>
-								{:else if c.status === 'to_confirm'}
-									<Badge variant="secondary">{m.consent_status_to_confirm()}</Badge>
-								{/if}
-							</span>
+							{#if c.required || updated(c) || c.status === 'to_confirm'}
+								<span class="flex flex-wrap items-center gap-2">
+									{#if c.required}
+										<Badge variant="outline">{m.portal_data_consent_required()}</Badge>
+									{/if}
+									{#if updated(c)}
+										<Badge variant="secondary">{m.portal_review_updated()}</Badge>
+									{:else if c.status === 'to_confirm'}
+										<Badge variant="secondary">{m.consent_status_to_confirm()}</Badge>
+									{/if}
+								</span>
+							{/if}
 						</div>
 						<Button
 							variant="link"
@@ -163,7 +165,7 @@
 								<Field.FieldLegend variant="label" class="sr-only">{c.title}</Field.FieldLegend>
 								<RadioGroup.Root
 									{id}
-									bind:value={choices[c.notice_id]}
+									bind:value={() => choices[c.notice_id] ?? '', (v) => (choices[c.notice_id] = v)}
 									class="flex flex-col gap-0 sm:flex-row sm:gap-6"
 								>
 									<label class="flex min-h-11 items-center gap-3">

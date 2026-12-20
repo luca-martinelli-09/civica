@@ -18,6 +18,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -67,10 +68,13 @@
 	let doneOpen = $state(false);
 	const target = $derived(targets[Number(pick)]);
 
+	// solo all'apertura: `reset` legge la scelta, che non deve riaprire il dialogo da capo
 	$effect(() => {
 		if (!open) return;
-		pick = '0';
-		reset();
+		untrack(() => {
+			pick = '0';
+			reset();
+		});
 	});
 
 	function reset() {
