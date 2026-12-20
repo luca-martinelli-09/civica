@@ -9,8 +9,10 @@
 //! proprietario del database (connessione `owner` di Laravel), che ha il permesso su quel parametro
 //! (`db/init/00-roles.sql`); comandi `tenant-backup` e `tenant-restore`.
 
-use std::collections::BTreeMap;
+use crate::crypto::{self, MasterKey};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
+use std::path::Path;
 
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -20,6 +22,83 @@ use uuid::Uuid;
 const SKIP: &[&str] = &["platform.webhook_pending", "platform.sso_state"];
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
+
+const HEADER: &[u8] = b"ASD-BACKUP-1\n";
+const CONTEXT: &str = "backup.v1";
+
+/// La chiave della piattaforma serve anche a riaprire la chiave dati dell'ente.
+pub fn unseal(key: &MasterKey, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+    let (id, data) = bytes
+        .strip_prefix(HEADER)
+        .and_then(|b| b.split_at_checked(16))
+        .ok_or("backup non cifrato o intestazione non valida")?;
+    Ok(crypto::decrypt_platform(
+        key,
+        CONTEXT,
+        Uuid::from_slice(id)?,
+        data,
+    )?)
+}
+
+/// Pubblica solo dopo avere riletto e autenticato la copia scritta nella stessa cartella.
+pub fn publish(path: &Path, key: &MasterKey, bytes: &[u8]) -> Result<u64, Error> {
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+    let id = Uuid::new_v4();
+    let tmp = path.with_file_name(format!(".{id}.tmp"));
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.create_new(true).write(true).open(&tmp)?;
+    let result = (|| {
+        file.write_all(HEADER)?;
+        file.write_all(id.as_bytes())?;
+        file.write_all(&crypto::encrypt_platform(key, CONTEXT, id, bytes))?;
+        file.sync_all()?;
+        let size = file.metadata()?.len();
+        drop(file);
+        if unseal(key, &fs::read(&tmp)?)? != bytes {
+            return Err("verifica del backup non riuscita".into());
+        }
+        fs::rename(&tmp, path)?;
+        #[cfg(unix)]
+        fs::File::open(
+            path.parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new(".")),
+        )?
+        .sync_all()?;
+        Ok(size)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
+pub fn rotate(dir: &Path, slug: &str, today: chrono::NaiveDate, keep: u32) -> Result<usize, Error> {
+    let prefix = format!("{slug}-");
+    let mut removed = 0;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if let Some(s) = name
+            .to_str()
+            .and_then(|s| s.strip_prefix(&prefix))
+            .and_then(|s| s.strip_suffix(".zip.enc"))
+            && s.len() == 10
+            && let Ok(date) = s.parse::<chrono::NaiveDate>()
+            && date.to_string() == s
+            && (today - date).num_days() > i64::from(keep)
+            && entry.file_type()?.is_file()
+        {
+            std::fs::remove_file(entry.path())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
 
 /// Una tabella con le righe dell'ente.
 #[derive(Clone)]
@@ -128,7 +207,7 @@ pub async fn dump(tenant: Uuid) -> Result<(Vec<u8>, BTreeMap<String, usize>), Er
         &mut zip,
         &json!({"format": crate::support::EXPORT_FORMAT, "tenant": tenant, "slug": slug,
                 "taken_at": crate::support::time::now_utc(), "tenant_row": tenant_row, "rows": counts,
-                "files": files.len()}),
+                "files": files.len(), "file_paths": files}),
     )?;
     drop(tx);
     owner.commit().await?;
@@ -138,19 +217,11 @@ pub async fn dump(tenant: Uuid) -> Result<(Vec<u8>, BTreeMap<String, usize>), Er
 /// Ripristina l'ente dal backup; restituisce le righe reinserite per tabella.
 pub async fn restore(bytes: &[u8]) -> Result<BTreeMap<String, usize>, Error> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
-    let mut read = |name: &str| -> Result<Option<String>, Error> {
-        match archive.by_name(name) {
-            Ok(mut f) => {
-                let mut s = String::new();
-                f.read_to_string(&mut s)?;
-                Ok(Some(s))
-            }
-            Err(zip::result::ZipError::FileNotFound) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
-    };
-    let manifest: Value =
-        serde_json::from_str(&read("manifest.json")?.ok_or("manca manifest.json")?)?;
+    let mut manifest_bytes = Vec::new();
+    archive
+        .by_name("manifest.json")?
+        .read_to_end(&mut manifest_bytes)?;
+    let manifest: Value = serde_json::from_slice(&manifest_bytes)?;
     // prima di scrivere qualsiasi cosa: i file vecchi (istanti con fuso, intervalli) non si leggono
     if manifest["format"] != crate::support::EXPORT_FORMAT {
         return Err(crate::error::AppError::BackupFormatObsolete.into());
@@ -159,6 +230,74 @@ pub async fn restore(bytes: &[u8]) -> Result<BTreeMap<String, usize>, Error> {
     let mut owner = crate::sql::owner()?.begin().await?;
     let mut tx = owner.native().await?;
     as_tenant(&mut tx, tenant).await?;
+    let tables = catalog(&mut tx).await?;
+    if manifest["tenant_row"]["id"] != manifest["tenant"]
+        || manifest["tenant_row"]["slug"] != manifest["slug"]
+    {
+        return Err("identità dell'ente non coerente".into());
+    }
+    let mut expected: BTreeMap<String, usize> = serde_json::from_value(manifest["rows"].clone())?;
+    let mut data = BTreeMap::new();
+    let mut files = BTreeMap::new();
+    let prefix = format!("files/enti/{tenant}/");
+    // Legge anche i dati compressi e i CRC prima delle cancellazioni. Le tabelle vuote
+    // non hanno una voce nel manifesto dei backup storici.
+    for i in 0..archive.len() {
+        let mut f = archive.by_index(i)?;
+        let name = f.name()?.into_owned();
+        if name == "manifest.json" {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        f.read_to_end(&mut bytes)?;
+        if let Some(path) = name.strip_prefix(&prefix) {
+            if path.contains('\\')
+                || path.split('/').any(|p| matches!(p, "" | "." | ".."))
+                || files
+                    .insert(name["files/".len()..].to_string(), bytes)
+                    .is_some()
+            {
+                return Err("percorso del backup non valido".into());
+            }
+            continue;
+        }
+        let table = name
+            .strip_suffix(".jsonl")
+            .filter(|n| tables.iter().any(|t| t.name == *n))
+            .ok_or("file inatteso nel backup")?;
+        let rows = std::str::from_utf8(&bytes)?
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<Result<Vec<Value>, _>>()?;
+        if expected.remove(table) != Some(rows.len())
+            || rows.is_empty()
+            || rows.iter().any(|r| r["tenant_id"] != manifest["tenant"])
+        {
+            return Err(format!("righe del backup non valide per {table}").into());
+        }
+        data.insert(table.to_string(), rows);
+    }
+    if !expected.is_empty() || manifest["files"] != files.len() {
+        return Err("backup incompleto".into());
+    }
+    if let Some(paths) = manifest.get("file_paths") {
+        let paths: Vec<String> = serde_json::from_value(paths.clone())?;
+        if paths.len() != files.len()
+            || paths.into_iter().collect::<BTreeSet<_>>() != files.keys().cloned().collect()
+        {
+            return Err("inventario dei file non coerente".into());
+        }
+    }
+    // Conserva in memoria i file precedenti fino alla conferma del database.
+    let mut originals = BTreeMap::new();
+    for path in files.keys() {
+        let old = match laravel::storage::get(path).await {
+            Ok(data) => Some(data.to_vec()),
+            Err(e) if e.is::<laravel::storage::NotFound>() => None,
+            Err(e) => return Err(e.to_string().into()),
+        };
+        originals.insert(path.clone(), old);
+    }
     // solo questa sessione: trigger e chiavi esterne spenti, nessun blocco sulle tabelle
     sqlx::query("set local session_replication_role = replica")
         .execute(&mut *tx)
@@ -184,7 +323,6 @@ pub async fn restore(bytes: &[u8]) -> Result<BTreeMap<String, usize>, Error> {
     .bind(&manifest["tenant_row"])
     .execute(&mut *tx)
     .await?;
-    let tables = catalog(&mut tx).await?;
     let mut counts = BTreeMap::new();
     for t in &tables {
         sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -194,14 +332,9 @@ pub async fn restore(bytes: &[u8]) -> Result<BTreeMap<String, usize>, Error> {
         .bind(tenant)
         .execute(&mut *tx)
         .await?;
-        let Some(text) = read(&format!("{}.jsonl", t.name))? else {
+        let Some(rows) = data.remove(&t.name) else {
             continue;
         };
-        let rows = text
-            .lines()
-            .filter(|l| !l.is_empty())
-            .map(serde_json::from_str)
-            .collect::<Result<Vec<Value>, _>>()?;
         // solo le colonne che il backup ha: quelle nate dopo prendono il loro valore predefinito
         let present: Vec<&String> = t
             .columns
@@ -230,22 +363,38 @@ pub async fn restore(bytes: &[u8]) -> Result<BTreeMap<String, usize>, Error> {
         }
         counts.insert(t.name.clone(), rows.len());
     }
-    drop(read);
-    // i file dell'ente, così come erano sul disco
-    let names: Vec<String> = archive
-        .file_names()
-        .filter_map(|n| n.ok().map(|n| n.into_owned()))
-        .filter(|n| n.starts_with(&format!("files/enti/{tenant}/")))
-        .collect();
-    for name in names {
-        let mut bytes = Vec::new();
-        archive.by_name(&name)?.read_to_end(&mut bytes)?;
-        laravel::storage::put(&name["files/".len()..], bytes)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
     drop(tx);
-    owner.commit().await?;
+    let mut written = Vec::new();
+    let result: Result<(), Error> = async {
+        for (path, bytes) in files {
+            if originals[&path].as_ref() == Some(&bytes) {
+                continue;
+            }
+            written.push(path.clone());
+            laravel::storage::put(&path, bytes)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        owner.commit().await?;
+        Ok(())
+    }
+    .await;
+    if let Err(error) = result {
+        let mut failed = Vec::new();
+        for path in written.into_iter().rev() {
+            let undo = match originals.remove(&path).flatten() {
+                Some(old) => laravel::storage::put(&path, old).await,
+                None => laravel::storage::delete(&path).await,
+            };
+            if undo.is_err() {
+                failed.push(path);
+            }
+        }
+        if !failed.is_empty() {
+            return Err(format!("{error}, recupero dei file non riuscito per {failed:?}").into());
+        }
+        return Err(error);
+    }
     Ok(counts)
 }
 
@@ -287,4 +436,39 @@ pub async fn fingerprint(tenant: Uuid) -> Result<BTreeMap<String, (i64, String)>
     drop(tx);
     owner.rollback().await?;
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn copia_verificata_e_rotazione_per_ente() {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        fs::create_dir(&dir).unwrap();
+        let key = MasterKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap();
+        let today = "2026-03-02".parse().unwrap();
+        let path = dir.join("ente-2026-03-02.zip.enc");
+        let body = b"anagrafica sintetica";
+        publish(&path, &key, body).unwrap();
+        let mut bytes = fs::read(&path).unwrap();
+        assert!(!bytes.windows(body.len()).any(|w| w == body));
+        assert_eq!(unseal(&key, &bytes).unwrap(), body);
+        *bytes.last_mut().unwrap() ^= 1;
+        assert!(unseal(&key, &bytes).is_err());
+        assert!(unseal(&key, body).is_err());
+        for name in [
+            "ente-2026-01-01.zip.enc",
+            "ente-b-2026-01-01.zip.enc",
+            "ente-2026-01-01.zip",
+            "altro-2026-01-01.zip.enc",
+        ] {
+            fs::write(dir.join(name), b"").unwrap();
+        }
+        assert!(publish(&dir.join("assente/file"), &key, body).is_err());
+        assert_eq!(rotate(&dir, "ente", today, 0).unwrap(), 1);
+        assert!(path.exists() && !dir.join("ente-2026-01-01.zip.enc").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

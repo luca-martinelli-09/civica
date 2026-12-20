@@ -20,7 +20,7 @@
 	import UserCheckIcon from '@lucide/svelte/icons/user-check';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { flush, pending } from '#lib/register-queue.js';
+	import { queue } from '#lib/register-queue.js';
 	import { iso, shift, VIEWS, type View } from '#lib/calendar.js';
 	import ExtraDialog from './extra-dialog.svelte';
 	import GridViews from './grid-views.svelte';
@@ -33,16 +33,41 @@
 	// registrazioni fatte senza rete: partono appena si può
 	let waiting = $state(0);
 	let extraOpen = $state(false);
+	let paused = $state(false);
+	let rejected = $state<string[]>([]);
+	let storageError = $state(false);
+	let retry: ReturnType<typeof setTimeout>;
+	let delay = 2000;
+	let sending = false;
+	let active = false;
 	async function send() {
-		const before = pending();
-		waiting = await flush();
-		if (waiting < before) await reload();
+		if (sending || paused) return;
+		clearTimeout(retry);
+		sending = true;
+		try {
+			const q = queue(data.me);
+			const before = q.pending();
+			const result = await q.flush();
+			waiting = result.waiting;
+			rejected = result.rejected;
+			paused = result.paused;
+			storageError = false;
+			if (active && !paused && waiting > rejected.length) {
+				retry = setTimeout(send, delay);
+				delay = Math.min(delay * 2, 60000);
+			}
+			if (waiting < before) await reload();
+		} catch {
+			storageError = true;
+		} finally {
+			sending = false;
+		}
 	}
 
 	// la vista scelta resta per la volta dopo, su questo dispositivo
 	const SAVED = 'registro-vista';
 	onMount(() => {
-		waiting = pending();
+		active = true;
 		send();
 		addEventListener('online', send);
 		let saved: string | null = null;
@@ -54,7 +79,11 @@
 		if (!page.url.searchParams.has('vista') && saved && saved !== data.view) {
 			open({ view: saved as View });
 		}
-		return () => removeEventListener('online', send);
+		return () => {
+			active = false;
+			clearTimeout(retry);
+			removeEventListener('online', send);
+		};
 	});
 
 	function open(change: { view?: View; day?: string; mine?: boolean }) {
@@ -186,10 +215,19 @@
 	</div>
 	<FilterBar {fields} search={false} />
 
+	{#if storageError}<Alert.Root><Alert.Title>{m.offline_storage_error()}</Alert.Title></Alert.Root
+		>{/if}
 	{#if waiting > 0}
 		<Alert.Root>
 			<Alert.Title>{m.register_queued({ count: waiting })}</Alert.Title>
-			<Alert.Description>{m.register_queued_hint()}</Alert.Description>
+			<Alert.Description>
+				{#if paused}{m.register_paused()}{:else if waiting > rejected.length}{m.register_queued_hint()}{/if}
+				{#each rejected as id (id)}
+					<a class="block underline" href={resolve('/(app)/registro/[id]', { id })}
+						>{m.register_rejected()} · {id.slice(0, 8)}</a
+					>
+				{/each}
+			</Alert.Description>
 		</Alert.Root>
 	{/if}
 	{#if grid}

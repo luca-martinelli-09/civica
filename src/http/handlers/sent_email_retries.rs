@@ -24,7 +24,10 @@ pub async fn store(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.require(EMAIL_LOG_MANAGE).await?;
-    let m = Message::find(id).await?.ok_or(AppError::NotFound)?;
+    let m = Message::find(id)
+        .await?
+        .filter(|m| m.channel == "email")
+        .ok_or(AppError::NotFound)?;
     if m.status != "failed" {
         return Err(AppError::SentEmailStatus.into());
     }

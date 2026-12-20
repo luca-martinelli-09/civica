@@ -1,71 +1,36 @@
-import { api, ApiError, type Schemas } from '#lib/api.js';
+import { api, type Me } from '#lib/api.js';
+import { outbox, StorageError } from './register-outbox.js';
+export { StorageError } from './register-outbox.js';
 
-/**
- * Registrazioni fatte senza rete: restano sul telefono, una per lezione (vince l'ultima), e
- * partono quando la rete torna. La registrazione sostituisce stato e presenze, quindi
- * rimandarla non crea doppioni.
- */
-const KEY = 'register-queue';
-
-type Queue = Record<string, Schemas['RecordInput']>;
-
-function read(): Queue {
+export function queue(me: Me) {
+	let store: Storage;
 	try {
-		return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Queue;
+		store = localStorage;
 	} catch {
-		return {};
+		throw new StorageError();
 	}
+	return outbox(store, me, (id, body) => api(`/occurrences/${id}/record`, { method: 'PUT', body }));
 }
 
-function write(queue: Queue) {
+// La coda non confermata resta associata all'autore, anche se il logout avviene senza rete.
+export async function leaveDevice(me?: Me | null) {
 	try {
-		localStorage.setItem(KEY, JSON.stringify(queue));
+		if (me) await queue(me).flush();
 	} catch {
-		// shortcut: senza spazio sul telefono la registrazione resta solo in pagina
-	}
-}
-
-export const pending = () => Object.keys(read()).length;
-
-/** Salva o mette in coda: `queued` se la rete manca. Gli errori del server passano. */
-export async function record(
-	occurrence: string,
-	body: Schemas['RecordInput']
-): Promise<'sent' | 'queued'> {
-	try {
-		await api(`/occurrences/${occurrence}/record`, { method: 'PUT', body });
-		const queue = read();
-		delete queue[occurrence];
-		write(queue);
-		return 'sent';
-	} catch (e) {
-		if (e instanceof ApiError) throw e;
-		write({ ...read(), [occurrence]: body });
-		return 'queued';
-	}
-}
-
-/** Prova a inviare la coda; restituisce quante ne restano. */
-export async function flush(): Promise<number> {
-	for (const [occurrence, body] of Object.entries(read())) {
+		// Un problema di archiviazione non deve impedire l'uscita.
+	} finally {
 		try {
-			await api(`/occurrences/${occurrence}/record`, { method: 'PUT', body });
-		} catch (e) {
-			// senza rete si riprova dopo; un rifiuto del server non si ripete all'infinito
-			if (!(e instanceof ApiError)) break;
+			navigator.serviceWorker?.controller?.postMessage('clear-register');
+			if ('caches' in window) {
+				const keys = await caches.keys();
+				await Promise.all(
+					keys
+						.filter((k) => k === 'registro' || k.startsWith('registro:'))
+						.map((k) => caches.delete(k))
+				);
+			}
+		} catch {
+			// Il service worker invalida a sua volta la sessione al logout.
 		}
-		const queue = read();
-		delete queue[occurrence];
-		write(queue);
 	}
-	return pending();
-}
-
-/**
- * Prima dell'uscita: la coda parte (serve la rete, come all'uscita stessa) e la copia del registro
- * tenuta dal service worker si toglie, perché sul dispositivo condiviso non passi al prossimo.
- */
-export async function leaveDevice() {
-	await flush();
-	if ('caches' in window) await caches.delete('registro');
 }

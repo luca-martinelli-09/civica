@@ -113,6 +113,40 @@ pub fn operator_two_factor(get: impl Fn(&str) -> Option<String>) -> Result<bool,
     Ok(on)
 }
 
+fn validate_production(get: impl Fn(&str) -> Option<String>) -> Result<(), String> {
+    if !get("APP_ENV").is_some_and(|v| v.trim().eq_ignore_ascii_case("production")) {
+        return Ok(());
+    }
+    for (name, allowed) in [
+        ("SECURE_COOKIES", "true"),
+        ("APP_DEBUG", "false"),
+        ("SSO_DEV", "false"),
+        ("FAKE_PAYMENTS", "false"),
+        ("WEBHOOK_ALLOW_PRIVATE", "0"),
+    ] {
+        if get(name).is_some_and(|v| {
+            v.trim() != allowed && !(name == "WEBHOOK_ALLOW_PRIVATE" && v.trim() == "false")
+        }) {
+            return Err(format!("{name} non sicuro in produzione"));
+        }
+    }
+    let key = get("MASTER_KEY").ok_or("MASTER_KEY mancante")?;
+    if is_example_key(&key) {
+        return Err("MASTER_KEY di esempio vietata in produzione".into());
+    }
+    crypto::MasterKey::from_base64(&key)?;
+    if let (Some(db), Some(owner)) = (get("DATABASE_URL"), get("OWNER_DATABASE_URL")) {
+        let app = reqwest::Url::parse(&db).map_err(|_| "DATABASE_URL non valido")?;
+        let admin = reqwest::Url::parse(&owner).map_err(|_| "OWNER_DATABASE_URL non valido")?;
+        if app.username() == admin.username()
+            || (app.password().is_some() && app.password() == admin.password())
+        {
+            return Err("servono credenziali distinte per i ruoli del database".into());
+        }
+    }
+    Ok(())
+}
+
 fn env(name: &str) -> Result<String, String> {
     std::env::var(name).map_err(|_| format!("variabile d'ambiente {name} mancante"))
 }
@@ -173,6 +207,31 @@ impl<S: Send + Sync> FromRequestParts<S> for State<AppState> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn produzione_senza_opzioni_di_sviluppo() {
+        let check = |key: &str, val: &str| {
+            super::validate_production(|name| match name {
+                "APP_ENV" => Some("production".into()),
+                n if n == key => Some(val.into()),
+                "MASTER_KEY" => Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+                "DATABASE_URL" => Some("postgres://app:pw@db/db".into()),
+                _ => None,
+            })
+        };
+        assert!(check("SECURE_COOKIES", "true").is_ok());
+        for (key, value) in [
+            ("SECURE_COOKIES", "false"),
+            ("SSO_DEV", "true"),
+            ("FAKE_PAYMENTS", "true"),
+            ("APP_DEBUG", "true"),
+            ("WEBHOOK_ALLOW_PRIVATE", "1"),
+            ("MASTER_KEY", "c29sby1zdmlsdXBwby1tYWktaW4tcHJvZHV6aW9uZSE="),
+            ("OWNER_DATABASE_URL", "postgres://owner:pw@db/db"),
+        ] {
+            assert!(check(key, value).is_err(), "{key}");
+        }
+    }
+
     #[test]
     fn verifica_degli_operatori_da_variabile() {
         let with = |vars: &'static [(&'static str, &'static str)]| {

@@ -694,6 +694,46 @@ async fn chiavi_in_scrittura_solo_agli_amministratori_e_con_scadenza(app: larave
     assert_eq!(mine["levels"]["registry"], "read");
     assert_eq!(mine["levels"]["accounting"], "none");
 
+    let activities = new_key(&ctx, &carla, json!({"activities":"read"})).await;
+    assert_eq!(
+        get(&ctx, &ctx.a, "/api/v1/enrollments", Some(&activities))
+            .await
+            .status,
+        200
+    );
+    // La chiave da sola non sostituisce il permesso di leggere le persone.
+    let role_id: uuid::Uuid = role["id"].as_str().unwrap().parse().unwrap();
+    tenancy::run(tenant, async || {
+        sql::query("delete from role_permission where role_id=$1 and permission='person.read'")
+            .bind(role_id)
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        get(&ctx, &ctx.a, "/api/v1/enrollments", Some(&activities))
+            .await
+            .status,
+        403
+    );
+    tenancy::run(tenant, async || {
+        sql::query("delete from role_permission where role_id=$1 and permission='api_key.manage'")
+            .bind(role_id)
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        get(&ctx, &ctx.a, "/api/v1/offers", Some(&activities))
+            .await
+            .status,
+        401
+    );
+    tenancy::run(tenant,async || {
+        sql::query("insert into role_permission(role_id,permission) values ($1,'person.read'),($1,'api_key.manage')").bind(role_id).exec().await
+    }).await.unwrap();
     // Carla disattivata: la chiave non vale più
     tenancy::run(tenant, async || {
         sql::query("update account set status = 'disabled' where id = $1")
@@ -709,6 +749,9 @@ async fn chiavi_in_scrittura_solo_agli_amministratori_e_con_scadenza(app: larave
             .status,
         401
     );
+    for path in ["/api/v1/enrollments", "/api/v1/offers"] {
+        assert_eq!(get(&ctx, &ctx.a, path, Some(&activities)).await.status, 401);
+    }
 }
 
 fn token_starts(token: &str, key: &Value) -> bool {

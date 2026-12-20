@@ -128,6 +128,9 @@ async fn consensi_dei_minori_e_versioni(app: laravel::Application) {
     assert_eq!(call(&ctx, &c, "POST", &path, Some(body)).await.status, 204);
     let now = consents(&ctx, &c, &kid).await;
     assert_eq!(now[0]["status"], "pending_signature", "manca il papà");
+    let q = "/api/queries/preview?q=consents%3F%24select%3Dstatus%2CeffectiveStatus";
+    let view = ok(call(&ctx, &c, "GET", q, None).await);
+    assert_eq!(view["rows"][0], json!(["Dato", "In attesa di firma"]));
     let (path, body) = give(&kid, Some(&dad), true);
     assert_eq!(call(&ctx, &c, "POST", &path, Some(body)).await.status, 204);
     assert_eq!(consents(&ctx, &c, &kid).await[0]["status"], "granted");

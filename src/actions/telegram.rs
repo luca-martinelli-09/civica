@@ -1,8 +1,7 @@
 //! Le notifiche su Telegram: il bot dell'ente (`telegram_bot`, token cifrato con la chiave
 //! dell'ente) o, senza, quello della piattaforma (`TELEGRAM_BOT_TOKEN`). Ogni persona ha i suoi
 //! canali (`notification_channel`): l'email accesa salvo scelta contraria, Telegram acceso solo con
-//! l'id della sua chat. Su Telegram vanno le stesse comunicazioni del centro notifiche: niente
-//! accessi né link segreti.
+//! la verifica della chat privata. Solo avvisi e riepiloghi senza dati degli iscritti.
 
 use laravel::db::{self, col, values};
 use laravel::http::client;
@@ -10,8 +9,11 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::auth::{CurrentAccount, token_hash};
 use crate::error::AppError;
 use crate::messages::SECRET_PREFIX;
+use crate::sql::Fetch as _;
+use rand::Rng as _;
 
 const CONTEXT: &str = "telegram_bot.token";
 /// Il testo più lungo che Telegram accetta in un messaggio.
@@ -37,13 +39,11 @@ pub async fn username(state: &AppState, token: &str) -> Result<String, AppError>
     }
     let response = client::get(format!("{}/bot{token}/getMe", base(state)))
         .await
-        .map_err(|e| AppError::NotificationInvalid(format!("Telegram non risponde: {e}")))?;
+        .map_err(|_| unavailable())?;
     if !response.successful() {
         return Err(invalid());
     }
-    let body: Value = response
-        .json()
-        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let body: Value = response.json().map_err(|_| unavailable())?;
     body["result"]["username"]
         .as_str()
         .map(str::to_owned)
@@ -84,6 +84,13 @@ pub async fn save(
     username: &str,
     token: &str,
 ) -> Result<(), AppError> {
+    if own(state).await?.is_some_and(|(_, key)| key == token) {
+        return Ok(());
+    }
+    db::table("notification_channel")
+        .filter(col("channel").eq("telegram"))
+        .delete()
+        .await?;
     let secret =
         crate::crypto::encrypt(&state.master_key, tenant, CONTEXT, token.as_bytes()).await?;
     db::table("telegram_bot")
@@ -97,70 +104,165 @@ pub async fn save(
 }
 
 pub async fn remove() -> laravel::Result<()> {
+    db::table("notification_channel")
+        .filter(col("channel").eq("telegram"))
+        .delete()
+        .await?;
     db::table("telegram_bot").delete().await?;
     Ok(())
 }
 
-/// I canali della persona: email (accesa salvo scelta contraria), Telegram e l'id della sua chat.
-pub async fn channels(person: Uuid) -> laravel::Result<(bool, bool, Option<String>)> {
-    let rows: Vec<(String, bool, Option<String>)> = db::table("notification_channel")
-        .select(["channel", "enabled", "address"])
-        .filter(col("person_id").eq(person))
-        .get()
-        .await?;
-    let find = |c: &str| rows.iter().find(|r| r.0 == c);
-    Ok((
-        find("email").is_none_or(|r| r.1),
-        find("telegram").is_some_and(|r| r.1),
-        find("telegram").and_then(|r| r.2.clone()),
+fn unavailable() -> AppError {
+    AppError::NotificationInvalid("Servizio Telegram non disponibile".into())
+}
+
+fn invalid() -> AppError {
+    AppError::NotificationInvalid("Verifica la chat privata e il codice Telegram".into())
+}
+
+pub fn valid_chat_id(id: &str) -> bool {
+    id.parse::<i64>()
+        .is_ok_and(|n| n > 0 && n.to_string() == id)
+}
+
+fn proof(current: &CurrentAccount, token: &str, chat: &str, code: &str) -> Vec<u8> {
+    let claim = format!("{}|{}|{token}|{chat}|{code}", current.id, current.person_id);
+    token_hash(&crate::crypto::sign_link(
+        current.tenant.id,
+        "telegram.confirm",
+        &claim,
     ))
 }
 
-/// Scrive i canali della persona; un id Telegram dev'essere il numero della chat.
+/// L'utente deve avere aperto una chat privata con il bot. Il codice non contiene dati personali.
+pub async fn challenge(
+    state: &AppState,
+    current: &CurrentAccount,
+    chat: &str,
+) -> Result<(), AppError> {
+    let chat = chat.trim();
+    if !valid_chat_id(chat) || crate::mcp::current().is_some() {
+        return Err(invalid());
+    }
+    if crate::guard::hit(&format!("telegram:start:{}", current.id), 600).await? > 4
+        || crate::guard::hit(&format!("telegram:chat:{:x?}", token_hash(chat)), 600).await? > 6
+    {
+        return Err(AppError::TooManyAttempts);
+    }
+    let token = token(state).await?.ok_or_else(unavailable)?;
+    let response = client::post(format!("{}/bot{token}/getChat", base(state)))
+        .json(json!({"chat_id":chat}))
+        .await
+        .map_err(|_| unavailable())?;
+    let body: Value = response.json().map_err(|_| unavailable())?;
+    if !response.successful()
+        || body["ok"] != true
+        || body["result"]["type"] != "private"
+        || body["result"]["id"]
+            .as_i64()
+            .map(|id| id.to_string())
+            .as_deref()
+            != Some(chat)
+    {
+        return Err(invalid());
+    }
+    let code = format!("{:08}", rand::rngs::OsRng.gen_range(0..100_000_000u32));
+    let hash = proof(current, &token, chat, &code);
+    // SQL: una sola verifica aperta per persona, senza sostituire la chat già verificata.
+    crate::sql::query("insert into notification_channel(person_id,channel,enabled,challenge_hash,challenge_until)
+        values ($1,'telegram',false,$2,(now() at time zone 'utc') + interval '10 minutes')
+        on conflict (tenant_id,person_id,channel) do update set challenge_hash=excluded.challenge_hash,
+            challenge_until=excluded.challenge_until")
+        .bind(current.person_id).bind(hash).exec().await?;
+    send(state, &token, chat, &format!("Civica · {code}"))
+        .await
+        .map_err(|_| unavailable())?;
+    Ok(())
+}
+
+pub async fn channels(person: Uuid) -> laravel::Result<(bool, bool, Option<String>)> {
+    let email = db::table("notification_channel")
+        .filter(col("person_id").eq(person) & col("channel").eq("email"))
+        .value::<bool>("enabled")
+        .await?
+        .unwrap_or(true);
+    let chat = verified_chat(person).await?;
+    Ok((email, chat.is_some(), chat.map(|(chat, _)| chat)))
+}
+
+/// Restituisce insieme chat e token per non cambiare bot tra verifica e invio.
+pub async fn verified_chat(person: Uuid) -> laravel::Result<Option<(String, String)>> {
+    let row: Option<(String,Vec<u8>)> = crate::sql::query("select address,bot_hash from notification_channel
+        where person_id=$1 and channel='telegram' and enabled and address is not null and bot_hash is not null")
+        .bind(person).optional().await?;
+    let Some((chat, hash)) = row else {
+        return Ok(None);
+    };
+    let state = laravel::resolve::<AppState>().await?;
+    let bot = token(&state)
+        .await
+        .map_err(|_| laravel::Error::msg("Bot non disponibile"))?;
+    Ok(bot
+        .filter(|key| token_hash(key) == hash && valid_chat_id(&chat))
+        .map(|key| (chat, key)))
+}
+
 pub async fn set_channels(
+    current: &CurrentAccount,
     person: Uuid,
     email: bool,
     telegram: bool,
     telegram_id: Option<&str>,
+    code: Option<&str>,
 ) -> Result<(), AppError> {
-    let id = telegram_id.map(str::trim).filter(|s| !s.is_empty());
-    if id.is_some_and(|id| !valid_chat_id(id)) {
-        return Err(AppError::NotificationInvalid(
-            "l'id Telegram è un numero, es. 123456789".into(),
-        ));
-    }
-    if telegram && id.is_none() {
-        return Err(AppError::NotificationInvalid(
-            "per Telegram serve l'id della persona".into(),
-        ));
-    }
-    for (channel, enabled, address) in [("email", email, None), ("telegram", telegram, id)] {
+    let chat = telegram_id.unwrap_or("").trim();
+    if telegram {
+        if !valid_chat_id(chat) {
+            return Err(invalid());
+        }
+        let existing = verified_chat(person).await?;
+        if existing.as_ref().is_none_or(|(address, _)| address != chat) {
+            if current.person_id != person || crate::mcp::current().is_some() {
+                return Err(invalid());
+            }
+            let code = code
+                .map(str::trim)
+                .filter(|c| c.len() == 8 && c.bytes().all(|b| b.is_ascii_digit()))
+                .ok_or_else(invalid)?;
+            if crate::guard::hit(&format!("telegram:confirm:{}", current.id), 600).await? > 8 {
+                return Err(AppError::TooManyAttempts);
+            }
+            let state = laravel::resolve::<AppState>().await?;
+            let bot = token(&state).await?.ok_or_else(unavailable)?;
+            let changed = crate::sql::query("update notification_channel set enabled=true,address=$2,
+               bot_hash=$3,challenge_hash=null,challenge_until=null,updated_at=(now() at time zone 'utc')
+               where person_id=$1 and channel='telegram' and challenge_hash=$4
+                 and challenge_until > (now() at time zone 'utc')")
+               .bind(person).bind(chat).bind(token_hash(&bot)).bind(proof(current,&bot,chat,code)).exec().await?;
+            if changed != 1 {
+                return Err(invalid());
+            }
+        }
+    } else {
         db::table("notification_channel")
-            .upsert(
-                values! { person_id: person, channel: channel, enabled: enabled, address: address },
-                ["tenant_id", "person_id", "channel"],
-                values! {
-                    enabled: db::excluded("enabled"),
-                    address: db::excluded("address"),
-                    updated_at: db::raw!("(now() at time zone 'utc')"),
-                },
-            )
+            .filter(col("person_id").eq(person) & col("channel").eq("telegram"))
+            .delete()
             .await?;
     }
+    db::table("notification_channel")
+        .upsert(
+            values! {person_id: person, channel:"email",enabled:email},
+            ["tenant_id", "person_id", "channel"],
+            values! {enabled:email,updated_at:db::raw!("(now() at time zone 'utc')")},
+        )
+        .await?;
     Ok(())
 }
 
-pub fn valid_chat_id(id: &str) -> bool {
-    let digits = id.strip_prefix('-').unwrap_or(id);
-    !digits.is_empty() && digits.len() <= 20 && digits.chars().all(|c| c.is_ascii_digit())
-}
-
-/// Le comunicazioni che possono andare anche su Telegram, e che con l'email spenta non partono per
-/// email: quelle del centro notifiche, senza accessi, comunicazioni riservate né link segreti.
+/// Solo comunicazioni facoltative esplicitamente abilitate. Gli avvisi di sicurezza restano email.
 pub fn notification(template: &str, payload: &Value) -> bool {
-    !template.starts_with("auth-")
-        && !crate::actions::notifications::PRIVATE_TEMPLATES.contains(&template)
-        && payload.as_object().is_none_or(|p| {
+    matches!(template, "announcement" | "enrollments-digest")
+        && payload.as_object().is_some_and(|p| {
             p.keys()
                 .all(|k| !k.starts_with(SECRET_PREFIX) || k == "secret_unsubscribe")
         })
@@ -180,13 +282,11 @@ pub async fn send(
             "text": text,
             "link_preview_options": {"is_disabled": true},
         }))
-        .await?;
+        .await
+        .map_err(|_| laravel::Error::msg("Connessione a Telegram non riuscita"))?;
     let body: Value = response.json().unwrap_or(Value::Null);
     if !response.successful() || body["ok"] != json!(true) {
-        return Err(laravel::Error::msg(format!(
-            "Telegram: {}",
-            body["description"].as_str().unwrap_or("errore")
-        )));
+        return Err(laravel::Error::msg("Invio Telegram non riuscito"));
     }
     Ok(body["result"]["message_id"].to_string())
 }
@@ -197,7 +297,7 @@ mod tests {
 
     #[test]
     fn id_della_chat() {
-        assert!(valid_chat_id("123456789") && valid_chat_id("-100123"));
+        assert!(valid_chat_id("123456789") && !valid_chat_id("-100123"));
         assert!(!valid_chat_id("") && !valid_chat_id("@anna") && !valid_chat_id("-"));
     }
 
@@ -207,6 +307,8 @@ mod tests {
             "announcement",
             &json!({"secret_unsubscribe": "x"})
         ));
+        assert!(!notification("account-email-change", &json!({})));
+        assert!(!notification("account-password-changed", &json!({})));
         assert!(!notification("auth-magic-link", &json!({})));
         assert!(!notification("invoice", &json!({"secret_attachment": "x"})));
     }

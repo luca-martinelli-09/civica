@@ -110,7 +110,7 @@
 			.sort((a, b) => b.length - a.length)[0] ?? (isActive(item.routes) ? item.route : undefined);
 
 	async function logout() {
-		await leaveDevice();
+		await leaveDevice(me);
 		await api('/auth/logout', { method: 'POST' });
 		await goto(resolve('/login'));
 	}

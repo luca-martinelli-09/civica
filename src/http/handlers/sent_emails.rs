@@ -154,7 +154,10 @@ pub async fn show(
 ) -> laravel::Result<Json<SentEmail>> {
     current.require(EMAIL_LOG_MANAGE).await?;
     let locale = &current.tenant.default_locale;
-    let m = Message::find(id).await?.ok_or(AppError::NotFound)?;
+    let m = Message::find(id)
+        .await?
+        .filter(|m| m.channel == "email")
+        .ok_or(AppError::NotFound)?;
     let email = data::row(id).await?;
     let resends = data::resends(id).await?;
     let sent_by = data::sent_by(id).await?;

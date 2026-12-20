@@ -37,8 +37,12 @@ pub fn without_secrets(payload: &Value) -> Value {
 }
 
 /// Perché un'email non può partire: persona deceduta, indirizzo che rimbalza, categoria spenta.
-async fn skip_reason(email: &NewEmail<'_>) -> laravel::Result<Option<&'static str>> {
-    if let Some(person) = email.person_id {
+pub(crate) async fn skip_reason(
+    person_id: Option<Uuid>,
+    template: &str,
+    recipient: &str,
+) -> laravel::Result<Option<&'static str>> {
+    if let Some(person) = person_id {
         let deceased = db::table("person")
             .filter(col("id").eq(person) & col("deceased_on").is_not_null())
             .exists()
@@ -47,15 +51,7 @@ async fn skip_reason(email: &NewEmail<'_>) -> laravel::Result<Option<&'static st
             return Ok(Some("deceased"));
         }
     }
-    let recipient = email.recipient;
-    let suppressed = db::table("platform.email_suppression")
-        .filter(db::raw!("email = lower({recipient})") & col("suppressed").eq(true))
-        .exists()
-        .await?;
-    if suppressed {
-        return Ok(Some("suppressed"));
-    }
-    if let (Some(person), Some(category)) = (email.person_id, category(email.template)) {
+    if let (Some(person), Some(category)) = (person_id, category(template)) {
         let off = db::table("notification_preference")
             .filter(
                 col("person_id").eq(person)
@@ -67,6 +63,13 @@ async fn skip_reason(email: &NewEmail<'_>) -> laravel::Result<Option<&'static st
         if off {
             return Ok(Some("opt_out"));
         }
+    }
+    let suppressed = db::table("platform.email_suppression")
+        .filter(db::raw!("email = lower({recipient})") & col("suppressed").eq(true))
+        .exists()
+        .await?;
+    if suppressed {
+        return Ok(Some("suppressed"));
     }
     Ok(None)
 }
@@ -80,7 +83,7 @@ pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>>
 
 /// Come `enqueue_email`, col messaggio scritto anche se non parte (`false`).
 pub async fn enqueue_logged(email: NewEmail<'_>) -> laravel::Result<(Uuid, bool)> {
-    let skip = skip_reason(&email).await?;
+    let skip = skip_reason(email.person_id, email.template, email.recipient).await?;
     // la stessa comunicazione su Telegram, se la persona l'ha acceso: anche con l'indirizzo sospeso
     let telegram = match (email.person_id, skip) {
         (Some(person), None | Some("suppressed"))
@@ -139,12 +142,9 @@ pub async fn enqueue_logged(email: NewEmail<'_>) -> laravel::Result<(Uuid, bool)
 
 /// La copia su Telegram di una comunicazione, se c'è un bot che la può mandare.
 async fn enqueue_telegram(email: &NewEmail<'_>, chat: &str) -> laravel::Result<()> {
-    let state = laravel::resolve::<crate::AppState>().await?;
-    let bot = crate::actions::telegram::token(&state)
-        .await
-        .map_err(|e| laravel::Error::msg(e.to_string()))?;
-    if bot.is_none() {
-        return Ok(());
+    let mut payload = without_secrets(&email.payload);
+    if email.template == "enrollments-digest" {
+        payload = json!({"count":payload["count"],"tenant":payload["tenant"]});
     }
     let subject = render(
         email.template,
@@ -160,7 +160,7 @@ async fn enqueue_telegram(email: &NewEmail<'_>, chat: &str) -> laravel::Result<(
         template: email.template,
         locale: email.locale,
         subject: subject,
-        payload: email.payload.clone(),
+        payload,
         status: "queued",
         source_type: source_type,
         source_id: source_id,

@@ -15,7 +15,31 @@ async fn export_completo_dell_ente(app: laravel::Application) {
         .session_cookie
         .unwrap();
     structure(&ctx, &c).await;
-    person(&ctx, &c, "Portabile", "2010-10-10").await;
+    let who = person(&ctx, &c, "Portabile", "2010-10-10").await;
+    let tenant = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(tenant,async || {
+        use app::sql::Fetch as _;
+        app::sql::query("insert into message(person_id,recipient,template,locale,status,payload,error)
+            select $1,'test@example.org','auth-magic-link','it',s,
+            jsonb_build_object('secret_link','SEGRETO-TEST','secret_attachment','ALLEGATO-TEST'),'ERRORE-TEST'
+            from unnest(array['queued','failed','sent']) s")
+            .bind(who.parse::<uuid::Uuid>().unwrap()).exec().await
+    }).await.unwrap();
+    let single = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{who}/data-export"),
+        None,
+    )
+    .await;
+    assert_eq!(single.status, 200);
+    let check = |body: &str| {
+        for marker in ["SEGRETO-TEST", "ALLEGATO-TEST", "ERRORE-TEST"] {
+            assert!(!body.contains(marker));
+        }
+    };
+    check(std::str::from_utf8(&single.raw).unwrap());
     // l'ente B esiste con il suo account (bruno@example.org): non deve comparire
 
     let file = call(&ctx, &c, "GET", "/api/tenant-export", None).await;
@@ -29,6 +53,9 @@ async fn export_completo_dell_ente(app: laravel::Application) {
             .unwrap();
         text
     };
+    let messages = read("message.jsonl");
+    assert!(messages.contains("auth-magic-link"));
+    check(&messages);
     let manifest: Value = serde_json::from_str(&read("manifest.json")).unwrap();
     assert!(
         manifest["rows"]["person"].as_i64().unwrap() >= 2,

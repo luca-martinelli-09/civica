@@ -35,6 +35,9 @@ pub struct NotificationChannelsInput {
     /// Obbligatorio con Telegram acceso: es. `123456789`.
     #[serde(default)]
     pub telegram_id: Option<String>,
+    /// Codice ricevuto in chat per attivare il collegamento.
+    #[serde(default)]
+    pub verification_code: Option<String>,
 }
 
 /// I canali di una persona, col bot che li servirebbe.
@@ -80,10 +83,12 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     current.require(PERSON_WRITE).await?;
     telegram::set_channels(
+        &current,
         person.id,
         input.email,
         input.telegram,
         input.telegram_id.as_deref(),
+        input.verification_code.as_deref(),
     )
     .await?;
     Ok(NoContent)

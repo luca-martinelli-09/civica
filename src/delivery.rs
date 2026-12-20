@@ -102,9 +102,21 @@ pub fn providers(
 /// Invia un messaggio in coda, se è ancora da inviare (un tentativo precedente può averlo fatto, o
 /// l'hanno annullato). Ogni tentativo si conta, con l'oggetto composto e l'errore se non parte.
 pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
+    enum Delivery {
+        Telegram {
+            chat: String,
+            token: String,
+            text: String,
+        },
+        Email {
+            recipient: String,
+            mail: Box<TenantEmail>,
+        },
+    }
     let composed = crate::tenancy::run(tenant, async || -> laravel::Result<_> {
         let Queued {
             channel,
+            person_id,
             recipient,
             template,
             locale,
@@ -115,6 +127,42 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
         if status != "queued" {
             return Ok(None);
         }
+        let mut skip = crate::messages::skip_reason(person_id,&template,&recipient).await?;
+        if channel == "telegram" {
+            // Si conferma la stessa chat alla consegna e si usa il testo di sistema.
+            let mut bot = None;
+            if let Some(person) = person_id
+                && crate::actions::telegram::notification(&template,&payload)
+                && let Some((chat,key)) = crate::actions::telegram::verified_chat(person).await?
+                && chat == recipient
+            {
+                bot = Some(key);
+            }
+            if let Some(token) = bot && skip.is_none() {
+                let (subject,body) = render(&template,&locale,&payload);
+                let text = if template=="enrollments-digest" {subject.clone()} else {format!("{subject}\n\n{body}")};
+                Queued::query().filter(Queued::id.eq(id)).update_values(values! {
+                    attempts: db::raw!("attempts + 1"), last_attempt_at: db::raw!("now()"), subject:subject.as_str()
+                }).await?;
+                return Ok(Some(Delivery::Telegram{chat:recipient, token, text}));
+            }
+            skip.get_or_insert("opt_out");
+        } else if let Some(person) = person_id
+            && skip.is_none() && crate::actions::telegram::notification(&template,&payload)
+            && !crate::actions::telegram::channels(person).await?.0 {
+                skip = Some("opt_out");
+        }
+        if let Some(reason) = skip {
+            Queued::query().filter(Queued::id.eq(id) & Queued::status.eq("queued")).update_values(values! {
+                status:"skipped",skip_reason:reason,payload:crate::messages::without_secrets(&payload)
+            }).await?;
+            return Ok(None);
+        }
+    if channel != "email" {
+        return Err(laravel::Error::msg(format!(
+            "canale non ancora supportato: {channel}"
+        )));
+    }
         // in HTML col template e il modello dell'ente; se qualcosa non si compone parte il testo di sistema
         let (subject, text, html) =
             match crate::actions::emails::compose(&template, &locale, &payload, None).await {
@@ -141,24 +189,6 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
             template,
             id: Some(id),
         };
-        Ok(Some((
-            channel, recipient, subject, text, html, payload, sender, reply_to, tracking,
-        )))
-    })
-    .await?;
-    let Some((channel, recipient, subject, text, html, payload, sender, reply_to, tracking)) =
-        composed
-    else {
-        return Ok(());
-    };
-    if channel == "telegram" {
-        return send_telegram(tenant, id, &recipient, &subject, &text).await;
-    }
-    if channel != "email" {
-        return Err(laravel::Error::msg(format!(
-            "canale non ancora supportato: {channel}"
-        )));
-    }
     // la pagina della disiscrizione nel corpo, l'API in un clic nell'intestazione
     let unsubscribe = payload["secret_unsubscribe"]
         .as_str()
@@ -178,20 +208,17 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
         ),
         None => None,
     };
-    let sent = deliver(
-        &recipient,
-        TenantEmail {
-            subject,
-            text,
-            html,
-            unsubscribe,
-            attachment,
-            sender,
-            reply_to,
-            tracking: Some(tracking),
-        },
-    )
-    .await;
+        Ok(Some(Delivery::Email {recipient, mail:Box::new(TenantEmail {
+            subject,text,html,unsubscribe,attachment,sender,reply_to,tracking:Some(tracking)
+        })}))
+    }).await?;
+    let sent = match composed {
+        None => return Ok(()),
+        Some(Delivery::Telegram { chat, token, text }) => {
+            return send_telegram(tenant, id, &chat, &token, &text).await;
+        }
+        Some(Delivery::Email { recipient, mail }) => deliver(&recipient, *mail).await,
+    };
     let sent = match sent {
         Ok(sent) => sent,
         Err(e) => {
@@ -217,23 +244,11 @@ async fn send_telegram(
     tenant: Uuid,
     id: Uuid,
     chat: &str,
-    subject: &str,
+    token: &str,
     text: &str,
 ) -> laravel::Result<()> {
     let state = laravel::resolve::<AppState>().await?;
-    let token = crate::tenancy::run(tenant, async || {
-        crate::actions::telegram::token(&state)
-            .await
-            .map_err(|e| laravel::Error::msg(e.to_string()))
-    })
-    .await?;
-    let sent = match token {
-        Some(token) => {
-            crate::actions::telegram::send(&state, &token, chat, &format!("{subject}\n\n{text}"))
-                .await
-        }
-        None => Err(laravel::Error::msg("nessun bot Telegram")),
-    };
+    let sent = crate::actions::telegram::send(&state, token, chat, text).await;
     match sent {
         Ok(reference) => mark_message(tenant, id, "sent", Some(&reference), None)
             .await

@@ -19,7 +19,9 @@ pub async fn show(
     // la scadenza sull'ora del database
     let (name, kind, data) = done_file(
         tenant.id,
-        Run::token_hash.eq(token_hash(&token)) & db::raw!("expires_at > now()"),
+        Run::trigger.eq("schedule")
+            & Run::token_hash.eq(token_hash(&token))
+            & db::raw!("expires_at > now()"),
     )
     .await?;
     Ok(file(name, kind, data))

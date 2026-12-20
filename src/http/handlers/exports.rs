@@ -27,7 +27,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Exports>> {
     current.authorize(ExportPolicy::manage, ()).await?;
     let templates = crate::actions::data::exports::templates().await?;
-    let (runs, total) = crate::actions::data::exports::runs(&page).await?;
+    let (runs, total) = crate::actions::data::exports::runs(&page, current.id).await?;
     Ok(Json(Exports {
         templates,
         runs: page.wrap(runs, total),

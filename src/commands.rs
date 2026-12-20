@@ -101,25 +101,30 @@ pub async fn tenant_backup(
         .ok_or_else(|| fail("ente sconosciuto"))?;
     let started = std::time::Instant::now();
     let (bytes, counts) = backup::dump(tenant).await.map_err(fail)?;
-    std::fs::write(&file, &bytes).map_err(fail)?;
+    let size = backup::publish(
+        file.as_ref(),
+        &crate::crypto::MasterKey::from_env().map_err(fail)?,
+        &bytes,
+    )
+    .map_err(fail)?;
     console.info(format!(
         "backup di {slug} in {file}: {} tabelle, {} righe, {} byte, {:.1} secondi",
         counts.len(),
         counts.values().sum::<usize>(),
-        bytes.len(),
+        size,
         started.elapsed().as_secs_f64()
     ));
     Ok(())
 }
 
 /// Un archivio per ogni ente (o per quelli il cui indirizzo comincia col prefisso),
-/// `<ente>-<data>.zip`, e via gli archivi più vecchi dei giorni da tenere. Lo lancia lo scheduler
+/// `<ente>-<data>.zip.enc`, e via gli archivi più vecchi dei giorni da tenere. Lo lancia lo scheduler
 /// ogni notte se c'è `BACKUP_DIR` (schedule.rs); la cartella va copiata fuori sede (montata in rete
 /// o sincronizzata dopo il comando).
 #[command("backup-all")]
 pub async fn backup_all(
     dir: String,
-    #[arg(default_value_t = 14)] keep: i64,
+    #[arg(default_value_t = 14)] keep: u32,
     #[arg(default_value = "")] prefix: String,
     console: &mut Console,
 ) -> laravel::Result<u8> {
@@ -133,29 +138,20 @@ pub async fn backup_all(
     let today = tenancy::today_offline();
     let started = std::time::Instant::now();
     let mut failed = 0;
+    let key = crate::crypto::MasterKey::from_env().map_err(fail)?;
+    let mut removed = 0;
+    let dir_path = std::path::Path::new(&dir);
     for (id, slug) in &tenants {
-        match backup::dump(*id).await {
-            Ok((bytes, _)) => {
-                std::fs::write(format!("{dir}/{slug}-{today}.zip"), bytes).map_err(fail)?
-            }
+        let path = dir_path.join(format!("{slug}-{today}.zip.enc"));
+        match backup::dump(*id)
+            .await
+            .and_then(|(bytes, _)| backup::publish(&path, &key, &bytes))
+        {
+            Ok(_) => removed += backup::rotate(dir_path, slug, today, keep).map_err(fail)?,
             Err(e) => {
                 failed += 1;
                 tracing::error!(slug, error = %e, "backup dell'ente non riuscito");
             }
-        }
-    }
-    let mut removed = 0;
-    for entry in std::fs::read_dir(&dir).map_err(fail)? {
-        let path = entry.map_err(fail)?.path();
-        // il nome finisce con -AAAA-MM-GG.zip
-        let date = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .and_then(|s| s.get(s.len().saturating_sub(10)..))
-            .and_then(|d| d.parse::<chrono::NaiveDate>().ok());
-        if date.is_some_and(|d| (today - d).num_days() > keep) {
-            std::fs::remove_file(&path).map_err(fail)?;
-            removed += 1;
         }
     }
     console.info(format!(
@@ -213,9 +209,19 @@ pub async fn tenants_defaults(console: &mut Console) -> laravel::Result<()> {
 
 /// Riporta l'ente del backup a quel momento, senza toccare gli altri.
 #[command("tenant-restore")]
-pub async fn tenant_restore(file: String, console: &mut Console) -> laravel::Result<()> {
+pub async fn tenant_restore(
+    file: String,
+    #[arg(long)] allow_plaintext: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
     let bytes = std::fs::read(&file).map_err(fail)?;
     let started = std::time::Instant::now();
+    let bytes = if allow_plaintext && bytes.starts_with(b"PK") {
+        bytes
+    } else {
+        backup::unseal(&crate::crypto::MasterKey::from_env().map_err(fail)?, &bytes)
+            .map_err(fail)?
+    };
     let counts = backup::restore(&bytes).await.map_err(fail)?;
     console.info(format!(
         "ripristino da {file}: {} tabelle, {} righe, {:.1} secondi",

@@ -36437,6 +36437,55 @@
         ]
       }
     },
+    "/portal/notification-channels/verification": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Invia alla chat privata il codice per confermare il collegamento entro dieci minuti.",
+        "operationId": "portal_notification_channels.verify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramChallenge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/notification-preferences": {
       "get": {
         "tags": [
@@ -64398,6 +64447,13 @@
               "null"
             ],
             "description": "Obbligatorio con Telegram acceso: es. `123456789`."
+          },
+          "verification_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Codice ricevuto in chat per attivare il collegamento."
           }
         }
       },
@@ -72940,6 +72996,14 @@
               "null"
             ]
           },
+          "recorded_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Autore di una registrazione offline. Impedisce di sincronizzarla con una sessione diversa."
+          },
           "state": {
             "type": "string",
             "description": "Codice di uno stato del registro dell'offerta."
@@ -76556,7 +76620,8 @@
         "required": [
           "recorded",
           "duplicates",
-          "rejected"
+          "rejected",
+          "results"
         ],
         "properties": {
           "duplicates": {
@@ -76572,6 +76637,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Codici che non passano da questa lista (sconosciuti, annullati, di un altro spazio o giorno)."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Un esito per scansione, nello stesso ordine: recorded, duplicate, seen o rejected."
           }
         }
       },
@@ -77203,6 +77275,17 @@
               "null"
             ],
             "description": "Il nome del bot dell'ente; assente = le notifiche partono da quello della piattaforma."
+          }
+        }
+      },
+      "TelegramChallenge": {
+        "type": "object",
+        "required": [
+          "telegram_id"
+        ],
+        "properties": {
+          "telegram_id": {
+            "type": "string"
           }
         }
       },

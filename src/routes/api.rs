@@ -821,6 +821,7 @@ fn routes_3() -> Api {
             portal_notification_channels::show,
             portal_notification_channels::update
         ))
+        .routes(routes!(portal_notification_channels::verify))
         .routes(routes!(mail_reply_tos::update))
         .routes(routes!(mail_server_tests::store))
         .routes(routes!(sent_emails::index))

@@ -72,7 +72,10 @@ pub async fn store(
     Valid(input): Valid<ResendInput>,
 ) -> laravel::Result<Created<Vec<ResentEmail>>> {
     current.require(EMAIL_LOG_MANAGE).await?;
-    let m = Message::find(id).await?.ok_or(AppError::NotFound)?;
+    let m = Message::find(id)
+        .await?
+        .filter(|m| m.channel == "email")
+        .ok_or(AppError::NotFound)?;
     if !["sent", "failed", "bounced"].contains(&m.status.as_str()) {
         return Err(AppError::SentEmailStatus.into());
     }

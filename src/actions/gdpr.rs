@@ -12,11 +12,42 @@ use crate::models::{ContactLog, Person, PersonDocument, PersonMerge, Sex, Task};
 use crate::sql::Fetch as _;
 
 /// Tabelle che non sono dati dell'ente ma meccanismi d'accesso.
-pub(crate) const SKIP_TABLES: &[&str] = &["unsubscribe_token"];
+pub(crate) const SKIP_TABLES: &[&str] = &[
+    "unsubscribe_token",
+    "auth_token",
+    "recovery_code",
+    "account_passkey",
+    "webauthn_challenge",
+    "oauth_token",
+];
+
+/// I messaggi possono contenere credenziali ancora valide, allegati o errori dei fornitori.
+/// Anche per le future colonne del registro escono solo questi metadati.
+pub(crate) const MESSAGE_METADATA: &[&str] = &[
+    "id",
+    "person_id",
+    "template",
+    "channel",
+    "locale",
+    "status",
+    "queued_at",
+    "sent_at",
+    "source_type",
+    "source_id",
+    "attempts",
+    "cancelled_at",
+    "skip_reason",
+];
 
 /// Colonne segrete o cifrate: non escono mai.
 pub(crate) const SKIP_COLUMNS: &[&str] = &[
     "password_hash",
+    "custom_special_enc",
+    "code_hash",
+    "access_hash",
+    "bot_hash",
+    "challenge_hash",
+    "authorization_hash",
     "totp_secret_enc",
     "token_hash",
     "secret",

@@ -23,7 +23,10 @@ pub async fn store(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.require(EMAIL_LOG_MANAGE).await?;
-    Message::find(id).await?.ok_or(AppError::NotFound)?;
+    Message::find(id)
+        .await?
+        .filter(|m| m.channel == "email")
+        .ok_or(AppError::NotFound)?;
     // solo se è ancora in coda: un invio partito nel frattempo resta inviato
     let done = Message::query()
         .filter(Message::id.eq(id) & Message::status.eq("queued"))

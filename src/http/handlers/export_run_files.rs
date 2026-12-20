@@ -14,6 +14,10 @@ use crate::models::{ExportPolicy, ExportRun as Run};
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<Response> {
     current.authorize(ExportPolicy::manage, ()).await?;
-    let (name, kind, data) = done_file(current.tenant.id, Run::id.eq(id)).await?;
+    let (name, kind, data) = done_file(
+        current.tenant.id,
+        Run::id.eq(id) & Run::created_by_account_id.eq(current.id),
+    )
+    .await?;
     Ok(file(name, kind, data))
 }

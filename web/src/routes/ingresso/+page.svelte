@@ -9,6 +9,10 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import {
+		active,
+		day,
+		retained,
+		synced,
 		check,
 		codeOf,
 		device,
@@ -41,7 +45,7 @@
 
 	function keep(next: Offline | null) {
 		saved = next;
-		store(next);
+		if (!store(next)) error = m.offline_storage_error();
 	}
 
 	/** Apre l'ingresso col codice e, se si può, scarica le prenotazioni di oggi per lavorare senza rete. */
@@ -57,18 +61,27 @@
 				)
 			: {};
 		const queue = saved?.access === access ? saved.queue : [];
-		keep({ access, desk: d, bookings, queue });
+		for (const scan of queue) if (bookings[scan.code]) bookings[scan.code].passed = true;
+		keep({
+			access,
+			desk: d,
+			bookings,
+			queue,
+			day: day(new Date()),
+			rejected: saved?.rejected ?? []
+		});
 		offline = false;
 	}
 
 	/** Carica i passaggi fatti senza rete; se la rete manca ancora si riprova dopo. */
 	let flushing = false;
 	async function flush() {
-		const sent = saved?.queue ?? [];
+		const sent = saved?.queue.slice(0, 5000) ?? [];
+		const owner = saved?.access;
 		if (!saved || sent.length === 0 || flushing) return;
 		flushing = true;
 		try {
-			await api<Schemas['SyncResult']>('/public/checkin/sync', {
+			const response = await api<Schemas['SyncResult']>('/public/checkin/sync', {
 				method: 'POST',
 				body: {
 					access_code: saved.access,
@@ -76,9 +89,21 @@
 					scans: sent
 				} satisfies Schemas['SyncInput']
 			});
-			keep({ ...saved, queue: saved.queue.slice(sent.length) });
-		} catch {
-			// resta in coda
+			if (saved?.access === owner) {
+				const next = synced(saved, sent, response.results);
+				keep(active(next, new Date()) ? next : retained(next, new Date()));
+			}
+		} catch (e) {
+			if (saved?.access === owner && e instanceof ApiError && [401, 400].includes(e.status)) {
+				error = m.volunteer_access_invalid();
+				keep({
+					...saved,
+					access: '',
+					bookings: {},
+					queue: [],
+					rejected: [...(saved.rejected ?? []), ...saved.queue.map((s) => s.code)]
+				});
+			}
 		} finally {
 			flushing = false;
 		}
@@ -104,7 +129,13 @@
 	}
 
 	async function scan(ticket: string) {
-		if (!saved) return;
+		if (!saved || busy) return;
+		if (!saved.access || !active(saved, new Date())) {
+			error = m.volunteer_access_invalid();
+			keep(retained(saved, new Date()));
+			await flush();
+			return;
+		}
 		busy = true;
 		error = null;
 		try {
@@ -113,13 +144,16 @@
 				body: { access_code: saved.access, code: ticket } satisfies Schemas['VolunteerScan']
 			});
 			result = d.scan ?? null;
+			if (!saved) return;
 			const known = saved.bookings[codeOf(ticket)];
 			keep({
 				...saved,
 				desk: d,
-				bookings: known
-					? { ...saved.bookings, [codeOf(ticket)]: { ...known, passed: true } }
-					: saved.bookings
+				bookings: !d.allow_offline
+					? {}
+					: known && (result?.result === 'ok' || result?.result === 'already')
+						? { ...saved.bookings, [codeOf(ticket)]: { ...known, passed: true } }
+						: saved.bookings
 			});
 			offline = false;
 			await flush();
@@ -130,7 +164,11 @@
 				error = m.volunteer_access_invalid();
 			} else if (e instanceof ApiError) {
 				error = e.message;
-			} else if (saved.desk.allow_offline) {
+			} else if (
+				saved?.desk.allow_offline &&
+				active(saved, new Date()) &&
+				saved.day === day(new Date())
+			) {
 				const local = check(saved, ticket, new Date());
 				keep(local.state);
 				result = local.result;
@@ -146,17 +184,21 @@
 	function leave() {
 		result = null;
 		// i passaggi non ancora caricati non si perdono: si esce solo a coda vuota
-		if (saved?.queue.length) {
+		if (saved?.queue.length || saved?.rejected?.length) {
 			error = m.volunteer_pending_leave();
 			return;
 		}
+		access = code = '';
 		keep(null);
 	}
 
 	onMount(() => {
 		saved = load();
 		access = saved?.access ?? '';
-		if (saved) {
+		if (saved && (!saved.access || !active(saved, new Date()))) {
+			error = m.volunteer_access_invalid();
+			flush();
+		} else if (saved) {
 			open()
 				.then(flush)
 				.catch((e) => {
@@ -173,7 +215,21 @@
 			flush();
 		};
 		addEventListener('online', online);
-		return () => removeEventListener('online', online);
+		const expire = setInterval(() => {
+			if (saved && saved.day !== day(new Date()) && Object.keys(saved.bookings).length) {
+				keep({ ...saved, bookings: {} });
+			}
+			if (saved && !active(saved, new Date())) {
+				result = null;
+				access = '';
+				error = m.volunteer_access_invalid();
+				keep(retained(saved, new Date()));
+			}
+		}, 15000);
+		return () => {
+			clearInterval(expire);
+			removeEventListener('online', online);
+		};
 	});
 
 	async function submit(e: SubmitEvent) {
@@ -239,22 +295,50 @@
 					{/if}
 				</div>
 			{/if}
-			<p class="text-4xl font-[650] tabular-nums">
-				{desk.passed}
-				<span class="text-base font-normal text-muted-foreground">{m.volunteer_passed()}</span>
-			</p>
-			<form class="flex gap-2" onsubmit={submit}>
-				<Input
-					aria-label={m.checkin_ticket_code()}
-					class="h-12 font-mono text-lg uppercase"
-					autocomplete="off"
-					required
-					bind:ref={input}
-					bind:value={code}
-				/>
-				<Button type="submit" class="h-12" disabled={busy}>{m.checkin_check()}</Button>
-			</form>
-			<QrCamera onscan={scan} {busy} />
+			{#if saved?.rejected?.length}
+				<ErrorAlert message={m.volunteer_review() + ' · ' + saved.rejected.join(', ')} />
+				<Button
+					variant="outline"
+					onclick={() => {
+						if (saved)
+							keep(
+								saved.access && active(saved, new Date())
+									? { ...saved, rejected: [] }
+									: retained({ ...saved, rejected: [] }, new Date())
+							);
+					}}>{m.volunteer_ack()}</Button
+				>
+			{/if}
+			{#if saved?.queue.length}
+				<Button variant="outline" onclick={flush}>{m.se_retry()}</Button>
+				<Button
+					variant="ghost"
+					onclick={() => {
+						if (window.confirm(m.volunteer_discard() + '?')) {
+							keep(null);
+							leave();
+						}
+					}}>{m.volunteer_discard()}</Button
+				>
+			{/if}
+			{#if saved?.access && active(saved, new Date())}
+				<p class="text-4xl font-[650] tabular-nums">
+					{desk.passed}
+					<span class="text-base font-normal text-muted-foreground">{m.volunteer_passed()}</span>
+				</p>
+				<form class="flex gap-2" onsubmit={submit}>
+					<Input
+						aria-label={m.checkin_ticket_code()}
+						class="h-12 font-mono text-lg uppercase"
+						autocomplete="off"
+						required
+						bind:ref={input}
+						bind:value={code}
+					/>
+					<Button type="submit" class="h-12" disabled={busy}>{m.checkin_check()}</Button>
+				</form>
+				<QrCamera onscan={scan} {busy} />
+			{/if}
 			{#if error}<ErrorAlert message={error} />{/if}
 			{#if result}<ScanResult {result} />{/if}
 		{/if}

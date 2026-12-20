@@ -53,10 +53,9 @@ la stessa tabella: ogni chiave ha un livello per area in `api_key.levels` (jsonb
 Regole alla creazione: un'area in scrittura solo da un amministratore (permesso `role.manage`,
 altrimenti 403) e con una scadenza entro un anno (altrimenti 400); le chiavi in sola lettura
 hanno la scadenza facoltativa. Le chiavi di prima dei livelli hanno `levels` vuoto e i loro
-`scopes` (`enrollments.read`, `offers.read`): su `/v1` valgono come sempre coi loro `scopes`, e
-contano come Lettura in Iscrizioni e attività (`key_levels`); senza un account che le ha create
-non aprono l'API interna. Le nuove hanno `scopes` vuoto e su `/v1` vogliono la lettura in
-Iscrizioni e attività.
+`scopes` (`enrollments.read`, `offers.read`). Le nuove richiedono almeno Lettura in Iscrizioni e attività per `/v1`.
+Anche su `/v1` ogni chiave con titolare richiede un account attivo, `api_key.manage` e il permesso della risorsa. Le iscrizioni richiedono `person.read`, le offerte `person.read` oppure `offer.read`. Si applicano la portata RLS del titolare e il filtro sulle offerte per i ruoli limitati alle proprie attività.
+Solo le chiavi storiche prive di titolare con `levels` vuoto e ambiti espliciti restano utilizzabili nei rispettivi ambiti su `/v1`. Non aprono l'API interna. Inventariarle e sostituirle con chiavi di account dedicati.
 
 ## Aree e percorsi
 

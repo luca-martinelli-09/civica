@@ -61,23 +61,35 @@ pub fn valid_ip(value: &str) -> bool {
 
 /// Controlla la chiave della richiesta (non revocata, non scaduta, dall'indirizzo ammesso, con il
 /// permesso richiesto e nel limite di frequenza) e ne segna l'uso.
-pub async fn authorize(headers: &HeaderMap, scope: &'static str) -> Result<(), AppError> {
+pub async fn authorize(
+    headers: &HeaderMap,
+    scope: &'static str,
+) -> Result<Option<Vec<Uuid>>, AppError> {
+    use crate::permissions::{self, API_KEY_MANAGE, OFFER_READ, PERSON_READ};
+    type PublicKey = (
+        Jsonb<Vec<String>>,
+        Jsonb<LevelMap>,
+        bool,
+        Option<Uuid>,
+        Option<Uuid>,
+    );
     let token = bearer(headers).ok_or(AppError::Unauthenticated)?;
     let hash = token_hash(token);
     // SQL: `scopes` e `levels` (jsonb) e il confronto dell'indirizzo con le reti ammesse (`inet`)
-    let key: Option<(Jsonb<Vec<String>>, Jsonb<LevelMap>, bool)> = crate::sql::query(
+    let key: Option<PublicKey> = crate::sql::query(
         "select scopes, levels,
                 jsonb_array_length(allowed_ips) = 0
                 or exists (select 1 from jsonb_array_elements_text(allowed_ips) a
-                           where $2::inet <<= a::inet)
-         from api_key
-         where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())",
+                           where $2::inet <<= a::inet), k.created_by_account_id, creator.person_id
+         from api_key k left join account creator on creator.tenant_id = k.tenant_id
+           and creator.id = k.created_by_account_id and creator.status = 'active'
+         where k.token_hash = $1 and k.revoked_at is null and (k.expires_at is null or k.expires_at > now())",
     )
     .bind(&hash)
     .bind(crate::tenancy::request_ip().map(|ip| ip.to_string()))
     .optional()
     .await?;
-    let Some((scopes, map, from_allowed_ip)) = key else {
+    let Some((scopes, map, from_allowed_ip, account, person)) = key else {
         return Err(AppError::Unauthenticated);
     };
     if !from_allowed_ip {
@@ -92,6 +104,28 @@ pub async fn authorize(headers: &HeaderMap, scope: &'static str) -> Result<(), A
     };
     if !allowed {
         return Err(AppError::Forbidden(scope));
+    }
+    let mut offers = None;
+    if let Some(account) = account {
+        let person = person.ok_or(AppError::Unauthenticated)?;
+        if !permissions::has(account, API_KEY_MANAGE).await? {
+            return Err(AppError::Unauthenticated);
+        }
+        crate::tenancy::act_as(account, None).await?;
+        let required = if scope == "offers.read" {
+            &[PERSON_READ, OFFER_READ][..]
+        } else {
+            &[PERSON_READ][..]
+        };
+        if permissions::held(account, required).await?.is_empty() {
+            return Err(AppError::Forbidden(scope));
+        }
+        if scope == "offers.read" && !permissions::beyond_own(account, required).await? {
+            offers = Some(crate::actions::data::teaching::offers(person).await?);
+        }
+    } else if scopes.0.is_empty() || !map.0.is_empty() {
+        // Solo le integrazioni storiche con scopes espliciti possono essere senza titolare.
+        return Err(AppError::Unauthenticated);
     }
     // la finestra si conta solo per le richieste accettate; l'ultimo uso al più una volta al minuto
     // SQL: `update … returning` della finestra di un minuto
@@ -108,7 +142,7 @@ pub async fn authorize(headers: &HeaderMap, scope: &'static str) -> Result<(), A
     if count > RATE_PER_MINUTE {
         return Err(AppError::RateLimited);
     }
-    Ok(())
+    Ok(offers)
 }
 
 /// id, nome, account che l'ha creata, livelli, `scopes`, dall'indirizzo ammesso.

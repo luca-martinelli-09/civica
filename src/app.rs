@@ -60,6 +60,7 @@ pub fn configure() -> ApplicationBuilder {
         // la verifica in due passaggi della console si decide all'avvio, non alla prima richiesta:
         // spenta in produzione senza conferma ferma il server, spenta lo scrive nei log
         .booted(async |_| {
+            crate::validate_production(|name|std::env::var(name).ok()).map_err(laravel::Error::msg)?;
             let on = crate::operator_two_factor(|name| std::env::var(name).ok())
                 .map_err(laravel::Error::msg)?;
             if !on {
@@ -94,11 +95,9 @@ pub fn configure() -> ApplicationBuilder {
                     "set idle_in_transaction_session_timeout = '60s'".into_sql_str(),
                 ]);
             }
-            config.database.add_connection(
-                "owner",
-                ConnectionConfig::new(env.get::<String>("OWNER_DATABASE_URL").unwrap_or_default())
-                    .max_connections(2),
-            );
+            if let Some(url)=env.get::<String>("OWNER_DATABASE_URL").filter(|url|!url.trim().is_empty()){
+                config.database.add_connection("owner",ConnectionConfig::new(url).max_connections(2));
+            }
             for name in ["smtp", crate::smtp::TENANT_MAILER] {
                 config
                     .mail

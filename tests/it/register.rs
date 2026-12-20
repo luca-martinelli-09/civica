@@ -152,6 +152,13 @@ async fn lezioni_dal_calendario_e_registro(app: laravel::Application) {
     assert_eq!(roster(&fifteenth), ["Ada"], "Bea è sospesa");
 
     // registra la prima lezione: Ada presente, Bea assente, argomento
+    let wrong = as_mario(
+        "PUT",
+        format!("/api/occurrences/{}/record", id(0)),
+        Some(json!({"state":"held","recorded_by":uuid::Uuid::new_v4()})),
+    )
+    .await;
+    assert_eq!(wrong.status, 403);
     let r = as_mario("PUT", format!("/api/occurrences/{}/record", id(0)), Some(json!({"state": "held",
         "attendances": [{"person_id": enrollments[0].0, "status": "present"}, {"person_id": enrollments[1].0, "status": "absent"}],
         "content": {"topic": "Accordi di la"}, "private_note": "Ada pronta per il saggio"}))).await;

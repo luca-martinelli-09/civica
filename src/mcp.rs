@@ -238,7 +238,7 @@ con reason e ref; in query_data membershipPeriods ha feeStatus (paid, due, exemp
 - Consensi da un modulo firmato: POST /persons/{person}/consents/batch con given_on, channel \
 (paper, online_external, email, import, desk), document_id facoltativo e consents [{notice_id, \
 granted}], tutti o nessuno; una casella vuota è granted false (stato denied). In query_data \
-consents ha l'ultimo atto di ogni persona, entità e tipo: consents?$filter=kind eq 'images' and \
+consents mostra l'ultimo atto per persona, entità e tipo. Per il consenso valido usa effectiveStatus ed effectiveGranted. Ultimo atto: consents?$filter=kind eq 'images' and \
 status eq 'denied'.
 - Correggere un'informativa pubblicata: POST /notices/{notice}/draft (copia in bozza con la \
 versione successiva), PATCH /notices/{notice} con replacements [{old, new}], poi \

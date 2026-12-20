@@ -79,7 +79,11 @@ pub(crate) struct Found {
     pub(crate) here: bool,
 }
 
-pub(crate) async fn find(list: Uuid, code: &str) -> Result<Option<Found>, AppError> {
+pub(crate) async fn find(
+    list: Uuid,
+    code: &str,
+    at: Option<DateTime<Utc>>,
+) -> Result<Option<Found>, AppError> {
     type Row = (Uuid, Option<Uuid>, String, bool, String, i32, String, bool);
     // SQL: CTE con `union all` sui due indici dei codici e il giorno nell'ora locale
     let row: Option<Row> = crate::sql::query_built(&format!(
@@ -91,7 +95,7 @@ pub(crate) async fn find(list: Uuid, code: &str) -> Result<Option<Found>, AppErr
              limit 1
          )
          select b.id, x.id, b.status,
-                ((b.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date,
+                ((b.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date = (coalesce($3::timestamptz,now()) at time zone 'Europe/Rome')::date,
                 coalesce(x.holder, {HOLDER}), case when x.id is null then b.party_size else 1 end, {DETAIL},
                 b.space_id = l.space_id
          from hit h join booking b on b.id = h.booking
@@ -99,7 +103,7 @@ pub(crate) async fn find(list: Uuid, code: &str) -> Result<Option<Found>, AppErr
          join checkin_list l on l.id = $1"
     ))
     .bind(list)
-    .bind(code_of(code)).optional()
+    .bind(code_of(code)).bind(at).optional()
     .await?;
     Ok(row.map(
         |(booking, pass, status, today, holder, people, detail, here)| Found {
@@ -206,7 +210,7 @@ pub(crate) async fn scan(
     account: Option<Uuid>,
     access: Option<Uuid>,
 ) -> Result<ScanResult, AppError> {
-    let Some(f) = find(list, code).await? else {
+    let Some(f) = find(list, code, None).await? else {
         return Ok(ScanResult {
             result: "unknown".into(),
             holder: None,

@@ -19,7 +19,8 @@ pub struct OfferList {
 #[utoipa::path(get, path = "/v1/offers", tag = "public-api", security(("api_key" = [])),
     responses((status = 200, body = OfferList), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn index(tenant: Tenant, headers: HeaderMap) -> laravel::Result<Json<OfferList>> {
-    authorize(&headers, "offers.read").await?;
-    let data = crate::actions::data::api_offers::list(&tenant.default_locale).await?;
+    let allowed = authorize(&headers, "offers.read").await?;
+    let data =
+        crate::actions::data::api_offers::list(&tenant.default_locale, allowed.as_deref()).await?;
     Ok(Json(OfferList { data }))
 }

@@ -244,8 +244,11 @@ pub async fn current() -> laravel::Result<Uuid> {
 pub async fn act_as(account: Uuid, operator: Option<Uuid>) -> laravel::Result<()> {
     let account = account.to_string();
     let operator = operator.map(|id| id.to_string()).unwrap_or_default();
+    // Più invii pianificati possono usare la stessa transazione. La portata precedente
+    // non deve restringere la lettura delle assegnazioni del nuovo account.
     laravel::db::query!(
-        "select set_config('app.account_id', {account}, true), set_config('app.operator_id', {operator}, true)"
+        "select set_config('app.account_id', {account}, true), set_config('app.operator_id', {operator}, true),
+                set_config('app.reach','',true)"
     )
     .select()
     .await?;

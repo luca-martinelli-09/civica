@@ -13,7 +13,7 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { record } from '#lib/register-queue.js';
+	import { queue, StorageError } from '#lib/register-queue.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -56,12 +56,27 @@
 	// la fotografia di ciò che è registrato, per sapere se ci sono modifiche (`lib/dirty.ts`)
 	let saved = $state<string | null>(null);
 	$effect(() => {
-		chosen = o.state ?? d.states.find((s) => s.counts_as_held)?.code ?? d.states[0]?.code ?? '';
+		let draft;
+		try {
+			draft = queue(data.me).draft(o.id);
+		} catch {
+			error = m.offline_storage_error();
+		}
+		const attendance = new Map(draft?.attendances?.map((a) => [a.person_id, a.status]));
+		chosen =
+			draft?.state ??
+			o.state ??
+			d.states.find((s) => s.counts_as_held)?.code ??
+			d.states[0]?.code ??
+			'';
 		marks = Object.fromEntries(
-			d.roster.map((p) => [p.person_id, p.status ?? (p.notified ? excused : present) ?? ''])
+			d.roster.map((p) => [
+				p.person_id,
+				attendance.get(p.person_id) ?? p.status ?? (p.notified ? excused : present) ?? ''
+			])
 		);
-		content = { ...(d.content as Content) };
-		note = d.private_note ?? '';
+		content = { ...((draft?.content ?? d.content) as Content) };
+		note = draft?.private_note ?? d.private_note ?? '';
 		tick().then(() => (saved = snapshot([chosen, marks, content, note])));
 	});
 	const dirty = $derived(changed(saved, [chosen, marks, content, note]));
@@ -116,7 +131,7 @@
 		error = null;
 		try {
 			// senza rete la registrazione resta sul telefono e l'elenco lo dice
-			const outcome = await record(o.id, {
+			const outcome = await queue(data.me).record(o.id, {
 				state: chosen,
 				attendances: held
 					? // la nota della presenza (scritta dalla scheda dell'iscrizione) resta
@@ -149,7 +164,9 @@
 			error =
 				e instanceof ApiError
 					? [e.message, e.detail].filter(Boolean).join(' · ')
-					: m.error_internal();
+					: e instanceof StorageError
+						? m.offline_storage_error()
+						: m.error_internal();
 			busy = false;
 		}
 	}

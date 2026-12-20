@@ -21,7 +21,8 @@ impl SystemDns {
         Ok(Self(
             TokioResolver::builder_tokio()
                 .map_err(|e| e.to_string())?
-                .build(),
+                .build()
+                .map_err(|e| e.to_string())?,
         ))
     }
 }
@@ -32,9 +33,14 @@ impl TxtResolver for SystemDns {
         Box::pin(async move {
             match resolver.txt_lookup(name).await {
                 Ok(lookup) => Ok(lookup
+                    .answers()
                     .iter()
+                    .filter_map(|record| match &record.data {
+                        hickory_resolver::proto::rr::RData::TXT(txt) => Some(txt),
+                        _ => None,
+                    })
                     .map(|txt| {
-                        txt.txt_data()
+                        txt.txt_data
                             .iter()
                             .map(|part| String::from_utf8_lossy(part))
                             .collect()

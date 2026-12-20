@@ -116,6 +116,8 @@ pub struct SyncResult {
     pub duplicates: i64,
     /// Codici che non passano da questa lista (sconosciuti, annullati, di un altro spazio o giorno).
     pub rejected: i64,
+    /// Un esito per scansione, nello stesso ordine: recorded, duplicate, seen o rejected.
+    pub results: Vec<String>,
 }
 
 /// Carica i passaggi fatti senza rete. Il primo che arriva vale; una prenotazione già passata resta
@@ -129,6 +131,10 @@ pub async fn sync(tenant: Tenant, Valid(s): Valid<SyncInput>) -> laravel::Result
         return Err(invalid("dispositivo e fino a 5000 passaggi").into());
     }
     let a = open(&s.access_code, &tenant.default_locale, 24).await?;
+    if !a.allow_offline {
+        return Err(invalid("questo ingresso non lavora senza rete").into());
+    }
+    let now = laravel::now().timestamp();
     // una coda alla volta per lista: due invii della stessa coda non diventano un doppio
     models::CheckinList::query()
         .filter(models::CheckinList::id.eq(a.list))
@@ -139,12 +145,18 @@ pub async fn sync(tenant: Tenant, Valid(s): Valid<SyncInput>) -> laravel::Result
         recorded: 0,
         duplicates: 0,
         rejected: 0,
+        results: Vec::with_capacity(s.scans.len()),
     };
     for scan in &s.scans {
-        let found = find(a.list, &scan.code).await?;
+        let found = if scan.at >= a.valid_from && scan.at < a.valid_until && scan.at <= now {
+            find(a.list, &scan.code, Some(to_utc(scan.at))).await?
+        } else {
+            None
+        };
         let Some(f) = found
             .filter(|f| f.here && f.today && ["pending", "confirmed"].contains(&f.status.as_str()))
         else {
+            out.results.push("rejected".into());
             out.rejected += 1;
             continue;
         };
@@ -152,6 +164,7 @@ pub async fn sync(tenant: Tenant, Valid(s): Valid<SyncInput>) -> laravel::Result
             crate::actions::data::public_checkin::seen(a.list, f.booking, f.pass, device, scan.at)
                 .await?;
         if seen {
+            out.results.push("seen".into());
             continue;
         }
         let recorded = admit(
@@ -164,6 +177,7 @@ pub async fn sync(tenant: Tenant, Valid(s): Valid<SyncInput>) -> laravel::Result
         )
         .await?;
         if recorded > 0 {
+            out.results.push("recorded".into());
             out.recorded += 1;
         } else {
             create!(models::Checkin {
@@ -177,6 +191,7 @@ pub async fn sync(tenant: Tenant, Valid(s): Valid<SyncInput>) -> laravel::Result
                 conflict: "duplicate",
             })
             .await?;
+            out.results.push("duplicate".into());
             out.duplicates += 1;
         }
     }

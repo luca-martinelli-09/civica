@@ -537,6 +537,44 @@ async fn richieste_odata_con_collegamenti_e_permessi(app: laravel::Application) 
     )
     .await;
     assert_eq!(money.status, 403);
+    let model = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/export-templates",
+        Some(json!({
+            "name":"Solo contabilità","dataset":"query","columns":[],"format":"xlsx",
+            "filters":{"q":"installments?$select=amount"}
+        })),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = format!("/api/export-templates/{model}/runs");
+    assert_eq!(call(&ctx, &carla, "POST", &path, None).await.status, 403);
+    let run = ok(call(&ctx, &c, "POST", &path, None).await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    app::tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        app::actions::exports::build_run(run.parse().unwrap()).await
+    })
+    .await
+    .unwrap();
+    let file = format!("/api/export-runs/{run}/file");
+    assert_eq!(call(&ctx, &c, "GET", &file, None).await.status, 200);
+    assert_eq!(call(&ctx, &carla, "GET", &file, None).await.status, 404);
+    assert!(
+        !ok(call(&ctx, &carla, "GET", "/api/exports", None).await)["runs"]
+            .to_string()
+            .contains(&run)
+    );
+    let changed = call(&ctx,&c,"PUT",&format!("/api/export-templates/{model}"),Some(json!({
+        "name":"Modificato","dataset":"query","columns":[],"format":"xlsx","filters":{"q":"installments?$select=amount"}
+    }))).await;
+    assert!(changed.status.is_success(), "{}", changed.body);
+    assert_eq!(call(&ctx, &c, "GET", &file, None).await.status, 403);
     let ledger = call(
         &ctx,
         &carla,

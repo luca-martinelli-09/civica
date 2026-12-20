@@ -1823,3 +1823,11 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
 - **Header**: ogni email ha un `Message-ID` col dominio del mittente; quelle degli enti anche
   `X-Civica-Tenant` (slug), `X-Civica-Template` e `X-Civica-Email-Id`, la riga del registro
   (`/impostazioni/email-inviate/<id>`), che è pure la prima parte del `Message-ID`. Niente dati personali.
+
+## Revisione di sicurezza del 20/12/2026
+
+- Le due esportazioni di portabilità condividono il filtro delle colonne. Per i messaggi escono solo metadati. I file in coda hanno un richiedente e un'impronta di modello, query e portata RLS controllata anche al ritiro. Ogni pianificazione usa l'account che la salva. `tenancy::act_as` azzera la portata precedente prima di ricalcolarla. Le chiavi personali su `/v1` seguono i diritti correnti dell'account.
+- La migrazione `0139` aggiunge il vincolo alle esportazioni e la verifica delle chat private. Il portale invia un codice monouso. Le preferenze si ricontrollano alla consegna e l'audit dei canali conserva soltanto canale e abilitazione. Telegram è riservato ad avvisi e riepiloghi.
+- `tenant-backup` e `backup-all` pubblicano copie autenticate. `tenant-restore` controlla il contenuto prima delle scritture e tenta il recupero dei file se la transazione fallisce. In produzione la connessione `owner` è facoltativa per i processi ordinari. Per i volumi esistenti seguire [la guida di aggiornamento](production.md).
+- Il registro invia `recorded_by` per le presenze offline. L'ingresso verifica l'orario di ciascuna scansione e restituisce gli esiti in ordine. Gli insiemi OData espongono anche lo stato effettivo del consenso. Contratto e tipi Svelte sono rigenerati insieme.
+- Dettagli operativi e prove nel [resoconto della revisione](reports/security-fixes-2026-12-20.md).

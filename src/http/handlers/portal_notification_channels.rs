@@ -31,11 +31,32 @@ pub async fn update(
     Valid(input): Valid<NotificationChannelsInput>,
 ) -> laravel::Result<NoContent> {
     crate::actions::telegram::set_channels(
+        &current,
         current.person_id,
         input.email,
         input.telegram,
         input.telegram_id.as_deref(),
+        input.verification_code.as_deref(),
     )
     .await?;
+    Ok(NoContent)
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct TelegramChallenge {
+    pub telegram_id: String,
+}
+
+/// Invia alla chat privata il codice per confermare il collegamento entro dieci minuti.
+#[utoipa::path(post, path = "/portal/notification-channels/verification", tag = "portal", request_body = TelegramChallenge,
+    security(("session" = [])), responses((status = 204),(status=400,body=ErrorBody),(status=429,body=ErrorBody)))]
+pub async fn verify(
+    state: Inject<AppState>,
+    current: CurrentAccount,
+    Valid(input): Valid<TelegramChallenge>,
+) -> laravel::Result<NoContent> {
+    crate::actions::telegram::challenge(&state, &current, &input.telegram_id).await?;
     Ok(NoContent)
 }

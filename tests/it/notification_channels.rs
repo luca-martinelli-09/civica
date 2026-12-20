@@ -47,6 +47,18 @@ fn pair(channel: &str, status: &str) -> (String, String) {
 #[laravel::test]
 async fn telegram_e_email_per_persona(app: laravel::Application) {
     let ctx = setup(&app).await;
+    // L'errore del client può contenere l'indirizzo completo, incluso il token nel percorso.
+    let mut broken = app::AppState::clone(&laravel::resolve::<app::AppState>().await.unwrap());
+    broken.telegram_api_base = Some("http://[".into());
+    let fake = "123:test-token";
+    let err = app::actions::telegram::username(&broken, fake)
+        .await
+        .unwrap_err();
+    assert!(!format!("{err:?}").contains(fake));
+    let err = app::actions::telegram::send(&broken, fake, "123", "prova")
+        .await
+        .unwrap_err();
+    assert!(!format!("{err:?}").contains(fake));
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
         .await
         .session_cookie
@@ -61,10 +73,10 @@ async fn telegram_e_email_per_persona(app: laravel::Application) {
     )
     .await;
     let person: uuid::Uuid = created.body["id"].as_str().unwrap().parse().unwrap();
-    let path = format!("/api/persons/{person}/notification-channels");
+    let path = &format!("/api/persons/{person}/notification-channels");
 
     // di serie: email accesa, Telegram spento, il bot della piattaforma c'è
-    let shown = call(&ctx, &c, "GET", &path, None).await.body;
+    let shown = call(&ctx, &c, "GET", path, None).await.body;
     assert_eq!(
         shown,
         json!({"email": true, "telegram": false, "telegram_id": null, "telegram_bot": null, "telegram_available": true})
@@ -79,24 +91,68 @@ async fn telegram_e_email_per_persona(app: laravel::Application) {
         json!({"email": true, "telegram": true}),
         json!({"email": true, "telegram": true, "telegram_id": "@laura"}),
     ] {
-        let r = call(&ctx, &c, "PUT", &path, Some(body)).await;
+        let r = call(&ctx, &c, "PUT", path, Some(body)).await;
         assert_eq!(
             (r.status.as_u16(), &r.body["error"]["code"]),
             (400, &json!("notification.invalid"))
         );
     }
 
-    // Telegram acceso ed email spenta: l'avviso arriva solo su Telegram, dal bot della piattaforma
-    let r = call(
+    // La segreteria non può deviare le comunicazioni verso una chat non confermata.
+    let attempt = call(
         &ctx,
         &c,
         "PUT",
-        &path,
-        Some(json!({"email": false, "telegram": true, "telegram_id": " 123456789 "})),
+        path,
+        Some(json!({"email":false,"telegram":true,"telegram_id":"123456789"})),
     )
     .await;
-    assert_eq!(r.status.as_u16(), 204);
-    let shown = call(&ctx, &c, "GET", &path, None).await.body;
+    assert_eq!(attempt.status, 400);
+    let path = "/api/portal/notification-channels";
+    let person = tenancy::run(a, async || {
+        sql::query("select person_id from account where email='anna@example.org'")
+            .scalar_one::<uuid::Uuid>()
+            .await
+    })
+    .await
+    .unwrap();
+    let verify = "/api/portal/notification-channels/verification";
+    for chat in ["-123", "99"] {
+        assert_eq!(
+            call(&ctx, &c, "POST", verify, Some(json!({"telegram_id":chat})))
+                .await
+                .status,
+            400
+        );
+    }
+    let confirm = async || {
+        let r = call(
+            &ctx,
+            &c,
+            "POST",
+            verify,
+            Some(json!({"telegram_id":"123456789"})),
+        )
+        .await;
+        assert_eq!(r.status, 204, "{}", r.body);
+        let text = TELEGRAM_SENT.lock().unwrap().last().unwrap().1["text"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let code = text.split_whitespace().last().unwrap();
+        let input = |code: &str| {
+            Some(
+                json!({"email":false,"telegram":true,"telegram_id":"123456789","verification_code":code}),
+            )
+        };
+        assert_eq!(
+            call(&ctx, &c, "PUT", path, input("sbagliato")).await.status,
+            400
+        );
+        assert_eq!(call(&ctx, &c, "PUT", path, input(code)).await.status, 204);
+    };
+    confirm().await;
+    let shown = call(&ctx, &c, "GET", path, None).await.body;
     assert_eq!(
         (&shown["email"], &shown["telegram"], &shown["telegram_id"]),
         (&json!(false), &json!(true), &json!("123456789"))
@@ -122,6 +178,12 @@ async fn telegram_e_email_per_persona(app: laravel::Application) {
         vec![pair("email", "sent")]
     );
 
+    for template in ["account-password-changed", "account-email-change"] {
+        assert_eq!(
+            notify(a, person, template).await,
+            vec![pair("email", "sent")]
+        );
+    }
     // il bot dell'ente: token rifiutato da Telegram no, giusto sì e manda lui
     let r = call(
         &ctx,
@@ -141,6 +203,11 @@ async fn telegram_e_email_per_persona(app: laravel::Application) {
     )
     .await;
     assert_eq!(r.body, json!({"username": "bot_77", "platform_bot": true}));
+    assert_eq!(
+        call(&ctx, &c, "GET", path, None).await.body["telegram"],
+        false
+    );
+    confirm().await;
     TELEGRAM_SENT.lock().unwrap().clear();
     notify(a, person, "announcement").await;
     assert_eq!(TELEGRAM_SENT.lock().unwrap()[0].0, "77:buono");
@@ -156,31 +223,41 @@ async fn telegram_e_email_per_persona(app: laravel::Application) {
     .unwrap();
     assert_eq!(leaked, 0, "il token è cifrato, anche nel registro");
 
+    // La preferenza va ricontrollata anche dopo la messa in coda, con un indirizzo sospeso.
+    let blocked = format!("sospeso-{a}@example.org");
+    sqlx::query("insert into platform.email_suppression(email,kind,suppressed) values ($1,'permanent',true)")
+        .bind(&blocked).execute(&ctx.owner).await.unwrap();
+    TELEGRAM_SENT.lock().unwrap().clear();
+    tenancy::run(a,async || {
+        let message=||NewEmail{person_id:Some(person),recipient:&blocked,template:"announcement",
+            locale:"it",payload:json!({"tenant":"Ente","title":"Avviso","body":"Prova"}),source:None};
+        enqueue_logged(message()).await?;
+        sql::query("insert into notification_preference(person_id,category,enabled) values($1,'news',false)")
+            .bind(person).exec().await?;
+        enqueue_logged(message()).await?;
+        let n:i64=sql::query("select count(*) from message where person_id=$1 and channel='telegram' and status='queued'")
+            .bind(person).scalar_one().await?;
+        assert_eq!(n,1);
+        Ok::<_,laravel::Error>(())
+    }).await.unwrap();
+    send_queued(a).await;
+    assert!(TELEGRAM_SENT.lock().unwrap().is_empty());
     // tolto il bot dell'ente torna quello della piattaforma
     let r = call(&ctx, &c, "DELETE", "/api/telegram-bot", None).await;
     assert_eq!(r.status.as_u16(), 204);
-    let shown = call(&ctx, &c, "GET", &path, None).await.body;
+    let shown = call(&ctx, &c, "GET", path, None).await.body;
     assert_eq!(shown["telegram_bot"], Value::Null);
 
-    // nell'area riservata ciascuno sceglie i suoi
-    let mine = call(&ctx, &c, "GET", "/api/portal/notification-channels", None)
+    assert_eq!(shown["telegram"], false);
+    let exposed: i64 = tenancy::run(a, async || {
+        sql::query(
+            "select count(*) from audit_log where entity='notification_channel' and
+        (before::text like '%123456789%' or after::text like '%123456789%')",
+        )
+        .scalar_one()
         .await
-        .body;
-    assert_eq!(
-        (&mine["email"], &mine["telegram"]),
-        (&json!(true), &json!(false))
-    );
-    let r = call(
-        &ctx,
-        &c,
-        "PUT",
-        "/api/portal/notification-channels",
-        Some(json!({"email": true, "telegram": true, "telegram_id": "42"})),
-    )
-    .await;
-    assert_eq!(r.status.as_u16(), 204);
-    let mine = call(&ctx, &c, "GET", "/api/portal/notification-channels", None)
-        .await
-        .body;
-    assert_eq!(mine["telegram_id"], "42");
+    })
+    .await
+    .unwrap();
+    assert_eq!(exposed, 0);
 }

@@ -10,6 +10,10 @@ use crate::AppState;
 fn schedule(schedule: &mut Schedule) {
     // i lucchetti contro le sovrapposizioni stanno nella cache condivisa (tabella `cache_locks`)
     schedule.use_cache("database");
+    schedule_backup(schedule);
+    if std::env::var("BACKUP_ONLY").as_deref() == Ok("true") {
+        return;
+    }
     schedule
         .call(webhooks)
         .name("webhook-in-scadenza")
@@ -95,6 +99,9 @@ fn schedule(schedule: &mut Schedule) {
         .name("riepilogo-delle-iscrizioni")
         .hourly()
         .without_overlapping();
+}
+
+fn schedule_backup(schedule: &mut Schedule) {
     // il backup notturno di ogni ente (01:00 UTC) nella cartella `BACKUP_DIR`, da copiare fuori
     // sede; giorni da tenere `BACKUP_KEEP_DAYS` (se manca, quelli del comando). Senza cartella il
     // compito non c'è
@@ -105,7 +112,7 @@ fn schedule(schedule: &mut Schedule) {
         // vuoto vale non impostato; un valore non numerico ferma l'avvio, non il backup notturno
         let keep = std::env::var("BACKUP_KEEP_DAYS").unwrap_or_default();
         if !keep.trim().is_empty() {
-            if keep.trim().parse::<i64>().is_err() {
+            if keep.trim().parse::<u32>().is_err() {
                 panic!("BACKUP_KEEP_DAYS: `{keep}` non è un numero di giorni");
             }
             args.push(keep.trim().to_owned());

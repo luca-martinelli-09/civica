@@ -469,6 +469,13 @@ pub async fn fake_telegram() -> String {
             }),
         )
         .route(
+            "/{bot}/getChat",
+            post(|axum::Json(body):axum::Json<Value>| async move {
+                let id = body["chat_id"].as_str().unwrap().parse::<i64>().unwrap();
+                axum::Json(json!({"ok":true,"result":{"id":id,"type":if id==99 {"group"} else {"private"}}}))
+            }),
+        )
+        .route(
             "/{bot}/sendMessage",
             post(
                 |Path(bot): Path<String>, axum::Json(body): axum::Json<Value>| async move {

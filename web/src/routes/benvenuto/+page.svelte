@@ -32,7 +32,7 @@
 	}
 
 	async function logout() {
-		await leaveDevice();
+		await leaveDevice(data.me);
 		await api('/auth/logout', { method: 'POST' });
 		await invalidateAll();
 	}

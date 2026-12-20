@@ -93,7 +93,7 @@ fn rows_where(filter: &str, id: Uuid) -> crate::sql::Query {
     crate::sql::query_built(&format!(
         "select {COLUMNS}
          from message m left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
-         where {filter} order by m.queued_at, m.id"
+         where m.channel = 'email' and {filter} order by m.queued_at, m.id"
     ))
     .bind(id)
 }

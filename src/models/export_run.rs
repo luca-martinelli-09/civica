@@ -32,6 +32,7 @@ pub struct ExportRun {
     #[default]
     pub created_at: Timestamp,
     pub created_by_account_id: Option<Uuid>,
+    pub authorization_hash: Option<Vec<u8>>,
 }
 
 pub struct ExportPolicy;

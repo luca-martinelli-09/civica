@@ -12,6 +12,16 @@
 	# Caddy passa l'Host originale e imposta X-Forwarded-For/-Proto/-Host: l'API risolve l'ente
 	# dall'Host, le pagine leggono protocollo e host dalle intestazioni (PROTOCOL_HEADER, HOST_HEADER).
 	handle /api/* {
+		@backup {
+			method POST
+			path_regexp ^/api/platform/tenants/[^/]+/export/*$
+		}
+		@purge {
+			method DELETE
+			path_regexp ^/api/platform/tenants/[^/]+/*$
+		}
+		reverse_proxy @backup admin-api:3110
+		reverse_proxy @purge admin-api:3110
 		reverse_proxy api:3110
 	}
 	handle {

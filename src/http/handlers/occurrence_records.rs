@@ -26,6 +26,9 @@ pub struct AttendanceInput {
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct RecordInput {
+    /// Autore di una registrazione offline. Impedisce di sincronizzarla con una sessione diversa.
+    #[serde(default)]
+    pub recorded_by: Option<Uuid>,
     /// Codice di uno stato del registro dell'offerta.
     pub state: String,
     #[serde(default)]
@@ -47,6 +50,9 @@ pub async fn update(
     Params(id): Params<Uuid>,
     Valid(r): Valid<RecordInput>,
 ) -> laravel::Result<NoContent> {
+    if r.recorded_by.is_some_and(|id| id != current.id) {
+        return Err(AppError::Forbidden("register.record").into());
+    }
     let mut o = Occurrence::query()
         .filter(Occurrence::id.eq(id))
         .lock_for_update()

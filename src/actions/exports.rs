@@ -1,5 +1,5 @@
 //! Esportazioni salvate (analisi §20.2): il file di un modello (una richiesta OData), preparato in background o mandato ogni mese per email (l'elenco per
-//! l'assicurazione). Il file resta sul server: l'email porta un link con un token monouso
+//! l'assicurazione). Il file resta sul server: l'email porta un link con un token casuale
 //! nell'hash, che scade dopo 7 giorni.
 
 use crate::sql::Fetch as _;
@@ -119,53 +119,86 @@ pub async fn to_queries() -> Result<(usize, Vec<(String, String)>), AppError> {
     Ok((done, left))
 }
 
-/// Il modello lo genera l'autore: chi lo prepara in background o lo manda ogni mese agisce con i
-/// permessi e la portata di chi l'ha creato, ricontrollati a ogni file.
-async fn act_as_author(id: Uuid) -> Result<Uuid, AppError> {
-    // SQL: l'autore del modello, che non ha un modello Laravel
-    let author: Option<Uuid> =
-        crate::sql::query("select created_by_account_id from export_template where id = $1")
-            .bind(id)
-            .scalar_optional::<Option<Uuid>>()
-            .await?
-            .ok_or(AppError::NotFound)?;
-    let author = author.ok_or_else(|| invalid("modello senza autore"))?;
-    crate::tenancy::act_as(author, None).await?;
-    Ok(author)
+/// La stessa richiesta, portata e configurazione devono valere in coda, alla
+/// generazione e al ritiro. I file precedenti al vincolo vanno rigenerati.
+struct Template {
+    name: String,
+    format: String,
+    q: String,
+    authorization_hash: Vec<u8>,
 }
 
-/// Genera il file del modello per l'account (i permessi dell'elenco o degli insiemi della
-/// richiesta): nome, tipo, byte e righe.
-pub(crate) async fn build(
-    id: Uuid,
-    account: Uuid,
-) -> Result<(String, String, Vec<u8>, i32), AppError> {
-    // SQL: le colonne sono un array jsonb
-    let (name, code, columns, filters, format): (
+async fn template(id: Uuid, account: Uuid) -> Result<Template, AppError> {
+    let permission = crate::permissions::EXPORT_MANAGE;
+    let active = db::table("account")
+        .filter(col("id").eq(account) & col("status").eq("active"))
+        .exists()
+        .await?;
+    if !active || !crate::permissions::has(account, permission).await? {
+        return Err(AppError::Forbidden(permission));
+    }
+    // SQL: fotografia atomica del modello (esclusa la data dell'ultimo invio) e della portata RLS.
+    let (name, code, columns, filters, format, version, reach): (
         String,
         String,
         crate::sql::Jsonb<Vec<String>>,
         Value,
         String,
+        Value,
+        String,
     ) = crate::sql::query(
-        "select name, dataset, columns, filters, format from export_template where id = $1",
+        "select name, dataset, columns, filters, format,
+            to_jsonb(t) - 'last_sent_on', coalesce(current_setting('app.reach',true),'')
+            from export_template t where id=$1 for share",
     )
     .bind(id)
     .optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let today = crate::tenancy::today().await?;
-    let slug: String = name
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { '-' })
-        .collect();
     // un modello tornato da un archivio di prima delle richieste
     let q = if code == "query" {
         query_text(&filters)?.to_owned()
     } else {
         list_query(&code, &columns.0, &filters, account).await?
     };
+    let authorization_hash = token_hash(&json!([account, version, reach, q]).to_string());
+    Ok(Template {
+        name,
+        format,
+        q,
+        authorization_hash,
+    })
+}
+
+pub(crate) async fn authorization(id: Uuid, account: Uuid) -> Result<Vec<u8>, AppError> {
+    let t = template(id, account).await?;
+    crate::actions::odata::check(&t.q, account).await?;
+    Ok(t.authorization_hash)
+}
+
+async fn authorize_run(run: &Run) -> Result<Uuid, AppError> {
+    let account = run.created_by_account_id.ok_or(AppError::NotFound)?;
+    crate::tenancy::act_as(account, None).await?;
+    let current = authorization(run.export_template_id, account).await?;
+    if run.authorization_hash.as_ref() != Some(&current) {
+        return Err(AppError::Forbidden(crate::permissions::EXPORT_MANAGE));
+    }
+    Ok(account)
+}
+
+pub(crate) async fn build(
+    id: Uuid,
+    account: Uuid,
+) -> Result<(String, String, Vec<u8>, i32), AppError> {
+    let Template {
+        name, format, q, ..
+    } = template(id, account).await?;
+    let today = crate::tenancy::today().await?;
+    let slug: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect();
     let t = crate::actions::odata::run_all(&q, account).await?.table;
     let rows = t.rows.len() as i32;
     let file_name = format!("{slug}-{today}.{format}");
@@ -197,7 +230,7 @@ pub async fn build_run(run: Uuid) -> laravel::Result<()> {
     };
     let tenant = queued.tenant_id;
     let built = match async {
-        let author = act_as_author(queued.export_template_id).await?;
+        let author = authorize_run(&queued).await?;
         build(queued.export_template_id, author).await
     }
     .await
@@ -238,6 +271,7 @@ pub(crate) async fn done_file(
         .first()
         .await?
         .ok_or(AppError::NotFound)?;
+    authorize_run(&run).await?;
     let data = crate::files::get(
         tenant,
         "esportazioni",
@@ -264,22 +298,31 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
             // SQL: i destinatari sono un array jsonb; `for update skip locked`
-            let due: Vec<(Uuid, String, crate::sql::Jsonb<Vec<String>>, String)> = crate::sql::query(
-                "select id, name, recipients, origin from export_template
+            type Scheduled = (Uuid, String, crate::sql::Jsonb<Vec<String>>, String, Option<Uuid>);
+            let due: Vec<Scheduled> = crate::sql::query(
+                "select id, name, recipients, origin, created_by_account_id from export_template
                  where schedule_day = $1 and (last_sent_on is null or last_sent_on < $2)
                  for update skip locked",
             )
             .bind(today.day() as i16)
             .bind(today).all()
             .await?;
-            for (id, name, recipients, origin) in due {
-                let author = act_as_author(id).await?;
+            for (id, name, recipients, origin, author) in due {
+                let Some(author) = author else { continue };
+                crate::tenancy::act_as(author,None).await?;
+                let authorization_hash = match authorization(id,author).await {
+                    Ok(hash) => hash,
+                    Err(AppError::Forbidden(_)) => continue,
+                    Err(e) => return Err(e),
+                };
                 let (file_name, kind, data, rows) = build(id, author).await?;
                 let path = crate::files::put(tenant, "esportazioni", &data).await?;
                 let token = new_token();
                 create!(Run {
                     export_template_id: id,
                     trigger: "schedule",
+                    created_by_account_id: author,
+                    authorization_hash,
                     status: "done",
                     rows,
                     file_name,

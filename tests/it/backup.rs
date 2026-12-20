@@ -21,7 +21,12 @@ fn without_column(bytes: &[u8], file: &str, column: &str) -> Vec<u8> {
         let name = f.name().unwrap().to_string();
         let mut bytes = Vec::new();
         f.read_to_end(&mut bytes).unwrap();
-        if name == file {
+        if name == file && column == "__missing" {
+            continue;
+        }
+        if name == file && column == "__empty" {
+            bytes.clear();
+        } else if name == file {
             let text = String::from_utf8(bytes).unwrap();
             bytes = text
                 .lines()
@@ -38,6 +43,34 @@ fn without_column(bytes: &[u8], file: &str, column: &str) -> Vec<u8> {
             .unwrap();
         out.write_all(&bytes).unwrap();
     }
+    out.finish().unwrap().into_inner()
+}
+
+/// Il file aggiunto è figlio di un percorso che è già un file. Il primo salvataggio
+/// riesce, il secondo fallisce e deve essere annullata anche la prima scrittura.
+fn conflicting_files(bytes: &[u8], path: &str) -> Vec<u8> {
+    let mut old = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for i in 0..old.len() {
+        let mut f = old.by_index(i).unwrap();
+        let name = f.name().unwrap().to_string();
+        out.start_file(name.as_str(), options).unwrap();
+        if name == "manifest.json" {
+            let mut manifest: Value = serde_json::from_reader(f).unwrap();
+            manifest["file_paths"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(format!("{path}/figlio")));
+            manifest["files"] = json!(manifest["files"].as_u64().unwrap() + 1);
+            serde_json::to_writer(&mut out, &manifest).unwrap();
+        } else {
+            std::io::copy(&mut f, &mut out).unwrap();
+        }
+    }
+    out.start_file(format!("files/{path}/figlio"), options)
+        .unwrap();
+    out.write_all(b"prova").unwrap();
     out.finish().unwrap().into_inner()
 }
 
@@ -123,6 +156,23 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
     assert_ne!(fingerprint(tenant).await.unwrap(), before);
 
     let started = std::time::Instant::now();
+    let after = fingerprint(tenant).await.unwrap();
+    for change in ["__missing", "__empty", "tenant_id"] {
+        assert!(
+            restore(&without_column(&bytes, "public.person.jsonl", change))
+                .await
+                .is_err()
+        );
+        assert_eq!(fingerprint(tenant).await.unwrap(), after);
+    }
+    assert!(restore(&conflicting_files(&bytes, &file)).await.is_err());
+    assert_eq!(fingerprint(tenant).await.unwrap(), after);
+    assert!(
+        laravel::storage::get(&file)
+            .await
+            .unwrap_err()
+            .is::<laravel::storage::NotFound>()
+    );
     let restored = restore(&bytes).await.unwrap();
     let restored_in = started.elapsed();
     eprintln!(

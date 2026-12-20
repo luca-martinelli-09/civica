@@ -102,7 +102,7 @@ pub async fn update(
     let t = as_query(t, &current).await?;
     let (recipients, columns) = check(&t, &current).await?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
-    let done = data::update(id, &t, &columns, &recipients, origin).await?;
+    let done = data::update(id, &t, &columns, &recipients, origin, current.id).await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
     }

@@ -56,13 +56,39 @@ fn tax_deductions() -> String {
 /// lo stato (`revoked` se c'era un consenso prima, altrimenti `denied`).
 fn consents() -> String {
     "select x.person_id || ':' || x.legal_entity_id || ':' || x.kind as id, x.*,
-            case when x.granted then 'granted' when x.ever_granted then 'revoked' else 'denied' end as status
+            case when x.granted then 'granted' when x.ever_granted then 'revoked' else 'denied' end as status,
+            case
+              when rule.id is null then 'missing'
+              when not x.granted then case when x.ever_granted then 'revoked' else 'denied' end
+              when p.birth_date is null or extract(year from age((now() at time zone 'Europe/Rome')::date, p.birth_date)) >= coalesce(rule.self_consent_age,18)
+                then case when x.given_by_person_id is null then 'granted' else 'to_confirm' end
+              when rule.guardian_signature_rule = 'both' and exists (
+                select 1 from guardianship g join person guardian on guardian.id = g.guardian_id
+                where g.ward_id=x.person_id and g.can_sign and g.valid_from <= (now() at time zone 'Europe/Rome')::date
+                  and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)
+                  and not exists (
+                    select 1 from consent yes join notice ny on ny.id=yes.notice_id
+                    where yes.person_id=x.person_id and ny.legal_entity_id=x.legal_entity_id and ny.kind=x.kind
+                    and yes.granted and yes.given_by_person_id=g.guardian_id and not exists (
+                      select 1 from consent no_act join notice nn on nn.id=no_act.notice_id
+                      where no_act.person_id=x.person_id and nn.legal_entity_id=x.legal_entity_id and nn.kind=x.kind
+                      and not no_act.granted and (no_act.given_on,no_act.recorded_at,no_act.id) > (yes.given_on,yes.recorded_at,yes.id)
+                    )
+                  )
+              ) then 'pending_signature'
+              else 'granted' end as effective_status
      from (select c.tenant_id, c.person_id, n.legal_entity_id, n.kind, n.version, n.locale, c.granted, c.given_on,
                   c.channel, c.given_by_person_id, c.declaration, c.document_id, c.note, c.recorded_at,
                   bool_or(c.granted) over w as ever_granted,
                   row_number() over (w order by c.given_on desc, c.recorded_at desc, c.id desc) as last
            from consent c join notice n on n.tenant_id = c.tenant_id and n.id = c.notice_id
            window w as (partition by c.person_id, n.legal_entity_id, n.kind)) x
+     join person p on p.id=x.person_id
+     left join lateral (
+        select n.id,n.self_consent_age,n.guardian_signature_rule from notice n
+        where n.legal_entity_id=x.legal_entity_id and n.kind=x.kind and n.published_at is not null and n.retired_at is null
+        order by (n.locale=coalesce(p.preferred_locale,'it')) desc, n.locale limit 1
+     ) rule on true
      where x.last = 1"
         .to_owned()
 }
@@ -211,7 +237,7 @@ pub(super) const ENTITIES: &[Entity] = &[
             },
             codes(
                 "status",
-                "Stato",
+                "Stato dell’ultimo atto",
                 "{t}.status",
                 &[
                     ("granted", "Dato"),
@@ -219,7 +245,12 @@ pub(super) const ENTITIES: &[Entity] = &[
                     ("denied", "Negato"),
                 ],
             ),
-            f("granted", "Consenso dato", Bool, "{t}.granted"),
+            f("granted", "Assenso nell’ultimo atto", Bool, "{t}.granted"),
+            codes("effectiveStatus", "Stato effettivo", "{t}.effective_status", &[
+                ("granted","Dato"),("revoked","Revocato"),("denied","Negato"),
+                ("missing","Mancante"),("pending_signature","In attesa di firma"),("to_confirm","Da confermare")
+            ]),
+            f("effectiveGranted", "Consenso effettivo", Bool, "({t}.effective_status = 'granted')"),
             f("version", "Versione dell'informativa", Text, "{t}.version"),
             f("locale", "Lingua dell'informativa", Text, "{t}.locale"),
             f("givenOn", "Firmato il", Date, "{t}.given_on"),

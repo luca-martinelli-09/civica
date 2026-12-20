@@ -19,10 +19,11 @@ pub async fn store(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(ExportPolicy::manage, ()).await?;
-    // un modello che non c'è lo rifiuta la chiave esterna
+    let authorization_hash = crate::actions::exports::authorization(id, current.id).await?;
     let run = create!(Run {
         export_template_id: id,
         trigger: "manual",
+        authorization_hash,
         created_by_account_id: current.id,
     })
     .await

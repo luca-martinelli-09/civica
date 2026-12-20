@@ -46,8 +46,9 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
             continue;
         }
         // tabella e colonna vengono dal catalogo del database, non dalla richiesta
+        let cut = crate::actions::data::tenant_exports::excluded_columns(&table, &skip).await?;
         let rows =
-            crate::actions::data::person_data_exports::related(&table, &column, id, &skip).await?;
+            crate::actions::data::person_data_exports::related(&table, &column, id, &cut).await?;
         if !rows.is_empty() {
             related.insert(format!("{table}.{column}"), json!(rows));
         }

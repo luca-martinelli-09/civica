@@ -9313,6 +9313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/notification-channels/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Invia alla chat privata il codice per confermare il collegamento entro dieci minuti. */
+        post: operations["portal_notification_channels.verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/notification-preferences": {
         parameters: {
             query?: never;
@@ -18220,6 +18237,8 @@ export interface components {
             telegram: boolean;
             /** @description Obbligatorio con Telegram acceso: es. `123456789`. */
             telegram_id?: string | null;
+            /** @description Codice ricevuto in chat per attivare il collegamento. */
+            verification_code?: string | null;
         };
         NumberChange: {
             /** Format: int32 */
@@ -21024,6 +21043,11 @@ export interface components {
             /** @description Argomento, compiti, nota per la famiglia. */
             content?: unknown;
             private_note?: string | null;
+            /**
+             * Format: uuid
+             * @description Autore di una registrazione offline. Impedisce di sincronizzarla con una sessione diversa.
+             */
+            recorded_by?: string | null;
             /** @description Codice di uno stato del registro dell'offerta. */
             state: string;
         };
@@ -22242,6 +22266,8 @@ export interface components {
              * @description Codici che non passano da questa lista (sconosciuti, annullati, di un altro spazio o giorno).
              */
             rejected: number;
+            /** @description Un esito per scansione, nello stesso ordine: recorded, duplicate, seen o rejected. */
+            results: string[];
         };
         Tag: {
             color?: string | null;
@@ -22437,6 +22463,9 @@ export interface components {
             platform_bot: boolean;
             /** @description Il nome del bot dell'ente; assente = le notifiche partono da quello della piattaforma. */
             username?: string | null;
+        };
+        TelegramChallenge: {
+            telegram_id: string;
         };
         TemplateDetail: {
             /** @description Chi accede può modificare il codice (`template.code`), non solo i testi. */
@@ -45569,6 +45598,43 @@ export interface operations {
             };
             /** @description `notification.invalid` (con `detail`): id Telegram mancante o non valido */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_notification_channels.verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelegramChallenge"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -59,11 +59,12 @@ pub async fn update(
     columns: &[String],
     recipients: &[String],
     origin: String,
+    author: Uuid,
 ) -> laravel::Result<u64> {
     // SQL: colonne e destinatari sono array jsonb
     crate::sql::query(
         "update export_template set name = $2, dataset = $3, columns = $4, filters = $5, format = $6,
-                schedule_day = $7, recipients = $8, origin = $9
+                schedule_day = $7, recipients = $8, origin = $9, created_by_account_id = $10
          where id = $1",
     )
     .bind(id)
@@ -74,7 +75,7 @@ pub async fn update(
     .bind(&t.format)
     .bind(t.schedule_day)
     .bind(serde_json::json!(recipients))
-    .bind(origin)
+    .bind(origin).bind(author)
     .exec()
     .await
 }

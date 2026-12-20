@@ -2606,6 +2606,7 @@ async fn liste_d_ingresso_volontari_e_senza_rete(app: laravel::Application) {
             json!({"access_code": access, "device_id": device, "scans": scans}),
         )
     };
+    let now = chrono::Utc::now();
     let r = sync(
         "telefono-a",
         json!([{"code": anna, "at": now}, {"code": "NONESISTE123", "at": now}]),
@@ -2617,11 +2618,10 @@ async fn liste_d_ingresso_volontari_e_senza_rete(app: laravel::Application) {
         "{}",
         r.body
     );
-    let r = sync(
-        "telefono-b",
-        json!([{"code": anna, "at": now + chrono::Duration::seconds(30)}]),
-    )
-    .await;
+    assert_eq!(r.body["results"], json!(["recorded", "rejected"]));
+    let invalid = sync("telefono-a",json!([{"code":anna,"at":now-chrono::Duration::days(1)},{"code":anna,"at":now+chrono::Duration::hours(8)}])).await;
+    assert_eq!(invalid.body["results"], json!(["rejected", "rejected"]));
+    let r = sync("telefono-b", json!([{"code": anna, "at": now}])).await;
     assert_eq!(r.body["duplicates"], 1, "{}", r.body);
     let saved = ok(call(&ctx, &c, "GET", &lists, None).await);
     assert_eq!(

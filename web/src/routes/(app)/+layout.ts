@@ -6,10 +6,6 @@ import type { LayoutLoad } from './$types';
 export const load: LayoutLoad = async ({ fetch, url, parent }) => {
 	// sui domini senza back-office si apre la pagina d'arrivo
 	if (!(await parent()).site.backoffice) redirect(307, '/benvenuto');
-	// il vocabolario dell'ente (§15.2) parte insieme alla sessione, non dopo
-	const terms = api<Schemas['TermLabel'][]>('/terms', { fetch });
-	// senza sessione o con la 2FA da attivare la risposta non serve: niente errore non gestito
-	terms.catch(() => {});
 	let me: Me;
 	try {
 		me = await api<Me>('/me', { fetch });
@@ -24,5 +20,5 @@ export const load: LayoutLoad = async ({ fetch, url, parent }) => {
 		return { me, terms: [] as Schemas['TermLabel'][] };
 	}
 	// vocabolario dell'ente (§15.2), per le etichette di tutte le pagine
-	return { me, terms: await terms };
+	return { me, terms: await api<Schemas['TermLabel'][]>('/terms', { fetch }) };
 };

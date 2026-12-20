@@ -18,6 +18,20 @@
 :80 {
 	encode zstd gzip
 	handle /api/* {
+		@backup {
+			method POST
+			path_regexp ^/api/platform/tenants/[^/]+/export/*$
+		}
+		@purge {
+			method DELETE
+			path_regexp ^/api/platform/tenants/[^/]+/*$
+		}
+		reverse_proxy @backup admin-api:3110 {
+			import proxy
+		}
+		reverse_proxy @purge admin-api:3110 {
+			import proxy
+		}
 		reverse_proxy api:3110 {
 			import proxy
 		}

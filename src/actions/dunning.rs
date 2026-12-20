@@ -191,9 +191,15 @@ pub(crate) async fn already_sent(open: &[Open]) -> laravel::Result<Sent> {
 
 /// Manda promemoria e solleciti del giorno, ente per ente. Restituisce quanti avvisi sono partiti.
 pub async fn send_notices() -> Result<usize, AppError> {
+    send_notices_for(None).await
+}
+
+/// Lo scheduler considera tutti gli enti attivi, le prove solo il proprio.
+pub async fn send_notices_for(only: Option<Uuid>) -> Result<usize, AppError> {
     let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
         .select(["id", "name", "default_locale"])
         .filter(col("status").eq("active"))
+        .filter(only.map(|id| col("id").eq(id)))
         .get()
         .await?;
     let mut sent_count = 0;

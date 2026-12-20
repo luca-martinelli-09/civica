@@ -12,6 +12,7 @@ use crate::sql::Fetch as _;
 pub struct Access {
     pub id: Uuid,
     pub list: Uuid,
+    pub valid_from: Timestamp,
     pub valid_until: Timestamp,
     pub list_name: String,
     pub space_name: String,
@@ -52,7 +53,7 @@ pub async fn access(code: &str, locale: &str, grace_hours: i32) -> laravel::Resu
             "space as s",
             col("s.tenant_id").eq(col("l.tenant_id")) & col("s.id").eq(col("l.space_id")),
         )
-        .select(["a.id", "l.id as list", "a.valid_until", "l.name as list_name"])
+        .select(["a.id", "l.id as list", "a.valid_from", "a.valid_until", "l.name as list_name"])
         .add_select(["l.allow_offline"])
         .add_select([db::raw!(
             "coalesce(s.name_i18n ->> {locale}, s.name_i18n ->> 'it')"

@@ -28,11 +28,13 @@ pub async fn excluded_columns(table: &str, skip: &[String]) -> laravel::Result<V
     // SQL: catalogo del database, come sopra
     crate::sql::query(
         "select column_name::text from information_schema.columns
-         where table_schema = 'public' and table_name = $1 and column_name = any($2)
-           and data_type <> 'boolean'",
+         where table_schema = 'public' and table_name = $1 and column_name <> 'tenant_id'
+           and (($1 = 'message' and column_name <> all($3)) or
+                (data_type <> 'boolean' and (column_name = any($2) or column_name ~ '(_hash|_enc)$')))",
     )
     .bind(table)
     .bind(skip)
+    .bind(crate::actions::gdpr::MESSAGE_METADATA.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     .scalar_all()
     .await
 }

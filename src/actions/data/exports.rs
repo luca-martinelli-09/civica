@@ -63,7 +63,7 @@ pub async fn templates() -> laravel::Result<Vec<ExportTemplate>> {
 }
 
 /// Una pagina dello storico delle esportazioni, dalle più recenti, col numero di tutte.
-pub async fn runs(page: &PageQuery) -> laravel::Result<(Vec<ExportRun>, i64)> {
+pub async fn runs(page: &PageQuery, account: Uuid) -> laravel::Result<(Vec<ExportRun>, i64)> {
     // SQL: il nome del modello da un'altra tabella, date del contratto, conteggio a finestra
     let (runs, total) = page
     .fetch(
@@ -72,10 +72,11 @@ pub async fn runs(page: &PageQuery) -> laravel::Result<(Vec<ExportRun>, i64)> {
         "select r.id, r.export_template_id, t.name as template_name, r.trigger, r.status, r.rows, r.file_name,
                 r.error, r.created_at, count(*) over () as total
          from export_run r join export_template t on t.tenant_id = r.tenant_id and t.id = r.export_template_id
+         where r.created_by_account_id = $3 and r.authorization_hash is not null
          order by r.created_at desc, r.id limit $1 offset $2",
     )
     .bind(limit)
-    .bind(offset)
+    .bind(offset).bind(account)
         },
         |r: &CountedRun| r.total,
     )

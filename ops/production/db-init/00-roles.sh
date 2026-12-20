@@ -1,12 +1,18 @@
 #!/bin/sh
 # Primo avvio del database di produzione (immagine postgres, /docker-entrypoint-initdb.d): i due utenti
-# dell'applicazione con DB_PASSWORD di .env. Gira solo con la cartella dei dati vuota.
+# dell'applicazione con password distinte. Gira solo con la cartella dei dati vuota.
 #   DB_OWNER (civica_owner)  possiede le tabelle e fa le migrazioni (OWNER_DATABASE_URL)
 #   DB_USER  (civica)        l'utente dell'API, soggetto alla Row Level Security (DATABASE_URL)
 set -eu
+if [ "$DB_OWNER" = "$DB_USER" ] || [ "$DB_OWNER_PASSWORD" = "$POSTGRES_PASSWORD" ]; then
+    echo "Il proprietario deve avere nome e password distinti" >&2
+    exit 1
+fi
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-    -v pw="$POSTGRES_PASSWORD" -v db="$POSTGRES_DB" -v user="$DB_USER" -v owner="$DB_OWNER" <<'SQL'
-create role :"owner" login password :'pw';
+    -v db="$POSTGRES_DB" -v user="$DB_USER" -v owner="$DB_OWNER" <<'SQL'
+\getenv owner_pw DB_OWNER_PASSWORD
+\getenv pw POSTGRES_PASSWORD
+create role :"owner" login password :'owner_pw';
 create role :"user" login password :'pw';
 -- le migrazioni danno i permessi ad app_user: un utente con un altro nome li eredita da lui
 select :'user' <> 'app_user' as renamed \gset

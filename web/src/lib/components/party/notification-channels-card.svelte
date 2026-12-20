@@ -25,6 +25,29 @@
 	let error = $state<string | null>(null);
 	let saving = $state(false);
 
+	const personal = $derived(path === '/portal/notification-channels');
+	// svelte-ignore state_referenced_locally
+	let verified = $state(channels.telegram ? channels.telegram_id : null);
+	let sentTo = $state('');
+	let code = $state('');
+	const chat = $derived(form.telegram_id.trim());
+	const verify = $derived(form.telegram && chat !== verified);
+
+	async function challenge() {
+		saving = true;
+		error = null;
+		code = '';
+		const target = chat;
+		try {
+			await api(`${path}/verification`, { method: 'POST', body: { telegram_id: target } });
+			sentTo = target;
+		} catch (e) {
+			error = errorText(e);
+		} finally {
+			saving = false;
+		}
+	}
+
 	const botHint = $derived(
 		channels.telegram_bot
 			? m.nc_telegram_own_bot({ bot: `@${channels.telegram_bot}` })
@@ -43,9 +66,12 @@
 				body: {
 					email: form.email,
 					telegram: form.telegram,
-					telegram_id: form.telegram_id.trim() || null
+					telegram_id: form.telegram ? chat : null,
+					verification_code: verify ? code : null
 				} satisfies Schemas['NotificationChannelsInput']
 			});
+			verified = form.telegram ? chat : null;
+			sentTo = code = '';
 			toast(m.nc_saved());
 		} catch (e) {
 			error = errorText(e);
@@ -66,27 +92,58 @@
 			</span>
 		</label>
 		<label class="flex min-h-11 items-center gap-3 text-sm">
-			<Switch bind:checked={form.telegram} disabled={!channels.telegram_available} />
+			<Switch
+				bind:checked={form.telegram}
+				disabled={saving || !channels.telegram_available || (!personal && !verified)}
+			/>
 			<span>
 				<span class="block font-medium">{m.nc_telegram()}</span>
 				<span class="text-muted-foreground">{botHint}</span>
 			</span>
 		</label>
-		<Field.Field>
-			<Field.FieldLabel for="nc-telegram-id">{m.nc_telegram_id()}</Field.FieldLabel>
-			<Input
-				id="nc-telegram-id"
-				inputmode="numeric"
-				autocomplete="off"
-				placeholder="123456789"
-				required={form.telegram}
-				bind:value={form.telegram_id}
-			/>
-			<Field.FieldDescription>{m.nc_telegram_id_hint()}</Field.FieldDescription>
-		</Field.Field>
+		{#if personal && form.telegram}
+			<Field.Field>
+				<Field.FieldLabel for="nc-telegram-id">{m.nc_telegram_id()}</Field.FieldLabel>
+				<Input
+					id="nc-telegram-id"
+					disabled={saving}
+					inputmode="numeric"
+					autocomplete="off"
+					placeholder="123456789"
+					required={form.telegram}
+					bind:value={form.telegram_id}
+				/>
+				<Field.FieldDescription>{m.nc_telegram_id_hint()}</Field.FieldDescription>
+			</Field.Field>
+			{#if verify}
+				<Button type="button" variant="outline" disabled={!chat || saving} onclick={challenge}
+					>{m.nc_telegram_send()}</Button
+				>
+				{#if sentTo && sentTo === chat}
+					<Field.Field>
+						<Field.FieldLabel for="nc-code">{m.nc_telegram_code()}</Field.FieldLabel>
+						<Input
+							id="nc-code"
+							inputmode="numeric"
+							autocomplete="one-time-code"
+							pattern={'[0-9]{8}'}
+							required
+							bind:value={code}
+						/>
+					</Field.Field>
+				{/if}
+			{/if}
+		{:else if !personal}
+			<p class="text-sm text-muted-foreground">{m.nc_telegram_portal()}</p>
+		{/if}
 		{#if error}<ErrorAlert message={error} />{/if}
 		<div>
-			<Button type="submit" variant="outline" size="sm" disabled={saving}>{m.save()}</Button>
+			<Button
+				type="submit"
+				variant="outline"
+				size="sm"
+				disabled={saving || (verify && (chat !== sentTo || code.length !== 8))}>{m.save()}</Button
+			>
 		</div>
 	</form>
 </PageSection>
