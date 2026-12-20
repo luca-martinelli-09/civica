@@ -185,6 +185,21 @@ document-request-rejected-body =
 
     { $tenant }
 
+data-review-subject = Controlla i tuoi dati · { $tenant }
+data-review-body =
+    Ciao { $name },
+
+    la segreteria ti chiede di controllare { $own ->
+        [yes] i tuoi dati
+       *[other] i dati di { $person }
+    } nell'area riservata: { $reason }
+
+    Se è tutto giusto basta confermare; se qualcosa non va, correggilo prima di confermare.
+
+    { $link }
+
+    { $tenant }
+
 payment-how-bank = Con bonifico: IBAN { $iban }, intestato a { $holder }, causale «{ $reference }».
 
 enrollment-summary-subject = Iscrizione a { $offer } · { $tenant }
@@ -350,6 +365,8 @@ notice-document-request-ready-name = Attestato pronto
 notice-document-request-ready-description = A chi l'ha chiesto: l'attestato è pronto nell'area riservata.
 notice-document-request-rejected-name = Attestato non rilasciato
 notice-document-request-rejected-description = A chi l'ha chiesto: l'attestato non si può rilasciare, con il motivo.
+notice-data-review-name = Revisione dei dati
+notice-data-review-description = A chi accede al portale (o al tutore), quando la segreteria chiede di rivedere i dati e sceglie di avvisare: il motivo e il link.
 notice-announcement-name = Avviso
 notice-announcement-description = A chi fa parte del pubblico scelto (tutti, una sezione, un'attività, un gruppo) e ai tutori dei minori: un avviso scritto dalla segreteria.
 notice-enrollments-digest-name = Riepilogo delle iscrizioni
@@ -397,6 +414,7 @@ email-arg-code = il codice della prenotazione
 email-arg-status = lo stato: held (da pagare), pending, waitlist, rejected, cancelled o confermata
 email-arg-org = l'ente: org.name, org.address, org.tax_code, org.primary_color, org.secondary_color
 email-arg-subject = l'oggetto dell'email, già composto
+email-arg-own = yes se i dati sono di chi riceve l'email, altrimenti no
 
 # Invio di un documento (fattura, nota di credito, preventivo): oggetto e testo li scrive chi invia
 document-email-subject = { $subject }

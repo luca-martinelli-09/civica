@@ -377,3 +377,128 @@ async fn revisione_di_consensi_e_dati(app: laravel::Application) {
     let r = send(&ctx.app, "GET", &ctx.b, &reviews(&mom), Some(&b), None).await;
     assert_eq!(r.status, 404);
 }
+
+/// Gli avvisi partiti per una richiesta di revisione: destinatario e payload.
+async fn sent(ctx: &crate::common::Ctx) -> Vec<(String, Value)> {
+    let tenant = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(tenant, async || {
+        app::sql::Fetch::all(app::sql::query(
+            "select recipient, payload from message
+              where template = 'data-review' and status = 'queued' order by queued_at, id",
+        ))
+        .await
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test]
+async fn avviso_facoltativo_della_richiesta(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let mom = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(
+            json!({"first_name": "Marta", "last_name": "Bassi", "birth_date": "1984-05-05",
+            "email": "marta.bassi@example.org"}),
+        ),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let kid = person(&ctx, &c, "Teo", "2016-01-01").await;
+    let stranger = person(&ctx, &c, "Ugo", "1990-01-01").await;
+    let body = json!({"guardian_id": mom, "ward_id": kid, "kind": "parent", "can_view": true,
+        "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true});
+    ok(call(&ctx, &c, "POST", "/api/guardianships", Some(body)).await);
+    account_for(&ctx, &c, &mom, "marta.bassi@example.org").await;
+    let reviews = |p: &str| format!("/api/persons/{p}/data-reviews");
+
+    // di serie nessun avviso
+    let r = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &reviews(&mom),
+        Some(json!({"reason": "Indirizzo"})),
+    )
+    .await);
+    assert_eq!(r["notified"], false);
+    assert!(sent(&ctx).await.is_empty());
+    let one = format!("{}/{}", reviews(&mom), r["id"].as_str().unwrap());
+    assert_eq!(call(&ctx, &c, "DELETE", &one, None).await.status, 204);
+
+    // Teo non ha account: l'avviso va alla mamma, col motivo e il link alla revisione
+    let body = Some(json!({"reason": "Taglia della divisa", "notify": true}));
+    let r = ok(call(&ctx, &c, "POST", &reviews(&kid), body).await);
+    assert_eq!(r["notified"], true);
+    let mail = sent(&ctx).await;
+    assert_eq!(mail.len(), 1, "{mail:?}");
+    assert_eq!(mail[0].0, "marta.bassi@example.org");
+    assert_eq!(mail[0].1["own"], "no");
+    assert_eq!(mail[0].1["person"], "Teo Grest");
+    assert_eq!(mail[0].1["reason"], "Taglia della divisa");
+    assert!(
+        mail[0].1["link"]
+            .as_str()
+            .unwrap()
+            .ends_with("/portale/revisione"),
+        "{mail:?}"
+    );
+    // cambiare il motivo non avvisa di nuovo
+    let one = format!("{}/{}", reviews(&kid), r["id"].as_str().unwrap());
+    let fixed = Some(json!({"reason": "Taglia", "notify": true}));
+    assert_eq!(call(&ctx, &c, "PATCH", &one, fixed).await.status, 204);
+    assert_eq!(sent(&ctx).await.len(), 1);
+    // nessuno da avvisare: la richiesta c'è lo stesso
+    let body = Some(json!({"reason": "Indirizzo", "notify": true}));
+    let r = ok(call(&ctx, &c, "POST", &reviews(&stranger), body).await);
+    assert_eq!(r["notified"], false);
+    assert!(r["id"].is_string());
+
+    // in massa: l'avviso parte all'esecuzione, non all'anteprima
+    let bulk = async |reason: &str| {
+        let body = json!({"entity": "persons", "action": "request_review", "ids": [mom],
+            "values": {"reason": reason, "notify": true}});
+        let before = sent(&ctx).await.len();
+        let preview = ok(call(&ctx, &c, "POST", "/api/bulk-changes", Some(body)).await);
+        assert_eq!(sent(&ctx).await.len(), before, "{preview}");
+        let change = preview["id"].as_str().unwrap().to_owned();
+        let path = format!("/api/bulk-changes/{change}/run");
+        let run = ok(call(&ctx, &c, "POST", &path, None).await);
+        assert_eq!(run["changed"], 1, "{run}");
+        run["items"][0].clone()
+    };
+    let item = bulk("Nuova stagione").await;
+    assert_eq!(
+        (item["outcome"].as_str(), item["reason"].as_str()),
+        (Some("applied"), None)
+    );
+    let mail = sent(&ctx).await;
+    assert_eq!(mail.len(), 2, "{mail:?}");
+    assert_eq!(mail[1].1["own"], "yes");
+    assert_eq!(mail[1].1["reason"], "Nuova stagione");
+    // notify che non è un sì o un no
+    let body = json!({"entity": "persons", "action": "request_review", "ids": [mom],
+        "values": {"reason": "Altro", "notify": "sì"}});
+    let r = call(&ctx, &c, "POST", "/api/bulk-changes", Some(body)).await;
+    assert_eq!(code(&r), "bulk.values_invalid");
+
+    // la mamma spegne le email: la richiesta si apre, ma nessuno è avvisato
+    let channels = format!("/api/persons/{mom}/notification-channels");
+    let off = Some(json!({"email": false, "telegram": false}));
+    assert_eq!(call(&ctx, &c, "PUT", &channels, off).await.status, 204);
+    let item = bulk("Controlla il telefono").await;
+    assert_eq!(item["outcome"], "applied");
+    assert_eq!(item["reason"], "data_review.not_notified");
+    assert_eq!(sent(&ctx).await.len(), 2);
+    let list = ok(call(&ctx, &c, "GET", &reviews(&mom), None).await);
+    assert_eq!(list["items"][0]["reason"], "Controlla il telefono");
+}

@@ -8,6 +8,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { dateTime } from '#lib/format.js';
@@ -27,17 +28,31 @@
 	let dialog = $state(false);
 	let editing = $state<R | null>(null);
 	let reason = $state('');
+	// l'avviso è facoltativo e solo per una richiesta nuova; il messaggio finale dice se è partito
+	let notify = $state(false);
+	let done = $state<string | undefined>();
 	function ask(r: R | null) {
 		editing = r;
 		reason = r?.reason ?? '';
+		notify = false;
+		done = undefined;
 		dialog = true;
 	}
 	const path = $derived(`/persons/${person.id}/data-reviews`);
-	const save = () =>
-		api(editing ? `${path}/${editing.id}` : path, {
-			method: editing ? 'PATCH' : 'POST',
-			body: { reason } satisfies Schemas['DataReviewInput']
+	async function save() {
+		if (editing) {
+			await api(`${path}/${editing.id}`, {
+				method: 'PATCH',
+				body: { reason } satisfies Schemas['DataReviewInput']
+			});
+			return;
+		}
+		const created = await api<Schemas['DataReviewCreated']>(path, {
+			method: 'POST',
+			body: { reason, notify } satisfies Schemas['NewDataReviewInput']
 		});
+		if (notify) done = created.notified ? m.data_review_notified() : m.data_review_not_notified();
+	}
 </script>
 
 <PageSection title={m.data_review_title()}>
@@ -102,6 +117,7 @@
 	bind:open={dialog}
 	title={editing ? m.data_review_edit() : m.data_review_request()}
 	description={`${person.first_name} ${person.last_name}`}
+	doneMessage={done}
 	onsubmit={save}
 >
 	<Field.Field>
@@ -116,4 +132,15 @@
 		/>
 		<Field.FieldDescription>{m.data_review_reason_hint()}</Field.FieldDescription>
 	</Field.Field>
+	{#if !editing}
+		<Field.Field orientation="horizontal">
+			<Checkbox id="data-review-notify" bind:checked={notify} />
+			<Field.FieldContent>
+				<Field.FieldLabel for="data-review-notify" class="font-normal"
+					>{m.data_review_notify()}</Field.FieldLabel
+				>
+				<Field.FieldDescription>{m.data_review_notify_hint()}</Field.FieldDescription>
+			</Field.FieldContent>
+		</Field.Field>
+	{/if}
 </FormDialog>

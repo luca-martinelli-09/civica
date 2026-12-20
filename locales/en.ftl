@@ -185,6 +185,21 @@ document-request-rejected-body =
 
     { $tenant }
 
+data-review-subject = Check your details · { $tenant }
+data-review-body =
+    Hi { $name },
+
+    the office asks you to check { $own ->
+        [yes] your details
+       *[other] the details of { $person }
+    } in the members' area: { $reason }
+
+    If everything is correct, just confirm; if something is wrong, fix it before confirming.
+
+    { $link }
+
+    { $tenant }
+
 payment-how-bank = By bank transfer: IBAN { $iban }, account holder { $holder }, reference “{ $reference }”.
 
 enrollment-summary-subject = Enrolment in { $offer } · { $tenant }
@@ -350,6 +365,8 @@ notice-document-request-ready-name = Certificate ready
 notice-document-request-ready-description = To whoever asked for it: the certificate is ready in the members' area.
 notice-document-request-rejected-name = Certificate refused
 notice-document-request-rejected-description = To whoever asked for it: the certificate cannot be issued, with the reason.
+notice-data-review-name = Data review
+notice-data-review-description = To whoever uses the portal (or the guardian), when the office asks to review the details and chooses to notify: the reason and the link.
 notice-announcement-name = Notice
 notice-announcement-description = To the chosen audience (everyone, a section, an activity, a group) and the guardians of minors: a notice written by the office.
 notice-enrollments-digest-name = Enrollments digest
@@ -397,6 +414,7 @@ email-arg-code = the booking code
 email-arg-status = the status: held (to pay), pending, waitlist, rejected, cancelled or confirmed
 email-arg-org = the organization: org.name, org.address, org.tax_code, org.primary_color, org.secondary_color
 email-arg-subject = the email subject, already composed
+email-arg-own = yes if the details belong to the recipient, otherwise no
 
 # Invio di un documento (fattura, nota di credito, preventivo): oggetto e testo li scrive chi invia
 document-email-subject = { $subject }

@@ -261,11 +261,13 @@ pub async fn set_channels(
 
 /// Solo comunicazioni facoltative esplicitamente abilitate. Gli avvisi di sicurezza restano email.
 pub fn notification(template: &str, payload: &Value) -> bool {
-    matches!(template, "announcement" | "enrollments-digest")
-        && payload.as_object().is_some_and(|p| {
-            p.keys()
-                .all(|k| !k.starts_with(SECRET_PREFIX) || k == "secret_unsubscribe")
-        })
+    matches!(
+        template,
+        "announcement" | "enrollments-digest" | "data-review"
+    ) && payload.as_object().is_some_and(|p| {
+        p.keys()
+            .all(|k| !k.starts_with(SECRET_PREFIX) || k == "secret_unsubscribe")
+    })
 }
 
 /// Manda il testo alla chat; restituisce l'id del messaggio di Telegram.
