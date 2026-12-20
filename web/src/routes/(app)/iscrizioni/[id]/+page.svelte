@@ -5,7 +5,11 @@
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import Chip from '#lib/components/app/chip.svelte';
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -20,7 +24,7 @@
 		missingLabels
 	} from '#lib/components/enrollments/enrollments.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { date, dateTime } from '#lib/format.js';
+	import { date, dateTime, dayOf, today } from '#lib/format.js';
 	import { money } from '#lib/revenue.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { daysOf } from '#lib/weekdays.js';
@@ -62,10 +66,30 @@
 				? 'warning'
 				: 'muted';
 
+	// il giorno dell'iscrizione, da correggere se registrata dopo
+	let dateOpen = $state(false);
+	let enrolledOn = $state('');
+	const saveDate = () =>
+		api(`/enrollments/${e.id}/date`, {
+			method: 'PUT',
+			body: { enrolled_on: enrolledOn } satisfies Schemas['EnrollmentDate']
+		});
+
 	const primary = $derived(act?.primaryOf(target) ?? null);
 	const menu = $derived([
 		{ label: m.enrolled_open_person(), href: personHref },
 		{ label: m.enrolled_open_offer(), href: offerHref },
+		...(page.data.me?.permissions.includes('enrollment.write')
+			? [
+					{
+						label: m.enrolled_change_date(),
+						onselect: () => {
+							enrolledOn = dayOf(e.created_at);
+							dateOpen = true;
+						}
+					}
+				]
+			: []),
 		...(act?.actionsOf(target) ?? [])
 	]);
 	const canAssign = $derived(['active', 'trial'].includes(e.status));
@@ -348,3 +372,15 @@
 </div>
 
 <AssignmentDialog bind:enrollment={assigning} spaces={data.spaces} />
+
+<FormDialog
+	bind:open={dateOpen}
+	title={m.enrolled_change_date()}
+	description={m.enrolled_change_date_hint()}
+	onsubmit={saveDate}
+>
+	<Field.Field class="max-w-48">
+		<Field.FieldLabel for="enrolled-on">{m.enrollments_enrolled_on()}</Field.FieldLabel>
+		<DatePicker id="enrolled-on" max={today()} bind:value={enrolledOn} />
+	</Field.Field>
+</FormDialog>

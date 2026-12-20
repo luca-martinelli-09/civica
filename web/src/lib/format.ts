@@ -41,3 +41,6 @@ export const today = (days = 0) => {
 	d.setDate(d.getDate() + days);
 	return d.toLocaleDateString('sv');
 };
+
+/** Il giorno `YYYY-MM-DD` di un istante nel fuso del browser, lo stesso che mostra `date`. */
+export const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv');

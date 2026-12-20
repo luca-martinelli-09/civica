@@ -70,7 +70,8 @@
 						can_pay: next.link.can_pay,
 						receives_communications: next.link.receives_communications,
 						can_sign: next.link.can_sign,
-						restriction_note: next.link.restriction_note ?? null
+						restriction_note: next.link.restriction_note ?? null,
+						valid_from: next.link.valid_from
 					}
 				: defaultRights();
 	}

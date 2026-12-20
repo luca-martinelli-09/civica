@@ -8,6 +8,7 @@
 	import { resolve } from '$app/paths';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
+	import InstallmentDatesDialog from '#lib/components/accounting/installment-dates-dialog.svelte';
 	import ChargeAmountDialog, {
 		type AmountKind
 	} from '#lib/components/accounting/charge-amount-dialog.svelte';
@@ -463,6 +464,8 @@
 	let amountOf = $state<Row | null>(null);
 	let amountKind = $state<AmountKind>('modification');
 	let amountOpen = $state(false);
+	let datesOf = $state<Schemas['Charge'] | null>(null);
+	let datesOpen = $state(false);
 	const changeAmount = (r: Row, kind: AmountKind) => (
 		(amountOf = r),
 		(amountKind = kind),
@@ -587,6 +590,9 @@
 					<DropdownMenu.Separator />
 					<DropdownMenu.Item onSelect={() => changeAmount(r, 'modification')}>
 						{m.charge_amount_change()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onSelect={() => ((datesOf = r.charge), (datesOpen = true))}>
+						{m.charge_due_dates()}
 					</DropdownMenu.Item>
 					{#if r.amount > 0}
 						<DropdownMenu.Item onSelect={() => changeAmount(r, 'discount')}>
@@ -875,6 +881,8 @@
 />
 
 <ChargeCancelDialog bind:open={cancelOpen} charge={cancelling} />
+
+<InstallmentDatesDialog bind:open={datesOpen} charge={datesOf} />
 
 <DonationDialog bind:open={donateOpen} {person} />
 

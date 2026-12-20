@@ -56,7 +56,7 @@
 		return api<Schemas['Generated']>(`/enrollments/${enrollment.id}/assignments`, {
 			method: 'POST',
 			body: (free
-				? { staff_person_id: staffId }
+				? { staff_person_id: staffId, valid_from: form.day || null }
 				: {
 						staff_person_id: staffId,
 						space_id: form.space || null,
@@ -113,7 +113,13 @@
 			<PersonPicker id="assignment-staff" teacher label={m.schedules_staff()} bind:person={staff} />
 			<SwitchField id="assignment-free" label={m.assignment_free()} bind:checked={free} />
 		{/if}
-		{#if !free}
+		{#if free}
+			<!-- solo l'insegnante: vale dal giorno scelto, anche passato -->
+			<Field.Field class="max-w-48">
+				<Field.FieldLabel for="assignment-from">{m.assignment_from()}</Field.FieldLabel>
+				<DatePicker id="assignment-from" max={todayIso()} required bind:value={form.day} />
+			</Field.Field>
+		{:else}
 			<div class="grid gap-4 sm:grid-cols-3">
 				<Field.Field>
 					<Field.FieldLabel for="assignment-day">{m.assignment_first()}</Field.FieldLabel>

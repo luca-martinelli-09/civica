@@ -13,6 +13,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import CustomFieldsCard from '#lib/components/party/custom-fields-card.svelte';
+	import StatusChangeDialog from '#lib/components/party/status-change-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -142,14 +143,42 @@
 			} satisfies Schemas['ManualStatus']
 		}).then(refresh);
 
-	// correzione e eliminazione di un periodo
+	// correzione e eliminazione di un periodo, con l'iscrizione al corso che ne comprende la quota
 	let editing = $state<Schemas['PaidPeriod'] | null>(null);
-	let range = $state({ from: '', to: '' });
+	let range = $state({ from: '', to: '', enrollment: '' });
+	let enrollments = $state<Schemas['PersonEnrollment'][]>([]);
+	async function startEdit(p: Schemas['PaidPeriod']) {
+		range = { from: p.starts_on, to: p.ends_on, enrollment: p.enrollment_id ?? '' };
+		editing = p;
+		if (member.party_id && !member.organization_id)
+			enrollments = (
+				await api<Schemas['PersonEnrollment'][]>(`/persons/${member.party_id}/enrollments`)
+			).filter((e) => e.status !== 'withdrawn');
+	}
 	const savePeriod = () =>
 		api(`/memberships/${id}/periods/${editing!.id}`, {
 			method: 'PUT',
-			body: { starts_on: range.from, ends_on: range.to } satisfies Schemas['PeriodChange']
+			body: {
+				starts_on: range.from,
+				ends_on: range.to,
+				enrollment_id: range.enrollment || null
+			} satisfies Schemas['PeriodChange']
 		}).then(refresh);
+
+	// lo storico degli stati: una voce nuova o da correggere, o da togliere
+	let historyOpen = $state(false);
+	let historyEntry = $state<Schemas['HistoryItem'] | null>(null);
+	const editHistory = (h: Schemas['HistoryItem'] | null) => {
+		historyEntry = h;
+		historyOpen = true;
+	};
+	const removeHistory = (h: Schemas['HistoryItem']) =>
+		(confirmation = {
+			title: m.ms_history_delete(),
+			detail: m.ms_history_delete_detail(),
+			run: () =>
+				api(`/memberships/${id}/status-changes/${h.id}`, { method: 'DELETE' }).then(refresh)
+		});
 	let blocked = $state(false);
 	let confirmation = $state<Confirmation | null>(null);
 	const periodText = (p: Schemas['PaidPeriod']) =>
@@ -251,6 +280,7 @@
 		title: string;
 		detail?: string;
 		tone: 'start' | 'fee' | 'status' | 'end';
+		change?: Schemas['HistoryItem'];
 	};
 	const events = $derived.by<Event[]>(() => {
 		if (!detail) return [];
@@ -283,7 +313,8 @@
 				]
 					.filter(Boolean)
 					.join(' · '),
-				tone: 'status'
+				tone: 'status',
+				change: h
 			});
 		if (d.ended_on)
 			out.push({
@@ -375,13 +406,7 @@
 										}
 									])
 					]),
-			{
-				label: m.edit(),
-				onselect: () => {
-					editing = p;
-					range = { from: p.starts_on, to: p.ends_on };
-				}
-			},
+			{ label: m.edit(), onselect: () => startEdit(p) },
 			// l'eliminazione passa da removePeriod: un periodo pagato si toglie dai pagamenti
 			{ label: m.ms_delete(), onselect: () => removePeriod(p) }
 		]}
@@ -408,7 +433,7 @@
 				{m.members_add_period()}
 			</Button>
 		{/if}
-		{#if detail?.can_edit_number || canStatus}
+		{#if detail}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
@@ -438,6 +463,9 @@
 							{m.ms_change_status()}
 						</DropdownMenu.Item>
 					{/if}
+					<DropdownMenu.Item onSelect={() => editHistory(null)}>
+						{m.ms_history_add()}
+					</DropdownMenu.Item>
 					{#if detail?.can_edit_number && detail.periods.length === 0}
 						<DropdownMenu.Item
 							variant="destructive"
@@ -544,9 +572,23 @@
 								]}
 								aria-hidden="true"
 							></span>
-							<p class="text-xs text-muted-foreground tabular-nums">{date(e.on)}</p>
-							<p class="text-sm font-medium">{e.title}</p>
-							{#if e.detail}<p class="text-sm text-muted-foreground">{e.detail}</p>{/if}
+							<div class="flex items-start gap-2">
+								<div class="min-w-0 flex-1">
+									<p class="text-xs text-muted-foreground tabular-nums">{date(e.on)}</p>
+									<p class="text-sm font-medium">{e.title}</p>
+									{#if e.detail}<p class="text-sm text-muted-foreground">{e.detail}</p>{/if}
+								</div>
+								{#if e.change}
+									{@const h = e.change}
+									<RowMenu
+										name={e.title}
+										actions={[
+											{ label: m.edit(), onselect: () => editHistory(h) },
+											{ label: m.ms_delete(), onselect: () => removeHistory(h) }
+										]}
+									/>
+								{/if}
+							</div>
 						</li>
 					{/each}
 				</ol>
@@ -671,7 +713,32 @@
 			<DatePicker id="period-to-{id}" bind:value={range.to} />
 		</Field.Field>
 	</div>
+	{#if editing && enrollments.length > 0}
+		<Field.Field>
+			<Field.FieldLabel for="period-enrollment-{id}">{m.ms_fee_in_enrollment()}</Field.FieldLabel>
+			<Choice
+				id="period-enrollment-{id}"
+				items={[
+					{ value: '', label: m.ms_fee_no_enrollment() },
+					...enrollments.map((e) => ({
+						value: e.id,
+						label: `${e.offer_name} · ${date(e.created_at)}`
+					}))
+				]}
+				bind:value={range.enrollment}
+			/>
+			<Field.FieldDescription>{m.ms_fee_in_enrollment_hint()}</Field.FieldDescription>
+		</Field.Field>
+	{/if}
 </FormDialog>
+
+<StatusChangeDialog
+	bind:open={historyOpen}
+	membershipId={id}
+	entry={historyEntry}
+	{rules}
+	onsaved={refresh}
+/>
 
 <FormDialog
 	bind:open={blocked}
