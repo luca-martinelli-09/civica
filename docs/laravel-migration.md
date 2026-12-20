@@ -1831,3 +1831,10 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
 - `tenant-backup` e `backup-all` pubblicano copie autenticate. `tenant-restore` controlla il contenuto prima delle scritture e tenta il recupero dei file se la transazione fallisce. In produzione la connessione `owner` è facoltativa per i processi ordinari. Per i volumi esistenti seguire [la guida di aggiornamento](production.md).
 - Il registro invia `recorded_by` per le presenze offline. L'ingresso verifica l'orario di ciascuna scansione e restituisce gli esiti in ordine. Gli insiemi OData espongono anche lo stato effettivo del consenso. Contratto e tipi Svelte sono rigenerati insieme.
 - Dettagli operativi e prove nel [resoconto della revisione](reports/security-fixes-2026-12-20.md).
+
+## Date modificabili (20/12/2026)
+
+- Giorno d'iscrizione allo sportello e dopo, scadenze delle rate, inizio di tutele e maestri,
+  quota collegata all'iscrizione che la comprende, storico degli stati del socio correggibile
+  (audit anche su modifiche ed eliminazioni, migrazione `0141`). Dettagli nel
+  [resoconto](reports/work-2026-12-20-editable-dates.md).
