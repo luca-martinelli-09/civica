@@ -35,6 +35,7 @@ mod console_two_factor;
 mod constraints;
 mod contacts;
 mod custom_fields;
+mod data_review;
 mod document_requests;
 mod document_templates;
 mod documents;

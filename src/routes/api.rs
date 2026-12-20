@@ -26,8 +26,8 @@ use crate::http::handlers::{
     compensation_previews, compensations, conduct_acceptances, conduct_codes, conduct_pending,
     config_exports, config_imports, config_schema, consent_kinds, consistency_check_people,
     consistency_checks, contact_channels, contact_logs, contact_points, cost_centers,
-    custom_field_group_names, custom_field_groups, custom_fields, deceased, document_files,
-    document_request_decisions, document_requests, document_template_previews,
+    custom_field_group_names, custom_field_groups, custom_fields, data_reviews, deceased,
+    document_files, document_request_decisions, document_requests, document_template_previews,
     document_template_versions, document_templates, document_types, document_verifications,
     documents, domain_verifications, domains, donations, due_installments, dunning_policies,
     duplicates, email_bounces, email_change_confirmations, email_notice_customizations,
@@ -101,7 +101,7 @@ use crate::http::handlers::{
     portal_lessons, portal_loan_requests, portal_membership_applications, portal_notices,
     portal_offer_notices, portal_offers, portal_payment_options, portal_payments, portal_people,
     portal_person_documents, portal_person_photos, portal_primary_contact_points,
-    portal_profile_gaps, portal_profiles, portal_recoveries, portal_register,
+    portal_profile_gaps, portal_profiles, portal_recoveries, portal_register, portal_reviews,
     portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
     price_rule_catalog, price_rule_previews, price_rules, profile_applications, profiles,
     project_images, project_statuses, project_tasks, projects, public_access_recoveries,
@@ -735,6 +735,10 @@ fn routes_3() -> Api {
         ))
         .routes(routes!(portal_primary_contact_points::store))
         .routes(routes!(portal_consents::store))
+        .routes(routes!(portal_reviews::index))
+        .routes(routes!(portal_reviews::store))
+        .routes(routes!(data_reviews::index, data_reviews::store))
+        .routes(routes!(data_reviews::update, data_reviews::destroy))
         .routes(routes!(portal_notices::show))
         .routes(routes!(portal_fiscal_documents::show))
         .routes(routes!(portal_payments::store))

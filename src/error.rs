@@ -19,6 +19,15 @@ pub enum AppError {
         code: &'static str,
         fields: Vec<String>,
     },
+    /// La revisione dei dati dal portale, con i campi sbagliati (`review.…`, `consent.required`):
+    /// il campo è `consents.<notice_id>`.
+    #[error("revisione non valida: {code}")]
+    Review {
+        code: &'static str,
+        fields: Vec<String>,
+    },
+    #[error("motivo della richiesta di revisione obbligatorio, fino a 1000 caratteri")]
+    DataReviewReasonInvalid,
     #[error("flusso di registrazione non valido: {0}")]
     SignupFlowInvalid(String),
     #[error("troppi tentativi")]
@@ -772,6 +781,8 @@ impl AppError {
             Self::ConsentGuardianRequired => "consent.guardian_required",
             Self::ConsentDeclarationRequired => "consent.declaration_required",
             Self::ConsentNotRevocable => "consent.not_revocable",
+            Self::Review { code, .. } => code,
+            Self::DataReviewReasonInvalid => "data_review.reason_invalid",
             Self::ConsentFutureDate => "consent.future_date",
             Self::ConsentChannelInvalid => "consent.invalid_channel",
             Self::ConsentDocumentInvalid => "consent.invalid_document",
@@ -929,6 +940,8 @@ impl AppError {
             | Self::RepresentativeRequired
             | Self::OfferInvalid(_)
             | Self::FamilySignup { .. }
+            | Self::Review { .. }
+            | Self::DataReviewReasonInvalid
             | Self::SignupFlowInvalid(_)
             | Self::EnrollmentWindowClosed
             | Self::RequirementFailed(_)
@@ -1058,6 +1071,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("person.email_invalid", "email"),
     ("auth.password_too_short", "password"),
     ("auth.wrong_password", "current_password"),
+    ("data_review.reason_invalid", "reason"),
     ("auth.email_taken", "email"),
     ("auth.email_unchanged", "email"),
     ("auth.password_too_long", "password"),
@@ -1112,7 +1126,7 @@ impl IntoResponse for AppError {
 fn domain_body(e: &AppError) -> Response {
     let code = e.code().to_owned();
     let fields = match e {
-        AppError::FamilySignup { fields, .. } => {
+        AppError::FamilySignup { fields, .. } | AppError::Review { fields, .. } => {
             Some(fields.iter().map(|f| (f.clone(), code.clone())).collect())
         }
         _ => e

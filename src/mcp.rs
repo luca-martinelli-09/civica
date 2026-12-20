@@ -252,7 +252,8 @@ POST /bulk-changes/{change}/run entro 15 minuti, solo sugli id dell'anteprima; s
 POST /bulk-changes/{change}/reversal; GET /bulk-changes è la cronologia. Azioni: memberships \
 set_category (category), set_custom (i campi), set_status (code di uno stato manuale che non chiude \
 il rapporto, reason, ref); persons set_custom, set_archived (archived true o false), add_tag e \
-remove_tag (tag). Scritture diverse per riga: write_operations con una key per riga.
+remove_tag (tag), request_review (reason: la persona rivede i dati nel portale; salta chi non ha \
+accesso, data_review.unreachable). Scritture diverse per riga: write_operations con una key per riga.
 - Correggere uno stato: PUT /memberships/{membership}/status con code e reason \
 (senza code torna al calcolo automatico).
 - Importare soci o persone da un file: import_file carica il file e propone l'abbinamento delle \

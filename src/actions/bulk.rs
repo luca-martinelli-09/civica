@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use crate::actions::custom_fields;
 use crate::actions::persons::{clean_tag, clean_tags};
+use crate::actions::{custom_fields, data_reviews};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::permissions::{MEMBERSHIP_ADMIT, MEMBERSHIP_STATUS_SET, PERSON_WRITE};
@@ -29,6 +29,7 @@ enum Action {
     PersonArchive,
     PersonAddTag,
     PersonRemoveTag,
+    PersonRequestReview,
 }
 
 impl Action {
@@ -41,6 +42,7 @@ impl Action {
             ("persons", "set_archived") => Ok(Self::PersonArchive),
             ("persons", "add_tag") => Ok(Self::PersonAddTag),
             ("persons", "remove_tag") => Ok(Self::PersonRemoveTag),
+            ("persons", "request_review") => Ok(Self::PersonRequestReview),
             _ => Err(AppError::BulkChangeInvalid("bulk.action_unknown")),
         }
     }
@@ -52,7 +54,8 @@ impl Action {
             Self::PersonCustom
             | Self::PersonArchive
             | Self::PersonAddTag
-            | Self::PersonRemoveTag => PERSON_WRITE,
+            | Self::PersonRemoveTag
+            | Self::PersonRequestReview => PERSON_WRITE,
         }
     }
 }
@@ -76,7 +79,8 @@ pub struct Item {
     /// `pending`, `applied`, `skipped`, `undone`.
     pub outcome: String,
     /// Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,
-    /// `bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto).
+    /// `bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto),
+    /// `data_review.unreachable` (nessuno può vedere la persona nel portale).
     pub reason: Option<String>,
 }
 
@@ -190,6 +194,13 @@ async fn checked_values(
                 .and_then(Value::as_str)
                 .ok_or(AppError::PersonTagInvalid)?;
             Ok(json!(clean_tag(tag)?))
+        }
+        Action::PersonRequestReview => {
+            let reason = values
+                .get("reason")
+                .and_then(Value::as_str)
+                .ok_or(AppError::DataReviewReasonInvalid)?;
+            Ok(json!(data_reviews::clean_reason(reason)?))
         }
     }
 }
@@ -305,6 +316,15 @@ async fn snapshot(
              left join organization o on o.tenant_id = m.tenant_id and o.id = m.organization_id
              where m.id = any($1) and $3::text is not null"
         }
+        // il motivo della richiesta di revisione aperta, o null
+        Action::PersonRequestReview => {
+            "select p.id, concat_ws(' ', p.last_name, p.first_name) as label,
+                    coalesce((select to_jsonb(r.reason) from data_review_request r
+                              where r.person_id = p.id and r.completed_at is null), 'null'::jsonb) as value,
+                    p.deleted_at is null and p.merged_into_person_id is null and $2::boolean is not null
+                    and $3::text is not null as open
+             from person p where p.id = any($1)"
+        }
         Action::PersonCustom => {
             "select id, concat_ws(' ', last_name, first_name) as label, custom as value,
                     deleted_at is null and merged_into_person_id is null and $2::boolean is not null
@@ -411,6 +431,13 @@ async fn write(action: Action, id: Uuid, value: &Value, payload: &Value) -> Resu
             .exec()
             .await?;
         }
+        // con un motivo apre (o corregge) la richiesta; con null, l'annullo, la toglie
+        Action::PersonRequestReview => match value.as_str() {
+            Some(reason) => {
+                data_reviews::open(id, reason).await?;
+            }
+            None => data_reviews::drop_open(id).await?,
+        },
     }
     Ok(())
 }
@@ -434,6 +461,11 @@ pub async fn preview(
     let after = checked_values(current, action, values).await?;
     let ids = target_ids(current, entity, target).await?;
     let found = snapshot(action, &ids, &after).await?;
+    let unreachable = if action == Action::PersonRequestReview {
+        data_reviews::unreachable(&ids).await?
+    } else {
+        vec![]
+    };
     let checked = after;
     let items: Vec<Item> = ids
         .iter()
@@ -474,6 +506,7 @@ pub async fn preview(
                     skipped(item, "bulk.status_unavailable")
                 }
                 _ if !open => skipped(item, "not_found"),
+                _ if unreachable.contains(id) => skipped(item, "data_review.unreachable"),
                 _ if before == after => skipped(item, "bulk.unchanged"),
                 _ => item,
             })

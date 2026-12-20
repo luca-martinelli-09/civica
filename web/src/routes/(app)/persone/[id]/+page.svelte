@@ -48,6 +48,7 @@
 	import PrivacyCard from './privacy-card.svelte';
 	import ChannelsCard from '#lib/components/party/notification-channels-card.svelte';
 	import ConsentsCard from './consents-card.svelte';
+	import DataReviewCard from './data-review-card.svelte';
 	import GroupsCard from './groups-card.svelte';
 	import RelationsCard from './relations-card.svelte';
 	import RelationshipsCard from './relationships-card.svelte';
@@ -688,6 +689,7 @@
 					<AccessCard person={p} access={sec.access} />
 					<PrivacyCard person={p} />
 					<ChannelsCard path={`/persons/${p.id}/notification-channels`} channels={sec.channels} />
+					<DataReviewCard person={p} reviews={sec.reviews} />
 				</div>
 			{/if}
 		{:else if tab === 'storico'}

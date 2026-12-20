@@ -7821,6 +7821,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persons/{person}/data-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Le richieste di revisione dei dati della persona. Permesso `person.read`. */
+        get: operations["data_reviews.index"];
+        put?: never;
+        /** Chiede alla persona di rivedere i dati nel portale. Permesso `person.write`. */
+        post: operations["data_reviews.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persons/{person}/data-reviews/{review}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Elimina una richiesta aperta; quelle confermate restano come storico. Permesso `person.write`. */
+        delete: operations["data_reviews.destroy"];
+        options?: never;
+        head?: never;
+        /** Cambia il motivo di una richiesta aperta. Permesso `person.write`. */
+        patch: operations["data_reviews.update"];
+        trace?: never;
+    };
     "/persons/{person}/deceased": {
         parameters: {
             query?: never;
@@ -9796,6 +9832,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/people/{person}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Conferma la revisione di una persona della famiglia: registra una scelta per ogni consenso da
+         *     rivedere (canale `online`, con l'account) e chiude le richieste aperte della segreteria. I dati
+         *     si salvano prima con gli endpoint del profilo; si può confermare anche senza cambiarli.
+         */
+        post: operations["portal_reviews.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/profile-gaps": {
         parameters: {
             query?: never;
@@ -9805,6 +9862,26 @@ export interface paths {
         };
         /** Le persone della famiglia con dati da completare, chi accede per primo. Basta l'accesso. */
         get: operations["portal_profile_gaps.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le persone della famiglia con qualcosa da rivedere, chi accede per primo. Vuoto: niente da
+         *     fare. Basta l'accesso.
+         */
+        get: operations["portal_reviews.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13919,7 +13996,8 @@ export interface components {
              * @description Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il
              *     valore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con
              *     values.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),
-             *     `add_tag` e `remove_tag` (values.tag).
+             *     `add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere
+             *     i dati nel portale).
              */
             action: string;
             /** @description …o tutti i record dell'insieme, che vanno chiesti apposta. */
@@ -14935,6 +15013,35 @@ export interface components {
             hidden: string[];
             /** @description Valori dei campi leggibili, per chiave. */
             values: Record<string, never>;
+        };
+        DataReview: {
+            /**
+             * Format: date-time
+             * @description Assente finché è aperta.
+             */
+            completed_at?: string | null;
+            /** @description Chi l'ha confermata dal portale: la persona o un tutore. */
+            completed_by?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Chi l'ha chiesta (nome della persona dell'account), se c'è ancora. */
+            created_by?: string | null;
+            /** Format: uuid */
+            id: string;
+            reason: string;
+        };
+        DataReviewInput: {
+            /** @description Perché si chiede di rivedere i dati: lo legge chi accede al portale. Da 1 a 1000 caratteri. */
+            reason: string;
+        };
+        DataReviews: {
+            /** @description La più recente prima. */
+            items: components["schemas"]["DataReview"][];
+            /**
+             * @description Qualcuno può vederle nel portale: la persona ha un account, o ha un tutore con account che
+             *     può iscriverla (e quindi cambiarne i dati).
+             */
+            reachable: boolean;
         };
         DeadlinesWidget: {
             /** @description I tipi con documenti scaduti o in scadenza, di chi frequenta, è socio o collabora. */
@@ -16981,7 +17088,8 @@ export interface components {
             outcome: string;
             /**
              * @description Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,
-             *     `bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto).
+             *     `bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto),
+             *     `data_review.unreachable` (nessuno può vedere la persona nel portale).
              */
             reason?: string | null;
         };
@@ -20417,6 +20525,27 @@ export interface components {
             /** @description Chi accede e i minori che segue: per chi si chiede il riepilogo per il 730. */
             people: components["schemas"]["PortalPerson"][];
             requests: components["schemas"]["DocumentRequest"][];
+        };
+        PortalReview: {
+            /** @description I consensi da rivedere, che chi accede può dare. */
+            consents: components["schemas"]["PersonConsent"][];
+            /** @description Chi accede ne può cambiare i dati (sé stesso, o un figlio che può iscrivere). */
+            editable: boolean;
+            person: components["schemas"]["PortalPerson"];
+            /** @description Le richieste aperte della segreteria; solo se `editable`. */
+            requests: components["schemas"]["PortalReviewRequest"][];
+        };
+        PortalReviewInput: {
+            /** @description Una scelta per ogni consenso da rivedere; per i tipi obbligatori `granted` è vero. */
+            consents: components["schemas"]["PortalConsentInput"][];
+        };
+        PortalReviewRequest: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Il motivo scritto dalla segreteria. */
+            reason: string;
         };
         PortalSignatureInput: {
             /** @description Chi firma dichiara che l'altro tutore è d'accordo. */
@@ -39586,6 +39715,8 @@ export interface operations {
                 without_email?: boolean | null;
                 /** @description Senza telefono (`false`: con il telefono). */
                 without_phone?: boolean | null;
+                /** @description Con una richiesta di revisione dei dati non ancora confermata (`false`: senza). */
+                data_review_open?: boolean | null;
                 /**
                  * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
                  *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli
@@ -40210,6 +40341,8 @@ export interface operations {
                 without_email?: boolean | null;
                 /** @description Senza telefono (`false`: con il telefono). */
                 without_phone?: boolean | null;
+                /** @description Con una richiesta di revisione dei dati non ancora confermata (`false`: senza). */
+                data_review_open?: boolean | null;
                 /**
                  * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
                  *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli
@@ -41262,6 +41395,8 @@ export interface operations {
                 without_email?: boolean | null;
                 /** @description Senza telefono (`false`: con il telefono). */
                 without_phone?: boolean | null;
+                /** @description Con una richiesta di revisione dei dati non ancora confermata (`false`: senza). */
+                data_review_open?: boolean | null;
                 /**
                  * @description Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non
                  *     è socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli
@@ -42244,6 +42379,173 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "data_reviews.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataReviews"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "data_reviews.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataReviewInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `data_review.reason_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `data_review.open_exists`: ce n'è già una aperta */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "data_reviews.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+                review: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `data_review.closed`: già confermata */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "data_reviews.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+                review: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataReviewInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `data_review.reason_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `data_review.closed`: già confermata */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -46789,6 +47091,47 @@ export interface operations {
             };
         };
     };
+    "portal_reviews.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Confermata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `review.consent_missing` (manca la scelta), `review.consent_unexpected` (l'informativa non è da rivedere), `consent.required` (un tipo obbligatorio va accettato), `consent.declaration_required`; il campo è `consents.<notice_id>` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "portal_profile_gaps.index": {
         parameters: {
             query?: never;
@@ -46804,6 +47147,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileGaps"][];
+                };
+            };
+        };
+    };
+    "portal_reviews.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalReview"][];
                 };
             };
         };

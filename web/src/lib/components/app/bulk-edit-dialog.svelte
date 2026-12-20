@@ -5,17 +5,20 @@
 
 	/**
 	 * Una cosa da cambiare in massa: la categoria o lo stato manuale dei soci (con le loro scelte),
-	 * un campo aggiuntivo, l'archivio o un tag delle persone (con i tag già in uso).
+	 * un campo aggiuntivo, l'archivio o un tag delle persone (con i tag già in uso), la richiesta
+	 * alle persone di rivedere i dati nel portale.
 	 */
 	export type BulkTarget =
 		| { kind: 'category'; label: string; choices: Choices }
 		| { kind: 'status'; label: string; choices: Choices }
 		| { kind: 'custom'; label: string; field: CustomField }
 		| { kind: 'archive'; label: string }
-		| { kind: 'tag'; label: string; known: string[] };
+		| { kind: 'tag'; label: string; known: string[] }
+		| { kind: 'review'; label: string };
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -24,6 +27,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { customValue, type CustomList } from '#lib/custom-fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -64,10 +68,13 @@
 	let doneOpen = $state(false);
 	const target = $derived(targets[Number(pick)]);
 
+	// solo all'apertura: `reset` legge la scelta, che non deve riaprire il dialogo da capo
 	$effect(() => {
 		if (!open) return;
-		pick = '0';
-		reset();
+		untrack(() => {
+			pick = '0';
+			reset();
+		});
 	});
 
 	function reset() {
@@ -85,6 +92,7 @@
 		if (target.kind === 'status') return { code: category, reason: statusReason, ref: ref || null };
 		if (target.kind === 'archive') return { archived: mode === 'archive' };
 		if (target.kind === 'tag') return { tag };
+		if (target.kind === 'review') return { reason: statusReason };
 		const key = target.field.key;
 		const value = form[key];
 		// un valore vuoto non cancella: per togliere il valore serve «Svuota il campo»
@@ -103,7 +111,8 @@
 					status: 'set_status',
 					custom: 'set_custom',
 					archive: 'set_archived',
-					tag: mode === 'remove' ? 'remove_tag' : 'add_tag'
+					tag: mode === 'remove' ? 'remove_tag' : 'add_tag',
+					review: 'request_review'
 				}[target.kind],
 				ids,
 				values: values() as Schemas['BulkChangeInput']['values']
@@ -129,6 +138,7 @@
 		}
 		if (target.kind === 'archive') return v ? m.bulk_archived() : m.bulk_in_registry();
 		if (target.kind === 'tag') return (v as string[] | null)?.join(', ') || '—';
+		if (target.kind === 'review') return (v as string | null) ?? m.bulk_review_none();
 		const value = (v as Record<string, unknown> | null)?.[target.field.key];
 		return customValue(target.field, value, lists);
 	}
@@ -137,6 +147,7 @@
 		'bulk.changed': m.bulk_reason_changed,
 		'membership.ended': m.bulk_reason_ended,
 		'bulk.status_unavailable': m.bulk_reason_status_unavailable,
+		'data_review.unreachable': m.bulk_reason_review_unreachable,
 		not_found: m.bulk_reason_not_found
 	};
 	const reason = (code: string | null | undefined) => (code && reasons[code]?.()) ?? code ?? '';
@@ -213,6 +224,19 @@
 				<datalist id="bulk-tags">
 					{#each target.known as t (t)}<option value={t}></option>{/each}
 				</datalist>
+			</Field.Field>
+		{:else if target?.kind === 'review'}
+			<Field.Field>
+				<Field.FieldLabel for="bulk-review-reason">{m.data_review_reason()}</Field.FieldLabel>
+				<Textarea
+					id="bulk-review-reason"
+					name="reason"
+					required
+					maxlength={1000}
+					rows={4}
+					bind:value={statusReason}
+				/>
+				<Field.FieldDescription>{m.bulk_review_hint()}</Field.FieldDescription>
 			</Field.Field>
 		{:else if target?.kind === 'custom'}
 			{#if !clear}

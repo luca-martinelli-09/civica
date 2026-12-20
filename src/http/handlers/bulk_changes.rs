@@ -21,7 +21,8 @@ pub struct BulkChangeInput {
     /// Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il
     /// valore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con
     /// values.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),
-    /// `add_tag` e `remove_tag` (values.tag).
+    /// `add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere
+    /// i dati nel portale).
     pub action: String,
     /// Su quali record, uno solo fra `ids`, `filter` e `all`: gli id…
     #[serde(default)]

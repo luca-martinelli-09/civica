@@ -27090,6 +27090,18 @@
             }
           },
           {
+            "name": "data_review_open",
+            "in": "query",
+            "description": "Con una richiesta di revisione dei dati non ancora confermata (`false`: senza).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "empty",
             "in": "query",
             "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli\nultimi cinque solo sulle persone.",
@@ -28241,6 +28253,18 @@
             "name": "without_phone",
             "in": "query",
             "description": "Senza telefono (`false`: con il telefono).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "data_review_open",
+            "in": "query",
+            "description": "Con una richiesta di revisione dei dati non ancora confermata (`false`: senza).",
             "required": false,
             "schema": {
               "type": [
@@ -30049,6 +30073,18 @@
             }
           },
           {
+            "name": "data_review_open",
+            "in": "query",
+            "description": "Con una richiesta di revisione dei dati non ancora confermata (`false`: senza).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "empty",
             "in": "query",
             "description": "Filtri chiesti vuoti, coi nomi separati da virgola: `member_status`, `member_category` (chi non\nè socio non ne ha), `age` (senza data di nascita), `city`, `offer`, `group`, `tag`; gli\nultimi cinque solo sulle persone.",
@@ -31560,6 +31596,264 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/persons/{person}/data-reviews": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Le richieste di revisione dei dati della persona. Permesso `person.read`.",
+        "operationId": "data_reviews.index",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataReviews"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Chiede alla persona di rivedere i dati nel portale. Permesso `person.write`.",
+        "operationId": "data_reviews.store",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`data_review.reason_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_review.open_exists`: ce n'è già una aperta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/persons/{person}/data-reviews/{review}": {
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina una richiesta aperta; quelle confermate restano come storico. Permesso `person.write`.",
+        "operationId": "data_reviews.destroy",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "review",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_review.closed`: già confermata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Cambia il motivo di una richiesta aperta. Permesso `person.write`.",
+        "operationId": "data_reviews.update",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "review",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`data_review.reason_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_review.closed`: già confermata",
             "content": {
               "application/json": {
                 "schema": {
@@ -38288,6 +38582,66 @@
         ]
       }
     },
+    "/portal/people/{person}/review": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Conferma la revisione di una persona della famiglia: registra una scelta per ogni consenso da\nrivedere (canale `online`, con l'account) e chiude le richieste aperte della segreteria. I dati\nsi salvano prima con gli endpoint del profilo; si può confermare anche senza cambiarli.",
+        "operationId": "portal_reviews.store",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Confermata"
+          },
+          "400": {
+            "description": "`review.consent_missing` (manca la scelta), `review.consent_unexpected` (l'informativa non è da rivedere), `consent.required` (un tipo obbligatorio va accettato), `consent.declaration_required`; il campo è `consents.<notice_id>`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/profile-gaps": {
       "get": {
         "tags": [
@@ -38304,6 +38658,35 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ProfileGaps"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/review": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Le persone della famiglia con qualcosa da rivedere, chi accede per primo. Vuoto: niente da\nfare. Basta l'accesso.",
+        "operationId": "portal_reviews.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalReview"
                   }
                 }
               }
@@ -51824,7 +52207,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag)."
+            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere\ni dati nel portale)."
           },
           "all": {
             "type": "boolean",
@@ -54699,6 +55082,81 @@
           "values": {
             "type": "object",
             "description": "Valori dei campi leggibili, per chiave."
+          }
+        }
+      },
+      "DataReview": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "created_at"
+        ],
+        "properties": {
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Assente finché è aperta."
+          },
+          "completed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chi l'ha confermata dal portale: la persona o un tutore."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chi l'ha chiesta (nome della persona dell'account), se c'è ancora."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "DataReviewInput": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Perché si chiede di rivedere i dati: lo legge chi accede al portale. Da 1 a 1000 caratteri."
+          }
+        }
+      },
+      "DataReviews": {
+        "type": "object",
+        "required": [
+          "reachable",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataReview"
+            },
+            "description": "La più recente prima."
+          },
+          "reachable": {
+            "type": "boolean",
+            "description": "Qualcuno può vederle nel portale: la persona ha un account, o ha un tutore con account che\npuò iscriverla (e quindi cambiarne i dati)."
           }
         }
       },
@@ -60777,7 +61235,7 @@
               "string",
               "null"
             ],
-            "description": "Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,\n`bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto)."
+            "description": "Perché è saltato: `bulk.unchanged`, `bulk.changed`, `not_found`, `membership.ended`,\n`bulk.status_unavailable` (lo stato non è fra quelli manuali del socio, o chiude il rapporto),\n`data_review.unreachable` (nessuno può vedere la persona nel portale)."
           }
         }
       },
@@ -71023,6 +71481,75 @@
             "items": {
               "$ref": "#/components/schemas/DocumentRequest"
             }
+          }
+        }
+      },
+      "PortalReview": {
+        "type": "object",
+        "required": [
+          "person",
+          "editable",
+          "requests",
+          "consents"
+        ],
+        "properties": {
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonConsent"
+            },
+            "description": "I consensi da rivedere, che chi accede può dare."
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Chi accede ne può cambiare i dati (sé stesso, o un figlio che può iscrivere)."
+          },
+          "person": {
+            "$ref": "#/components/schemas/PortalPerson"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalReviewRequest"
+            },
+            "description": "Le richieste aperte della segreteria; solo se `editable`."
+          }
+        }
+      },
+      "PortalReviewInput": {
+        "type": "object",
+        "required": [
+          "consents"
+        ],
+        "properties": {
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalConsentInput"
+            },
+            "description": "Una scelta per ogni consenso da rivedere; per i tipi obbligatori `granted` è vero."
+          }
+        }
+      },
+      "PortalReviewRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Il motivo scritto dalla segreteria."
           }
         }
       },
