@@ -1,6 +1,6 @@
 //! Addebiti e rate (analisi M6). Quando un'iscrizione prende il posto nasce un addebito per ogni
 //! voce obbligatoria del listino (della categoria del partecipante) e per ogni supplemento delle
-//! scelte, diviso in rate dal piano della voce. Per costruzione la somma delle rate è uguale
+//! scelte, diviso in rate dal piano della voce (i supplementi da quello della prima voce che ne ha uno). Per costruzione la somma delle rate è uguale
 //! all'importo di listino più le rettifiche (all'inizio nessuna).
 
 use crate::sql::Fetch as _;
@@ -276,7 +276,9 @@ pub(crate) async fn ensure_for_enrollment(
             section_split: p.section_split,
         })
         .collect();
-    // supplementi delle scelte: corrispettivo, in un'unica rata
+    // supplementi delle scelte: corrispettivo, con il piano rate della prima voce che ne ha uno
+    // (il corso a 0 € dei corsi con il prezzo nelle scelte), se no in un'unica rata
+    let course_plan = prices.iter().find_map(|p| p.installment_plan_id);
     // SQL: join con l'etichetta nella lingua dal jsonb
     let supplements: Vec<(String, i64, Uuid)> = crate::sql::query(
         "select coalesce(c.label_i18n ->> $2, c.label_i18n ->> 'it'), c.price_cents, c.id
@@ -296,7 +298,7 @@ pub(crate) async fn ensure_for_enrollment(
                 revenue_category_id: None,
                 // shortcut: i supplementi prendono il corrispettivo; la natura per scelta arriva se serve
                 revenue_nature_code: Some("specific_consideration".into()),
-                installment_plan_id: None,
+                installment_plan_id: course_plan,
                 discountable: true,
                 choice_id: Some(choice),
                 section_split: None,
