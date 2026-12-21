@@ -5630,5 +5630,8 @@
 	"docs_bulk_email_hint": "Es werden {count} E-Mails gesendet, eine pro Dokument, an die gespeicherte Adresse mit dem vorgeschlagenen Text. Angebote und Entwürfe werden hier nicht gesendet.",
 	"payments_selected": "Ausgewählte Zahlungen: {count}",
 	"payments_bulk_receipts": "Quittungen ausstellen",
-	"payments_bulk_download": "Quittungen herunterladen"
+	"payments_bulk_download": "Quittungen herunterladen",
+	"enrolled_bulk_teacher": "Lehrkraft",
+	"enrolled_bulk_teacher_hint": "Die Anmeldungen gehen ab dem gewählten Tag an diese Lehrkraft, ohne Stundenplan: künftige nicht erfasste Stunden der bisherigen Lehrkraft werden entfernt.",
+	"error_enrollment_status": "Die Anmeldung ist nicht im richtigen Status für diesen Vorgang."
 }

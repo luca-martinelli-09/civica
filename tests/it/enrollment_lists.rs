@@ -229,6 +229,41 @@ async fn filtri_e_dettaglio_delle_iscrizioni(app: laravel::Application) {
         404
     );
     assert_eq!(get_b("/api/enrollments".to_owned()).await.body["total"], 0);
+
+    // in blocco da Iscritti: lo stesso insegnante a tutti, poi il ritiro; i ritirati non si approvano
+    let ids: Vec<Value> = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].clone())
+        .collect();
+    let batch = |body: Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move { call(ctx, &c, "POST", "/api/enrollments/batch", Some(body)).await }
+    };
+    let assigned = ok(batch(json!({"enrollment_ids": ids, "action": "assign",
+        "staff_person_id": mario, "valid_from": "2026-12-01"}))
+    .await);
+    assert_eq!(assigned["done"], json!(ids));
+    assert_eq!(
+        names(&ok(list(format!("teacher={mario}")).await)),
+        ["Ada", "Bruno"]
+    );
+    let no_reason = batch(json!({"enrollment_ids": ids, "action": "withdraw"})).await;
+    assert_eq!(no_reason.body["error"]["code"], "enrollment.bulk_invalid");
+    let gone = ok(batch(
+        json!({"enrollment_ids": ids, "action": "withdraw", "reason": "trasferiti"}),
+    )
+    .await);
+    assert_eq!(gone["done"], json!(ids));
+    let again = ok(batch(
+        json!({"enrollment_ids": [ids[0], uuid::Uuid::nil()], "action": "approve"}),
+    )
+    .await);
+    assert_eq!(
+        again["skipped"],
+        json!([{"id": ids[0], "reason": "enrollment.status"}, {"id": uuid::Uuid::nil(), "reason": "not_found"}])
+    );
 }
 
 #[laravel::test]

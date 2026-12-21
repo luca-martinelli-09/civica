@@ -2933,6 +2933,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enrollments/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approva, ritira o assegna a un insegnante iscrizioni di offerte diverse. Le iscrizioni non nello
+         *     stato giusto si saltano con `enrollment.status`. Permesso `enrollment.write` (approvare,
+         *     ritirare) o `assignment.write` (assegnare).
+         */
+        post: operations["enrollment_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enrollments/facets": {
         parameters: {
             query?: never;
@@ -15782,6 +15803,19 @@ export interface components {
             waitlisted_at?: string | null;
             /** @description Giorni della settimana delle lezioni (1 = lunedì). */
             weekdays: number[];
+        };
+        EnrollmentBatch: {
+            /** @description `approve`, `withdraw` (con `reason`) o `assign` (con `staff_person_id` e `valid_from`). */
+            action: string;
+            enrollment_ids: string[];
+            reason?: string;
+            /** Format: uuid */
+            staff_person_id?: string | null;
+            /**
+             * Format: date
+             * @description Da quando vale l'insegnante; assente = oggi.
+             */
+            valid_from?: string | null;
         };
         EnrollmentDate: {
             /**
@@ -30554,6 +30588,38 @@ export interface operations {
                 };
             };
             /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollment_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrollmentBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;

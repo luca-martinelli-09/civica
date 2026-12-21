@@ -125,6 +125,7 @@ pub mod enrollment_activity;
 pub mod enrollment_approvals;
 pub mod enrollment_assignments;
 pub mod enrollment_attendance;
+pub mod enrollment_batches;
 pub mod enrollment_choices;
 pub mod enrollment_dates;
 pub mod enrollment_facets;

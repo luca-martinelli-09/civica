@@ -5630,5 +5630,8 @@
 	"docs_bulk_email_hint": "{count} emails will be sent, one per document, to the address on file with the proposed text. Estimates and drafts are not sent from here.",
 	"payments_selected": "Payments selected: {count}",
 	"payments_bulk_receipts": "Issue the receipts",
-	"payments_bulk_download": "Download the receipts"
+	"payments_bulk_download": "Download the receipts",
+	"enrolled_bulk_teacher": "Teacher",
+	"enrolled_bulk_teacher_hint": "The enrollments move to this teacher from the chosen day, without a schedule: the previous teacher's future unrecorded lessons are removed.",
+	"error_enrollment_status": "The enrollment is not in the right state for this operation."
 }

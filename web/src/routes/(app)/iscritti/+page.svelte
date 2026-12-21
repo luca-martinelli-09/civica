@@ -10,6 +10,18 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import DatePicker from '#lib/components/app/date-picker.svelte';
+	import PersonPicker from '#lib/components/person/person-picker.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { SvelteMap } from 'svelte/reactivity';
+	import { batch } from '#lib/batch.js';
+	import { downloadCsv } from '#lib/csv.js';
+	import { reload } from '#lib/reload.js';
+	import { today } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
@@ -24,7 +36,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { date as day } from '#lib/format.js';
 	import { money } from '#lib/revenue.js';
-	import type { Schemas } from '#lib/api.js';
+	import { UserError, type Schemas } from '#lib/api.js';
 	import { enrollmentStatus } from '../offerte/status.js';
 	import type { PageProps } from './$types';
 
@@ -97,6 +109,67 @@
 	const personHref = (r: Row) => resolve('/(app)/persone/[id]', { id: r.person_id });
 	const offerHref = (r: Row) => resolve('/(app)/offerte/[id]', { id: r.offer_id });
 	const paymentsHref = (r: Row) => `${personHref(r)}?sezione=pagamenti`;
+
+	// in blocco: approva, ritira, insegnante, esporta (anche fra pagine diverse)
+	let selected = $state<string[]>([]);
+	let error = $state<string | null>(null);
+	const seen = new SvelteMap<string, Row>();
+	$effect(() => {
+		for (const r of list.items) seen.set(r.id, r);
+	});
+	const keep = async (ids: string[]) => {
+		selected = ids;
+		await reload();
+	};
+	const run = (body: Omit<Schemas['EnrollmentBatch'], 'enrollment_ids'>) =>
+		batch('/enrollments/batch', { ...body, enrollment_ids: selected }, keep).then(
+			() => (selected = [])
+		);
+	async function approveSelected() {
+		error = null;
+		try {
+			await run({ action: 'approve' });
+			await reload();
+		} catch (e) {
+			error = e instanceof Error ? e.message : m.error_internal();
+		}
+	}
+	let withdrawing = $state(false);
+	let reason = $state('');
+	let assigning = $state(false);
+	let teacher = $state<Schemas['PersonRow'] | null>(null);
+	let from = $state(today());
+	const assign = () =>
+		teacher
+			? run({ action: 'assign', staff_person_id: teacher.id, valid_from: from || null })
+			: Promise.reject(new UserError(m.field_required()));
+	function exportPicked() {
+		downloadCsv('iscritti.csv', [
+			[
+				m.person_last_name(),
+				m.person_first_name(),
+				m.enrolled_offer(),
+				m.enrolled_teacher(),
+				m.enrolled_status(),
+				m.pay_sum_open()
+			],
+			...selected.flatMap((id) => {
+				const r = seen.get(id);
+				return r
+					? [
+							[
+								r.last_name,
+								r.first_name,
+								r.offer_name,
+								r.teacher_name ?? '',
+								enrollmentStatus[r.status]?.() ?? r.status,
+								(r.due_cents / 100).toFixed(2).replace('.', ',')
+							]
+						]
+					: [];
+			})
+		]);
+	}
 
 	// ordine fatto dall'API (elenco a pagine): le colonne hanno solo il nome
 	const columns: Column<Row>[] = [
@@ -204,6 +277,8 @@
 
 <FilterBar {fields} search="cerca" searchLabel={m.enrolled_search()} />
 
+{#if error}<ErrorAlert message={error} />{/if}
+
 <DataTable
 	rows={list.items}
 	key={(r) => r.id}
@@ -221,6 +296,54 @@
 		description: m.enrolled_empty_description(),
 		action: toOffers
 	}}
+	bind:selected
 />
+
+<SelectionBar
+	count={selected.length}
+	label={m.enrollments_selected({ count: selected.length })}
+	onclear={() => (selected = [])}
+>
+	<Button size="sm" onclick={approveSelected}>{m.enrollments_approve()}</Button>
+	<Button
+		size="sm"
+		variant="outline"
+		onclick={() => ((teacher = null), (from = today()), (assigning = true))}
+		>{m.enrolled_bulk_teacher()}</Button
+	>
+	<Button size="sm" variant="outline" onclick={() => ((reason = ''), (withdrawing = true))}
+		>{m.enrollments_withdraw()}</Button
+	>
+	<Button size="sm" variant="outline" onclick={exportPicked}>{m.bulk_export()}</Button>
+</SelectionBar>
+
+<FormDialog
+	bind:open={withdrawing}
+	title={m.enrollments_withdraw()}
+	description={m.enrollments_selected({ count: selected.length })}
+	destructive
+	onsubmit={() => run({ action: 'withdraw', reason })}
+>
+	<Field.Field>
+		<Field.FieldLabel for="enrolled-reason">{m.enrollments_reason()}</Field.FieldLabel>
+		<Input id="enrolled-reason" required bind:value={reason} />
+	</Field.Field>
+</FormDialog>
+
+<FormDialog
+	bind:open={assigning}
+	title={m.enrolled_bulk_teacher()}
+	description={m.enrollments_selected({ count: selected.length })}
+	onsubmit={assign}
+>
+	<Field.FieldGroup>
+		<PersonPicker id="enrolled-teacher" label={m.enrolled_teacher()} bind:person={teacher} />
+		<Field.Field>
+			<Field.FieldLabel for="enrolled-from">{m.groups_from()}</Field.FieldLabel>
+			<DatePicker id="enrolled-from" bind:value={from} />
+			<Field.FieldDescription>{m.enrolled_bulk_teacher_hint()}</Field.FieldDescription>
+		</Field.Field>
+	</Field.FieldGroup>
+</FormDialog>
 
 <Pagination total={list.total} perPage={list.per_page} />

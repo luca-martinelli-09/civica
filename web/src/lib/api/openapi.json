@@ -11285,6 +11285,52 @@
         ]
       }
     },
+    "/enrollments/batch": {
+      "post": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Approva, ritira o assegna a un insegnante iscrizioni di offerte diverse. Le iscrizioni non nello\nstato giusto si saltano con `enrollment.status`. Permesso `enrollment.write` (approvare,\nritirare) o `assignment.write` (assegnare).",
+        "operationId": "enrollment_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/enrollments/facets": {
       "get": {
         "tags": [
@@ -57261,6 +57307,44 @@
               "format": "int32"
             },
             "description": "Giorni della settimana delle lezioni (1 = lunedì)."
+          }
+        }
+      },
+      "EnrollmentBatch": {
+        "type": "object",
+        "required": [
+          "enrollment_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`approve`, `withdraw` (con `reason`) o `assign` (con `staff_person_id` e `valid_from`)."
+          },
+          "enrollment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "staff_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Da quando vale l'insegnante; assente = oggi."
           }
         }
       },
