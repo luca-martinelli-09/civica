@@ -9023,6 +9023,52 @@
         ]
       }
     },
+    "/document-requests/decisions": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Approva o respinge in blocco richieste aperte; ognuno riceve la sua email. Le richieste già\ndecise si saltano con `not_found`. Permesso `person.write`.",
+        "operationId": "document_request_bulk_decisions.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentRequestBulkDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid` (manca il motivo), `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/document-requests/{document_request}/decision": {
       "post": {
         "tags": [
@@ -51304,6 +51350,29 @@
           }
         }
       },
+      "BatchOutcome": {
+        "type": "object",
+        "description": "L'esito di un'azione in blocco: i record trattati e quelli saltati, col perché.",
+        "required": [
+          "done",
+          "skipped"
+        ],
+        "properties": {
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedItem"
+            }
+          }
+        }
+      },
       "BillingDocumentLines": {
         "type": "object",
         "description": "Le righe di un documento e i documenti collegati.",
@@ -55910,6 +55979,32 @@
             ],
             "format": "int32",
             "description": "Anno del riepilogo per il 730."
+          }
+        }
+      },
+      "DocumentRequestBulkDecision": {
+        "type": "object",
+        "required": [
+          "request_ids",
+          "approve"
+        ],
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obbligatorio per respingere: lo stesso per tutte."
+          },
+          "request_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -76613,6 +76708,23 @@
           "reason": {
             "type": "string",
             "description": "`not_found` (inesistente o già decisa), `membership.on_payment` (si accetta col pagamento\ndella quota), `membership.signatures_missing`."
+          }
+        }
+      },
+      "SkippedItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Il codice dell'errore che l'azione avrebbe dato sul record da solo (`not_found`…)."
           }
         }
       },

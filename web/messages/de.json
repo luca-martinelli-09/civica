@@ -5611,5 +5611,7 @@
 	"apps_bulk_failed": "{count} Anträge wurden nicht genehmigt und bleiben ausgewählt: {error}",
 	"apps_bulk_on_payment": "sie werden mit der Zahlung des Beitrags angenommen, einzeln",
 	"apps_bulk_signatures_missing": "die Unterschriften der Erziehungsberechtigten fehlen",
-	"apps_bulk_gone": "bereits entschieden oder nicht mehr vorhanden"
+	"apps_bulk_gone": "bereits entschieden oder nicht mehr vorhanden",
+	"batch_skipped": "{count} nicht erledigt, sie bleiben ausgewählt: {error}",
+	"req_selected": "Ausgewählte Anfragen: {count}"
 }

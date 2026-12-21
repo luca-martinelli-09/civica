@@ -7,6 +7,7 @@ pub mod announcements;
 pub mod api_keys;
 pub mod bank;
 pub mod bank_statements;
+pub mod batch;
 pub mod booking_guardians;
 pub mod booking_lists;
 pub mod bookings;

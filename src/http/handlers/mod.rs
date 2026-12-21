@@ -96,6 +96,7 @@ pub mod custom_fields;
 pub mod data_reviews;
 pub mod deceased;
 pub mod document_files;
+pub mod document_request_bulk_decisions;
 pub mod document_request_decisions;
 pub mod document_requests;
 pub mod document_template_previews;

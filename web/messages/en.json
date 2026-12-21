@@ -5611,5 +5611,7 @@
 	"apps_bulk_failed": "{count} applications were not approved and stay selected: {error}",
 	"apps_bulk_on_payment": "they are accepted on payment of the fee, one at a time",
 	"apps_bulk_signatures_missing": "guardian signatures are missing",
-	"apps_bulk_gone": "already decided or no longer there"
+	"apps_bulk_gone": "already decided or no longer there",
+	"batch_skipped": "{count} not done, they stay selected: {error}",
+	"req_selected": "Requests selected: {count}"
 }

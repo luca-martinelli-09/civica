@@ -2426,6 +2426,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/document-requests/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approva o respinge in blocco richieste aperte; ognuno riceve la sua email. Le richieste già
+         *     decise si saltano con `not_found`. Permesso `person.write`.
+         */
+        post: operations["document_request_bulk_decisions.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/document-requests/{document_request}/decision": {
         parameters: {
             query?: never;
@@ -13585,6 +13605,11 @@ export interface components {
              */
             total: number;
         };
+        /** @description L'esito di un'azione in blocco: i record trattati e quelli saltati, col perché. */
+        BatchOutcome: {
+            done: string[];
+            skipped: components["schemas"]["SkippedItem"][];
+        };
         /** @description Le righe di un documento e i documenti collegati. */
         BillingDocumentLines: {
             lines: components["schemas"]["InvoiceLine"][];
@@ -15291,6 +15316,12 @@ export interface components {
              * @description Anno del riepilogo per il 730.
              */
             year?: number | null;
+        };
+        DocumentRequestBulkDecision: {
+            approve: boolean;
+            /** @description Obbligatorio per respingere: lo stesso per tutte. */
+            reason?: string | null;
+            request_ids: string[];
         };
         DocumentRequestDecision: {
             approve: boolean;
@@ -22208,6 +22239,12 @@ export interface components {
              */
             reason: string;
         };
+        SkippedItem: {
+            /** Format: uuid */
+            id: string;
+            /** @description Il codice dell'errore che l'azione avrebbe dato sul record da solo (`not_found`…). */
+            reason: string;
+        };
         Slot: {
             /** @description Il turno è tutto il giorno (una data senza orario). */
             all_day: boolean;
@@ -29060,6 +29097,38 @@ export interface operations {
                 };
             };
             /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "document_request_bulk_decisions.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRequestBulkDecision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `request.invalid` (manca il motivo), `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -234,4 +234,36 @@ async fn attestato_richiesto_dal_portale_e_verificabile(app: laravel::Applicatio
     .await;
     assert_eq!(check.status, 200, "{}", check.body);
     assert_eq!(check.body["title"], "Attestato di frequenza");
+
+    // in blocco: respinte tutte con lo stesso motivo, le già decise si saltano
+    let third = ask("per il comune").await;
+    let fourth = ask("per la parrocchia").await;
+    let bulk = |body: Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            call(
+                ctx,
+                &c,
+                "POST",
+                "/api/document-requests/decisions",
+                Some(body),
+            )
+            .await
+        }
+    };
+    let no_reason = bulk(json!({"request_ids": [third], "approve": false})).await;
+    assert_eq!(no_reason.status, 400);
+    let out = ok(bulk(json!({"request_ids": [third, fourth, first, third],
+        "approve": false, "reason": "doppione"}))
+    .await);
+    assert_eq!(out["done"], json!([third, fourth]));
+    assert_eq!(
+        out["skipped"],
+        json!([{"id": first, "reason": "not_found"}])
+    );
+    assert_eq!(
+        ok(get("status=requested").await)["total"],
+        0,
+        "nessuna richiesta resta aperta"
+    );
 }
