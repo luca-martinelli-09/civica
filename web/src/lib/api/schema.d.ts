@@ -3583,6 +3583,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fiscal-documents/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invia per email più documenti, col testo proposto e all'email in anagrafica; senza email il
+         *     documento si salta con `contact.email_invalid`, una bozza con `invoice.invalid`. Permesso
+         *     `payment.record`.
+         */
+        post: operations["fiscal_document_bulk_emails.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fiscal-documents/{fiscal_document}/credit-note": {
         parameters: {
             query?: never;
@@ -7237,6 +7258,26 @@ export interface paths {
          *     paga. Permesso `payment.record`.
          */
         post: operations["online_payments.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emette la ricevuta di più incassi; chi l'ha già si salta con `receipt.exists`. Permesso
+         *     `payment.record`.
+         */
+        post: operations["payment_bulk_receipts.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16419,6 +16460,9 @@ export interface components {
             name: string;
             severity: string;
         };
+        FiscalDocumentBulkEmail: {
+            fiscal_document_ids: string[];
+        };
         /**
          * @description Una serie di documenti con almeno un documento nel periodo. Il controllo dei numeri guarda
          *     tutta la serie dell'anno, anche fuori dal periodo.
@@ -19871,6 +19915,9 @@ export interface components {
         Payment: {
             /** Format: date */
             paid_on: string;
+        };
+        PaymentBulkReceipts: {
+            payment_ids: string[];
         };
         PaymentInput: {
             /** Format: int64 */
@@ -32097,6 +32144,47 @@ export interface operations {
             };
         };
     };
+    "fiscal_document_bulk_emails.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FiscalDocumentBulkEmail"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "fiscal_credit_notes.store": {
         parameters: {
             query?: never;
@@ -41346,6 +41434,38 @@ export interface operations {
                 };
             };
             /** @description `payment.invalid` (con `detail`): anche pagamento online non attivo; `person.without_email`: con `send_email`, chi paga non ha l'email */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "payment_bulk_receipts.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentBulkReceipts"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;

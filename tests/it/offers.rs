@@ -1011,15 +1011,39 @@ async fn incassi_ripartiti_sulle_rate(app: laravel::Application) {
     later["issue_receipt"] = json!(false);
     let second = ok(call(&ctx, &c, "POST", "/api/payments", Some(later)).await);
     assert!(second["receipt"].is_null());
-    let receipt = ok(call(
+    // le ricevute in blocco: chi l'ha già si salta
+    let receipts = ok(call(
         &ctx,
         &c,
         "POST",
-        &format!("/api/payments/{}/receipt", second["id"].as_str().unwrap()),
+        "/api/payments/receipts",
+        Some(json!({"payment_ids": [second["id"], first["id"]]})),
+    )
+    .await);
+    assert_eq!(receipts["done"], json!([second["id"]]));
+    assert_eq!(
+        receipts["skipped"],
+        json!([{"id": first["id"], "reason": "receipt.exists"}])
+    );
+    let listed = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{ada}/payments"),
         None,
     )
     .await);
-    assert_eq!(receipt["number"], "2026/0002", "numerazione senza buchi");
+    let numbers: std::collections::BTreeSet<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["receipt_number"].as_str())
+        .collect();
+    assert_eq!(
+        numbers,
+        ["2026/0001", "2026/0002"].into(),
+        "numerazione senza buchi"
+    );
     // dopo la ricevuta la natura dell'entrata non cambia più
     let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let locked = tenancy::run(tenant, async || {

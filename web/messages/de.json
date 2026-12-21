@@ -5624,5 +5624,11 @@
 	"cards_bulk_first": "Erste Nummer",
 	"cards_bulk_value": "Neuer Wert",
 	"cards_bulk_number_hint": "Die Ausweise erhalten die folgenden Nummern in der Reihenfolge der Liste; bereits nummerierte bleiben unverändert.",
-	"error_card_numbered": "Der Ausweis hat bereits eine Nummer."
+	"error_card_numbered": "Der Ausweis hat bereits eine Nummer.",
+	"docs_selected": "Ausgewählte Dokumente: {count}",
+	"docs_download_pdfs": "PDFs herunterladen",
+	"docs_bulk_email_hint": "Es werden {count} E-Mails gesendet, eine pro Dokument, an die gespeicherte Adresse mit dem vorgeschlagenen Text. Angebote und Entwürfe werden hier nicht gesendet.",
+	"payments_selected": "Ausgewählte Zahlungen: {count}",
+	"payments_bulk_receipts": "Quittungen ausstellen",
+	"payments_bulk_download": "Quittungen herunterladen"
 }

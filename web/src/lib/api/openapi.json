@@ -13711,6 +13711,62 @@
         ]
       }
     },
+    "/fiscal-documents/emails": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Invia per email più documenti, col testo proposto e all'email in anagrafica; senza email il\ndocumento si salta con `contact.email_invalid`, una bozza con `invoice.invalid`. Permesso\n`payment.record`.",
+        "operationId": "fiscal_document_bulk_emails.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalDocumentBulkEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/fiscal-documents/{fiscal_document}/credit-note": {
       "post": {
         "tags": [
@@ -29356,6 +29412,52 @@
           },
           "400": {
             "description": "`payment.invalid` (con `detail`): anche pagamento online non attivo; `person.without_email`: con `send_email`, chi paga non ha l'email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/payments/receipts": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Emette la ricevuta di più incassi; chi l'ha già si salta con `receipt.exists`. Permesso\n`payment.record`.",
+        "operationId": "payment_bulk_receipts.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentBulkReceipts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
             "content": {
               "application/json": {
                 "schema": {
@@ -59337,6 +59439,21 @@
           }
         }
       },
+      "FiscalDocumentBulkEmail": {
+        "type": "object",
+        "required": [
+          "fiscal_document_ids"
+        ],
+        "properties": {
+          "fiscal_document_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "FiscalSeries": {
         "type": "object",
         "description": "Una serie di documenti con almeno un documento nel periodo. Il controllo dei numeri guarda\ntutta la serie dell'anno, anche fuori dal periodo.",
@@ -69425,6 +69542,21 @@
           "paid_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "PaymentBulkReceipts": {
+        "type": "object",
+        "required": [
+          "payment_ids"
+        ],
+        "properties": {
+          "payment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

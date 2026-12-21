@@ -5624,5 +5624,11 @@
 	"cards_bulk_first": "First number",
 	"cards_bulk_value": "New value",
 	"cards_bulk_number_hint": "Cards get the following numbers in list order; those already numbered stay as they are.",
-	"error_card_numbered": "The card already has a number."
+	"error_card_numbered": "The card already has a number.",
+	"docs_selected": "Documents selected: {count}",
+	"docs_download_pdfs": "Download the PDFs",
+	"docs_bulk_email_hint": "{count} emails will be sent, one per document, to the address on file with the proposed text. Estimates and drafts are not sent from here.",
+	"payments_selected": "Payments selected: {count}",
+	"payments_bulk_receipts": "Issue the receipts",
+	"payments_bulk_download": "Download the receipts"
 }

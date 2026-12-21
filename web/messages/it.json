@@ -5624,5 +5624,11 @@
 	"cards_bulk_first": "Primo numero",
 	"cards_bulk_value": "Nuovo valore",
 	"cards_bulk_number_hint": "Le tessere ricevono i numeri seguenti nell'ordine dell'elenco; quelle già numerate restano come sono.",
-	"error_card_numbered": "La tessera ha già un numero."
+	"error_card_numbered": "La tessera ha già un numero.",
+	"docs_selected": "Documenti selezionati: {count}",
+	"docs_download_pdfs": "Scarica i PDF",
+	"docs_bulk_email_hint": "Partono {count} email, una per documento, all'indirizzo in anagrafica e col testo proposto. Preventivi e bozze non si inviano da qui.",
+	"payments_selected": "Incassi selezionati: {count}",
+	"payments_bulk_receipts": "Emetti le ricevute",
+	"payments_bulk_download": "Scarica le ricevute"
 }
