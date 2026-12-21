@@ -13198,7 +13198,10 @@ export interface components {
         };
         ApplicationInput: {
             category: string;
-            /** @description `desk` (predefinito) o `paper`, se arriva su un modulo cartaceo. */
+            /**
+             * @description `desk` (predefinito), `paper` se arriva su un modulo cartaceo, `online` per una domanda
+             *     arrivata online altrove e registrata dopo (solo con `submitted_on`).
+             */
             channel?: string | null;
             /** Format: uuid */
             membership_type_id: string;
@@ -15512,14 +15515,17 @@ export interface components {
             total: number;
         };
         EnrollInput: {
-            /** @description `desk` (predefinito) o `online`: online valgono anche le finestre d'iscrizione. */
+            /**
+             * @description `desk` (predefinito) o `online`: online valgono anche le finestre d'iscrizione, tranne per
+             *     un'iscrizione online registrata dopo (con `enrolled_on`).
+             */
             channel?: string;
             /** @description Scelte delle opzioni dell'offerta. */
             choices?: string[];
             /**
              * Format: date
-             * @description Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, solo allo sportello e
-             *     non nel futuro): ne seguono l'esercizio e le scadenze delle rate.
+             * @description Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, non nel futuro): ne
+             *     seguono l'esercizio e le scadenze delle rate.
              */
             enrolled_on?: string | null;
             /**

@@ -469,12 +469,19 @@ async fn domande_ratifica_e_decadenza(app: laravel::Application) {
     )
     .await;
     assert_eq!(future.body["error"]["code"], "membership.invalid");
+    // online solo per una domanda arrivata online altrove e registrata dopo
+    let mut live = apply(ivo.clone(), socio.clone());
+    live["channel"] = json!("online");
+    let res = call(&ctx, &c, "POST", "/api/membership-applications", Some(live)).await;
+    assert_eq!(res.body["error"]["code"], "membership.invalid");
+    let mut recorded = with_day("2025-10-03");
+    recorded["channel"] = json!("online");
     ok(call(
         &ctx,
         &c,
         "POST",
         "/api/membership-applications",
-        Some(with_day("2025-10-03")),
+        Some(recorded),
     )
     .await);
     let pending = ok(call(&ctx, &c, "GET", "/api/membership-applications", None).await);
@@ -488,6 +495,7 @@ async fn domande_ratifica_e_decadenza(app: laravel::Application) {
         ivo_app["submitted_at"], "2025-10-02T22:00:00Z",
         "mezzanotte italiana"
     );
+    assert_eq!(ivo_app["channel"], "online");
     let decided = call(
         &ctx,
         &c,

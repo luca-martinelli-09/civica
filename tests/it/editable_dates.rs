@@ -42,14 +42,9 @@ async fn date_registrate_dopo(app: laravel::Application) {
         async move { call(ctx, &c, "POST", &path, Some(body)).await }
     };
 
-    // il giorno dell'iscrizione: non online, non nel futuro
-    for body in [
-        json!({"person_id": ada, "enrolled_on": "2025-09-20", "channel": "online"}),
-        json!({"person_id": ada, "enrolled_on": "2099-01-01"}),
-    ] {
-        let res = enroll(body).await;
-        assert_eq!(res.body["error"]["code"], "offer.invalid", "{}", res.body);
-    }
+    // il giorno dell'iscrizione: non nel futuro
+    let res = enroll(json!({"person_id": ada, "enrolled_on": "2099-01-01"})).await;
+    assert_eq!(res.body["error"]["code"], "offer.invalid", "{}", res.body);
     let enrollment = id(ok(enroll(
         json!({"person_id": ada, "enrolled_on": "2025-09-20"}),
     )
@@ -58,6 +53,13 @@ async fn date_registrate_dopo(app: laravel::Application) {
         let (ctx, c) = (&ctx, c.clone());
         async move { ok(call(ctx, &c, "GET", &format!("/api/enrollments/{e}"), None).await) }
     };
+    // arrivata online altrove e registrata dopo: resta online
+    let ivo = person(&ctx, &c, "Ivo", "2014-01-01").await;
+    let online = id(ok(enroll(
+        json!({"person_id": ivo, "enrolled_on": "2025-09-21", "channel": "online", "notify": false}),
+    )
+    .await));
+    assert_eq!(detail(online).await["enrollment"]["channel"], "online");
     let row = detail(enrollment.clone()).await;
     // la mezzanotte italiana del 20 settembre (ora legale)
     assert_eq!(

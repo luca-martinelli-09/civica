@@ -33,7 +33,8 @@ pub struct EnrollInput {
     #[serde(default)]
     pub choices: Vec<Uuid>,
     pub participant_category: Option<String>,
-    /// `desk` (predefinito) o `online`: online valgono anche le finestre d'iscrizione.
+    /// `desk` (predefinito) o `online`: online valgono anche le finestre d'iscrizione, tranne per
+    /// un'iscrizione online registrata dopo (con `enrolled_on`).
     #[serde(default = "desk")]
     pub channel: String,
     /// Firme dei tutori presenti allo sportello (per i minori, se l'offerta le chiede).
@@ -48,8 +49,8 @@ pub struct EnrollInput {
     /// Codice promo: lo leggono le regole di prezzo (`enrollment.promo_code`).
     #[serde(default)]
     pub promo_code: Option<String>,
-    /// Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, solo allo sportello e
-    /// non nel futuro): ne seguono l'esercizio e le scadenze delle rate.
+    /// Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, non nel futuro): ne
+    /// seguono l'esercizio e le scadenze delle rate.
     #[serde(default)]
     #[schema(value_type = Option<chrono::NaiveDate>)]
     pub enrolled_on: Option<laravel::time::civil::Date>,
@@ -289,21 +290,23 @@ pub async fn enroll(
         windows: o.enrollment_windows,
     };
     let online = input.channel == "online";
+    // online con un giorno passato: un'iscrizione arrivata online altrove, registrata dopo
+    let live = online && input.enrolled_on.is_none();
     if !matches!(input.channel.as_str(), "desk" | "online") {
         return Err(AppError::OfferInvalid("canale".into()));
     }
-    if o.status == "closed" || o.status == "archived" || (online && o.status != "published") {
+    if o.status == "closed" || o.status == "archived" || (live && o.status != "published") {
         return Err(AppError::OfferClosed);
     }
     let today = crate::tenancy::today().await?;
     if input
         .enrolled_on
-        .is_some_and(|d| online || crate::support::time::to_naive(d) > today)
+        .is_some_and(|d| crate::support::time::to_naive(d) > today)
     {
         return Err(AppError::OfferInvalid("data d'iscrizione".into()));
     }
     let facts: Facts = conditions::person_facts(input.person_id, today).await?;
-    if online {
+    if live {
         let now = crate::support::time::now_utc();
         let open = o.windows.as_array().is_some_and(|ws| {
             ws.is_empty()
@@ -333,7 +336,7 @@ pub async fn enroll(
     let findings = checks::enforce(input.person_id, "enrollment").await?;
     let mut warnings: Vec<String> = findings
         .into_iter()
-        .filter(|f| !online && f.severity != "approval")
+        .filter(|f| !live && f.severity != "approval")
         .map(|f| f.message)
         .collect();
     let mut to_waitlist = false;
