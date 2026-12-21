@@ -87,7 +87,7 @@ pub(crate) async fn decide(
         };
         Some(
             crate::actions::document_templates::issue_verifiable(
-                current, template, person, extra, &origin,
+                current, template, person, extra, origin,
             )
             .await?,
         )
