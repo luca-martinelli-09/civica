@@ -8,7 +8,7 @@ export const STATUS_GROUPS: Record<string, string[]> = {
 	active: ['active', 'trial', 'suspended'],
 	pending: ['pending_approval', 'pending_payment', 'pending_signature'],
 	waitlist: ['waitlisted', 'place_offered'],
-	ended: ['withdrawn', 'rejected', 'transferred']
+	ended: ['withdrawn', 'rejected', 'transferred', 'completed']
 };
 
 export const statusGroupLabels = (): Record<string, string> => ({

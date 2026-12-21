@@ -586,6 +586,7 @@ const ENTITIES: &[Entity] = &[
                     ("withdrawn", "Ritirato"),
                     ("transferred", "Trasferito"),
                     ("rejected", "Respinto"),
+                    ("completed", "Concluso"),
                 ],
             ),
             // come `Enrollment::ATTENDING`: chi frequenta, e l'assicurazione copre

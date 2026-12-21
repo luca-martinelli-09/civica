@@ -25,7 +25,7 @@ pub async fn list(person: Uuid, locale: &str) -> laravel::Result<Vec<PersonEnrol
                 e.status, e.participant_category, e.created_at
          from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          where e.person_id = $1
-         order by e.status in ('withdrawn', 'rejected', 'transferred'), e.created_at desc",
+         order by e.status in ('withdrawn', 'rejected', 'transferred', 'completed'), e.created_at desc",
     )
     .bind(person)
     .bind(locale)

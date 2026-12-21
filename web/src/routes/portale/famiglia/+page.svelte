@@ -17,7 +17,7 @@
 	let { data }: PageProps = $props();
 
 	// le stesse iscrizioni «in corso» della panoramica
-	const ENDED = ['withdrawn', 'transferred', 'rejected'];
+	const ENDED = ['withdrawn', 'transferred', 'rejected', 'completed'];
 	const busy = (id: string) =>
 		data.people
 			.find((d) => d.person.id === id)

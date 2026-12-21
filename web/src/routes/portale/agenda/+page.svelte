@@ -87,7 +87,7 @@
 	};
 
 	// l'elenco: le iscrizioni e le prenotazioni come nelle pagine di prima
-	const ENDED = ['withdrawn', 'transferred', 'rejected'];
+	const ENDED = ['withdrawn', 'transferred', 'rejected', 'completed'];
 	const all = $derived(mine.flatMap((d) => d.enrollments.map((e) => ({ e, d }))));
 	const current = $derived(all.filter((x) => !ENDED.includes(x.e.status)));
 	const ended = $derived(all.filter((x) => ENDED.includes(x.e.status)));

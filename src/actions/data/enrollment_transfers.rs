@@ -151,7 +151,7 @@ pub async fn close_transferred(
                 withdrawal_reason = 'Trasferimento a ' || coalesce(o.name_i18n ->> 'it', '')
          from offer o
          where e.id = $1 and o.id = $2 and e.offer_id <> $2
-           and e.status not in ('withdrawn', 'rejected', 'transferred', 'waitlisted')
+           and e.status not in ('withdrawn', 'rejected', 'transferred', 'completed', 'waitlisted')
          returning e.person_id, e.offer_id, e.participant_category",
     )
     .bind(id)

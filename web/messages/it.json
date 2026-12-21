@@ -5641,5 +5641,7 @@
 	"orgs_selected": "Organizzazioni selezionate: {count}",
 	"bulk_edit_title_orgs": "Modifica {count} organizzazioni",
 	"inventory_selected": "Beni selezionati: {count}",
-	"inventory_bulk_location_hint": "Vuota toglie l'ubicazione. I beni consegnati restano consegnati: lo stato lo cambia la restituzione."
+	"inventory_bulk_location_hint": "Vuota toglie l'ubicazione. I beni consegnati restano consegnati: lo stato lo cambia la restituzione.",
+	"enrollment_status_completed": "Concluso",
+	"portal_enrollment_hint_completed": "L'iscrizione è conclusa: l'attività è finita."
 }

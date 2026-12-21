@@ -17,6 +17,7 @@ pub mod cash_closings;
 pub mod charges;
 pub mod checkin;
 pub mod checks;
+pub mod completions;
 pub mod conditions;
 pub mod config;
 pub mod consent_kinds;

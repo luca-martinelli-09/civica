@@ -11,7 +11,7 @@
 	/** Le iscrizioni della persona alle offerte, ognuna verso la sua offerta. */
 	let { enrollments }: { enrollments: Schemas['PersonEnrollment'][] } = $props();
 	type E = Schemas['PersonEnrollment'];
-	const CLOSED = ['withdrawn', 'rejected', 'transferred'];
+	const CLOSED = ['withdrawn', 'rejected', 'transferred', 'completed'];
 	const columns: Column<E>[] = [
 		{ label: m.enrolled_offer(), cell: offerCell, primary: true },
 		{ label: m.pay_col_date(), cell: dateCell },

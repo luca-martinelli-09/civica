@@ -439,3 +439,80 @@ async fn filtri_per_scelte_e_add_on(app: laravel::Application) {
     );
     assert_eq!(get_b("/api/enrollments".to_owned()).await.body["total"], 0);
 }
+
+#[laravel::test]
+async fn iscrizioni_concluse_a_fine_offerta(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let offer = |code: &'static str, ends: &'static str| {
+        let (ctx, c, unit, kind) = (&ctx, c.clone(), unit.clone(), kind.clone());
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/offers",
+                Some(json!({"code": code, "name": code,
+                "offer_type_id": kind, "section_id": unit, "status": "published",
+                "starts_on": "2024-09-01", "ends_on": ends})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let old = offer("vecchia", "2025-06-30").await;
+    let open = offer("aperta", "2099-06-30").await;
+    let ada = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ada", "last_name": "Fine"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for o in [&old, &open] {
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/offers/{o}/enrollments"),
+            Some(json!({"person_id": ada})),
+        )
+        .await);
+    }
+    let tenant = ctx.tenant(&ctx.a).await;
+    let done = app::tenancy::run(tenant, async || {
+        app::actions::completions::complete_ended().await
+    })
+    .await
+    .unwrap();
+    assert_eq!(done, 1);
+    let status = |o: String| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            let page = ok(call(
+                ctx,
+                &c,
+                "GET",
+                &format!("/api/enrollments?offer={o}&status="),
+                None,
+            )
+            .await);
+            (
+                page["items"][0]["status"].clone(),
+                page["items"][0]["ended_on"].clone(),
+            )
+        }
+    };
+    assert_eq!(status(old.clone()).await.0, "completed");
+    assert_eq!(status(open.clone()).await.0, "active");
+}

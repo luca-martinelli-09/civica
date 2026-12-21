@@ -5641,5 +5641,7 @@
 	"orgs_selected": "Ausgewählte Organisationen: {count}",
 	"bulk_edit_title_orgs": "{count} Organisationen bearbeiten",
 	"inventory_selected": "Ausgewählte Gegenstände: {count}",
-	"inventory_bulk_location_hint": "Leer entfernt den Standort. Ausgeliehene Gegenstände bleiben ausgeliehen: Der Status ändert sich mit der Rückgabe."
+	"inventory_bulk_location_hint": "Leer entfernt den Standort. Ausgeliehene Gegenstände bleiben ausgeliehen: Der Status ändert sich mit der Rückgabe.",
+	"enrollment_status_completed": "Abgeschlossen",
+	"portal_enrollment_hint_completed": "Die Anmeldung ist abgeschlossen: Die Aktivität ist beendet."
 }

@@ -18,5 +18,6 @@ export const enrollmentStatus: Record<string, () => string> = {
 	suspended: m.enrollment_status_suspended,
 	withdrawn: m.enrollment_status_withdrawn,
 	transferred: m.enrollment_status_transferred,
-	rejected: m.enrollment_status_rejected
+	rejected: m.enrollment_status_rejected,
+	completed: m.enrollment_status_completed
 };

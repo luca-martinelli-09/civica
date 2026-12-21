@@ -93,7 +93,7 @@ pub async fn list(offer: Uuid, locale: &str) -> laravel::Result<Vec<Enrollment>>
          left join lateral ({LESSON}) t on true
          left join lateral ({FLAGS}) f on true
          where e.offer_id = $1
-         order by e.status = 'waitlisted', e.status in ('withdrawn', 'rejected', 'transferred'),
+         order by e.status = 'waitlisted', e.status in ('withdrawn', 'rejected', 'transferred', 'completed'),
                   e.waitlisted_at, p.last_name, p.first_name"
     ))
     .bind(offer)

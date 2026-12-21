@@ -253,7 +253,9 @@ macro_rules! enrolled_in {
                              join offer_option_choice ch on ch.tenant_id = x.tenant_id and ch.id = x.offer_option_choice_id
                              where x.enrollment_id = e.id and x.removed_at is null and not ch.in_group_lessons))
          and (e.status = any($2)
-              or (e.status in ('withdrawn', 'transferred') and e.ended_on > o.day))
+              or (e.status in ('withdrawn', 'transferred') and e.ended_on > o.day)
+              -- la conclusione vale fino all'ultimo giorno dell'offerta compreso
+              or (e.status = 'completed' and e.ended_on >= o.day))
          and not exists (select 1 from enrollment_suspension s
                          where s.enrollment_id = e.id and s.starts_on <= o.day
                            and (s.ends_on is null or s.ends_on >= o.day)

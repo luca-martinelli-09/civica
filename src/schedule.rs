@@ -55,6 +55,11 @@ fn schedule(schedule: &mut Schedule) {
         .hourly()
         .without_overlapping();
     schedule
+        .call(completions)
+        .name("iscrizioni-concluse")
+        .hourly()
+        .without_overlapping();
+    schedule
         .call(dunning)
         .name("solleciti-delle-rate")
         .hourly()
@@ -170,6 +175,10 @@ async fn members() -> laravel::Result<()> {
 
 async fn suspensions() -> laravel::Result<()> {
     done(crate::actions::suspensions::resume_due().await)
+}
+
+async fn completions() -> laravel::Result<()> {
+    done(crate::actions::completions::complete_all().await)
 }
 
 async fn dunning() -> laravel::Result<()> {

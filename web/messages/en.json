@@ -5641,5 +5641,7 @@
 	"orgs_selected": "Organizations selected: {count}",
 	"bulk_edit_title_orgs": "Edit {count} organizations",
 	"inventory_selected": "Items selected: {count}",
-	"inventory_bulk_location_hint": "Empty removes the location. Items on loan stay on loan: the return changes their status."
+	"inventory_bulk_location_hint": "Empty removes the location. Items on loan stay on loan: the return changes their status.",
+	"enrollment_status_completed": "Completed",
+	"portal_enrollment_hint_completed": "The enrollment is completed: the activity has ended."
 }

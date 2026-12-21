@@ -52,7 +52,8 @@
 		suspended: m.portal_enrollment_hint_suspended,
 		withdrawn: m.portal_enrollment_hint_withdrawn,
 		transferred: m.portal_enrollment_hint_transferred,
-		rejected: m.portal_enrollment_hint_rejected
+		rejected: m.portal_enrollment_hint_rejected,
+		completed: m.portal_enrollment_hint_completed
 	};
 	const tone = (s: string) =>
 		s === 'active'
