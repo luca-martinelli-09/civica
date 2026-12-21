@@ -146,6 +146,61 @@ pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(
     Ok(())
 }
 
+/// Il modello del riepilogo in PDF.
+pub(crate) const TEMPLATE: &str = "riepilogo-iscrizione";
+
+/// I dati del riepilogo in PDF per il modello `riepilogo-iscrizione`, con la persona iscritta:
+/// `summary.person`, `offer`, `enrolled_on`, `rows` (voce, scadenza, importo, pagato), `total`,
+/// `paid`, `due`, `how`.
+pub(crate) async fn document_data(
+    enrollment: Uuid,
+    locale: &str,
+) -> Result<(Uuid, serde_json::Value), AppError> {
+    // SQL: nome e cognome uniti, nome dell'offerta dal jsonb i18n, giorno italiano dell'iscrizione
+    let (person, who, offer, enrolled_on): (Uuid, String, String, NaiveDate) = crate::sql::query(
+        "select p.id, p.first_name || ' ' || p.last_name, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it'),
+                ((e.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date
+         from enrollment e join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
+         join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
+         where e.id = $1",
+    )
+    .bind(enrollment)
+    .bind(locale)
+    .optional()
+    .await?
+    .ok_or(AppError::NotFound)?;
+    // SQL: le rate vive con l'incassato valido di ciascuna
+    let rows: Vec<(String, NaiveDate, i64, i64)> = crate::sql::query(
+        "select c.description, i.due_date, i.amount_cents,
+                coalesce((select sum(pa.amount_cents) from payment_allocation pa
+                          join payment y on y.tenant_id = pa.tenant_id and y.id = pa.payment_id
+                          where pa.installment_id = i.id and y.status not in ('failed', 'cancelled')), 0)::bigint
+         from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
+         where c.enrollment_id = $1 and c.cancelled_at is null and i.cancelled_at is null and i.amount_cents > 0
+         order by i.due_date, c.created_at, i.seq",
+    )
+    .bind(enrollment)
+    .all()
+    .await?;
+    if rows.is_empty() {
+        return Err(AppError::RequestInvalid("niente da riepilogare".into()));
+    }
+    let total: i64 = rows.iter().map(|r| r.2).sum();
+    let paid: i64 = rows.iter().map(|r| r.3).sum();
+    let how = how_to_pay(enrollment, locale).await?;
+    let rows: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|(description, due, amount, paid)| {
+            json!({"description": description, "due_date": due.to_string(), "amount": amount, "paid": paid})
+        })
+        .collect();
+    Ok((
+        person,
+        json!({"summary": {"person": who, "offer": offer, "enrolled_on": enrolled_on.to_string(),
+            "rows": rows, "total": total, "paid": paid, "due": total - paid, "how": how}}),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

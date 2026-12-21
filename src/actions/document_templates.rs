@@ -22,7 +22,7 @@ use crate::support::time::to_utc;
 use crate::templates;
 
 /// Modelli predefiniti: ogni ente li trova alla versione 1 e li modifica da lì.
-const DEFAULTS: [(&str, &str, &str, &str, &str); 8] = [
+const DEFAULTS: [(&str, &str, &str, &str, &str); 9] = [
     (
         "ricevuta",
         "receipt",
@@ -50,6 +50,13 @@ const DEFAULTS: [(&str, &str, &str, &str, &str); 8] = [
         "Lettera",
         "a4",
         include_str!("../../templates/letter.html"),
+    ),
+    (
+        "riepilogo-iscrizione",
+        "enrollment_summary",
+        "Riepilogo dell'iscrizione",
+        "a4",
+        include_str!("../../templates/enrollment_summary.html"),
     ),
     (
         "riepilogo-730",
@@ -81,7 +88,7 @@ const DEFAULTS: [(&str, &str, &str, &str, &str); 8] = [
     ),
 ];
 
-const KINDS: [&str; 10] = [
+const KINDS: [&str; 11] = [
     "layout",
     "email_layout",
     "email",
@@ -92,6 +99,7 @@ const KINDS: [&str; 10] = [
     "loan",
     "certificate",
     "tax_summary",
+    "enrollment_summary",
 ];
 const PAPERS: [&str; 3] = ["a4", "a6", "cr80"];
 /// Ricevute, tessere, biglietti e verbali di consegna si emettono dalle loro funzioni (F4, F5, F8, F9).
@@ -378,6 +386,12 @@ fn sample(kind: &str) -> Value {
             "beneficiary": "Giulia Bianchi", "beneficiary_tax_code": "BNCGLI14A41L781X",
             "rule_name": "Studio della musica dei ragazzi", "legal_ref": "art. 15, comma 1, lettera e-quater, TUIR",
             "receipts": "2025/0012, 2025/0031", "paid": 45000, "cap": 100000, "deductible": 45000}]}}),
+        "enrollment_summary" => json!({"summary": {
+            "person": "Giulia Bianchi", "offer": "Corso di chitarra 2026/27", "enrolled_on": "2026-09-15",
+            "rows": [{"description": "Quota associativa", "due_date": "2026-09-30", "amount": 500, "paid": 500},
+                     {"description": "Corso", "due_date": "2026-11-30", "amount": 27000, "paid": 0}],
+            "total": 27500, "paid": 500, "due": 27000,
+            "how": "Bonifico su IT60X0542811101000000123456, intestato all'associazione."}}),
         "loan" => json!({"loan": {
             "starts_on": crate::tenancy::today_offline().to_string(), "kind": "comodato gratuito",
             "asset": "Clarinetto in Si bemolle Yamaha YCL-255", "code": "STR-0001", "serial": "Y123456",

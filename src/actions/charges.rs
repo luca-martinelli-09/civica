@@ -680,3 +680,69 @@ mod tests {
         assert!(split(1_000, &[bad], d("2026-09-01")).is_err());
     }
 }
+
+/// Unisce le rate di un addebito nella prima: la prima prende tutto il dovuto e gli incassi delle
+/// altre, che si annullano col motivo. Le rate di mora restano a parte. Il totale non cambia.
+pub(crate) async fn merge_installments(charge: Uuid) -> Result<(), AppError> {
+    // SQL: lucchetto sull'addebito non annullato
+    crate::sql::query("select 1 from charge where id = $1 and cancelled_at is null for update")
+        .bind(charge)
+        .optional::<(i32,)>()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    // SQL: le rate vive del piano (non di mora), in ordine, con lucchetto
+    let rates: Vec<(Uuid, i64)> = crate::sql::query(
+        "select id, amount_cents from installment
+         where charge_id = $1 and cancelled_at is null and late_fee_for_installment_id is null
+         order by seq for update",
+    )
+    .bind(charge)
+    .all()
+    .await?;
+    let Some(((first, _), rest)) = rates.split_first() else {
+        return Err(AppError::PaymentInvalid("nessuna rata".into()));
+    };
+    if rest.is_empty() {
+        return Err(AppError::PaymentInvalid("una rata sola".into()));
+    }
+    let others: Vec<Uuid> = rest.iter().map(|r| r.0).collect();
+    let total: i64 = rates.iter().map(|r| r.1).sum();
+    // SQL: la prima rata prende il dovuto di tutte
+    crate::sql::query("update installment set amount_cents = $2 where id = $1")
+        .bind(first)
+        .bind(total)
+        .exec()
+        .await?;
+    // SQL: gli incassi delle altre rate sulla prima, sommati per incasso
+    crate::sql::query(
+        "insert into payment_allocation (tenant_id, payment_id, installment_id, amount_cents)
+         select tenant_id, payment_id, $1, sum(amount_cents)::bigint from payment_allocation
+         where installment_id = any($2) group by tenant_id, payment_id
+         on conflict (tenant_id, payment_id, installment_id)
+         do update set amount_cents = payment_allocation.amount_cents + excluded.amount_cents",
+    )
+    .bind(first)
+    .bind(&others)
+    .exec()
+    .await?;
+    // SQL: via le ripartizioni delle rate unite, la mora punta alla prima, le altre si annullano
+    crate::sql::query("delete from payment_allocation where installment_id = any($1)")
+        .bind(&others)
+        .exec()
+        .await?;
+    crate::sql::query(
+        "update installment set late_fee_for_installment_id = $1 where late_fee_for_installment_id = any($2)",
+    )
+    .bind(first)
+    .bind(&others)
+    .exec()
+    .await?;
+    crate::sql::query(
+        "update installment set cancelled_at = (now() at time zone 'utc'), cancel_reason = 'Unita alla prima rata'
+         where id = any($1)",
+    )
+    .bind(&others)
+    .exec()
+    .await?;
+    Ok(())
+}

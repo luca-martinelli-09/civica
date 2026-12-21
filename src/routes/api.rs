@@ -35,11 +35,11 @@ use crate::http::handlers::{
     engagement_letter_previews, engagement_letters, engagements, enrollment_acceptances,
     enrollment_activity, enrollment_approvals, enrollment_assignments, enrollment_attendance,
     enrollment_batches, enrollment_choices, enrollment_dates, enrollment_facets,
-    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
-    enrollment_withdrawal_previews, enrollment_withdrawals, enrollments, estimate_emails,
-    estimate_invoices, estimate_pdfs, estimate_statuses, estimates, expense_attachments,
-    expense_claim_decisions, expense_claims, expenses, export_run_files, export_runs,
-    export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
+    enrollment_signatures, enrollment_summary_documents, enrollment_suspensions,
+    enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, enrollments,
+    estimate_emails, estimate_invoices, estimate_pdfs, estimate_statuses, estimates,
+    expense_attachments, expense_claim_decisions, expense_claims, expenses, export_run_files,
+    export_runs, export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
     family_signup_flows, family_signup_settings, family_signups, fiscal_credit_notes,
     fiscal_document_archives, fiscal_document_bulk_emails, fiscal_document_emails,
     fiscal_document_reissues, fiscal_documents, fiscal_series, five_per_thousand_statements,
@@ -47,14 +47,14 @@ use crate::http::handlers::{
     guardianships, handoff_checks, handoff_redemptions, handoffs, holidays, home, home_layout,
     import_mappings, import_reversals, import_runs, imports, inbound_hook_calls, inbound_hooks,
     inherited_offer_types, injuries, injury_files, installment_batches, installment_due_dates,
-    installment_plans, insurance_policies, inventory_scans, inventory_session_closures,
-    inventory_session_reports, inventory_sessions, invitation_acceptances, invoice_counters,
-    invoice_draft_issuances, invoice_draft_pdfs, invoice_drafts, invoice_xmls, invoices,
-    issued_document_pdfs, issued_document_previews, issued_document_signatures,
-    lapsing_memberships, legal_entities, lesson_checkin_codes, list_files, list_previews, lists,
-    loan_request_decisions, loan_requests, login_failures, magic_link_confirmations, magic_links,
-    mail_reply_tos, mail_server_tests, mail_servers, me, members,
-    membership_application_bulk_decisions, membership_application_decisions,
+    installment_merges, installment_plans, insurance_policies, inventory_scans,
+    inventory_session_closures, inventory_session_reports, inventory_sessions,
+    invitation_acceptances, invoice_counters, invoice_draft_issuances, invoice_draft_pdfs,
+    invoice_drafts, invoice_xmls, invoices, issued_document_pdfs, issued_document_previews,
+    issued_document_signatures, lapsing_memberships, legal_entities, lesson_checkin_codes,
+    list_files, list_previews, lists, loan_request_decisions, loan_requests, login_failures,
+    magic_link_confirmations, magic_links, mail_reply_tos, mail_server_tests, mail_servers, me,
+    members, membership_application_bulk_decisions, membership_application_decisions,
     membership_application_flows, membership_application_payments,
     membership_application_signatures, membership_applications, membership_book,
     membership_categories, membership_custom_values, membership_fees, membership_numbers,
@@ -240,6 +240,7 @@ fn ledger_routes() -> Api {
         .routes(routes!(charge_cancellations::store))
         .routes(routes!(charge_amounts::update))
         .routes(routes!(installment_due_dates::update))
+        .routes(routes!(installment_merges::store))
         .routes(routes!(cash_entries::store))
         .routes(routes!(cash_entries::update, cash_entries::destroy))
         .routes(routes!(expenses::index, expenses::store))
@@ -965,6 +966,7 @@ fn routes_4() -> Api {
         .routes(routes!(enrollment_withdrawal_previews::show))
         .routes(routes!(enrollment_choices::update))
         .routes(routes!(enrollment_dates::update))
+        .routes(routes!(enrollment_summary_documents::store))
         .routes(routes!(enrollment_approvals::store))
         .routes(routes!(enrollment_signatures::store))
         .routes(routes!(standing_groups::index, standing_groups::store))

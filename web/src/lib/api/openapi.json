@@ -6806,6 +6806,56 @@
         ]
       }
     },
+    "/charges/{charge}/installment-merge": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Unisce le rate di un addebito nella prima, con la sua scadenza: la prima prende tutto il dovuto\ne gli incassi delle altre, che restano annullate. Le rate di mora restano a parte.\nPermesso `payment.record`.",
+        "operationId": "installment_merges.store",
+        "parameters": [
+          {
+            "name": "charge",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unite"
+          },
+          "400": {
+            "description": "`payment.invalid`: una rata sola",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: addebito inesistente o annullato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/checkin-accesses/{checkin_access}/revocation": {
       "post": {
         "tags": [
@@ -12075,6 +12125,63 @@
           },
           "400": {
             "description": "`enrollment.signature_not_allowed`: non è un tutore che può firmare",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/enrollments/{enrollment}/summary-document": {
+      "post": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Emette il riepilogo dell'iscrizione (voci, scadenze, pagato, come pagare) dal modello\n`riepilogo-iscrizione`, intestato alla persona iscritta: resta fra i suoi documenti emessi e si\nscarica in PDF. Si rigenera quando serve, con le rate di quel momento. Permesso `enrollment.write`.",
+        "operationId": "enrollment_summary_documents.store",
+        "parameters": [
+          {
+            "name": "enrollment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: nessuna rata da riepilogare",
             "content": {
               "application/json": {
                 "schema": {
