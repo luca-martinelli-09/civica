@@ -617,70 +617,6 @@ pub(crate) async fn change_total(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn d(s: &str) -> NaiveDate {
-        s.parse().unwrap()
-    }
-
-    #[test]
-    fn nove_rate_il_5_di_ogni_mese() {
-        let rule = json!({"kind": "monthly", "day_of_month": 5, "count": 9});
-        let from_20 = due_dates(&rule, d("2026-09-20")).unwrap();
-        assert_eq!(
-            (from_20[0], from_20[8], from_20.len()),
-            (d("2026-10-05"), d("2027-06-05"), 9)
-        );
-        let from_5 = due_dates(&rule, d("2026-10-05")).unwrap();
-        assert_eq!(from_5[0], d("2026-10-05"), "il giorno stesso vale");
-        let from_31 = due_dates(&rule, d("2027-01-31")).unwrap();
-        assert_eq!(from_31[0], d("2027-02-05"));
-    }
-
-    #[test]
-    fn la_somma_delle_rate_e_il_totale() {
-        let monthly = |count: i64| PlanLine {
-            share_bp: 10_000,
-            due_rule: json!({"kind": "monthly", "day_of_month": 5, "count": count}),
-            min_amount_cents: None,
-        };
-        let rates = split(100_000, &[monthly(9)], d("2026-09-01")).unwrap();
-        assert_eq!(rates.len(), 9);
-        assert_eq!(rates.iter().map(|r| r.1).sum::<i64>(), 100_000);
-        assert_eq!((rates[0].1, rates[8].1), (11_111, 11_112));
-        // acconto del 30% subito, il resto a giugno; la seconda solo sopra i 50 €
-        let lines = [
-            PlanLine {
-                share_bp: 3_000,
-                due_rule: json!({"kind": "after_enrollment", "days": 0}),
-                min_amount_cents: None,
-            },
-            PlanLine {
-                share_bp: 7_000,
-                due_rule: json!({"kind": "fixed", "date": "2027-06-01"}),
-                min_amount_cents: Some(5_000),
-            },
-        ];
-        assert_eq!(
-            split(10_000, &lines, d("2026-09-01")).unwrap(),
-            [(d("2026-09-01"), 3_000), (d("2027-06-01"), 7_000)]
-        );
-        assert_eq!(
-            split(6_000, &lines, d("2026-09-01")).unwrap(),
-            [(d("2026-09-01"), 6_000)],
-            "sotto la soglia la seconda rata si somma alla prima"
-        );
-        let bad = PlanLine {
-            share_bp: 5_000,
-            ..lines[0].clone()
-        };
-        assert!(split(1_000, &[bad], d("2026-09-01")).is_err());
-    }
-}
-
 /// Unisce le rate di un addebito nella prima: la prima prende tutto il dovuto e gli incassi delle
 /// altre, che si annullano col motivo. Le rate di mora restano a parte. Il totale non cambia.
 pub(crate) async fn merge_installments(charge: Uuid) -> Result<(), AppError> {
@@ -745,4 +681,68 @@ pub(crate) async fn merge_installments(charge: Uuid) -> Result<(), AppError> {
     .exec()
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn d(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn nove_rate_il_5_di_ogni_mese() {
+        let rule = json!({"kind": "monthly", "day_of_month": 5, "count": 9});
+        let from_20 = due_dates(&rule, d("2026-09-20")).unwrap();
+        assert_eq!(
+            (from_20[0], from_20[8], from_20.len()),
+            (d("2026-10-05"), d("2027-06-05"), 9)
+        );
+        let from_5 = due_dates(&rule, d("2026-10-05")).unwrap();
+        assert_eq!(from_5[0], d("2026-10-05"), "il giorno stesso vale");
+        let from_31 = due_dates(&rule, d("2027-01-31")).unwrap();
+        assert_eq!(from_31[0], d("2027-02-05"));
+    }
+
+    #[test]
+    fn la_somma_delle_rate_e_il_totale() {
+        let monthly = |count: i64| PlanLine {
+            share_bp: 10_000,
+            due_rule: json!({"kind": "monthly", "day_of_month": 5, "count": count}),
+            min_amount_cents: None,
+        };
+        let rates = split(100_000, &[monthly(9)], d("2026-09-01")).unwrap();
+        assert_eq!(rates.len(), 9);
+        assert_eq!(rates.iter().map(|r| r.1).sum::<i64>(), 100_000);
+        assert_eq!((rates[0].1, rates[8].1), (11_111, 11_112));
+        // acconto del 30% subito, il resto a giugno; la seconda solo sopra i 50 €
+        let lines = [
+            PlanLine {
+                share_bp: 3_000,
+                due_rule: json!({"kind": "after_enrollment", "days": 0}),
+                min_amount_cents: None,
+            },
+            PlanLine {
+                share_bp: 7_000,
+                due_rule: json!({"kind": "fixed", "date": "2027-06-01"}),
+                min_amount_cents: Some(5_000),
+            },
+        ];
+        assert_eq!(
+            split(10_000, &lines, d("2026-09-01")).unwrap(),
+            [(d("2026-09-01"), 3_000), (d("2027-06-01"), 7_000)]
+        );
+        assert_eq!(
+            split(6_000, &lines, d("2026-09-01")).unwrap(),
+            [(d("2026-09-01"), 6_000)],
+            "sotto la soglia la seconda rata si somma alla prima"
+        );
+        let bad = PlanLine {
+            share_bp: 5_000,
+            ..lines[0].clone()
+        };
+        assert!(split(1_000, &[bad], d("2026-09-01")).is_err());
+    }
 }
