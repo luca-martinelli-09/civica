@@ -5609,5 +5609,7 @@
 	"apps_submitted_on_hint": "Un giorno passato per una domanda registrata dopo.",
 	"apps_selected": "Domande selezionate: {count}",
 	"apps_bulk_failed": "{count} domande non sono state approvate e restano selezionate: {error}",
-	"apps_bulk_on_payment": "si accettano col pagamento della quota, una per volta"
+	"apps_bulk_on_payment": "si accettano col pagamento della quota, una per volta",
+	"apps_bulk_signatures_missing": "mancano le firme dei tutori",
+	"apps_bulk_gone": "già decise o non più presenti"
 }

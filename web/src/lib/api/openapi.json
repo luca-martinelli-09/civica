@@ -20527,6 +20527,52 @@
         ]
       }
     },
+    "/membership-applications/decisions": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Approva in blocco domande in attesa con la stessa data e delibera. Permesso `membership.admit`.",
+        "operationId": "membership_application_bulk_decisions.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkApprovalOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`membership.resolution_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/membership-applications/{membership_application}/decision": {
       "post": {
         "tags": [
@@ -52447,6 +52493,53 @@
           }
         }
       },
+      "BulkApproval": {
+        "type": "object",
+        "required": [
+          "application_ids",
+          "decided_on"
+        ],
+        "properties": {
+          "application_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "decided_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "decision_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Delibera: obbligatoria se fra le domande ce n'è una con la modalità `board_resolution`."
+          }
+        }
+      },
+      "BulkApprovalOutcome": {
+        "type": "object",
+        "required": [
+          "approved",
+          "skipped"
+        ],
+        "properties": {
+          "approved": {
+            "type": "integer",
+            "description": "I soci entrati nel libro.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedApplication"
+            }
+          }
+        }
+      },
       "BulkChange": {
         "type": "object",
         "description": "Una modifica in massa: in anteprima, eseguita o annullata.",
@@ -76503,6 +76596,23 @@
           "starts_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SkippedApplication": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "description": "`not_found` (inesistente o già decisa), `membership.on_payment` (si accetta col pagamento\ndella quota), `membership.signatures_missing`."
           }
         }
       },

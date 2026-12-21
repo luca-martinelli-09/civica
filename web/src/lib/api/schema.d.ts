@@ -5118,6 +5118,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/membership-applications/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approva in blocco domande in attesa con la stessa data e delibera. Permesso `membership.admit`. */
+        post: operations["membership_application_bulk_decisions.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/membership-applications/{membership_application}/decision": {
         parameters: {
             query?: never;
@@ -14065,6 +14082,18 @@ export interface components {
             /** @description Colore del testo scritto sopra il colore principale: bianco o inchiostro, il più leggibile. */
             text_on_primary: string;
         };
+        BulkApproval: {
+            application_ids: string[];
+            /** Format: date */
+            decided_on: string;
+            /** @description Delibera: obbligatoria se fra le domande ce n'è una con la modalità `board_resolution`. */
+            decision_ref?: string | null;
+        };
+        BulkApprovalOutcome: {
+            /** @description I soci entrati nel libro. */
+            approved: number;
+            skipped: components["schemas"]["SkippedApplication"][];
+        };
         /** @description Una modifica in massa: in anteprima, eseguita o annullata. */
         BulkChange: {
             action: string;
@@ -22169,6 +22198,15 @@ export interface components {
             reason: string;
             /** Format: date-time */
             starts_at: string;
+        };
+        SkippedApplication: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `not_found` (inesistente o già decisa), `membership.on_payment` (si accetta col pagamento
+             *     della quota), `membership.signatures_missing`.
+             */
+            reason: string;
         };
         Slot: {
             /** @description Il turno è tutto il giorno (una data senza orario). */
@@ -35968,6 +36006,38 @@ export interface operations {
             };
             /** @description `membership.already_member`, `membership.application_pending` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_application_bulk_decisions.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkApproval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkApprovalOutcome"];
+                };
+            };
+            /** @description `membership.resolution_required` */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -211,6 +211,7 @@ pub mod mail_server_tests;
 pub mod mail_servers;
 pub mod me;
 pub mod members;
+pub mod membership_application_bulk_decisions;
 pub mod membership_application_decisions;
 pub mod membership_application_flows;
 pub mod membership_application_payments;

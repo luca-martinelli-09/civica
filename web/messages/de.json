@@ -5609,5 +5609,7 @@
 	"apps_submitted_on_hint": "Ein vergangener Tag für einen später erfassten Antrag.",
 	"apps_selected": "Ausgewählte Anträge: {count}",
 	"apps_bulk_failed": "{count} Anträge wurden nicht genehmigt und bleiben ausgewählt: {error}",
-	"apps_bulk_on_payment": "sie werden mit der Zahlung des Beitrags angenommen, einzeln"
+	"apps_bulk_on_payment": "sie werden mit der Zahlung des Beitrags angenommen, einzeln",
+	"apps_bulk_signatures_missing": "die Unterschriften der Erziehungsberechtigten fehlen",
+	"apps_bulk_gone": "bereits entschieden oder nicht mehr vorhanden"
 }
