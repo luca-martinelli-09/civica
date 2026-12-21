@@ -44,7 +44,7 @@
 		onreselect
 	}: {
 		open: boolean;
-		entity: 'memberships' | 'persons';
+		entity: 'memberships' | 'persons' | 'organizations';
 		ids: string[];
 		targets: BulkTarget[];
 		lists: CustomList[];
@@ -166,7 +166,9 @@
 	bind:open
 	title={entity === 'memberships'
 		? m.bulk_edit_title_members({ count: ids.length })
-		: m.bulk_edit_title_people({ count: ids.length })}
+		: entity === 'organizations'
+			? m.bulk_edit_title_orgs({ count: ids.length })
+			: m.bulk_edit_title_people({ count: ids.length })}
 	submitLabel={m.bulk_edit_preview()}
 	doneMessage={m.bulk_edit_preview_ready()}
 	onsubmit={preview}

@@ -2,7 +2,9 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
-	import { api, ApiError } from '#lib/api.js';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { batch } from '#lib/batch.js';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -24,6 +26,29 @@
 		{ label: m.org_name(), cell: orgNameCell, primary: true },
 		{ label: m.trash_col_deleted(), cell: deletedCell }
 	];
+
+	// in blocco: persone e organizzazioni spuntate insieme
+	let people = $state<string[]>([]);
+	let orgs = $state<string[]>([]);
+	const picked = $derived(people.length + orgs.length);
+	async function restoreSelected() {
+		error = null;
+		try {
+			await batch(
+				'/trash/restorations',
+				{ person_ids: people, organization_ids: orgs } satisfies Schemas['TrashRestoration'],
+				(ids) => {
+					people = people.filter((id) => ids.includes(id));
+					orgs = orgs.filter((id) => ids.includes(id));
+				}
+			);
+			people = [];
+			orgs = [];
+		} catch (e) {
+			error = e instanceof Error ? e.message : m.error_internal();
+		}
+		await reload();
+	}
 
 	async function restore(path: string) {
 		error = null;
@@ -89,6 +114,7 @@
 			{columns}
 			{menu}
 			empty={{ title: m.trash_empty(), icon: Trash2Icon }}
+			bind:selected={people}
 		/>
 	</PageSection>
 
@@ -100,6 +126,15 @@
 			columns={orgColumns}
 			menu={orgMenu}
 			empty={{ title: m.trash_empty(), icon: Trash2Icon }}
+			bind:selected={orgs}
 		/>
 	</PageSection>
 </div>
+
+<SelectionBar
+	count={picked}
+	label={m.trash_selected({ count: picked })}
+	onclear={() => ((people = []), (orgs = []))}
+>
+	<Button size="sm" onclick={restoreSelected}>{m.trash_restore()}</Button>
+</SelectionBar>

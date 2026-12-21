@@ -30,6 +30,7 @@ enum Action {
     PersonAddTag,
     PersonRemoveTag,
     PersonRequestReview,
+    OrganizationCustom,
 }
 
 impl Action {
@@ -43,6 +44,7 @@ impl Action {
             ("persons", "add_tag") => Ok(Self::PersonAddTag),
             ("persons", "remove_tag") => Ok(Self::PersonRemoveTag),
             ("persons", "request_review") => Ok(Self::PersonRequestReview),
+            ("organizations", "set_custom") => Ok(Self::OrganizationCustom),
             _ => Err(AppError::BulkChangeInvalid("bulk.action_unknown")),
         }
     }
@@ -55,7 +57,8 @@ impl Action {
             | Self::PersonArchive
             | Self::PersonAddTag
             | Self::PersonRemoveTag
-            | Self::PersonRequestReview => PERSON_WRITE,
+            | Self::PersonRequestReview
+            | Self::OrganizationCustom => PERSON_WRITE,
         }
     }
 }
@@ -158,14 +161,14 @@ async fn checked_values(
                 .ok_or(AppError::MembershipInvalid)?;
             Ok(json!(category))
         }
-        Action::MembershipCustom | Action::PersonCustom => {
+        Action::MembershipCustom | Action::PersonCustom | Action::OrganizationCustom => {
             if values.is_empty() {
                 return Err(AppError::CustomValueInvalid);
             }
-            let entity = if action == Action::PersonCustom {
-                "person"
-            } else {
-                "membership"
+            let entity = match action {
+                Action::PersonCustom => "person",
+                Action::OrganizationCustom => "organization",
+                _ => "membership",
             };
             Ok(Value::Object(
                 custom_fields::checked(current, entity, values).await?,
@@ -335,6 +338,12 @@ async fn snapshot(
                     and $3::text is not null as open
              from person where id = any($1)"
         }
+        Action::OrganizationCustom => {
+            "select id, name as label, custom as value,
+                    deleted_at is null and merged_into_organization_id is null and $2::boolean is not null
+                    and $3::text is not null as open
+             from organization where id = any($1)"
+        }
     };
     Ok(crate::sql::query(sql)
         .bind(ids)
@@ -350,7 +359,10 @@ async fn snapshot(
 /// La parte del valore attuale che l'azione cambia: per i campi solo le chiavi toccate.
 fn touched(action: Action, current: &Value, after: &Value) -> Value {
     match (action, after) {
-        (Action::MembershipCustom | Action::PersonCustom, Value::Object(keys)) => Value::Object(
+        (
+            Action::MembershipCustom | Action::PersonCustom | Action::OrganizationCustom,
+            Value::Object(keys),
+        ) => Value::Object(
             keys.keys()
                 .map(|k| (k.clone(), current.get(k).cloned().unwrap_or(Value::Null)))
                 .collect(),
@@ -429,6 +441,15 @@ async fn write(action: Action, id: Uuid, value: &Value, payload: &Value) -> Resu
         Action::PersonCustom => {
             crate::sql::query(
                 "update person set custom = jsonb_strip_nulls(custom || $2) where id = $1",
+            )
+            .bind(id)
+            .bind(Jsonb(value))
+            .exec()
+            .await?;
+        }
+        Action::OrganizationCustom => {
+            crate::sql::query(
+                "update organization set custom = jsonb_strip_nulls(custom || $2) where id = $1",
             )
             .bind(id)
             .bind(Jsonb(value))

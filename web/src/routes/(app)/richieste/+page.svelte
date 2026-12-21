@@ -4,6 +4,9 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { batch } from '#lib/batch.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -48,11 +51,42 @@
 	let rejecting = $state('');
 	let open = $state(false);
 	let reason = $state('');
+	// senza `rejecting` la finestra respinge le selezionate
 	const reject = () =>
-		api(`/document-requests/${rejecting}/decision`, {
-			method: 'POST',
-			body: { approve: false, reason } satisfies Schemas['DocumentRequestDecision']
-		});
+		rejecting
+			? api(`/document-requests/${rejecting}/decision`, {
+					method: 'POST',
+					body: { approve: false, reason } satisfies Schemas['DocumentRequestDecision']
+				})
+			: decideSelected(false);
+
+	// in blocco: solo le richieste in attesa si spuntano davvero (le altre si saltano)
+	let selected = $state<string[]>([]);
+	const keep = async (ids: string[]) => {
+		selected = ids;
+		await reload();
+	};
+	async function decideSelected(approve: boolean) {
+		await batch(
+			'/document-requests/decisions',
+			{
+				request_ids: selected,
+				approve,
+				reason: approve ? null : reason
+			} satisfies Schemas['DocumentRequestBulkDecision'],
+			keep
+		);
+		selected = [];
+	}
+	async function approveSelected() {
+		error = null;
+		try {
+			await decideSelected(true);
+			await reload();
+		} catch (e) {
+			error = e instanceof Error ? e.message : m.error_internal();
+		}
+	}
 
 	// ricerca e stato nell'indirizzo
 	const fields: FilterField[] = [
@@ -183,11 +217,29 @@
 		empty={{ title: m.req_empty_title(), description: m.req_none() }}
 		filtered={filtering(q, fields, ['cerca'])}
 		onclear={() => clearFilters(fields, ['cerca'])}
+		bind:selected
 	/>
+	<SelectionBar
+		count={selected.length}
+		label={m.req_selected({ count: selected.length })}
+		onclear={() => (selected = [])}
+	>
+		<Button size="sm" onclick={approveSelected}>{m.req_approve()}</Button>
+		<Button
+			size="sm"
+			variant="outline"
+			onclick={() => ((rejecting = ''), (reason = ''), (open = true))}>{m.req_reject()}</Button
+		>
+	</SelectionBar>
 	<Pagination total={data.requests.total} perPage={data.requests.per_page} />
 </div>
 
-<FormDialog bind:open title={m.req_reject()} onsubmit={reject}>
+<FormDialog
+	bind:open
+	title={m.req_reject()}
+	description={rejecting ? undefined : m.req_selected({ count: selected.length })}
+	onsubmit={reject}
+>
 	<Field.Field>
 		<Field.FieldLabel for="rq-reason">{m.req_reason()}</Field.FieldLabel>
 		<Input id="rq-reason" required bind:value={reason} />

@@ -8,6 +8,9 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { batch } from '#lib/batch.js';
+	import { reload } from '#lib/reload.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -67,7 +70,33 @@
 	let move = $state({ group: '', position: '', on: today() });
 	let lastDay = $state(today());
 	const targetGroup = $derived(data.groups.find((g) => g.id === move.group));
+	// senza `target` le finestre valgono per i componenti spuntati
+	let selected = $state<string[]>([]);
+	const keep = async (ids: string[]) => {
+		selected = ids;
+		await reload();
+	};
+	const together = (body: Omit<Schemas['MemberBatch'], 'member_ids'>) =>
+		batch('/standing-group-members/batch', { ...body, member_ids: selected }, keep).then(
+			() => (selected = [])
+		);
+	function startBulk(kind: 'change' | 'leave') {
+		target = null;
+		move = { group: data.group.id, position: '', on: today() };
+		lastDay = today();
+		if (kind === 'change') changing = true;
+		else leaving = true;
+	}
 	const change = () =>
+		target
+			? changeOne()
+			: together({
+					action: 'change',
+					standing_group_id: move.group,
+					position: move.position || null,
+					on: move.on
+				});
+	const changeOne = () =>
 		api(`/standing-group-members/${target!.id}/change`, {
 			method: 'POST',
 			body: {
@@ -77,10 +106,12 @@
 			} satisfies Schemas['ChangeInput']
 		});
 	const leave = () =>
-		api(`/standing-group-members/${target!.id}/ending`, {
-			method: 'POST',
-			body: { valid_to: lastDay } satisfies Schemas['LeaveInput']
-		});
+		target
+			? api(`/standing-group-members/${target.id}/ending`, {
+					method: 'POST',
+					body: { valid_to: lastDay } satisfies Schemas['LeaveInput']
+				})
+			: together({ action: 'leave', on: lastDay });
 	const name = (g: Schemas['GroupMember']) => `${g.first_name} ${g.last_name}`;
 
 	const columns: Column<Schemas['GroupMember']>[] = [
@@ -212,7 +243,18 @@
 		filtered={filtering(page.url.searchParams, fields)}
 		onclear={clearHistory}
 		defaultSort="persona"
+		bind:selected
 	/>
+	<SelectionBar
+		count={selected.length}
+		label={m.groups_selected({ count: selected.length })}
+		onclear={() => (selected = [])}
+	>
+		<Button size="sm" onclick={() => startBulk('change')}>{m.groups_change()}</Button>
+		<Button size="sm" variant="outline" onclick={() => startBulk('leave')}
+			>{m.groups_leave()}</Button
+		>
+	</SelectionBar>
 </PageSection>
 
 <FormDialog
@@ -252,7 +294,8 @@
 
 <FormDialog
 	bind:open={changing}
-	title={target ? m.groups_change_title({ name: name(target) }) : ''}
+	title={target ? m.groups_change_title({ name: name(target) }) : m.groups_change()}
+	description={target ? undefined : m.groups_selected({ count: selected.length })}
 	onsubmit={change}
 >
 	<Field.FieldGroup>
@@ -286,7 +329,8 @@
 
 <FormDialog
 	bind:open={leaving}
-	title={target ? m.groups_leave_title({ name: name(target) }) : ''}
+	title={target ? m.groups_leave_title({ name: name(target) }) : m.groups_leave()}
+	description={target ? undefined : m.groups_selected({ count: selected.length })}
 	destructive
 	onsubmit={leave}
 >

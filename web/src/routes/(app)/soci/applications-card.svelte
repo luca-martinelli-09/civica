@@ -3,7 +3,7 @@
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
+	import { api, UserError, type Schemas } from '#lib/api.js';
 	import { reload } from '#lib/reload.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import AdmitteeFields from '#lib/components/membership/admittee-fields.svelte';
@@ -113,36 +113,28 @@
 		bulk = { on: today(), ref: '' };
 		approving = true;
 	}
+	const skipReasons: Record<string, () => string> = {
+		'membership.on_payment': m.apps_bulk_on_payment,
+		'membership.signatures_missing': m.apps_bulk_signatures_missing
+	};
 	async function approveSelected() {
-		const failed: string[] = [];
-		let last = '';
-		for (const app of applications.filter((a) => selected.includes(a.id))) {
-			// chi entra col pagamento della quota non si approva: resta selezionato
-			if (app.admission_mode === 'on_payment_with_ratification') {
-				failed.push(app.id);
-				last = m.apps_bulk_on_payment();
-				continue;
+		const { skipped } = await api<Schemas['BulkApprovalOutcome']>(
+			'/membership-applications/decisions',
+			{
+				method: 'POST',
+				body: {
+					application_ids: selected,
+					decided_on: bulk.on,
+					decision_ref: bulk.ref || null
+				} satisfies Schemas['BulkApproval']
 			}
-			try {
-				await api(`/membership-applications/${app.id}/decision`, {
-					method: 'POST',
-					body: {
-						approve: true,
-						decided_on: bulk.on,
-						decision_ref: bulk.ref || null,
-						rejection_reason: null
-					} satisfies Schemas['Decision']
-				});
-			} catch (e) {
-				failed.push(app.id);
-				last = e instanceof ApiError ? e.message : m.error_internal();
-			}
-		}
-		selected = failed;
-		if (failed.length) {
-			// le approvate escono subito dalla tabella, anche se la finestra resta aperta
+		);
+		// le domande saltate restano selezionate, col motivo dell'ultima
+		selected = skipped.map((s) => s.id);
+		if (skipped.length) {
 			await reload();
-			throw new UserError(m.apps_bulk_failed({ count: failed.length, error: last }));
+			const why = skipReasons[skipped.at(-1)!.reason] ?? m.apps_bulk_gone;
+			throw new UserError(m.apps_bulk_failed({ count: skipped.length, error: why() }));
 		}
 	}
 

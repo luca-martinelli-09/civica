@@ -10,85 +10,87 @@ use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     access_recoveries, access_recovery_completions, account_email_changes, account_invitations,
     account_passwords, affiliation_bodies, announcement_previews, announcements, api_enrollments,
-    api_key_revocations, api_keys, api_offers, asset_categories, asset_files, asset_labels,
-    asset_loan_accessory_returns, asset_loan_damages, asset_loan_handovers, asset_loan_pdfs,
-    asset_loan_returns, asset_loan_signatures, asset_loans, asset_maintenance, asset_options,
-    asset_stocks, assets, bank_accounts, bank_imports, bank_transaction_assignments,
+    api_key_revocations, api_keys, api_offers, asset_batches, asset_categories, asset_files,
+    asset_labels, asset_loan_accessory_returns, asset_loan_damages, asset_loan_handovers,
+    asset_loan_pdfs, asset_loan_returns, asset_loan_signatures, asset_loans, asset_maintenance,
+    asset_options, asset_stocks, assets, bank_accounts, bank_imports, bank_transaction_assignments,
     bank_transaction_matches, bank_transactions, billing_document_lines, billing_documents, bodies,
     body_publications, bookable_space_hours, bookable_spaces, booking_activity,
     booking_cancellations, booking_confirmations, booking_notes, booking_pages, booking_payments,
     booking_rejections, booking_signatures, booking_statuses, booking_tags, bookings, branding,
     branding_logos, branding_signatures, bulk_change_reversals, bulk_change_runs, bulk_changes,
-    card_exports, card_numbers, card_types, cards, cash_account_openings, cash_accounts,
-    cash_closings, cash_entries, cash_statement_movements, cash_statements, cash_transfers,
-    charge_amounts, charge_cancellations, checkin_access_revocations, checkin_accesses,
-    checkin_lists, checkin_scans, children, co_guardians, coming_of_age, compensation_declarations,
-    compensation_previews, compensations, conduct_acceptances, conduct_codes, conduct_pending,
-    config_exports, config_imports, config_schema, consent_kinds, consistency_check_people,
-    consistency_checks, contact_channels, contact_logs, contact_points, cost_centers,
-    custom_field_group_names, custom_field_groups, custom_fields, data_reviews, deceased,
-    document_files, document_request_decisions, document_requests, document_template_previews,
-    document_template_versions, document_templates, document_types, document_verifications,
-    documents, domain_verifications, domains, donations, due_installments, dunning_policies,
-    duplicates, email_bounces, email_change_confirmations, email_notice_customizations,
-    email_notices, engagement_compensations, engagement_letter_previews, engagement_letters,
-    engagements, enrollment_acceptances, enrollment_activity, enrollment_approvals,
-    enrollment_assignments, enrollment_attendance, enrollment_choices, enrollment_dates,
-    enrollment_facets, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    card_batches, card_exports, card_numbers, card_types, cards, cash_account_openings,
+    cash_accounts, cash_closings, cash_entries, cash_statement_movements, cash_statements,
+    cash_transfers, charge_amounts, charge_cancellations, checkin_access_revocations,
+    checkin_accesses, checkin_lists, checkin_scans, children, co_guardians, coming_of_age,
+    compensation_declarations, compensation_previews, compensations, conduct_acceptances,
+    conduct_codes, conduct_pending, config_exports, config_imports, config_schema, consent_kinds,
+    consistency_check_people, consistency_checks, contact_channels, contact_logs, contact_points,
+    cost_centers, custom_field_group_names, custom_field_groups, custom_fields, data_reviews,
+    deceased, document_files, document_request_bulk_decisions, document_request_decisions,
+    document_requests, document_template_previews, document_template_versions, document_templates,
+    document_types, document_verifications, documents, domain_verifications, domains, donations,
+    due_installments, dunning_policies, duplicates, email_bounces, email_change_confirmations,
+    email_notice_customizations, email_notices, engagement_compensations,
+    engagement_letter_previews, engagement_letters, engagements, enrollment_acceptances,
+    enrollment_activity, enrollment_approvals, enrollment_assignments, enrollment_attendance,
+    enrollment_batches, enrollment_choices, enrollment_dates, enrollment_facets,
+    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, enrollments, estimate_emails,
     estimate_invoices, estimate_pdfs, estimate_statuses, estimates, expense_attachments,
     expense_claim_decisions, expense_claims, expenses, export_run_files, export_runs,
     export_template_files, export_templates, exports, fake_checkouts, fake_webhooks,
     family_signup_flows, family_signup_settings, family_signups, fiscal_credit_notes,
-    fiscal_document_archives, fiscal_document_emails, fiscal_document_reissues, fiscal_documents,
-    fiscal_series, five_per_thousand_statements, fundraising_statements, governance_catalog,
-    governance_warnings, guardianship_endings, guardianships, handoff_checks, handoff_redemptions,
-    handoffs, holidays, home, home_layout, import_mappings, import_reversals, import_runs, imports,
-    inbound_hook_calls, inbound_hooks, inherited_offer_types, injuries, injury_files,
-    installment_due_dates, installment_plans, insurance_policies, inventory_scans,
-    inventory_session_closures, inventory_session_reports, inventory_sessions,
-    invitation_acceptances, invoice_counters, invoice_draft_issuances, invoice_draft_pdfs,
-    invoice_drafts, invoice_xmls, invoices, issued_document_pdfs, issued_document_previews,
-    issued_document_signatures, lapsing_memberships, legal_entities, lesson_checkin_codes,
-    list_files, list_previews, lists, loan_request_decisions, loan_requests, login_failures,
-    magic_link_confirmations, magic_links, mail_reply_tos, mail_server_tests, mail_servers, me,
-    members, membership_application_decisions, membership_application_flows,
-    membership_application_payments, membership_application_signatures, membership_applications,
-    membership_book, membership_categories, membership_custom_values, membership_fees,
-    membership_numbers, membership_period_charge_candidates, membership_period_charges,
-    membership_period_exemptions, membership_periods, membership_ratifications,
-    membership_renewals, membership_status_changes, membership_status_rules, membership_statuses,
-    membership_types, memberships, merge_reversals, merges, movement_classifications,
-    movement_edits, movement_impacts, movements, my_locale, national_holidays, not_duplicates,
-    notes, notice_drafts, notice_pages, notice_publications, notices, notification_attachments,
-    notification_preferences, notifications, oauth, oauth_authorizations, oauth_connections,
-    oauth_grants, occurrence_pages, occurrence_records, occurrence_recoveries, occurrences,
-    offer_addons, offer_dunning_policies, offer_enrollment_bulk, offer_enrollments,
-    offer_loan_kits, offer_occurrence_generations, offer_occurrences, offer_options,
-    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
-    offer_teachers, offer_type_requirements, offer_types, offers, office_endings,
-    office_role_grants, offices, online_payments, open_cash, operator_actions,
-    operator_invitation_acceptances, operator_invitations, operator_statuses,
+    fiscal_document_archives, fiscal_document_bulk_emails, fiscal_document_emails,
+    fiscal_document_reissues, fiscal_documents, fiscal_series, five_per_thousand_statements,
+    fundraising_statements, governance_catalog, governance_warnings, guardianship_endings,
+    guardianships, handoff_checks, handoff_redemptions, handoffs, holidays, home, home_layout,
+    import_mappings, import_reversals, import_runs, imports, inbound_hook_calls, inbound_hooks,
+    inherited_offer_types, injuries, injury_files, installment_batches, installment_due_dates,
+    installment_plans, insurance_policies, inventory_scans, inventory_session_closures,
+    inventory_session_reports, inventory_sessions, invitation_acceptances, invoice_counters,
+    invoice_draft_issuances, invoice_draft_pdfs, invoice_drafts, invoice_xmls, invoices,
+    issued_document_pdfs, issued_document_previews, issued_document_signatures,
+    lapsing_memberships, legal_entities, lesson_checkin_codes, list_files, list_previews, lists,
+    loan_request_decisions, loan_requests, login_failures, magic_link_confirmations, magic_links,
+    mail_reply_tos, mail_server_tests, mail_servers, me, members,
+    membership_application_bulk_decisions, membership_application_decisions,
+    membership_application_flows, membership_application_payments,
+    membership_application_signatures, membership_applications, membership_book,
+    membership_categories, membership_custom_values, membership_fees, membership_numbers,
+    membership_period_charge_candidates, membership_period_charges, membership_period_exemptions,
+    membership_periods, membership_ratifications, membership_renewals, membership_status_changes,
+    membership_status_rules, membership_statuses, membership_types, memberships, merge_reversals,
+    merges, movement_classifications, movement_edits, movement_impacts, movements, my_locale,
+    national_holidays, not_duplicates, notes, notice_drafts, notice_pages, notice_publications,
+    notices, notification_attachments, notification_preferences, notifications, oauth,
+    oauth_authorizations, oauth_connections, oauth_grants, occurrence_pages, occurrence_records,
+    occurrence_recoveries, occurrences, offer_addons, offer_dunning_policies,
+    offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrence_generations,
+    offer_occurrences, offer_options, offer_pass_rules, offer_prices, offer_requirements,
+    offer_rule_previews, offer_schedules, offer_teachers, offer_type_requirements, offer_types,
+    offers, office_endings, office_role_grants, offices, online_payments, open_cash,
+    operator_actions, operator_invitation_acceptances, operator_invitations, operator_statuses,
     operator_two_factor_resets, option_lists, organization_charges, organization_contact_points,
     organization_duplicates, organization_estimates, organization_invoices, organization_payments,
     organization_photos, organization_relation_endings, organization_relations,
     organization_restorations, organizations, parties, party_activity, party_cities,
     party_estimates, party_invoices, passkey_challenges, passkey_login_challenges, passkey_logins,
     passkeys, password_reset_confirmations, password_resets, payee_account_verifications,
-    payment_methods, payment_receipts, payment_refunds, payment_voids, payments, payout_batch_xmls,
-    payout_batches, paypal_accounts, paypal_returns, pending_loan_kits, person_access,
-    person_anonymizations, person_archives, person_cards, person_charges, person_checks,
-    person_condition_checks, person_conditions, person_consent_batches, person_consents,
-    person_contact_points, person_credit, person_custom_values, person_data_exports,
-    person_documents, person_enrollments, person_expense_claims, person_exports, person_imports,
-    person_issued_document_previews, person_issued_documents, person_labels, person_passes,
-    person_payee_accounts, person_payments, person_photos, person_register,
-    person_relation_endings, person_relations, person_relationship_customs,
-    person_relationship_endings, person_relationships, person_restorations, person_standing_groups,
-    person_summaries, person_tags, person_tax_summary, person_tax_summary_documents, persons,
-    places, platform_operators, platform_other_sessions, platform_passkey_challenges,
-    platform_passkey_login_challenges, platform_passkey_logins, platform_passkeys,
-    platform_profile, platform_profile_passwords, platform_profile_sessions,
+    payment_bulk_receipts, payment_methods, payment_receipts, payment_refunds, payment_voids,
+    payments, payout_batch_xmls, payout_batches, paypal_accounts, paypal_returns,
+    pending_loan_kits, person_access, person_anonymizations, person_archives, person_cards,
+    person_charges, person_checks, person_condition_checks, person_conditions,
+    person_consent_batches, person_consents, person_contact_points, person_credit,
+    person_custom_values, person_data_exports, person_documents, person_enrollments,
+    person_expense_claims, person_exports, person_imports, person_issued_document_previews,
+    person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
+    person_photos, person_register, person_relation_endings, person_relations,
+    person_relationship_customs, person_relationship_endings, person_relationships,
+    person_restorations, person_standing_groups, person_summaries, person_tags, person_tax_summary,
+    person_tax_summary_documents, persons, places, platform_operators, platform_other_sessions,
+    platform_passkey_challenges, platform_passkey_login_challenges, platform_passkey_logins,
+    platform_passkeys, platform_profile, platform_profile_passwords, platform_profile_sessions,
     platform_recovery_codes, platform_sessions, platform_tenant_archives, platform_tenant_exports,
     platform_tenant_restorations, platform_tenant_statuses, platform_tenants,
     platform_two_factor_confirmations, platform_two_factor_setups,
@@ -119,14 +121,15 @@ use crate::http::handlers::{
     sent_emails, sessions, signups, site, site_icon, site_manifest, space_booking_exports,
     space_booking_settings, space_checkin_lists, space_closures, space_days, space_occupations,
     space_slots, spaces, sso_dev, sso_logins, sso_providers, staff_hours, staff_roles,
-    staff_thresholds, standing_group_member_changes, standing_group_member_endings,
-    standing_group_members, standing_groups, stripe_accounts, stripe_returns, structure, tags,
-    task_files, task_moves, task_statuses, tax_codes, tax_rules, tax_summaries,
-    tax_summary_exports, teaching, template_texts, tenant_exports, tenant_icons, tenant_language,
-    tenant_modules, tenant_theme, terms, timeline, tls_ask, trashed_organizations, trashed_persons,
-    two_factor, two_factor_activations, two_factor_deactivations, two_factor_recovery_codes,
-    two_factor_setups, two_factor_verifications, unit_types, units, volunteer_coverage,
-    webhook_tests, webhooks, widget_origins, widgets,
+    staff_thresholds, standing_group_member_batches, standing_group_member_changes,
+    standing_group_member_endings, standing_group_members, standing_groups, stripe_accounts,
+    stripe_returns, structure, tags, task_files, task_moves, task_statuses, tax_codes, tax_rules,
+    tax_summaries, tax_summary_exports, teaching, template_texts, tenant_exports, tenant_icons,
+    tenant_language, tenant_modules, tenant_theme, terms, timeline, tls_ask, trash_restorations,
+    trashed_organizations, trashed_persons, two_factor, two_factor_activations,
+    two_factor_deactivations, two_factor_recovery_codes, two_factor_setups,
+    two_factor_verifications, unit_types, units, volunteer_coverage, webhook_tests, webhooks,
+    widget_origins, widgets,
 };
 use crate::http::handlers::{notification_channels, portal_notification_channels, telegram_bots};
 use crate::*;
@@ -318,6 +321,7 @@ fn ledger_routes() -> Api {
         ))
         .routes(routes!(document_requests::index))
         .routes(routes!(document_request_decisions::store))
+        .routes(routes!(document_request_bulk_decisions::store))
         .routes(routes!(
             notification_preferences::index,
             notification_preferences::update
@@ -576,6 +580,7 @@ fn routes_1() -> Api {
         .routes(routes!(tenant_icons::update, tenant_icons::destroy))
         .routes(routes!(trashed_persons::index))
         .routes(routes!(person_restorations::store))
+        .routes(routes!(trash_restorations::store))
         .routes(routes!(trashed_organizations::index))
         .routes(routes!(organization_restorations::store))
         .routes(routes!(organization_duplicates::index))
@@ -638,6 +643,7 @@ fn routes_2() -> Api {
             membership_application_flows::update
         ))
         .routes(routes!(membership_application_decisions::store))
+        .routes(routes!(membership_application_bulk_decisions::store))
         .routes(routes!(membership_application_signatures::store))
         .routes(routes!(membership_application_payments::store))
         .routes(routes!(membership_ratifications::index))
@@ -658,6 +664,7 @@ fn routes_2() -> Api {
         .routes(routes!(card_types::index))
         .routes(routes!(person_cards::index))
         .routes(routes!(card_numbers::update))
+        .routes(routes!(card_batches::store))
         .routes(routes!(cards::update, cards::destroy))
         .routes(routes!(card_exports::show))
         .routes(routes!(consent_kinds::index, consent_kinds::store))
@@ -671,6 +678,9 @@ fn routes_2() -> Api {
         .routes(routes!(person_consent_batches::store))
         .routes(routes!(issued_document_signatures::store))
         .routes(routes!(offer_enrollment_bulk::store))
+        .routes(routes!(enrollment_batches::store))
+        .routes(routes!(installment_batches::store))
+        .routes(routes!(asset_batches::store))
         .routes(routes!(enrollment_acceptances::store))
         .routes(routes!(offer_addons::index, offer_addons::update))
         .routes(routes!(revenue_natures::index))
@@ -685,6 +695,7 @@ fn routes_2() -> Api {
         .routes(routes!(payments::destroy))
         .routes(routes!(person_payments::index))
         .routes(routes!(payment_receipts::store))
+        .routes(routes!(payment_bulk_receipts::store))
         .routes(routes!(fiscal_document_reissues::store))
         .routes(routes!(fiscal_documents::show))
         .routes(routes!(fiscal_document_archives::show))
@@ -913,6 +924,7 @@ fn routes_4() -> Api {
             fiscal_document_emails::show,
             fiscal_document_emails::store
         ))
+        .routes(routes!(fiscal_document_bulk_emails::store))
         .routes(routes!(invoice_xmls::show))
         .routes(routes!(bank_accounts::index))
         .routes(routes!(bank_imports::store))
@@ -967,6 +979,7 @@ fn routes_4() -> Api {
         ))
         .routes(routes!(person_standing_groups::index))
         .routes(routes!(standing_group_member_changes::store))
+        .routes(routes!(standing_group_member_batches::store))
         .routes(routes!(standing_group_member_endings::store))
         .routes(routes!(document_types::index, document_types::store))
         .routes(routes!(document_types::update, document_types::destroy))

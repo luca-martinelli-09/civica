@@ -469,6 +469,20 @@ async fn invio_del_pdf_per_email(app: laravel::Application) {
     )
     .await;
     assert_eq!(r.body["error"]["code"], "invoice.invalid", "{}", r.body);
+    // nemmeno in blocco: si salta, senza fermare gli altri
+    let bulk = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/fiscal-documents/emails",
+        Some(json!({"fiscal_document_ids": [d]})),
+    )
+    .await);
+    assert_eq!(bulk["done"], json!([]));
+    assert_eq!(
+        bulk["skipped"],
+        json!([{"id": d, "reason": "invoice.invalid"}])
+    );
 
     let invoice = ok(call(
         &ctx,

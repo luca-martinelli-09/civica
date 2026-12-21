@@ -1625,6 +1625,52 @@
         ]
       }
     },
+    "/assets/batch": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Cambia ubicazione, stato o condizione di più beni. Un bene consegnato non cambia stato\n(`asset.on_loan`). Permesso `inventory.manage`.",
+        "operationId": "asset_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`asset.invalid` (con `detail`), `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/assets/{asset}": {
       "get": {
         "tags": [
@@ -5594,6 +5640,52 @@
         ]
       }
     },
+    "/cards/batch": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Numeri in sequenza, tipo, assicurazione o eliminazione per più tessere. Permesso\n`person.write`.",
+        "operationId": "card_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.bulk_invalid` (azione sconosciuta o numero iniziale senza cifre finali), `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/cards/export": {
       "get": {
         "tags": [
@@ -9023,6 +9115,52 @@
         ]
       }
     },
+    "/document-requests/decisions": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Approva o respinge in blocco richieste aperte; ognuno riceve la sua email. Le richieste già\ndecise si saltano con `not_found`. Permesso `person.write`.",
+        "operationId": "document_request_bulk_decisions.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentRequestBulkDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid` (manca il motivo), `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/document-requests/{document_request}/decision": {
       "post": {
         "tags": [
@@ -11177,6 +11315,52 @@
           },
           "400": {
             "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/enrollments/batch": {
+      "post": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Approva, ritira o assegna a un insegnante iscrizioni di offerte diverse. Le iscrizioni non nello\nstato giusto si saltano con `enrollment.status`. Permesso `enrollment.write` (approvare,\nritirare) o `assignment.write` (assegnare).",
+        "operationId": "enrollment_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many`",
             "content": {
               "application/json": {
                 "schema": {
@@ -13619,6 +13803,62 @@
         ]
       }
     },
+    "/fiscal-documents/emails": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Invia per email più documenti, col testo proposto e all'email in anagrafica; senza email il\ndocumento si salta con `contact.email_invalid`, una bozza con `invoice.invalid`. Permesso\n`payment.record`.",
+        "operationId": "fiscal_document_bulk_emails.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalDocumentBulkEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/fiscal-documents/{fiscal_document}/credit-note": {
       "post": {
         "tags": [
@@ -15958,6 +16198,52 @@
           },
           "400": {
             "description": "`price.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/installments/batch": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Avvisa o segna pagate più rate. `remind` salta chi non ha un'email (`contact.email_invalid`);\n`pay` registra a nome della persona della rata un incasso del residuo, e salta le rate già\npagate (`payment.invalid`). Permesso `payment.record`.",
+        "operationId": "installment_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallmentBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many`",
             "content": {
               "application/json": {
                 "schema": {
@@ -20511,6 +20797,52 @@
           },
           "409": {
             "description": "`membership.already_member`, `membership.application_pending`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/membership-applications/decisions": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Approva in blocco domande in attesa con la stessa data e delibera. Permesso `membership.admit`.",
+        "operationId": "membership_application_bulk_decisions.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkApprovalOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`membership.resolution_required`",
             "content": {
               "application/json": {
                 "schema": {
@@ -29218,6 +29550,52 @@
           },
           "400": {
             "description": "`payment.invalid` (con `detail`): anche pagamento online non attivo; `person.without_email`: con `send_email`, chi paga non ha l'email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/payments/receipts": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Emette la ricevuta di più incassi; chi l'ha già si salta con `receipt.exists`. Permesso\n`payment.record`.",
+        "operationId": "payment_bulk_receipts.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentBulkReceipts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
             "content": {
               "application/json": {
                 "schema": {
@@ -45328,6 +45706,52 @@
         ]
       }
     },
+    "/standing-group-members/batch": {
+      "post": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Uscita o passaggio di gruppo e posizione per più componenti insieme. Permesso `person.write`.",
+        "operationId": "standing_group_member_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.bulk_invalid` (azione sconosciuta o gruppo mancante), `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/standing-group-members/{standing_group_member}": {
       "put": {
         "tags": [
@@ -47790,6 +48214,52 @@
         ]
       }
     },
+    "/trash/restorations": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Ripristina in blocco persone e organizzazioni dal cestino; chi non c'è più o ha passato il\ntermine si salta con `not_found`. Permesso `trash.restore`.",
+        "operationId": "trash_restorations.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashRestoration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/unit-types": {
       "post": {
         "tags": [
@@ -50228,6 +50698,29 @@
           }
         }
       },
+      "AssetBatch": {
+        "type": "object",
+        "required": [
+          "asset_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`location` (vuota la toglie), `status` o `condition` (un codice dei loro elenchi)."
+          },
+          "asset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "AssetCategory": {
         "type": "object",
         "required": [
@@ -51255,6 +51748,29 @@
             "type": "integer",
             "format": "int64",
             "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "BatchOutcome": {
+        "type": "object",
+        "description": "L'esito di un'azione in blocco: i record trattati e quelli saltati, col perché.",
+        "required": [
+          "done",
+          "skipped"
+        ],
+        "properties": {
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedItem"
+            }
           }
         }
       },
@@ -52447,6 +52963,53 @@
           }
         }
       },
+      "BulkApproval": {
+        "type": "object",
+        "required": [
+          "application_ids",
+          "decided_on"
+        ],
+        "properties": {
+          "application_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "decided_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "decision_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Delibera: obbligatoria se fra le domande ce n'è una con la modalità `board_resolution`."
+          }
+        }
+      },
+      "BulkApprovalOutcome": {
+        "type": "object",
+        "required": [
+          "approved",
+          "skipped"
+        ],
+        "properties": {
+          "approved": {
+            "type": "integer",
+            "description": "I soci entrati nel libro.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedApplication"
+            }
+          }
+        }
+      },
       "BulkChange": {
         "type": "object",
         "description": "Una modifica in massa: in anteprima, eseguita o annullata.",
@@ -52516,7 +53079,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere\ni dati nel portale; values.notify, facoltativo, avvisa chi la vede all'esecuzione)."
+            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere\ni dati nel portale; values.notify, facoltativo, avvisa chi la vede all'esecuzione).\nOrganizzazioni: `set_custom`."
           },
           "all": {
             "type": "boolean",
@@ -52524,7 +53087,7 @@
           },
           "entity": {
             "type": "string",
-            "description": "`memberships` o `persons`."
+            "description": "`memberships`, `persons` o `organizations`."
           },
           "filter": {
             "type": [
@@ -52684,6 +53247,33 @@
           "valid_to": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "CardBatch": {
+        "type": "object",
+        "required": [
+          "card_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`number` (numeri in sequenza da `value`, es. `A000120`; le tessere già numerate si saltano\ncon `card.numbered`), `card_type`, `insurance` (`value`, vuoto toglie) o `delete`."
+          },
+          "card_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Nell'ordine in cui ricevono i numeri."
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -55820,6 +56410,32 @@
           }
         }
       },
+      "DocumentRequestBulkDecision": {
+        "type": "object",
+        "required": [
+          "request_ids",
+          "approve"
+        ],
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obbligatorio per respingere: lo stesso per tutte."
+          },
+          "request_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "DocumentRequestDecision": {
         "type": "object",
         "required": [
@@ -56806,6 +57422,44 @@
               "format": "int32"
             },
             "description": "Giorni della settimana delle lezioni (1 = lunedì)."
+          }
+        }
+      },
+      "EnrollmentBatch": {
+        "type": "object",
+        "required": [
+          "enrollment_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`approve`, `withdraw` (con `reason`) o `assign` (con `staff_person_id` e `valid_from`)."
+          },
+          "enrollment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "staff_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Da quando vale l'insegnante; assente = oggi."
           }
         }
       },
@@ -58984,6 +59638,21 @@
           }
         }
       },
+      "FiscalDocumentBulkEmail": {
+        "type": "object",
+        "required": [
+          "fiscal_document_ids"
+        ],
+        "properties": {
+          "fiscal_document_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "FiscalSeries": {
         "type": "object",
         "description": "Una serie di documenti con almeno un documento nel periodo. Il controllo dei numeri guarda\ntutta la serie dell'anno, anche fuori dal periodo.",
@@ -61070,6 +61739,41 @@
           "seq": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "InstallmentBatch": {
+        "type": "object",
+        "required": [
+          "installment_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`remind` (promemoria o sollecito subito) o `pay` (con `method` e `received_on`)."
+          },
+          "installment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "issue_receipt": {
+            "type": "boolean",
+            "description": "Emette la ricevuta di ogni incasso (predefinito)."
+          },
+          "method": {
+            "type": "string",
+            "description": "Il metodo dell'incasso, come in `POST /payments` (non `credit` né `voucher`)."
+          },
+          "received_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -63450,6 +64154,45 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "MemberBatch": {
+        "type": "object",
+        "required": [
+          "member_ids",
+          "action",
+          "on"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`leave` (escono, `on` è l'ultimo giorno nel gruppo) o `change` (passano a\n`standing_group_id` con `position` dal giorno `on`)."
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "I periodi in corso dei componenti."
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing_group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -69033,6 +69776,21 @@
           "paid_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "PaymentBulkReceipts": {
+        "type": "object",
+        "required": [
+          "payment_ids"
+        ],
+        "properties": {
+          "payment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -76506,6 +77264,40 @@
           }
         }
       },
+      "SkippedApplication": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "description": "`not_found` (inesistente o già decisa), `membership.on_payment` (si accetta col pagamento\ndella quota), `membership.signatures_missing`."
+          }
+        }
+      },
+      "SkippedItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Il codice dell'errore che l'azione avrebbe dato sul record da solo (`not_found`…)."
+          }
+        }
+      },
       "Slot": {
         "type": "object",
         "required": [
@@ -79092,6 +79884,25 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "TrashRestoration": {
+        "type": "object",
+        "properties": {
+          "organization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "person_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

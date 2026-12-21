@@ -49,11 +49,24 @@ pub async fn store(
     }
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     current.authorize(DocumentRequestPolicy::update, ()).await?;
+    decide(&current, &origin, id, d.approve, reason).await?;
+    Ok(NoContent)
+}
+
+/// Approva o respinge una richiesta aperta (il motivo è già controllato); lo usa anche la
+/// decisione in blocco.
+pub(crate) async fn decide(
+    current: &CurrentAccount,
+    origin: &str,
+    id: Uuid,
+    approve: bool,
+    reason: Option<String>,
+) -> Result<(), AppError> {
     let (person, purpose, offer, section, since, requester, kind, year) =
         crate::actions::data::document_requests::lock_open(id)
             .await?
             .ok_or(AppError::NotFound)?;
-    let document = if d.approve {
+    let document = if approve {
         let (template, extra) = match (kind.as_str(), year) {
             ("tax_summary", Some(year)) => (
                 crate::actions::fiscal::TAX_TEMPLATE,
@@ -74,7 +87,7 @@ pub async fn store(
         };
         Some(
             crate::actions::document_templates::issue_verifiable(
-                &current, template, person, extra, &origin,
+                current, template, person, extra, origin,
             )
             .await?,
         )
@@ -82,7 +95,7 @@ pub async fn store(
         None
     };
     update!(Request::query().filter(Request::id.eq(id)) {
-        status: if d.approve {
+        status: if approve {
             RequestStatus::Approved
         } else {
             RequestStatus::Rejected
@@ -99,7 +112,7 @@ pub async fn store(
             source: None,
             person_id: Some(to),
             recipient: &email,
-            template: if d.approve {
+            template: if approve {
                 "document-request-ready"
             } else {
                 "document-request-rejected"
@@ -110,5 +123,5 @@ pub async fn store(
         })
         .await?;
     }
-    Ok(NoContent)
+    Ok(())
 }

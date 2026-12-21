@@ -144,16 +144,35 @@ async fn cestino_e_ripristino(app: laravel::Application) {
     .await;
     assert_eq!(foreign.status, StatusCode::NOT_FOUND);
 
+    // anche in blocco l'altro ente non la ripristina
+    let restore = json!({"organization_ids": [a, Uuid::nil()]});
+    let foreign = call(
+        &ctx,
+        &ctx.b,
+        &cb,
+        "POST",
+        "/api/trash/restorations",
+        Some(restore.clone()),
+    )
+    .await;
+    assert_eq!(foreign.body["done"], json!([]), "{}", foreign.body);
+
+    // in blocco: chi non è nel cestino si salta
     let back = call(
         &ctx,
         &ctx.a,
         &c,
         "POST",
-        &format!("/api/organizations/{a}/restoration"),
-        None,
+        "/api/trash/restorations",
+        Some(restore),
     )
     .await;
-    assert_eq!(back.status, StatusCode::NO_CONTENT, "{}", back.body);
+    assert_eq!(back.status, StatusCode::OK, "{}", back.body);
+    assert_eq!(back.body["done"], json!([a]));
+    assert_eq!(
+        back.body["skipped"],
+        json!([{"id": Uuid::nil(), "reason": "not_found"}])
+    );
     let list = call(&ctx, &ctx.a, &c, "GET", "/api/organizations", None).await;
     assert_eq!(ids(&list.body, "/items").len(), 2);
     let parties = call(&ctx, &ctx.a, &c, "GET", "/api/parties?q=Sona", None).await;
@@ -584,4 +603,69 @@ async fn doppioni_e_unione(app: laravel::Application) {
     )
     .await;
     assert_eq!(again.status, StatusCode::NOT_FOUND);
+}
+
+#[laravel::test]
+async fn campi_delle_organizzazioni_in_massa(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let (c, _) = cookies(&ctx).await;
+    let post = |path: &'static str, body: Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            let res = call(ctx, &ctx.a, &c, "POST", path, Some(body)).await;
+            assert!(res.status.is_success(), "{path}: {}", res.body);
+            res.body
+        }
+    };
+    let group = post(
+        "/api/custom-field-groups",
+        json!({"code": "convenzioni", "name": "Convenzioni", "entity": "organization"}),
+    )
+    .await;
+    post(
+        "/api/custom-fields",
+        json!({"group_id": group["id"], "key": "settore", "label": "Settore", "type": "text",
+               "privacy_class": "common"}),
+    )
+    .await;
+    let a = org(&ctx, &c, json!({"name": "Comune"})).await;
+    let b = org(&ctx, &c, json!({"name": "Parrocchia"})).await;
+    let preview = post(
+        "/api/bulk-changes",
+        json!({"entity": "organizations", "action": "set_custom", "ids": [a, b],
+               "values": {"settore": "pubblico"}}),
+    )
+    .await;
+    let change = preview["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/bulk-changes/{change}/run");
+    let done = call(&ctx, &ctx.a, &c, "POST", &path, None).await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    let shown = call(
+        &ctx,
+        &ctx.a,
+        &c,
+        "GET",
+        &format!("/api/organizations/{b}"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        shown.body["custom"]["settore"], "pubblico",
+        "{}",
+        shown.body
+    );
+    // un campo delle persone non vale per le organizzazioni
+    let wrong = call(
+        &ctx,
+        &ctx.a,
+        &c,
+        "POST",
+        "/api/bulk-changes",
+        Some(
+            json!({"entity": "organizations", "action": "set_archived", "ids": [a],
+                    "values": {"archived": true}}),
+        ),
+    )
+    .await;
+    assert_eq!(wrong.body["error"]["code"], "bulk.action_unknown");
 }

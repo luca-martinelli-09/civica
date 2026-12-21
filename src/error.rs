@@ -806,6 +806,28 @@ impl AppError {
         FIELDS.iter().find(|(c, _)| *c == code).map(|(_, f)| *f)
     }
 
+    /// Il codice di un errore del client (4xx), per saltare un record in un'azione in blocco;
+    /// `None` per un errore del server, che annulla tutto.
+    pub fn client_code(&self) -> Option<String> {
+        let Self::Laravel(e) = self else {
+            return self
+                .status()
+                .is_client_error()
+                .then(|| self.code().to_owned());
+        };
+        if let Some(inner) = e.downcast_ref::<AppError>() {
+            return inner.client_code();
+        }
+        let status = e.status();
+        let message = e.to_string();
+        match status {
+            _ if !status.is_client_error() => None,
+            _ if is_code(&message) => Some(message),
+            StatusCode::NOT_FOUND => Some(Self::NotFound.code().to_owned()),
+            _ => Some("request.invalid".to_owned()),
+        }
+    }
+
     fn status(&self) -> StatusCode {
         match self {
             Self::TenantNotFound => StatusCode::NOT_FOUND,

@@ -33,7 +33,12 @@ pub async fn store(
     current
         .authorize(StandingGroupMembershipPolicy::update, ())
         .await?;
-    let valid_to = l.valid_to;
+    leave(id, l.valid_to).await?;
+    Ok(NoContent)
+}
+
+/// Chiude il periodo in corso con l'ultimo giorno nel gruppo; lo usa anche l'uscita in blocco.
+pub(crate) async fn leave(id: Uuid, valid_to: laravel::time::civil::Date) -> Result<(), AppError> {
     let mut membership = Membership::query()
         .filter(Membership::id.eq(id) & Membership::valid_to.is_null())
         .filter(Membership::valid_from.le(valid_to))
@@ -42,5 +47,5 @@ pub async fn store(
         .await?
         .ok_or(AppError::NotFound)?;
     save!(membership { valid_to }).await?;
-    Ok(NoContent)
+    Ok(())
 }

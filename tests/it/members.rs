@@ -2851,3 +2851,131 @@ async fn archivio_tag_e_stato_in_massa(app: laravel::Application) {
     .await);
     assert_eq!(status(&members[0]).await, before);
 }
+
+#[laravel::test]
+async fn domande_approvate_in_blocco(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "pro-loco", "name": "Pro Loco APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let new_type = |code: &str, mode: &str| {
+        json!({"legal_entity_id": entity, "code": code, "name": code,
+        "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": mode})
+    };
+    let mut types = vec![];
+    for (code, mode) in [
+        ("socio", "board_resolution"),
+        ("sostenitore", "on_payment_with_ratification"),
+    ] {
+        let t = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/membership-types",
+            Some(new_type(code, mode)),
+        )
+        .await);
+        types.push(t["id"].as_str().unwrap().to_owned());
+    }
+    let mut apps = vec![];
+    for (first, t) in [("Leo", &types[0]), ("Ada", &types[0]), ("Ugo", &types[1])] {
+        let p = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/persons",
+            Some(json!({"first_name": first, "last_name": "Rossi"})),
+        )
+        .await)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let a = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/membership-applications",
+            Some(json!({"party_id": p, "membership_type_id": t, "category": "ordinario"})),
+        )
+        .await);
+        apps.push(a["id"].as_str().unwrap().to_owned());
+    }
+    let today = app::tenancy::today_offline();
+    let bulk =
+        |r: Option<&str>| json!({"application_ids": apps, "decided_on": today, "decision_ref": r});
+
+    // con una domanda a delibera, senza delibera non passa nulla
+    let no_ref = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications/decisions",
+        Some(bulk(None)),
+    )
+    .await;
+    assert_eq!(
+        no_ref.body["error"]["code"],
+        "membership.resolution_required"
+    );
+    assert_eq!(
+        ok(call(&ctx, &c, "GET", "/api/membership-applications", None).await)
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+
+    // con la delibera: le due a delibera entrano, quella al pagamento resta in attesa
+    let done = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications/decisions",
+        Some(bulk(Some("Verbale 3/2026"))),
+    )
+    .await);
+    assert_eq!(done["approved"], 2);
+    assert_eq!(
+        done["skipped"],
+        json!([{"id": apps[2], "reason": "membership.on_payment"}])
+    );
+    let left = ok(call(&ctx, &c, "GET", "/api/membership-applications", None).await);
+    assert_eq!(left.as_array().unwrap().len(), 1);
+    assert_eq!(left[0]["id"], apps[2]);
+    let ids: Vec<Uuid> = apps[..2].iter().map(|a| a.parse().unwrap()).collect();
+    let refs: Vec<String> =
+        app::tenancy::run(ctx.tenant(&ctx.a).await, async || -> laravel::Result<_> {
+            app::sql::query("select admission_ref from membership where application_id = any($1)")
+                .bind(&ids)
+                .scalar_all()
+                .await
+        })
+        .await
+        .unwrap();
+    assert_eq!(refs, ["Verbale 3/2026", "Verbale 3/2026"]);
+
+    // già decise: si saltano
+    let again = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications/decisions",
+        Some(json!({"application_ids": [apps[0]], "decided_on": today, "decision_ref": "x"})),
+    )
+    .await);
+    assert_eq!(again["approved"], 0);
+    assert_eq!(again["skipped"][0]["reason"], "not_found");
+}

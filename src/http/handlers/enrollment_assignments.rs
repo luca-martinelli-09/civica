@@ -53,12 +53,6 @@ pub async fn store(
     Params(enrollment): Params<Uuid>,
     Valid(a): Valid<AssignmentInput>,
 ) -> laravel::Result<Created<Generated>> {
-    let dtstart = a.dtstart.map(to_naive_datetime);
-    let timing = match (dtstart, a.duration_minutes) {
-        (Some(start), Some(minutes)) if minutes > 0 => Some((start, minutes)),
-        (None, None) => None,
-        _ => return Err(AppError::OccurrenceInvalid("orario e durata".into()).into()),
-    };
     if !crate::permissions::has(current.id, ASSIGNMENT_WRITE).await? {
         // l'insegnante mette l'orario ai suoi allievi, non li passa ad altri
         let mine = Assignment::query()
@@ -70,6 +64,22 @@ pub async fn store(
             return Err(AppError::Forbidden(ASSIGNMENT_WRITE).into());
         }
     }
+    Ok(Created(assign(&current, enrollment, &a).await?))
+}
+
+/// Assegna l'iscrizione (vedi `store`, senza il controllo del permesso); lo usa anche
+/// l'assegnazione in blocco.
+pub(crate) async fn assign(
+    current: &CurrentAccount,
+    enrollment: Uuid,
+    a: &AssignmentInput,
+) -> Result<Generated, AppError> {
+    let dtstart = a.dtstart.map(to_naive_datetime);
+    let timing = match (dtstart, a.duration_minutes) {
+        (Some(start), Some(minutes)) if minutes > 0 => Some((start, minutes)),
+        (None, None) => None,
+        _ => return Err(AppError::OccurrenceInvalid("orario e durata".into())),
+    };
     let from_day = match (a.valid_from, timing) {
         (Some(day), _) => to_naive(day),
         (None, Some((start, _))) => start.date(),
@@ -118,7 +128,7 @@ pub async fn store(
 
     let id = crate::actions::data::enrollment_assignments::insert(
         enrollment,
-        &a,
+        a,
         dtstart,
         a.rrule
             .as_deref()
@@ -156,9 +166,9 @@ pub async fn store(
                     reason: e.code().into(),
                 });
             }
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(e),
         }
     }
     crate::actions::holidays::apply(Some(offer)).await?;
-    Ok(Created(out))
+    Ok(out)
 }

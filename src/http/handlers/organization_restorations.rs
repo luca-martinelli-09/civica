@@ -23,6 +23,12 @@ pub async fn store(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.require(TRASH_RESTORE).await?;
+    restore(id).await?;
+    Ok(NoContent)
+}
+
+/// Toglie dal cestino, se è ancora nel termine; lo usa anche il ripristino in blocco.
+pub(crate) async fn restore(id: Uuid) -> Result<(), AppError> {
     let restored = update!(Organization::query()
         .filter(Organization::id.eq(id))
         .filter(Organization::merged_into_organization_id.is_null())
@@ -32,8 +38,8 @@ pub async fn store(
     })
     .await?;
     if restored == 0 {
-        return Err(AppError::NotFound.into());
+        return Err(AppError::NotFound);
     }
     events::emit("organization.restored", "organization", id, json!({})).await?;
-    Ok(NoContent)
+    Ok(())
 }

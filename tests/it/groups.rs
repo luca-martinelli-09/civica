@@ -257,4 +257,75 @@ async fn passaggio_di_gruppo_nello_storico(app: laravel::Application) {
         current[0]["position"], "ottoni",
         "resta quella della scheda tenuta"
     );
+
+    // in blocco: due componenti passano ai legni, poi escono; un periodo già chiuso si salta
+    let ada = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ada", "last_name": "Sole"})),
+    )
+    .await)["id"]
+        .clone();
+    let ada_band = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/standing-groups/{band}/members"),
+        Some(json!({"person_id": ada, "position": "ottoni", "valid_from": "2026-09-01"})),
+    )
+    .await)["id"]
+        .clone();
+    let leo_band = current[0]["id"].clone();
+    let batch = |body: Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            call(
+                ctx,
+                &c,
+                "POST",
+                "/api/standing-group-members/batch",
+                Some(body),
+            )
+            .await
+        }
+    };
+    let moved = ok(batch(
+        json!({"member_ids": [leo_band, ada_band], "action": "change",
+        "standing_group_id": band, "position": "legni", "on": "2026-10-01"}),
+    )
+    .await);
+    assert_eq!(moved["done"].as_array().unwrap().len(), 2, "{moved}");
+    let now = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/standing-groups/{band}/members"),
+        None,
+    )
+    .await);
+    assert!(
+        now.as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["position"] == "legni")
+    );
+    let ids: Vec<Value> = now
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].clone())
+        .collect();
+    let mut leaving = ids.clone();
+    leaving.push(json!(membership));
+    let gone =
+        ok(batch(json!({"member_ids": leaving, "action": "leave", "on": "2026-12-31"})).await);
+    assert_eq!(gone["done"], json!(ids));
+    assert_eq!(
+        gone["skipped"],
+        json!([{"id": membership, "reason": "not_found"}])
+    );
+    let unknown = batch(json!({"member_ids": ids, "action": "change", "on": "2026-12-31"})).await;
+    assert_eq!(unknown.body["error"]["code"], "enrollment.bulk_invalid");
 }

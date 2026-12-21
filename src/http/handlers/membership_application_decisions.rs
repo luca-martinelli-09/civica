@@ -11,7 +11,7 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::membership_applications::{pending, require_signatures};
 use crate::http::handlers::memberships::Saved;
-use crate::models::MembershipPolicy;
+use crate::models::{MembershipApplication, MembershipPolicy};
 use crate::support::time::to_naive;
 
 #[laravel::input]
@@ -65,15 +65,28 @@ pub async fn store(
     if mode == "board_resolution" && reference.is_none() {
         return Err(AppError::ResolutionRequired.into());
     }
+    let member = approve(application, type_id, d.decided_on, reference).await?;
+    Ok(Json(Saved { id: member }))
+}
+
+/// Approva una domanda in attesa (già bloccata da `pending`): il socio entra nel libro con la data
+/// e la delibera. Lo usa anche l'approvazione in blocco.
+pub(crate) async fn approve(
+    mut application: MembershipApplication,
+    type_id: Uuid,
+    decided_on: laravel::time::civil::Date,
+    reference: Option<&str>,
+) -> Result<Uuid, AppError> {
     require_signatures(&application, type_id).await?;
+    let id = application.id;
     update!(application {
         status: "approved",
-        decided_on: d.decided_on,
+        decided_on: decided_on,
         decision_ref: reference,
     })
     .await?;
     let category = application.category.clone().unwrap_or_default();
-    let member = insert_membership(&NewMembership {
+    insert_membership(&NewMembership {
         legal_entity_id: application.legal_entity_id,
         admittee: Admittee {
             person_id: application.person_id,
@@ -82,11 +95,10 @@ pub async fn store(
         },
         membership_type_id: type_id,
         category: &category,
-        admitted_on: to_naive(d.decided_on),
+        admitted_on: to_naive(decided_on),
         admission_ref: reference,
-        ratified_on: Some(to_naive(d.decided_on)),
+        ratified_on: Some(to_naive(decided_on)),
         application_id: Some(id),
     })
-    .await?;
-    Ok(Json(Saved { id: member }))
+    .await
 }

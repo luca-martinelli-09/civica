@@ -8,6 +8,7 @@
 	import UserIcon from '@lucide/svelte/icons/user';
 	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
 	import DocumentLines from '#lib/components/accounting/document-lines.svelte';
@@ -20,6 +21,8 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu, { type RowAction } from '#lib/components/app/row-menu.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { batch } from '#lib/batch.js';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -35,6 +38,29 @@
 
 	type Row = Schemas['BillingDocumentRow'];
 	const rows = $derived(data.documents.items);
+
+	// in blocco: invio per email e zip dei PDF, solo per fatture e note di credito emesse
+	let selected = $state<string[]>([]);
+	const seen = new SvelteMap<string, Row>();
+	$effect(() => {
+		for (const r of rows) seen.set(r.kind + r.id, r);
+	});
+	const fiscal = $derived(
+		selected.flatMap((k) => {
+			const r = seen.get(k);
+			return r && (r.kind === 'invoice' || r.kind === 'credit_note') ? [r.id] : [];
+		})
+	);
+	let mailing = $state(false);
+	const mailSelected = () =>
+		batch(
+			'/fiscal-documents/emails',
+			{ fiscal_document_ids: fiscal } satisfies Schemas['FiscalDocumentBulkEmail'],
+			async (ids) => {
+				selected = selected.filter((k) => ids.some((id) => k.endsWith(id)));
+				await reload();
+			}
+		).then(() => (selected = []));
 	const noteOf = (r: Row) =>
 		r.kind === 'credit_note'
 			? m.invoice_credit_note_of({ number: r.related_number ?? '' })
@@ -288,7 +314,25 @@
 		filtered={filtering(params, filterFields, ['cerca'])}
 		defaultSort="-data"
 		onclear={() => clearFilters(filterFields, ['cerca'])}
+		bind:selected
 	/>
+	<SelectionBar
+		count={selected.length}
+		label={m.docs_selected({ count: selected.length })}
+		onclear={() => (selected = [])}
+	>
+		<Button size="sm" disabled={fiscal.length === 0} onclick={() => (mailing = true)}>
+			{m.doc_email_action()}
+		</Button>
+		<Button
+			size="sm"
+			variant="outline"
+			disabled={fiscal.length === 0 || fiscal.length > 100}
+			href={`/api/fiscal-documents/archive?ids=${fiscal.join(',')}`}
+		>
+			{m.docs_download_pdfs()}
+		</Button>
+	</SelectionBar>
 	<Pagination total={data.documents.total} perPage={data.documents.per_page} />
 </section>
 
@@ -307,6 +351,14 @@
 	submitLabel={m.invoice_issue()}
 	doneMessage={m.invoice_issued()}
 	onsubmit={() => api(`/invoice-drafts/${issuing!.id}/issuance`, { method: 'POST' })}
+/>
+
+<FormDialog
+	bind:open={mailing}
+	title={m.doc_email_action()}
+	description={m.docs_bulk_email_hint({ count: fiscal.length })}
+	submitLabel={m.doc_email_action()}
+	onsubmit={mailSelected}
 />
 
 <InvoiceCreditNoteDialog bind:invoice={crediting} />

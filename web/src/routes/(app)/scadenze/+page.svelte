@@ -11,6 +11,17 @@
 	import EuroIcon from '@lucide/svelte/icons/euro';
 	import SirenIcon from '@lucide/svelte/icons/siren';
 	import type { Schemas } from '#lib/api.js';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import DatePicker from '#lib/components/app/date-picker.svelte';
+	import Choice from '#lib/components/app/choice.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { batch } from '#lib/batch.js';
+	import { reload } from '#lib/reload.js';
+	import { methodLabel } from '#lib/movements.js';
+	import { today } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -58,6 +69,35 @@
 		]
 	};
 	// filtri e ordine li applica l'API, su tutte le pagine
+
+	// in blocco: avviso subito o pagate, un incasso per rata col residuo
+	let selected = $state<string[]>([]);
+	let error = $state<string | null>(null);
+	const keep = async (ids: string[]) => {
+		selected = ids;
+		await reload();
+	};
+	const run = (body: Omit<Schemas['InstallmentBatch'], 'installment_ids'>) =>
+		batch('/installments/batch', { ...body, installment_ids: selected }, keep).then(async () => {
+			selected = [];
+			await reload();
+		});
+	async function remindSelected() {
+		error = null;
+		try {
+			await run({ action: 'remind', method: '', issue_receipt: false });
+		} catch (e) {
+			error = e instanceof Error ? e.message : m.error_internal();
+		}
+	}
+	let paying = $state(false);
+	let method = $state('cash');
+	let paidOn = $state(today());
+	let withReceipt = $state(true);
+	const methods = ['cash', 'bank_transfer', 'pos', 'check', 'other'].map((value) => ({
+		value,
+		label: methodLabel(value)
+	}));
 </script>
 
 {#snippet personCell(d: Due)}
@@ -92,6 +132,8 @@
 
 <FilterBar fields={filterFields} quick={statusField} searchLabel={m.due_search()} />
 
+{#if error}<ErrorAlert message={error} />{/if}
+
 <DataTable
 	rows={data.due.items}
 	key={(d) => d.id}
@@ -118,7 +160,46 @@
 	filtered={filtering(params, filterFields, ['cerca', 'stato'])}
 	onclear={() => clearFilters(filterFields, ['cerca', 'stato'])}
 	defaultSort="scadenza"
+	bind:selected
 />
+<SelectionBar
+	count={selected.length}
+	label={m.due_selected({ count: selected.length })}
+	onclear={() => (selected = [])}
+>
+	<Button size="sm" onclick={remindSelected}>{m.due_bulk_remind()}</Button>
+	<Button
+		size="sm"
+		variant="outline"
+		onclick={() => ((method = 'cash'), (paidOn = today()), (paying = true))}
+		>{m.due_bulk_pay()}</Button
+	>
+</SelectionBar>
+
+<FormDialog
+	bind:open={paying}
+	title={m.due_bulk_pay()}
+	description={m.due_bulk_pay_hint({ count: selected.length })}
+	onsubmit={() =>
+		run({ action: 'pay', method, received_on: paidOn || null, issue_receipt: withReceipt })}
+>
+	<Field.FieldGroup>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="due-method">{m.payments_method()}</Field.FieldLabel>
+				<Choice id="due-method" items={methods} bind:value={method} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="due-day">{m.pay_col_date()}</Field.FieldLabel>
+				<DatePicker id="due-day" bind:value={paidOn} />
+			</Field.Field>
+		</div>
+		<Field.Field orientation="horizontal">
+			<Switch id="due-receipt" bind:checked={withReceipt} />
+			<Field.FieldLabel for="due-receipt">{m.payments_bulk_receipts()}</Field.FieldLabel>
+		</Field.Field>
+	</Field.FieldGroup>
+</FormDialog>
 <Pagination total={data.due.total} perPage={data.due.per_page} />
 
 <PageSection title={m.due_policy()}>

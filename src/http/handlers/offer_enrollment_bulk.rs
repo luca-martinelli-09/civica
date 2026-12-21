@@ -42,36 +42,44 @@ pub async fn store(
     Params(offer): Params<Uuid>,
     Valid(b): Valid<BulkInput>,
 ) -> laravel::Result<Json<BulkOutcome>> {
-    let Some(sql) = crate::actions::data::offer_enrollment_bulk::bulk_sql(&b.action, &b.reason)
-    else {
-        return Err(AppError::BulkInvalid.into());
-    };
     current.authorize(EnrollmentPolicy::write, ()).await?;
-    let done = crate::actions::data::offer_enrollment_bulk::apply(
-        sql,
-        offer,
-        &b.enrollment_ids,
-        b.reason.trim(),
-    )
-    .await?;
-    if b.action == "withdraw" {
+    Ok(Json(
+        run(&current, offer, &b.enrollment_ids, &b.action, &b.reason).await?,
+    ))
+}
+
+/// Approva o ritira le iscrizioni date dell'offerta; lo usano anche le operazioni sugli iscritti di
+/// più offerte.
+pub(crate) async fn run(
+    current: &CurrentAccount,
+    offer: Uuid,
+    ids: &[Uuid],
+    action: &str,
+    reason: &str,
+) -> Result<BulkOutcome, AppError> {
+    let Some(sql) = crate::actions::data::offer_enrollment_bulk::bulk_sql(action, reason) else {
+        return Err(AppError::BulkInvalid);
+    };
+    let done =
+        crate::actions::data::offer_enrollment_bulk::apply(sql, offer, ids, reason.trim()).await?;
+    if action == "withdraw" {
         let today = crate::tenancy::today().await?;
         for id in &done {
-            crate::actions::credit::withdraw_charges(*id, today, b.reason.trim()).await?;
+            crate::actions::credit::withdraw_charges(*id, today, reason.trim()).await?;
         }
     }
-    let promoted = if b.action == "withdraw" && !done.is_empty() {
-        crate::actions::enrollments::promote(&current, offer).await?
+    let promoted = if action == "withdraw" && !done.is_empty() {
+        crate::actions::enrollments::promote(current, offer).await?
     } else {
         vec![]
     };
-    Ok(Json(BulkOutcome {
+    Ok(BulkOutcome {
         done: done.len(),
-        skipped: b
-            .enrollment_ids
-            .into_iter()
+        skipped: ids
+            .iter()
+            .copied()
             .filter(|id| !done.contains(id))
             .collect(),
         promoted,
-    }))
+    })
 }

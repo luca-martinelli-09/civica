@@ -39,11 +39,17 @@ pub async fn store(
     Params(id): Params<Uuid>,
     Valid(c): Valid<ChangeInput>,
 ) -> laravel::Result<Created<Saved>> {
-    let on = to_naive(c.on);
-    let position = c.position.as_deref().filter(|p| !p.is_empty());
     current
         .authorize(StandingGroupMembershipPolicy::update, ())
         .await?;
+    let new = change(id, &c).await?;
+    Ok(Created(Saved { id: new }))
+}
+
+/// Passa il periodo in corso a un altro gruppo o posizione; lo usa anche il passaggio in blocco.
+pub(crate) async fn change(id: Uuid, c: &ChangeInput) -> Result<Uuid, AppError> {
+    let on = to_naive(c.on);
+    let position = c.position.as_deref().filter(|p| !p.is_empty());
     let mut membership = Membership::query()
         .filter(Membership::id.eq(id) & Membership::valid_to.is_null())
         .lock_for_update()
@@ -51,7 +57,7 @@ pub async fn store(
         .await?
         .ok_or(AppError::NotFound)?;
     if c.on <= membership.valid_from {
-        return Err(AppError::DatesInvalid.into());
+        return Err(AppError::DatesInvalid);
     }
     check_position(c.standing_group_id, position).await?;
     let valid_to = on
@@ -61,6 +67,5 @@ pub async fn store(
         valid_to: from_naive(valid_to),
     })
     .await?;
-    let new = insert(c.standing_group_id, membership.person_id, position, on).await?;
-    Ok(Created(Saved { id: new }))
+    insert(c.standing_group_id, membership.person_id, position, on).await
 }

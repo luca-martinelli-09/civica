@@ -415,6 +415,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambia ubicazione, stato o condizione di più beni. Un bene consegnato non cambia stato
+         *     (`asset.on_loan`). Permesso `inventory.manage`.
+         */
+        post: operations["asset_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets/{asset}": {
         parameters: {
             query?: never;
@@ -1519,6 +1539,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cards/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Numeri in sequenza, tipo, assicurazione o eliminazione per più tessere. Permesso
+         *     `person.write`.
+         */
+        post: operations["card_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards/export": {
         parameters: {
             query?: never;
@@ -2426,6 +2466,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/document-requests/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approva o respinge in blocco richieste aperte; ognuno riceve la sua email. Le richieste già
+         *     decise si saltano con `not_found`. Permesso `person.write`.
+         */
+        post: operations["document_request_bulk_decisions.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/document-requests/{document_request}/decision": {
         parameters: {
             query?: never;
@@ -2887,6 +2947,27 @@ export interface paths {
         get: operations["enrollments.index"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enrollments/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approva, ritira o assegna a un insegnante iscrizioni di offerte diverse. Le iscrizioni non nello
+         *     stato giusto si saltano con `enrollment.status`. Permesso `enrollment.write` (approvare,
+         *     ritirare) o `assignment.write` (assegnare).
+         */
+        post: operations["enrollment_batches.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3543,6 +3624,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fiscal-documents/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invia per email più documenti, col testo proposto e all'email in anagrafica; senza email il
+         *     documento si salta con `contact.email_invalid`, una bozza con `invoice.invalid`. Permesso
+         *     `payment.record`.
+         */
+        post: operations["fiscal_document_bulk_emails.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fiscal-documents/{fiscal_document}/credit-note": {
         parameters: {
             query?: never;
@@ -4168,6 +4270,27 @@ export interface paths {
          */
         put: operations["installment_plans.update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installments/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Avvisa o segna pagate più rate. `remind` salta chi non ha un'email (`contact.email_invalid`);
+         *     `pay` registra a nome della persona della rata un incasso del residuo, e salta le rate già
+         *     pagate (`payment.invalid`). Permesso `payment.record`.
+         */
+        post: operations["installment_batches.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5112,6 +5235,23 @@ export interface paths {
          *     dei tutori di un minore che sono presenti; le altre si aggiungono dopo. Permesso `person.write`.
          */
         post: operations["membership_applications.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership-applications/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approva in blocco domande in attesa con la stessa data e delibera. Permesso `membership.admit`. */
+        post: operations["membership_application_bulk_decisions.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7180,6 +7320,26 @@ export interface paths {
          *     paga. Permesso `payment.record`.
          */
         post: operations["online_payments.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emette la ricevuta di più incassi; chi l'ha già si salta con `receipt.exists`. Permesso
+         *     `payment.record`.
+         */
+        post: operations["payment_bulk_receipts.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11812,6 +11972,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/standing-group-members/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Uscita o passaggio di gruppo e posizione per più componenti insieme. Permesso `person.write`. */
+        post: operations["standing_group_member_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/standing-group-members/{standing_group_member}": {
         parameters: {
             query?: never;
@@ -12468,6 +12645,26 @@ export interface paths {
         get: operations["trashed_organizations.index"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trash/restorations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ripristina in blocco persone e organizzazioni dal cestino; chi non c'è più o ha passato il
+         *     termine si salta con `not_found`. Permesso `trash.restore`.
+         */
+        post: operations["trash_restorations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13228,6 +13425,12 @@ export interface components {
             /** @description `person`, `organization` o `party` (entrambe). */
             entity: string;
         };
+        AssetBatch: {
+            /** @description `location` (vuota la toglie), `status` o `condition` (un codice dei loro elenchi). */
+            action: string;
+            asset_ids: string[];
+            value?: string;
+        };
         AssetCategory: {
             active?: boolean;
             code: string;
@@ -13567,6 +13770,11 @@ export interface components {
              * @description Righe in tutto, con i filtri applicati.
              */
             total: number;
+        };
+        /** @description L'esito di un'azione in blocco: i record trattati e quelli saltati, col perché. */
+        BatchOutcome: {
+            done: string[];
+            skipped: components["schemas"]["SkippedItem"][];
         };
         /** @description Le righe di un documento e i documenti collegati. */
         BillingDocumentLines: {
@@ -14065,6 +14273,18 @@ export interface components {
             /** @description Colore del testo scritto sopra il colore principale: bianco o inchiostro, il più leggibile. */
             text_on_primary: string;
         };
+        BulkApproval: {
+            application_ids: string[];
+            /** Format: date */
+            decided_on: string;
+            /** @description Delibera: obbligatoria se fra le domande ce n'è una con la modalità `board_resolution`. */
+            decision_ref?: string | null;
+        };
+        BulkApprovalOutcome: {
+            /** @description I soci entrati nel libro. */
+            approved: number;
+            skipped: components["schemas"]["SkippedApplication"][];
+        };
         /** @description Una modifica in massa: in anteprima, eseguita o annullata. */
         BulkChange: {
             action: string;
@@ -14093,11 +14313,12 @@ export interface components {
              *     values.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),
              *     `add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere
              *     i dati nel portale; values.notify, facoltativo, avvisa chi la vede all'esecuzione).
+             *     Organizzazioni: `set_custom`.
              */
             action: string;
             /** @description …o tutti i record dell'insieme, che vanno chiesti apposta. */
             all?: boolean;
-            /** @description `memberships` o `persons`. */
+            /** @description `memberships`, `persons` o `organizations`. */
             entity: string;
             /**
              * @description …il `$filter` di una richiesta OData sull'insieme (come in query_data), es.
@@ -14146,6 +14367,16 @@ export interface components {
             valid_from: string;
             /** Format: date */
             valid_to: string;
+        };
+        CardBatch: {
+            /**
+             * @description `number` (numeri in sequenza da `value`, es. `A000120`; le tessere già numerate si saltano
+             *     con `card.numbered`), `card_type`, `insurance` (`value`, vuoto toglie) o `delete`.
+             */
+            action: string;
+            /** @description Nell'ordine in cui ricevono i numeri. */
+            card_ids: string[];
+            value?: string | null;
         };
         CardChange: {
             card_number?: string | null;
@@ -15263,6 +15494,12 @@ export interface components {
              */
             year?: number | null;
         };
+        DocumentRequestBulkDecision: {
+            approve: boolean;
+            /** @description Obbligatorio per respingere: lo stesso per tutte. */
+            reason?: string | null;
+            request_ids: string[];
+        };
         DocumentRequestDecision: {
             approve: boolean;
             /** @description Obbligatorio per respingere. */
@@ -15614,6 +15851,19 @@ export interface components {
             waitlisted_at?: string | null;
             /** @description Giorni della settimana delle lezioni (1 = lunedì). */
             weekdays: number[];
+        };
+        EnrollmentBatch: {
+            /** @description `approve`, `withdraw` (con `reason`) o `assign` (con `staff_person_id` e `valid_from`). */
+            action: string;
+            enrollment_ids: string[];
+            reason?: string;
+            /** Format: uuid */
+            staff_person_id?: string | null;
+            /**
+             * Format: date
+             * @description Da quando vale l'insegnante; assente = oggi.
+             */
+            valid_from?: string | null;
         };
         EnrollmentDate: {
             /**
@@ -16291,6 +16541,9 @@ export interface components {
             message: string;
             name: string;
             severity: string;
+        };
+        FiscalDocumentBulkEmail: {
+            fiscal_document_ids: string[];
         };
         /**
          * @description Una serie di documenti con almeno un documento nel periodo. Il controllo dei numeri guarda
@@ -17026,6 +17279,17 @@ export interface components {
             paid_cents: number;
             /** Format: int32 */
             seq: number;
+        };
+        InstallmentBatch: {
+            /** @description `remind` (promemoria o sollecito subito) o `pay` (con `method` e `received_on`). */
+            action: string;
+            installment_ids: string[];
+            /** @description Emette la ricevuta di ogni incasso (predefinito). */
+            issue_receipt?: boolean;
+            /** @description Il metodo dell'incasso, come in `POST /payments` (non `credit` né `voucher`). */
+            method?: string;
+            /** Format: date */
+            received_on?: string | null;
         };
         InstallmentPlan: {
             code: string;
@@ -17821,6 +18085,20 @@ export interface components {
             status_is_manual: boolean;
             status_label?: string | null;
             type_name?: string | null;
+        };
+        MemberBatch: {
+            /**
+             * @description `leave` (escono, `on` è l'ultimo giorno nel gruppo) o `change` (passano a
+             *     `standing_group_id` con `position` dal giorno `on`).
+             */
+            action: string;
+            /** @description I periodi in corso dei componenti. */
+            member_ids: string[];
+            /** Format: date */
+            on: string;
+            position?: string | null;
+            /** Format: uuid */
+            standing_group_id?: string | null;
         };
         MemberDetail: {
             /** @description Può cambiare il numero socio (`structure.manage`). */
@@ -19730,6 +20008,9 @@ export interface components {
         Payment: {
             /** Format: date */
             paid_on: string;
+        };
+        PaymentBulkReceipts: {
+            payment_ids: string[];
         };
         PaymentInput: {
             /** Format: int64 */
@@ -22170,6 +22451,21 @@ export interface components {
             /** Format: date-time */
             starts_at: string;
         };
+        SkippedApplication: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `not_found` (inesistente o già decisa), `membership.on_payment` (si accetta col pagamento
+             *     della quota), `membership.signatures_missing`.
+             */
+            reason: string;
+        };
+        SkippedItem: {
+            /** Format: uuid */
+            id: string;
+            /** @description Il codice dell'errore che l'azione avrebbe dato sul record da solo (`not_found`…). */
+            reason: string;
+        };
         Slot: {
             /** @description Il turno è tutto il giorno (una data senza orario). */
             all_day: boolean;
@@ -23051,6 +23347,10 @@ export interface components {
             notices: components["schemas"]["PublicNoticeLink"][];
             safeguarding_officer?: null | components["schemas"]["PublicOfficer"];
             tax_code?: string | null;
+        };
+        TrashRestoration: {
+            organization_ids?: string[];
+            person_ids?: string[];
         };
         TrashedOrganization: {
             /** Format: date-time */
@@ -24395,6 +24695,38 @@ export interface operations {
                 };
             };
             /** @description `asset.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "asset_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `asset.invalid` (con `detail`), `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26815,6 +27147,38 @@ export interface operations {
             };
         };
     };
+    "card_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `enrollment.bulk_invalid` (azione sconosciuta o numero iniziale senza cifre finali), `bulk.target_empty`, `bulk.too_many` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "card_exports.show": {
         parameters: {
             query: {
@@ -29032,6 +29396,38 @@ export interface operations {
             };
         };
     };
+    "document_request_bulk_decisions.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRequestBulkDecision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `request.invalid` (manca il motivo), `bulk.target_empty`, `bulk.too_many` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "document_request_decisions.store": {
         parameters: {
             query?: never;
@@ -30283,6 +30679,38 @@ export interface operations {
                 };
             };
             /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollment_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrollmentBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31873,6 +32301,47 @@ export interface operations {
             };
         };
     };
+    "fiscal_document_bulk_emails.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FiscalDocumentBulkEmail"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "fiscal_credit_notes.store": {
         parameters: {
             query?: never;
@@ -33339,6 +33808,38 @@ export interface operations {
                 content?: never;
             };
             /** @description `price.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "installment_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallmentBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -35968,6 +36469,38 @@ export interface operations {
             };
             /** @description `membership.already_member`, `membership.application_pending` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_application_bulk_decisions.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkApproval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkApprovalOutcome"];
+                };
+            };
+            /** @description `membership.resolution_required` */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -41090,6 +41623,38 @@ export interface operations {
                 };
             };
             /** @description `payment.invalid` (con `detail`): anche pagamento online non attivo; `person.without_email`: con `send_email`, chi paga non ha l'email */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "payment_bulk_receipts.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentBulkReceipts"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -51603,6 +52168,38 @@ export interface operations {
             };
         };
     };
+    "standing_group_member_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `enrollment.bulk_invalid` (azione sconosciuta o gruppo mancante), `bulk.target_empty`, `bulk.too_many` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "standing_group_members.update": {
         parameters: {
             query?: never;
@@ -53336,6 +53933,38 @@ export interface operations {
             };
             /** @description `auth.forbidden` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "trash_restorations.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashRestoration"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -8,6 +8,12 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Schemas } from '#lib/api.js';
+	import { batch } from '#lib/batch.js';
+	import { downloadCsv } from '#lib/csv.js';
+	import { reload } from '#lib/reload.js';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -114,6 +120,45 @@
 	const at = $derived(Math.max(1, Number(params.get('pagina')) || 1));
 	const shown = $derived(rows.slice((at - 1) * perPage, at * perPage));
 
+	// in blocco: ricevute per chi non ce l'ha, zip delle ricevute, esportazione
+	let selected = $state<string[]>([]);
+	let error = $state<string | null>(null);
+	const picked = $derived(data.payments.filter((p) => selected.includes(p.id)));
+	const receipts = $derived(picked.flatMap((p) => (p.receipt_id ? [p.receipt_id] : [])));
+	async function issueReceipts() {
+		error = null;
+		try {
+			await batch(
+				'/payments/receipts',
+				{
+					payment_ids: picked.filter((p) => !p.receipt_id).map((p) => p.id)
+				} satisfies Schemas['PaymentBulkReceipts'],
+				(ids) => void (selected = ids)
+			);
+		} catch (e) {
+			error = e instanceof Error ? e.message : m.error_internal();
+		}
+		await reload();
+	}
+	function exportPicked() {
+		downloadCsv('incassi.csv', [
+			[
+				m.pay_col_date(),
+				m.payments_payer(),
+				m.payments_method(),
+				m.lc_amount(),
+				m.pay_col_receipt()
+			],
+			...picked.map((p) => [
+				p.received_on ? date(p.received_on) : '',
+				p.payer_name ?? '',
+				methodLabel(p.method),
+				(p.amount_cents / 100).toFixed(2).replace('.', ','),
+				p.receipt_number ?? ''
+			])
+		]);
+	}
+
 	let actions = $state<PaymentActions>();
 	const name = (p: Row) =>
 		[p.received_on ? date(p.received_on) : null, p.payer_name, money(p.amount_cents)]
@@ -179,6 +224,8 @@
 	{/if}
 {/snippet}
 
+{#if error}<ErrorAlert message={error} />{/if}
+
 <section class="flex flex-col gap-4" aria-label={m.nav_payments()}>
 	<FilterBar fields={filterFields} searchLabel={m.payments_search()} />
 	<DataTable
@@ -195,6 +242,26 @@
 		filtered={filtering(params, filterFields, ['cerca'])}
 		defaultSort="-data"
 		onclear={() => clearFilters(filterFields, ['cerca'])}
+		bind:selected
 	/>
+	<SelectionBar
+		count={selected.length}
+		label={m.payments_selected({ count: selected.length })}
+		onclear={() => (selected = [])}
+	>
+		<Button
+			size="sm"
+			disabled={picked.every((p) => !!p.receipt_id || p.status !== 'succeeded')}
+			onclick={issueReceipts}>{m.payments_bulk_receipts()}</Button
+		>
+		<Button
+			size="sm"
+			variant="outline"
+			disabled={receipts.length === 0 || receipts.length > 100}
+			href={`/api/fiscal-documents/archive?ids=${receipts.join(',')}`}
+			>{m.payments_bulk_download()}</Button
+		>
+		<Button size="sm" variant="outline" onclick={exportPicked}>{m.bulk_export()}</Button>
+	</SelectionBar>
 	<Pagination total={rows.length} {perPage} />
 </section>
