@@ -41,6 +41,7 @@ mod document_templates;
 mod documents;
 mod domains;
 mod edit_delete;
+mod editable_dates;
 mod email_templates;
 mod engagements;
 mod enrollment_attendance;

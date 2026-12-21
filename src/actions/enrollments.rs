@@ -48,6 +48,19 @@ pub struct EnrollInput {
     /// Codice promo: lo leggono le regole di prezzo (`enrollment.promo_code`).
     #[serde(default)]
     pub promo_code: Option<String>,
+    /// Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, solo allo sportello e
+    /// non nel futuro): ne seguono l'esercizio e le scadenze delle rate.
+    #[serde(default)]
+    #[schema(value_type = Option<chrono::NaiveDate>)]
+    pub enrolled_on: Option<laravel::time::civil::Date>,
+    /// Il riepilogo con le rate a chi paga, quando nascono gli addebiti (predefinito sì; no per
+    /// un'iscrizione già pagata registrata dopo).
+    #[serde(default = "yes")]
+    pub notify: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Firma di un tutore raccolta insieme all'iscrizione o dopo.
@@ -283,6 +296,12 @@ pub async fn enroll(
         return Err(AppError::OfferClosed);
     }
     let today = crate::tenancy::today().await?;
+    if input
+        .enrolled_on
+        .is_some_and(|d| online || crate::support::time::to_naive(d) > today)
+    {
+        return Err(AppError::OfferInvalid("data d'iscrizione".into()));
+    }
     let facts: Facts = conditions::person_facts(input.person_id, today).await?;
     if online {
         let now = crate::support::time::now_utc();
@@ -396,6 +415,9 @@ pub async fn enroll(
         _ => e.into(),
     })?
     .id;
+    if let Some(day) = input.enrolled_on {
+        set_enrolled_on(id, crate::support::time::to_naive(day)).await?;
+    }
     for choice in &input.choices {
         db::table("enrollment_option")
             .insert(values! {
@@ -410,8 +432,12 @@ pub async fn enroll(
     let status = if to_waitlist {
         status.to_owned()
     } else {
-        settle(current, id).await?
+        settle_with(current, id, input.notify).await?
     };
+    if let Some(day) = input.enrolled_on {
+        // l'attivazione di oggi segue il giorno dato
+        set_enrolled_on(id, crate::support::time::to_naive(day)).await?;
+    }
     let prices: HashMap<Uuid, i64> = options
         .iter()
         .flat_map(|o| {
@@ -445,11 +471,31 @@ pub async fn enroll(
     })
 }
 
+/// Sposta il giorno dell'iscrizione (la mezzanotte italiana di quel giorno), e l'attivazione se c'è.
+pub(crate) async fn set_enrolled_on(id: Uuid, day: chrono::NaiveDate) -> Result<(), AppError> {
+    // SQL: l'attivazione prende lo stesso istante, solo se c'è
+    crate::sql::query(
+        "update enrollment set created_at = $2,
+                activated_at = case when activated_at is null then null else $2 end
+         where id = $1",
+    )
+    .bind(id)
+    .bind(crate::actions::register::midnight(day).naive_utc())
+    .exec()
+    .await?;
+    Ok(())
+}
+
 /// Tutori che possono firmare per un minore oggi: tutela in corso con `can_sign`.
 /// Stato di un'iscrizione che ha il posto: per un minore, se l'offerta chiede firme e non sono
 /// complete, "manca una firma" (e i tutori che non hanno firmato ricevono un promemoria); poi
 /// l'approvazione, se l'offerta o un requisito la chiedono; altrimenti iscritto.
 pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String, AppError> {
+    settle_with(current, id, true).await
+}
+
+/// Come `settle`; `notify` falso non manda il riepilogo degli addebiti appena nati.
+async fn settle_with(current: &CurrentAccount, id: Uuid, notify: bool) -> Result<String, AppError> {
     let locale = &current.tenant.default_locale;
     // SQL: regola delle firme dell'offerta o del suo tipo (join e `coalesce`), nome nella lingua
     let (person, offer, category, rule, requires_approval, offer_name): (Uuid, Uuid, Option<String>, Option<String>, bool, String) =
@@ -570,7 +616,7 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
         .exists()
         .await?;
     crate::actions::charges::ensure_for_enrollment(current, id).await?;
-    if !charged {
+    if !charged && notify {
         crate::enrollment_summary::send(current, id).await?;
     }
     crate::actions::passes::issue(id).await?;

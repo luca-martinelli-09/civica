@@ -172,6 +172,7 @@ pub async fn destroy(
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct HistoryItem {
+    pub id: Uuid,
     pub from_code: Option<String>,
     pub to_code: Option<String>,
     pub changed_at: chrono::DateTime<Utc>,
@@ -186,6 +187,7 @@ pub struct HistoryItem {
 impl From<MembershipStatusChange> for HistoryItem {
     fn from(c: MembershipStatusChange) -> Self {
         Self {
+            id: c.id,
             from_code: c.from_code,
             to_code: c.to_code,
             changed_at: to_utc(c.changed_at),

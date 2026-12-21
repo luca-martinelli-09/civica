@@ -11486,7 +11486,7 @@
         "tags": [
           "register"
         ],
-        "summary": "Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si\nchiude il giorno prima e le sue lezioni da lì in poi, se non registrate, si tolgono. Le nuove\nlezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi e non\ncrea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette\nl'orario a sé stesso.",
+        "summary": "Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si\nchiude il giorno prima e le sue lezioni da lì in poi, se non registrate, si tolgono. Le nuove\nlezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi (o dal\ngiorno dato) e non crea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette\nl'orario a sé stesso.",
         "operationId": "enrollment_assignments.store",
         "parameters": [
           {
@@ -11734,6 +11734,66 @@
           },
           "409": {
             "description": "`offer.full`: una scelta aggiunta non ha posto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/enrollments/{enrollment}/date": {
+      "put": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Corregge il giorno dell'iscrizione (e dell'attivazione, se è attiva). Permesso `enrollment.write`.",
+        "operationId": "enrollment_dates.update",
+        "parameters": [
+          {
+            "name": "enrollment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentDate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Corretto"
+          },
+          "400": {
+            "description": "`offer.invalid`: giorno nel futuro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -16079,6 +16139,56 @@
           },
           "400": {
             "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/installments/{installment}/due-date": {
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Cambia la scadenza di una rata non annullata. Permesso `payment.record`.",
+        "operationId": "installment_due_dates.update",
+        "parameters": [
+          {
+            "name": "installment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DueDate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cambiata"
+          },
+          "404": {
+            "description": "`not_found`: inesistente o annullata",
             "content": {
               "application/json": {
                 "schema": {
@@ -21798,7 +21908,7 @@
         "tags": [
           "members"
         ],
-        "summary": "Corregge le date di un periodo coperto; l'incasso della quota non cambia (si annulla e si\nregistra di nuovo). Il periodo non può sovrapporsi a un altro dello stesso socio. Ricalcola lo\nstato. Permesso `membership.admit`.",
+        "summary": "Corregge le date di un periodo coperto e l'iscrizione al corso che ne comprende la quota;\nl'incasso della quota non cambia (si annulla e si registra di nuovo). Il periodo non può\nsovrapporsi a un altro dello stesso socio, l'iscrizione dev'essere del socio. Ricalcola lo\nstato. Permesso `membership.admit`.",
         "operationId": "membership_periods.update",
         "parameters": [
           {
@@ -22349,6 +22459,189 @@
           },
           "400": {
             "description": "`membership.invalid`: stato manuale sconosciuto o motivo mancante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/memberships/{membership}/status-changes": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Aggiunge una voce allo storico degli stati. Permesso `membership.status_set`.",
+        "operationId": "membership_status_changes.store",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`membership.invalid`: giorno futuro, motivo mancante o stato sconosciuto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/memberships/{membership}/status-changes/{change}": {
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Corregge una voce dello storico, anche una del calcolo automatico (diventa di chi la corregge).\nPermesso `membership.status_set`.",
+        "operationId": "membership_status_changes.update",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "change",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Corretta"
+          },
+          "400": {
+            "description": "`membership.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Toglie una voce dallo storico (registrata per errore, o rifatta con la data giusta). Permesso\n`membership.status_set`.",
+        "operationId": "membership_status_changes.destroy",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "change",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tolta"
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -50500,6 +50793,14 @@
           "staff_person_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Il giorno da cui vale l'assegnazione; assente = il giorno della prima lezione, o oggi."
           }
         }
       },
@@ -55851,6 +56152,18 @@
           }
         }
       },
+      "DueDate": {
+        "type": "object",
+        "required": [
+          "due_date"
+        ],
+        "properties": {
+          "due_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "DueInstallment": {
         "type": "object",
         "required": [
@@ -56238,6 +56551,18 @@
             },
             "description": "Scelte delle opzioni dell'offerta."
           },
+          "enrolled_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, solo allo sportello e\nnon nel futuro): ne seguono l'esercizio e le scadenze delle rate."
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Il riepilogo con le rate a chi paga, quando nascono gli addebiti (predefinito sì; no per\nun'iscrizione già pagata registrata dopo)."
+          },
           "parent_enrollment_id": {
             "type": [
               "string",
@@ -56473,6 +56798,19 @@
               "format": "int32"
             },
             "description": "Giorni della settimana delle lezioni (1 = lunedì)."
+          }
+        }
+      },
+      "EnrollmentDate": {
+        "type": "object",
+        "required": [
+          "enrolled_on"
+        ],
+        "properties": {
+          "enrolled_on": {
+            "type": "string",
+            "format": "date",
+            "description": "Il giorno dell'iscrizione, non nel futuro."
           }
         }
       },
@@ -59660,6 +59998,14 @@
               "null"
             ],
             "description": "Motivo di una limitazione decisa dalla segreteria (es. provvedimento del giudice)."
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Il giorno da cui vale la tutela, non nel futuro; assente = oggi (nella modifica resta com'è)."
           }
         }
       },
@@ -59784,6 +60130,7 @@
       "HistoryItem": {
         "type": "object",
         "required": [
+          "id",
           "changed_at",
           "reason"
         ],
@@ -59805,6 +60152,10 @@
               "string",
               "null"
             ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
           "reason": {
             "type": "string"
@@ -69119,6 +69470,14 @@
             "type": "string",
             "format": "date"
           },
+          "enrollment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "L'iscrizione al corso che comprende la quota (della stessa persona, non ritirata); assente =\nnessuna."
+          },
           "starts_on": {
             "type": "string",
             "format": "date"
@@ -76695,6 +77054,44 @@
           "position": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "StatusChangeInput": {
+        "type": "object",
+        "required": [
+          "changed_on",
+          "reason"
+        ],
+        "properties": {
+          "changed_on": {
+            "type": "string",
+            "format": "date",
+            "description": "Il giorno del cambio, non nel futuro."
+          },
+          "from_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stato di prima; assente = nessuno (l'ingresso)."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Delibera, se c'è."
+          },
+          "to_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stato di dopo; assente = nessuno (l'uscita dal calcolo)."
           }
         }
       },

@@ -10,7 +10,8 @@
 		can_pay: true,
 		receives_communications: true,
 		can_sign: true,
-		restriction_note: null
+		restriction_note: null,
+		valid_from: null
 	});
 </script>
 
@@ -19,6 +20,8 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import DatePicker from '#lib/components/app/date-picker.svelte';
+	import { today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Tipo di tutela e permessi del tutore sul minore. */
@@ -34,18 +37,29 @@
 </script>
 
 <Field.FieldGroup>
-	<Field.Field>
-		<Field.FieldLabel for="guardian-kind">{m.guardian_kind()}</Field.FieldLabel>
-		<Choice
-			id="guardian-kind"
-			items={[
-				{ value: 'parent', label: m.guardian_kind_parent() },
-				{ value: 'legal_guardian', label: m.guardian_kind_legal_guardian() },
-				{ value: 'other', label: m.guardian_kind_other() }
-			]}
-			bind:value={rights.kind}
-		/>
-	</Field.Field>
+	<div class="grid gap-4 sm:grid-cols-2">
+		<Field.Field>
+			<Field.FieldLabel for="guardian-kind">{m.guardian_kind()}</Field.FieldLabel>
+			<Choice
+				id="guardian-kind"
+				items={[
+					{ value: 'parent', label: m.guardian_kind_parent() },
+					{ value: 'legal_guardian', label: m.guardian_kind_legal_guardian() },
+					{ value: 'other', label: m.guardian_kind_other() }
+				]}
+				bind:value={rights.kind}
+			/>
+		</Field.Field>
+		<!-- vuoto = da oggi; nella modifica resta il giorno di prima -->
+		<Field.Field>
+			<Field.FieldLabel for="guardian-from">{m.guardian_valid_from()}</Field.FieldLabel>
+			<DatePicker
+				id="guardian-from"
+				max={today()}
+				bind:value={() => rights.valid_from ?? '', (v) => (rights.valid_from = v || null)}
+			/>
+		</Field.Field>
+	</div>
 	<Field.FieldSet>
 		<Field.FieldLegend variant="label">{m.guardian_rights()}</Field.FieldLegend>
 		<Field.FieldGroup class="gap-3">

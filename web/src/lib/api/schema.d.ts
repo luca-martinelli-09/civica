@@ -3003,8 +3003,8 @@ export interface paths {
         /**
          * Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si
          *     chiude il giorno prima e le sue lezioni da lì in poi, se non registrate, si tolgono. Le nuove
-         *     lezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi e non
-         *     crea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette
+         *     lezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi (o dal
+         *     giorno dato) e non crea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette
          *     l'orario a sé stesso.
          */
         post: operations["enrollment_assignments.store"];
@@ -3053,6 +3053,23 @@ export interface paths {
          *     `enrollment.write`.
          */
         put: operations["enrollment_choices.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enrollments/{enrollment}/date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Corregge il giorno dell'iscrizione (e dell'attivazione, se è attiva). Permesso `enrollment.write`. */
+        put: operations["enrollment_dates.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4167,6 +4184,23 @@ export interface paths {
         /** Rate da pagare: scadute e in scadenza, dalla più vecchia, a pagine. Permesso `person.read`. */
         get: operations["due_installments.index"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installments/{installment}/due-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambia la scadenza di una rata non annullata. Permesso `payment.record`. */
+        put: operations["installment_due_dates.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5489,8 +5523,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Corregge le date di un periodo coperto; l'incasso della quota non cambia (si annulla e si
-         *     registra di nuovo). Il periodo non può sovrapporsi a un altro dello stesso socio. Ricalcola lo
+         * Corregge le date di un periodo coperto e l'iscrizione al corso che ne comprende la quota;
+         *     l'incasso della quota non cambia (si annulla e si registra di nuovo). Il periodo non può
+         *     sovrapporsi a un altro dello stesso socio, l'iscrizione dev'essere del socio. Ricalcola lo
          *     stato. Permesso `membership.admit`.
          */
         put: operations["membership_periods.update"];
@@ -5594,6 +5629,47 @@ export interface paths {
         put: operations["membership_statuses.update"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memberships/{membership}/status-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aggiunge una voce allo storico degli stati. Permesso `membership.status_set`. */
+        post: operations["membership_status_changes.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memberships/{membership}/status-changes/{change}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge una voce dello storico, anche una del calcolo automatico (diventa di chi la corregge).
+         *     Permesso `membership.status_set`.
+         */
+        put: operations["membership_status_changes.update"];
+        post?: never;
+        /**
+         * Toglie una voce dallo storico (registrata per errore, o rifatta con la data giusta). Permesso
+         *     `membership.status_set`.
+         */
+        delete: operations["membership_status_changes.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13327,6 +13403,11 @@ export interface components {
             space_id?: string | null;
             /** Format: uuid */
             staff_person_id: string;
+            /**
+             * Format: date
+             * @description Il giorno da cui vale l'assegnazione; assente = il giorno della prima lezione, o oggi.
+             */
+            valid_from?: string | null;
         };
         /** @description La presenza di una lezione. */
         AttendanceChange: {
@@ -15289,6 +15370,10 @@ export interface components {
              */
             received_on?: string | null;
         };
+        DueDate: {
+            /** Format: date */
+            due_date: string;
+        };
         DueInstallment: {
             /**
              * Format: int64
@@ -15426,6 +15511,17 @@ export interface components {
             /** @description Scelte delle opzioni dell'offerta. */
             choices?: string[];
             /**
+             * Format: date
+             * @description Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, solo allo sportello e
+             *     non nel futuro): ne seguono l'esercizio e le scadenze delle rate.
+             */
+            enrolled_on?: string | null;
+            /**
+             * @description Il riepilogo con le rate a chi paga, quando nascono gli addebiti (predefinito sì; no per
+             *     un'iscrizione già pagata registrata dopo).
+             */
+            notify?: boolean;
+            /**
              * Format: uuid
              * @description Iscrizione principale, se l'offerta è un add-on.
              */
@@ -15506,6 +15602,13 @@ export interface components {
             waitlisted_at?: string | null;
             /** @description Giorni della settimana delle lezioni (1 = lunedì). */
             weekdays: number[];
+        };
+        EnrollmentDate: {
+            /**
+             * Format: date
+             * @description Il giorno dell'iscrizione, non nel futuro.
+             */
+            enrolled_on: string;
         };
         EnrollmentDetail: {
             addons: components["schemas"]["EnrollmentRef"][];
@@ -16571,6 +16674,11 @@ export interface components {
             receives_communications: boolean;
             /** @description Motivo di una limitazione decisa dalla segreteria (es. provvedimento del giudice). */
             restriction_note?: string | null;
+            /**
+             * Format: date
+             * @description Il giorno da cui vale la tutela, non nel futuro; assente = oggi (nella modifica resta com'è).
+             */
+            valid_from?: string | null;
         };
         /**
          * @description Report di quadratura: le righe e i totali del file tornano con quelli importati più quelli
@@ -16630,6 +16738,8 @@ export interface components {
             /** Format: date-time */
             changed_at: string;
             from_code?: string | null;
+            /** Format: uuid */
+            id: string;
             reason: string;
             /** @description Delibera, se c'è. */
             ref?: string | null;
@@ -19764,6 +19874,12 @@ export interface components {
         PeriodChange: {
             /** Format: date */
             ends_on: string;
+            /**
+             * Format: uuid
+             * @description L'iscrizione al corso che comprende la quota (della stessa persona, non ritirata); assente =
+             *     nessuna.
+             */
+            enrollment_id?: string | null;
             /** Format: date */
             starts_on: string;
         };
@@ -22252,6 +22368,20 @@ export interface components {
             name: string;
             /** Format: int32 */
             position: number;
+        };
+        StatusChangeInput: {
+            /**
+             * Format: date
+             * @description Il giorno del cambio, non nel futuro.
+             */
+            changed_on: string;
+            /** @description Stato di prima; assente = nessuno (l'ingresso). */
+            from_code?: string | null;
+            reason: string;
+            /** @description Delibera, se c'è. */
+            ref?: string | null;
+            /** @description Stato di dopo; assente = nessuno (l'uscita dal calcolo). */
+            to_code?: string | null;
         };
         StatusInput: {
             /** @description Riaprendo una prenotazione si va oltre la capienza (dopo `booking.over_capacity`). */
@@ -30525,6 +30655,48 @@ export interface operations {
             };
         };
     };
+    "enrollment_dates.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrollmentDate"];
+            };
+        };
+        responses: {
+            /** @description Corretto */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `offer.invalid`: giorno nel futuro */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "enrollment_suspensions.destroy": {
         parameters: {
             query?: never;
@@ -33207,6 +33379,39 @@ export interface operations {
             };
             /** @description `request.invalid`: un filtro che non si legge */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "installment_due_dates.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                installment: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DueDate"];
+            };
+        };
+        responses: {
+            /** @description Cambiata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found`: inesistente o annullata */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36931,6 +37136,122 @@ export interface operations {
             };
             /** @description `membership.invalid`: stato manuale sconosciuto o motivo mancante */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_status_changes.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChangeInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `membership.invalid`: giorno futuro, motivo mancante o stato sconosciuto */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_status_changes.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Corretta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `membership.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_status_changes.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -27,6 +27,10 @@ pub struct GuardianRights {
     pub can_pay: bool,
     pub receives_communications: bool,
     pub can_sign: bool,
+    /// Il giorno da cui vale la tutela, non nel futuro; assente = oggi (nella modifica resta com'è).
+    #[serde(default)]
+    #[schema(value_type = Option<chrono::NaiveDate>)]
+    pub valid_from: Option<laravel::time::civil::Date>,
     /// Motivo di una limitazione decisa dalla segreteria (es. provvedimento del giudice).
     pub restriction_note: Option<String>,
 }
@@ -100,7 +104,12 @@ pub async fn store(
     }
     current.authorize(GuardianshipPolicy::create, ()).await?;
     let r = &req.rights;
+    let valid_from = match r.valid_from {
+        Some(day) => past(day).await?,
+        None => crate::support::time::from_naive(crate::tenancy::today().await?),
+    };
     let guardianship = create!(Guardianship {
+        valid_from,
         guardian_id: req.guardian_id,
         ward_id: req.ward_id,
         kind: r.kind,
@@ -141,7 +150,12 @@ pub async fn update(
     current.authorize(GuardianshipPolicy::update, ()).await?;
     let mut guardianship = open(guardianship)?;
     let id = guardianship.id;
+    let valid_from = match r.valid_from {
+        Some(day) => past(day).await?,
+        None => guardianship.valid_from,
+    };
     update!(guardianship {
+        valid_from,
         kind: r.kind,
         can_view: r.can_view,
         can_enroll: r.can_enroll,
@@ -153,6 +167,14 @@ pub async fn update(
     .await?;
     events::emit("guardianship.updated", "guardianship", id, json!({})).await?;
     Ok(NoContent)
+}
+
+/// Un giorno d'inizio non nel futuro.
+async fn past(day: laravel::time::civil::Date) -> Result<laravel::time::civil::Date, AppError> {
+    if crate::support::time::to_naive(day) > crate::tenancy::today().await? {
+        return Err(AppError::RequestInvalid("valid_from".into()));
+    }
+    Ok(day)
 }
 
 /// Una tutela in corso: quelle chiuse non si toccano più.

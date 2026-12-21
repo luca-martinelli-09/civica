@@ -162,6 +162,8 @@ pub async fn store(
             parent_enrollment_id: None,
             transferred_from: Some(id),
             promo_code: None,
+            enrolled_on: None,
+            notify: true,
         },
     )
     .await?;

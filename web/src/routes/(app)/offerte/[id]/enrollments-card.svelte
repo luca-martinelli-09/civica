@@ -10,6 +10,7 @@
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
@@ -35,7 +36,7 @@
 		statusVariant,
 		teacherOptions
 	} from '#lib/components/enrollments/enrollments.js';
-	import { date as day, dateTime } from '#lib/format.js';
+	import { date as day, dateTime, today } from '#lib/format.js';
 	import { money } from '#lib/revenue.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { enrollmentStatus } from '../status.js';
@@ -76,11 +77,14 @@
 	let person = $state<Schemas['PersonRow'] | null>(null);
 	let chosen = $state<string[]>([]);
 	let promo = $state('');
+	// il giorno dell'iscrizione: oggi, o prima per una registrata dopo (le rate lo seguono)
+	let enrolledOn = $state(today());
 	let outcome = $state<Schemas['EnrollOutcome'] | null>(null);
 	function start() {
 		person = null;
 		chosen = [];
 		promo = '';
+		enrolledOn = today();
 		open = true;
 	}
 	async function enroll() {
@@ -90,7 +94,8 @@
 				person_id: person?.id ?? '',
 				choices: chosen,
 				channel: 'desk',
-				promo_code: promo || null
+				promo_code: promo || null,
+				enrolled_on: enrolledOn && enrolledOn !== today() ? enrolledOn : null
 			} satisfies Schemas['EnrollInput']
 		});
 	}
@@ -385,6 +390,11 @@
 		<Field.Field>
 			<Field.FieldLabel for="enroll-promo">{m.enrollments_promo()}</Field.FieldLabel>
 			<Input id="enroll-promo" class="w-48 font-mono uppercase" bind:value={promo} />
+		</Field.Field>
+		<Field.Field class="max-w-48">
+			<Field.FieldLabel for="enroll-on">{m.enrollments_enrolled_on()}</Field.FieldLabel>
+			<DatePicker id="enroll-on" max={today()} bind:value={enrolledOn} />
+			<Field.FieldDescription>{m.enrollments_enrolled_on_hint()}</Field.FieldDescription>
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
