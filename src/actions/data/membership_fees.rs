@@ -46,7 +46,11 @@ pub async fn insert_period(
     // SQL: `insert … where not exists` in una sola istruzione (niente doppioni con due richieste)
     crate::sql::query(
         "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
-         select $1, $2, $3, $4, $5
+         -- dopo il giorno del rinnovo il periodo copre anche l'anno dopo: parte dal giorno dopo
+         -- la fine di un periodo che c'è già, senza sovrapporsi
+         select $1, $2, greatest($3, coalesce((select max(ends_on) + 1 from membership_period
+                                                where membership_id = $1 and ends_on >= $3 and ends_on < $4), $3)),
+                $4, $5
          -- l'anno che la quota paga è già coperto (anche da un periodo più lungo): niente doppioni
          where not exists (select 1 from membership_period where membership_id = $1 and starts_on <= $4 and ends_on >= $4)
          returning id, starts_on, ends_on, source",
