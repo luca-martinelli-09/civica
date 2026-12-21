@@ -28,6 +28,13 @@
 	import StockCard from './stock-card.svelte';
 	import RequestsCard from './requests-card.svelte';
 	import type { PageProps } from './$types';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import Choice from '#lib/components/app/choice.svelte';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { batch } from '#lib/batch.js';
+	import { reload } from '#lib/reload.js';
 
 	/** I beni dell'ente: dove sono, in che stato, chi li ha. */
 	let { data }: PageProps = $props();
@@ -88,6 +95,33 @@
 		{ key: 'revisione', label: m.inventory_due_filter(), icon: WrenchIcon, kind: 'bool' },
 		{ key: 'dismesso', label: m.lc_inventory_disposed(), icon: ArchiveIcon, kind: 'bool' }
 	]);
+
+	// in blocco: ubicazione, stato (non «consegnato», che dà la consegna) o condizione
+	let selected = $state<string[]>([]);
+	let editing = $state(false);
+	let action = $state('location');
+	let value = $state('');
+	const actions = [
+		{ value: 'location', label: m.inventory_location() },
+		{ value: 'status', label: m.inventory_status() },
+		{ value: 'condition', label: m.inventory_condition() }
+	];
+	const choices = $derived(
+		action === 'status'
+			? data.options.statuses
+					.filter((s) => s.behavior !== 'on_loan')
+					.map((s) => ({ value: s.code, label: s.label }))
+			: data.options.conditions.map((s) => ({ value: s.code, label: s.label }))
+	);
+	const editSelected = () =>
+		batch(
+			'/assets/batch',
+			{ asset_ids: selected, action, value } satisfies Schemas['AssetBatch'],
+			async (ids) => {
+				selected = ids;
+				await reload();
+			}
+		).then(() => (selected = []));
 
 	const alertColumns: Column<Schemas['Loan']>[] = [
 		{ label: m.inventory_name(), cell: alertItem, primary: true },
@@ -264,7 +298,17 @@
 		filtered={filtering(page.url.searchParams, filterFields, ['q'])}
 		onclear={() => clearFilters(filterFields, ['q'])}
 		defaultSort="code"
+		bind:selected
 	/>
+	<SelectionBar
+		count={selected.length}
+		label={m.inventory_selected({ count: selected.length })}
+		onclear={() => (selected = [])}
+	>
+		<Button size="sm" onclick={() => ((action = 'location'), (value = ''), (editing = true))}
+			>{m.bulk_edit()}</Button
+		>
+	</SelectionBar>
 	<Pagination total={data.assets.total} perPage={data.assets.per_page} />
 
 	<StockCard
@@ -277,3 +321,29 @@
 </div>
 
 <CategoriesDialog bind:open={categoryOpen} lists={data.lists} />
+
+<FormDialog
+	bind:open={editing}
+	title={m.bulk_edit()}
+	description={m.inventory_selected({ count: selected.length })}
+	onsubmit={editSelected}
+>
+	<Field.FieldGroup>
+		<Field.Field>
+			<Field.FieldLabel for="assets-what">{m.bulk_edit_what()}</Field.FieldLabel>
+			<Choice id="assets-what" items={actions} bind:value={action} onchange={() => (value = '')} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="assets-value">{m.bulk_edit_new_value()}</Field.FieldLabel>
+			{#if action === 'location'}
+				<Input id="assets-value" list="assets-locations" bind:value />
+				<datalist id="assets-locations">
+					{#each locations as l (l)}<option value={l}></option>{/each}
+				</datalist>
+				<Field.FieldDescription>{m.inventory_bulk_location_hint()}</Field.FieldDescription>
+			{:else}
+				<Choice id="assets-value" required items={choices} bind:value />
+			{/if}
+		</Field.Field>
+	</Field.FieldGroup>
+</FormDialog>

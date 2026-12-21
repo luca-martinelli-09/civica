@@ -415,6 +415,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambia ubicazione, stato o condizione di più beni. Un bene consegnato non cambia stato
+         *     (`asset.on_loan`). Permesso `inventory.manage`.
+         */
+        post: operations["asset_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets/{asset}": {
         parameters: {
             query?: never;
@@ -13405,6 +13425,12 @@ export interface components {
             /** @description `person`, `organization` o `party` (entrambe). */
             entity: string;
         };
+        AssetBatch: {
+            /** @description `location` (vuota la toglie), `status` o `condition` (un codice dei loro elenchi). */
+            action: string;
+            asset_ids: string[];
+            value?: string;
+        };
         AssetCategory: {
             active?: boolean;
             code: string;
@@ -24669,6 +24695,38 @@ export interface operations {
                 };
             };
             /** @description `asset.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "asset_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `asset.invalid` (con `detail`), `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;

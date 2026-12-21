@@ -1625,6 +1625,52 @@
         ]
       }
     },
+    "/assets/batch": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Cambia ubicazione, stato o condizione di più beni. Un bene consegnato non cambia stato\n(`asset.on_loan`). Permesso `inventory.manage`.",
+        "operationId": "asset_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`asset.invalid` (con `detail`), `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/assets/{asset}": {
       "get": {
         "tags": [
@@ -50649,6 +50695,29 @@
           "entity": {
             "type": "string",
             "description": "`person`, `organization` o `party` (entrambe)."
+          }
+        }
+      },
+      "AssetBatch": {
+        "type": "object",
+        "required": [
+          "asset_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`location` (vuota la toglie), `status` o `condition` (un codice dei loro elenchi)."
+          },
+          "asset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "value": {
+            "type": "string"
           }
         }
       },

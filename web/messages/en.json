@@ -5639,5 +5639,7 @@
 	"due_bulk_pay": "Mark as paid",
 	"due_bulk_pay_hint": "One payment is recorded for each of the {count} installments, for the balance and in the name of the installment's person. For a parent paying for a child, or for credit and vouchers, record the payment from the person's page.",
 	"orgs_selected": "Organizations selected: {count}",
-	"bulk_edit_title_orgs": "Edit {count} organizations"
+	"bulk_edit_title_orgs": "Edit {count} organizations",
+	"inventory_selected": "Items selected: {count}",
+	"inventory_bulk_location_hint": "Empty removes the location. Items on loan stay on loan: the return changes their status."
 }

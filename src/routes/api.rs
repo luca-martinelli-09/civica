@@ -10,10 +10,10 @@ use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     access_recoveries, access_recovery_completions, account_email_changes, account_invitations,
     account_passwords, affiliation_bodies, announcement_previews, announcements, api_enrollments,
-    api_key_revocations, api_keys, api_offers, asset_categories, asset_files, asset_labels,
-    asset_loan_accessory_returns, asset_loan_damages, asset_loan_handovers, asset_loan_pdfs,
-    asset_loan_returns, asset_loan_signatures, asset_loans, asset_maintenance, asset_options,
-    asset_stocks, assets, bank_accounts, bank_imports, bank_transaction_assignments,
+    api_key_revocations, api_keys, api_offers, asset_batches, asset_categories, asset_files,
+    asset_labels, asset_loan_accessory_returns, asset_loan_damages, asset_loan_handovers,
+    asset_loan_pdfs, asset_loan_returns, asset_loan_signatures, asset_loans, asset_maintenance,
+    asset_options, asset_stocks, assets, bank_accounts, bank_imports, bank_transaction_assignments,
     bank_transaction_matches, bank_transactions, billing_document_lines, billing_documents, bodies,
     body_publications, bookable_space_hours, bookable_spaces, booking_activity,
     booking_cancellations, booking_confirmations, booking_notes, booking_pages, booking_payments,
@@ -680,6 +680,7 @@ fn routes_2() -> Api {
         .routes(routes!(offer_enrollment_bulk::store))
         .routes(routes!(enrollment_batches::store))
         .routes(routes!(installment_batches::store))
+        .routes(routes!(asset_batches::store))
         .routes(routes!(enrollment_acceptances::store))
         .routes(routes!(offer_addons::index, offer_addons::update))
         .routes(routes!(revenue_natures::index))

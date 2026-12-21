@@ -132,6 +132,72 @@ async fn clarinetti_e_giacche_per_taglia(app: laravel::Application) {
         "codici proposti dalla categoria"
     );
 
+    // in blocco: lo stesso armadio, poi in riparazione; «consegnato» non si dà da qui
+    let ids: Vec<serde_json::Value> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["id"].clone())
+        .collect();
+    let moved = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/assets/batch",
+        Some(json!({"asset_ids": ids, "action": "location", "value": "Armadio B"})),
+    )
+    .await);
+    assert_eq!(moved["done"], json!(ids));
+    let repair = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/assets/batch",
+        Some(json!({"asset_ids": [ids[0]], "action": "status", "value": "repair"})),
+    )
+    .await);
+    assert_eq!(repair["done"], json!([ids[0]]));
+    let lent = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/assets/batch",
+        Some(json!({"asset_ids": ids, "action": "status", "value": "on_loan"})),
+    )
+    .await;
+    assert_eq!(lent.body["error"]["code"], "asset.invalid");
+    let back = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/assets/{}", ids[0].as_str().unwrap()),
+        None,
+    )
+    .await);
+    assert_eq!(
+        (
+            back["asset"]["location"].clone(),
+            back["asset"]["status"].clone()
+        ),
+        (json!("Armadio B"), json!("repair"))
+    );
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/assets/batch",
+        Some(json!({"asset_ids": ids, "action": "status", "value": "available"})),
+    )
+    .await);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/assets/batch",
+        Some(json!({"asset_ids": ids, "action": "location", "value": "Armadio A"})),
+    )
+    .await);
+
     // la scheda dal QR, per codice
     let d = ok(call(&ctx, &c, "GET", "/api/assets/cla-0001", None).await);
     assert_eq!(d["asset"]["id"], first.as_str());
