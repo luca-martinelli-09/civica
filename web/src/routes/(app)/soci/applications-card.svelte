@@ -37,13 +37,18 @@
 	// nuova domanda
 	let creating = $state(false);
 	let who = $state(noAdmittee());
-	let form = $state({ type: '', category: '', channel: 'desk' });
+	let form = $state({ type: '', category: '', channel: 'desk', on: '' });
 	const chosen = $derived(types.find((t) => t.id === form.type));
 
 	function create() {
 		const first = types.find((t) => t.active);
 		who = noAdmittee();
-		form = { type: first?.id ?? '', category: first?.categories[0]?.code ?? '', channel: 'desk' };
+		form = {
+			type: first?.id ?? '',
+			category: first?.categories[0]?.code ?? '',
+			channel: 'desk',
+			on: today()
+		};
 		creating = true;
 	}
 
@@ -54,7 +59,8 @@
 				...admitteeBody(who),
 				membership_type_id: form.type,
 				category: form.category,
-				channel: form.channel
+				channel: form.channel,
+				submitted_on: form.on && form.on !== today() ? form.on : null
 			} satisfies Schemas['ApplicationInput']
 		});
 
@@ -231,6 +237,11 @@
 				}))}
 				bind:value={form.channel}
 			/>
+		</Field.Field>
+		<Field.Field class="max-w-48">
+			<Field.FieldLabel for="app-on">{m.apps_col_submitted()}</Field.FieldLabel>
+			<DatePicker id="app-on" max={today()} bind:value={form.on} />
+			<Field.FieldDescription>{m.apps_submitted_on_hint()}</Field.FieldDescription>
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>

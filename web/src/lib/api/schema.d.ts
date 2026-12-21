@@ -13214,6 +13214,12 @@ export interface components {
             representative_person_id?: string | null;
             /** @description Per un minore: i tutori che firmano la domanda (la regola è del tipo di tessera). */
             signatures?: components["schemas"]["SignatureInput"][];
+            /**
+             * Format: date
+             * @description Giorno in cui la domanda è stata presentata, se non è oggi (una domanda registrata dopo, non
+             *     nel futuro).
+             */
+            submitted_on?: string | null;
         };
         AppliesToInput: {
             /** @description `person`, `organization` o `party` (entrambe). */

@@ -50205,6 +50205,14 @@
               "$ref": "#/components/schemas/SignatureInput"
             },
             "description": "Per un minore: i tutori che firmano la domanda (la regola è del tipo di tessera)."
+          },
+          "submitted_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Giorno in cui la domanda è stata presentata, se non è oggi (una domanda registrata dopo, non\nnel futuro)."
           }
         }
       },
