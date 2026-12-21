@@ -93,6 +93,7 @@ pub async fn store(
     let mut data = context(&current, &p.kind, p.person_id, "ANTEPRIMA").await?;
     data["fields"] = sample_values(&p.fields, data["today"].as_str().unwrap_or_default());
     let code = p.code.as_deref().unwrap_or_default();
+    crate::actions::document_templates::sample_engagement(code, &mut data);
     let page_src = Layout {
         code,
         html: &p.html,
