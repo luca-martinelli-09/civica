@@ -4256,6 +4256,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/installments/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Avvisa o segna pagate più rate. `remind` salta chi non ha un'email (`contact.email_invalid`);
+         *     `pay` registra a nome della persona della rata un incasso del residuo, e salta le rate già
+         *     pagate (`payment.invalid`). Permesso `payment.record`.
+         */
+        post: operations["installment_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/installments/due": {
         parameters: {
             query?: never;
@@ -17231,6 +17252,17 @@ export interface components {
             paid_cents: number;
             /** Format: int32 */
             seq: number;
+        };
+        InstallmentBatch: {
+            /** @description `remind` (promemoria o sollecito subito) o `pay` (con `method` e `received_on`). */
+            action: string;
+            installment_ids: string[];
+            /** @description Emette la ricevuta di ogni incasso (predefinito). */
+            issue_receipt?: boolean;
+            /** @description Il metodo dell'incasso, come in `POST /payments` (non `credit` né `voucher`). */
+            method?: string;
+            /** Format: date */
+            received_on?: string | null;
         };
         InstallmentPlan: {
             code: string;
@@ -33717,6 +33749,38 @@ export interface operations {
                 content?: never;
             };
             /** @description `price.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "installment_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallmentBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;

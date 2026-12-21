@@ -91,12 +91,38 @@ pub async fn store(
     headers: axum::http::HeaderMap,
     Valid(p): Valid<PaymentInput>,
 ) -> laravel::Result<Created<PaymentSaved>> {
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
+    Ok(Created(record(&current, &p, &origin).await?))
+}
+
+/// Elimina per sempre un incasso manuale registrato per errore: le rate tornano da pagare, un
+/// bonifico dell'estratto conto torna da abbinare. Con ricevuta, rimborsi, credito o chiusura di cassa,
+/// o se è online, non si elimina: si annulla o si rimborsa. Permesso `payment.void`.
+#[utoipa::path(delete, path = "/payments/{payment}", tag = "money", params(("payment" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "`payment.in_use`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(PaymentPolicy::void, ()).await?;
+    crate::actions::movement_edits::delete_payment(id).await?;
+    Ok(NoContent)
+}
+
+/// Registra un incasso manuale (vedi `store`); lo usa anche il pagamento in blocco delle rate.
+pub(crate) async fn record(
+    current: &CurrentAccount,
+    p: &PaymentInput,
+    origin: &str,
+) -> Result<PaymentSaved, AppError> {
     let invalid = |d: &str| AppError::PaymentInvalid(d.into());
     if !MANUAL_METHODS.contains(&p.method.as_str()) {
-        return Err(invalid("metodo").into());
+        return Err(invalid("metodo"));
     }
     if p.amount_cents <= 0 || p.installment_ids.is_empty() {
-        return Err(invalid("importo e rate").into());
+        return Err(invalid("importo e rate"));
     }
     // il voucher lo paga un'organizzazione, il credito una persona; il resto l'una o l'altra
     // (un ente socio paga da sé)
@@ -106,13 +132,13 @@ pub async fn store(
         _ => p.payer_person_id.is_some() != p.payer_organization_id.is_some(),
     };
     if !payer_ok {
-        return Err(invalid("chi paga: una persona o un'organizzazione").into());
+        return Err(invalid("chi paga: una persona o un'organizzazione"));
     }
     current.authorize(PaymentPolicy::record, ()).await?;
     // la ricevuta prende questa data e il numero del suo anno: un 2062 scritto per errore aprirebbe
     // una serie nuova
     if to_naive(p.received_on) > crate::tenancy::today().await? {
-        return Err(invalid("data dell'incasso nel futuro").into());
+        return Err(invalid("data dell'incasso nel futuro"));
     }
     if let Some(payer) = p.payer_person_id {
         crate::actions::checks::enforce(payer, "payment").await?;
@@ -120,11 +146,11 @@ pub async fn store(
     // residuo di ogni rata, bloccata per l'incasso; prima le più vecchie
     let open = crate::actions::data::payments::lock_open(&p.installment_ids).await?;
     if open.len() != p.installment_ids.len() {
-        return Err(invalid("rata annullata o sconosciuta").into());
+        return Err(invalid("rata annullata o sconosciuta"));
     }
     let entity = open[0].2;
     if open.iter().any(|(_, _, e)| *e != entity) {
-        return Err(invalid("rate di entità diverse: un incasso per entità").into());
+        return Err(invalid("rate di entità diverse: un incasso per entità"));
     }
     let dues: Vec<(Uuid, i64)> = open.iter().map(|(id, due, _)| (*id, *due)).collect();
     let parts = allocate(p.amount_cents, &dues).map_err(AppError::PaymentInvalid)?;
@@ -158,7 +184,7 @@ pub async fn store(
         current.authorize(PaymentPolicy::use_credit, ()).await?;
         let (account, balance) = crate::actions::credit::account(payer, entity).await?;
         if balance < p.amount_cents {
-            return Err(invalid("credito insufficiente").into());
+            return Err(invalid("credito insufficiente"));
         }
         create!(models::PrepaidEntry {
             prepaid_account_id: account,
@@ -175,32 +201,15 @@ pub async fn store(
         .count();
     // né il credito né il voucher sono denaro della famiglia: niente ricevuta
     let receipt = if p.issue_receipt && p.method != "credit" && p.method != "voucher" {
-        let origin = crate::tenancy::origin(&headers, state.secure_cookies);
-        Some(crate::actions::receipts::issue(&current.tenant, id, &origin).await?)
+        Some(crate::actions::receipts::issue(&current.tenant, id, origin).await?)
     } else {
         None
     };
     crate::booking_flow::confirm_paid(id).await?;
     crate::membership_fees::confirm_paid(id).await?;
-    Ok(Created(PaymentSaved {
+    Ok(PaymentSaved {
         id,
         receipt,
         settled,
-    }))
-}
-
-/// Elimina per sempre un incasso manuale registrato per errore: le rate tornano da pagare, un
-/// bonifico dell'estratto conto torna da abbinare. Con ricevuta, rimborsi, credito o chiusura di cassa,
-/// o se è online, non si elimina: si annulla o si rimborsa. Permesso `payment.void`.
-#[utoipa::path(delete, path = "/payments/{payment}", tag = "money", params(("payment" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "`payment.in_use`")))]
-pub async fn destroy(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<NoContent> {
-    current.authorize(PaymentPolicy::void, ()).await?;
-    crate::actions::movement_edits::delete_payment(id).await?;
-    Ok(NoContent)
+    })
 }

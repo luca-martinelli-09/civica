@@ -5633,5 +5633,9 @@
 	"payments_bulk_download": "Scarica le ricevute",
 	"enrolled_bulk_teacher": "Insegnante",
 	"enrolled_bulk_teacher_hint": "Le iscrizioni passano a questo insegnante dal giorno scelto, senza orario: le lezioni future non registrate dell'insegnante di prima si tolgono.",
-	"error_enrollment_status": "L'iscrizione non è nello stato giusto per questa operazione."
+	"error_enrollment_status": "L'iscrizione non è nello stato giusto per questa operazione.",
+	"due_selected": "Rate selezionate: {count}",
+	"due_bulk_remind": "Manda l'avviso",
+	"due_bulk_pay": "Segna pagate",
+	"due_bulk_pay_hint": "Si registra un incasso per ognuna delle {count} rate, col residuo e a nome della persona della rata. Per un genitore che paga per il figlio, o per il credito e i voucher, registra l'incasso dalla scheda."
 }

@@ -1441,17 +1441,30 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
         (json!(10), json!(true), json!(4000))
     );
 
-    // pagata: niente più avvisi né scadenze
+    // sollecito subito dallo scadenzario, poi pagata in blocco: niente più avvisi né scadenze
     let id = row["id"].as_str().unwrap();
-    ok(call(
-        &ctx,
-        &c,
-        "POST",
-        "/api/payments",
-        Some(json!({"payer_person_id": ada, "method": "cash",
-        "amount_cents": 4000, "received_on": "2026-11-02", "installment_ids": [id]})),
+    let batch = |body: Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move { ok(call(ctx, &c, "POST", "/api/installments/batch", Some(body)).await) }
+    };
+    let reminded = batch(json!({"installment_ids": [id], "action": "remind"})).await;
+    assert_eq!(reminded["done"], json!([id]));
+    assert_eq!(
+        emails(tenant).await,
+        [
+            "installment-due",
+            "installment-overdue",
+            "installment-overdue"
+        ]
+    );
+    let paid = batch(
+        json!({"installment_ids": [id], "action": "pay", "method": "cash",
+        "received_on": "2026-11-02"}),
     )
-    .await);
+    .await;
+    assert_eq!(paid["done"], json!([id]));
+    let again = batch(json!({"installment_ids": [id], "action": "remind"})).await;
+    assert_eq!(again["skipped"][0]["reason"], "payment.invalid");
     let due = ok(call(&ctx, &c, "GET", "/api/installments/due", None).await)["items"].clone();
     assert!(due.as_array().unwrap().iter().all(|r| r["id"] != id));
 }

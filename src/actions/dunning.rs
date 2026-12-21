@@ -459,3 +459,53 @@ mod tests {
         assert!(check(&policy).is_ok());
     }
 }
+
+/// La rata aperta, col residuo e la persona; `None` se annullata o sconosciuta.
+pub(crate) async fn open_installment(id: Uuid) -> laravel::Result<Option<Open>> {
+    // SQL: la stessa lettura di `with_balance`, per una rata
+    crate::sql::query_built(&format!("{OPEN} and i.id = $1"))
+        .bind(id)
+        .optional()
+        .await
+}
+
+/// Manda subito l'avviso della rata, fuori dalla politica: promemoria se non è ancora scaduta,
+/// sollecito se lo è. Lo segna fra gli avvisi partiti, così il giro notturno non lo ripete lo
+/// stesso giorno.
+pub(crate) async fn remind_now(o: &Open, tenant_name: &str, locale: &str) -> Result<(), AppError> {
+    let to = recipients(vec![o.person_id]).await?;
+    let Some(list) = to.get(&o.person_id).filter(|l| !l.is_empty()) else {
+        return Err(AppError::ContactEmailInvalid);
+    };
+    let today = crate::tenancy::today().await?;
+    let late = (today - o.due_date).num_days();
+    let (kind, template) = if late > 0 {
+        ("notice", "installment-overdue")
+    } else {
+        ("reminder", "installment-due")
+    };
+    for (to, email, name) in list {
+        enqueue_email(NewEmail {
+            source: None,
+            person_id: Some(*to),
+            recipient: email,
+            template,
+            locale,
+            payload: json!({"name": name, "person": o.person_name, "description": o.description,
+                            "amount": crate::support::money::euros_it(o.left_cents),
+                            "date": o.due_date.format("%d/%m/%Y").to_string(), "tenant": tenant_name}),
+        })
+        .await?;
+    }
+    // SQL: `on conflict do nothing`, l'avviso di oggi può essere già partito
+    crate::sql::query(
+        "insert into dunning_log (installment_id, kind, days) values ($1, $2, $3)
+         on conflict (tenant_id, installment_id, kind, days) do nothing",
+    )
+    .bind(o.id)
+    .bind(kind)
+    .bind(late.abs() as i32)
+    .exec()
+    .await?;
+    Ok(())
+}

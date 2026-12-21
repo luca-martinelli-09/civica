@@ -16168,6 +16168,52 @@
         ]
       }
     },
+    "/installments/batch": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Avvisa o segna pagate più rate. `remind` salta chi non ha un'email (`contact.email_invalid`);\n`pay` registra a nome della persona della rata un incasso del residuo, e salta le rate già\npagate (`payment.invalid`). Permesso `payment.record`.",
+        "operationId": "installment_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallmentBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/installments/due": {
       "get": {
         "tags": [
@@ -61624,6 +61670,41 @@
           "seq": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "InstallmentBatch": {
+        "type": "object",
+        "required": [
+          "installment_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`remind` (promemoria o sollecito subito) o `pay` (con `method` e `received_on`)."
+          },
+          "installment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "issue_receipt": {
+            "type": "boolean",
+            "description": "Emette la ricevuta di ogni incasso (predefinito)."
+          },
+          "method": {
+            "type": "string",
+            "description": "Il metodo dell'incasso, come in `POST /payments` (non `credit` né `voucher`)."
+          },
+          "received_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },

@@ -182,6 +182,7 @@ pub mod inbound_hooks;
 pub mod inherited_offer_types;
 pub mod injuries;
 pub mod injury_files;
+pub mod installment_batches;
 pub mod installment_due_dates;
 pub mod installment_plans;
 pub mod insurance_policies;
