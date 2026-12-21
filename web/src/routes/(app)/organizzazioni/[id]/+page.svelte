@@ -37,6 +37,7 @@
 	import RelationsCard from './relations-card.svelte';
 	import ChargesCard from '#lib/components/party/charges-card.svelte';
 	import MembershipCard from '#lib/components/party/membership-card.svelte';
+	import { stateLabel } from '../../pratiche/practice.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -141,7 +142,7 @@
 
 {#snippet practiceTitle(p: P)}<span class="font-medium">{p.title}</span>{/snippet}
 {#snippet practiceType(p: P)}<Badge variant="secondary">{p.type_name}</Badge>{/snippet}
-{#snippet practiceState(p: P)}<Badge variant="outline">{p.state}</Badge>{/snippet}
+{#snippet practiceState(p: P)}<Badge variant="outline">{stateLabel(p.state)}</Badge>{/snippet}
 {#snippet taskTitle(t: T)}<span class="font-medium">{t.title}</span>{/snippet}
 {#snippet taskProject(t: T)}{t.project_name ?? '—'}{/snippet}
 {#snippet taskStatus(t: T)}
