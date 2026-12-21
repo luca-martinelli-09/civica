@@ -142,7 +142,7 @@ pub(crate) async fn letter_data(locale: &str, id: Uuid) -> laravel::Result<(Uuid
     let extra = json!({"engagement": {
         "role": e.role_label, "classification": classification_label(&e.classification), "section": e.section_name,
         "valid_from": e.valid_from.to_string(), "valid_to": e.valid_to.map(|d| d.to_string()),
-        "rate": e.rate.as_ref().and_then(rate_label),
+        "rate": e.rate.as_ref().and_then(rate_label), "note": e.note,
     }});
     Ok((e.person_id, extra))
 }

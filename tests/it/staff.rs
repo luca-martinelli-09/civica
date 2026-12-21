@@ -4,6 +4,7 @@
 use crate::common::{login, setup};
 use crate::offers::{call, ok, structure};
 use app::models::{LegalEntity, Occurrence};
+use app::sql::Fetch as _;
 use app::tenancy;
 use laravel::db::values;
 use laravel::model::create;
@@ -138,6 +139,40 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
     assert!(
         page.contains("Marco Rossi") && page.contains("25,00 €"),
         "{page}"
+    );
+    // un modello dell'ente con la nota dell'incarico (lo strumento) e il luogo di nascita
+    let mut input = engage(&marco, json!({"kind": "hourly", "amount_cents": 2500}));
+    input["note"] = json!("Violino");
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/engagements/{em}"),
+        Some(input),
+    )
+    .await);
+    tenancy::run(tenant, async || {
+        app::sql::query("update person set birth_place = 'Negrar' where id = $1")
+            .bind(marco.parse::<uuid::Uuid>().unwrap())
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/document-templates/lettera-incarico/versions",
+        Some(json!({"name": "Lettera d'incarico", "paper": "a4", "parent_code": "carta-intestata",
+            "html": "<p>{{ person.full_name }}, nato a {{ person.birth_place }}: corso di {{ engagement.note }}</p>"})),
+    )
+    .await);
+    let page = call(&ctx, &c, "POST", &letter_preview, None).await;
+    assert!(
+        String::from_utf8_lossy(&page.raw).contains("Marco Rossi, nato a Negrar: corso di Violino"),
+        "{}",
+        String::from_utf8_lossy(&page.raw)
     );
     let issued = format!("/api/persons/{marco}/issued-documents");
     assert_eq!(

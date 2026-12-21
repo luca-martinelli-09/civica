@@ -468,7 +468,7 @@ pub(crate) async fn context_for(
                     org,
                     json!({
                         "first_name": "", "last_name": o.name, "full_name": o.name,
-                        "tax_code": o.tax_code.or(o.vat_number), "birth_date": null,
+                        "tax_code": o.tax_code.or(o.vat_number), "birth_date": null, "birth_place": null,
                         "street": o.address, "postal_code": null, "city": null, "province": null,
                         "email": o.email,
                     }),
@@ -482,6 +482,7 @@ pub(crate) async fn context_for(
                 "full_name": format!("{} {}", p.first_name, p.last_name),
                 "tax_code": p.tax_code,
                 "birth_date": p.birth_date.map(|d| d.to_string()),
+                "birth_place": p.birth_place,
                 "street": p.street,
                 "postal_code": p.postal_code,
                 "city": p.city,
@@ -490,7 +491,7 @@ pub(crate) async fn context_for(
             })
         }
         None => json!({"first_name": "Giulia", "last_name": "Rossi", "full_name": "Giulia Rossi",
-                       "tax_code": "RSSGLI12P45L781X", "birth_date": "2012-09-05", "street": "Via Roma 1",
+                       "tax_code": "RSSGLI12P45L781X", "birth_date": "2012-09-05", "birth_place": "Verona", "street": "Via Roma 1",
                        "postal_code": "37060", "city": "Sona", "province": "VR", "email": null}),
     };
     document_data(kind, org, person, verification_code).await
@@ -683,6 +684,7 @@ pub(crate) async fn validate(
     }
     let mut data = context(current, kind, None, "ESEMPIO").await?;
     data["fields"] = sample_values(d.fields, data["today"].as_str().unwrap_or_default());
+    sample_engagement(code, &mut data);
     let page = Layout {
         code,
         html: d.html,
@@ -690,6 +692,15 @@ pub(crate) async fn validate(
         parent: d.parent,
     };
     compose(page, &data, None).await.map(|_| ())
+}
+
+/// La lettera d'incarico si emette dall'incarico: nel controllo e nell'anteprima un incarico d'esempio.
+pub(crate) fn sample_engagement(code: &str, data: &mut Value) {
+    if code == "lettera-incarico" && data.get("engagement").is_none() {
+        data["engagement"] = json!({"role": "Maestro", "classification": "prestazione occasionale",
+            "section": "Scuola di musica", "valid_from": "2026-10-01", "valid_to": "2027-05-31",
+            "rate": "15,00 € l'ora", "note": "Violino"});
+    }
 }
 
 pub(crate) fn file(
