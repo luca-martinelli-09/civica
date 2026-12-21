@@ -1,6 +1,7 @@
 import { api, type Schemas } from '#lib/api.js';
 import { apiParams, STATUS_GROUPS } from '#lib/components/enrollments/enrollments.js';
 import { pageParams, sortParam } from '#lib/filters.js';
+import { ALL_SEASONS, defaultSeason } from './seasons.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -17,9 +18,12 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const query = new URLSearchParams();
 	if (get('cerca')) query.set('q', get('cerca')!);
 	if (stato in STATUS_GROUPS) query.set('status', STATUS_GROUPS[stato].join(','));
+	const seasons = await api<Schemas['Season'][]>('/seasons', { fetch });
+	const season = defaultSeason(seasons);
+	const chosen = get('stagione') ?? season;
+	if (chosen !== ALL_SEASONS) query.set('season', chosen);
 	for (const [k, api] of [
 		['offerta', 'offer'],
-		['stagione', 'season'],
 		['tipo', 'offer_type'],
 		['sezione', 'section']
 	])
@@ -27,13 +31,12 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const filters = apiParams(url.searchParams, query);
 	const sort = sortParam(url.searchParams, SORTS);
 	if (sort) filters.set('sort', sort);
-	const [enrollments, offers, seasons, types, units, facets] = await Promise.all([
+	const [enrollments, offers, types, units, facets] = await Promise.all([
 		api<Schemas['Page_EnrollmentRow']>(`/enrollments?${filters}${pageParams(url)}`, { fetch }),
 		api<Schemas['Offer'][]>('/offers', { fetch }),
-		api<Schemas['Season'][]>('/seasons', { fetch }),
 		api<Schemas['OfferType'][]>('/offer-types', { fetch }),
 		api<Schemas['Unit'][]>('/units', { fetch }),
 		api<Schemas['EnrollmentFacets']>('/enrollments/facets', { fetch })
 	]);
-	return { enrollments, offers, seasons, types, units, facets };
+	return { enrollments, offers, seasons, season, types, units, facets };
 };

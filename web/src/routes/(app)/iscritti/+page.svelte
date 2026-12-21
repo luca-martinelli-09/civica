@@ -38,6 +38,7 @@
 	import { money } from '#lib/revenue.js';
 	import { UserError, type Schemas } from '#lib/api.js';
 	import { enrollmentStatus } from '../offerte/status.js';
+	import { ALL_SEASONS } from './seasons.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -71,6 +72,7 @@
 			kind: 'select',
 			options: data.units.map((u) => ({ value: u.id, label: u.name }))
 		},
+		// come in Offerte: si parte dalla stagione aperta più recente, «Tutte» allarga
 		{
 			key: 'stagione',
 			label: m.enrolled_season(),
@@ -78,7 +80,12 @@
 			group: offerGroup,
 			kind: 'select',
 			nullable: true,
-			options: data.seasons.map((s) => ({ value: s.id, label: s.code }))
+			fixed: true,
+			default: [data.season],
+			options: [
+				{ value: ALL_SEASONS, label: m.offers_season_all() },
+				...data.seasons.map((s) => ({ value: s.id, label: s.code }))
+			]
 		},
 		...enrollmentFields({
 			teachers: data.facets.teachers.map((t) => ({ value: t.person_id, label: t.name })),
@@ -86,12 +93,14 @@
 			cities: data.facets.cities,
 			statusDefault: 'active'
 		}),
-		// le opzioni dell'offerta scelta, o di tutte con il nome dell'offerta accanto
-		...optionFields(
-			data.facets.options.filter((o) => !offer || o.offer_id === offer),
-			data.facets.addons.filter((a) => !offer || a.offer_id === offer),
-			!offer
-		)
+		// le scelte e gli add-on solo dell'offerta scelta: di tutte sarebbero centinaia
+		...(offer
+			? optionFields(
+					data.facets.options.filter((o) => o.offer_id === offer),
+					data.facets.addons.filter((a) => a.offer_id === offer),
+					false
+				)
+			: [])
 	]);
 
 	const list = $derived(data.enrollments);
@@ -290,7 +299,8 @@
 	detailsLabel={m.pay_details()}
 	{filtered}
 	defaultSort="nome"
-	onclear={() => clearFilters(fields, ['cerca', 'pagina'], { stato: 'tutti' })}
+	onclear={() =>
+		clearFilters(fields, ['cerca', 'pagina'], { stato: 'tutti', stagione: ALL_SEASONS })}
 	empty={{
 		title: m.enrolled_empty(),
 		description: m.enrolled_empty_description(),
