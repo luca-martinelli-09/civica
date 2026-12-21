@@ -1519,6 +1519,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cards/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Numeri in sequenza, tipo, assicurazione o eliminazione per più tessere. Permesso
+         *     `person.write`.
+         */
+        post: operations["card_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards/export": {
         parameters: {
             query?: never;
@@ -14238,6 +14258,16 @@ export interface components {
             /** Format: date */
             valid_to: string;
         };
+        CardBatch: {
+            /**
+             * @description `number` (numeri in sequenza da `value`, es. `A000120`; le tessere già numerate si saltano
+             *     con `card.numbered`), `card_type`, `insurance` (`value`, vuoto toglie) o `delete`.
+             */
+            action: string;
+            /** @description Nell'ordine in cui ricevono i numeri. */
+            card_ids: string[];
+            value?: string | null;
+        };
         CardChange: {
             card_number?: string | null;
             card_type?: string | null;
@@ -26935,6 +26965,38 @@ export interface operations {
                 };
             };
             /** @description `structure.dates_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "card_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `enrollment.bulk_invalid` (azione sconosciuta o numero iniziale senza cifre finali), `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;

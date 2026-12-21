@@ -17,6 +17,8 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { batch } from '#lib/batch.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import CardDialog from '#lib/components/person/card-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -112,6 +114,34 @@
 			method: 'PUT',
 			body: { card_number: number || null } satisfies Schemas['CardNumber']
 		});
+
+	// in blocco: i numeri in sequenza seguono l'ordine dell'elenco
+	let selected = $state<string[]>([]);
+	let bulkOpen = $state(false);
+	let bulk = $state({ action: 'number', value: '' });
+	const bulkActions = [
+		{ value: 'number', label: m.cards_bulk_number() },
+		{ value: 'card_type', label: m.cards_type() },
+		{ value: 'insurance', label: m.cards_bulk_insurance() },
+		{ value: 'delete', label: m.cards_bulk_delete() }
+	];
+	const ordered = () => [
+		...rows.filter((r) => selected.includes(r.id)).map((r) => r.id),
+		...selected.filter((id) => !rows.some((r) => r.id === id))
+	];
+	const saveBulk = () =>
+		batch(
+			'/cards/batch',
+			{
+				card_ids: ordered(),
+				action: bulk.action,
+				value: bulk.value || null
+			} satisfies Schemas['CardBatch'],
+			async (ids) => {
+				selected = ids;
+				await reload();
+			}
+		).then(() => (selected = []));
 
 	type Card = Schemas['Card'];
 	const personHref = (c: Card) =>
@@ -220,7 +250,50 @@
 	filtered={filtering(page.url.searchParams, fields, ['cerca'])}
 	onclear={() => clearFilters(fields, ['cerca'])}
 	defaultSort="nome"
+	bind:selected
 />
+<SelectionBar
+	count={selected.length}
+	label={m.cards_selected({ count: selected.length })}
+	onclear={() => (selected = [])}
+>
+	<Button size="sm" onclick={() => ((bulk = { action: 'number', value: '' }), (bulkOpen = true))}
+		>{m.bulk_edit()}</Button
+	>
+</SelectionBar>
+
+<FormDialog
+	bind:open={bulkOpen}
+	title={m.bulk_edit()}
+	description={m.cards_selected({ count: selected.length })}
+	destructive={bulk.action === 'delete'}
+	onsubmit={saveBulk}
+>
+	<Field.FieldGroup>
+		<Field.Field>
+			<Field.FieldLabel for="cards-bulk-action">{m.cards_bulk_action()}</Field.FieldLabel>
+			<Choice id="cards-bulk-action" items={bulkActions} bind:value={bulk.action} />
+		</Field.Field>
+		{#if bulk.action !== 'delete'}
+			<Field.Field>
+				<Field.FieldLabel for="cards-bulk-value"
+					>{bulk.action === 'number'
+						? m.cards_bulk_first()
+						: m.cards_bulk_value()}</Field.FieldLabel
+				>
+				<Input
+					id="cards-bulk-value"
+					class={bulk.action === 'number' ? 'font-mono' : ''}
+					required={bulk.action === 'number'}
+					bind:value={bulk.value}
+				/>
+				{#if bulk.action === 'number'}
+					<Field.FieldDescription>{m.cards_bulk_number_hint()}</Field.FieldDescription>
+				{/if}
+			</Field.Field>
+		{/if}
+	</Field.FieldGroup>
+</FormDialog>
 
 {#if data.cards}<Pagination total={data.cards.total} perPage={data.cards.per_page} />{/if}
 

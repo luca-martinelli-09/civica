@@ -5594,6 +5594,52 @@
         ]
       }
     },
+    "/cards/batch": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Numeri in sequenza, tipo, assicurazione o eliminazione per più tessere. Permesso\n`person.write`.",
+        "operationId": "card_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.bulk_invalid` (azione sconosciuta o numero iniziale senza cifre finali), `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/cards/export": {
       "get": {
         "tags": [
@@ -52938,6 +52984,33 @@
           "valid_to": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "CardBatch": {
+        "type": "object",
+        "required": [
+          "card_ids",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`number` (numeri in sequenza da `value`, es. `A000120`; le tessere già numerate si saltano\ncon `card.numbered`), `card_type`, `insurance` (`value`, vuoto toglie) o `delete`."
+          },
+          "card_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Nell'ordine in cui ricevono i numeri."
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

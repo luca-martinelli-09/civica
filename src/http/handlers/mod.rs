@@ -54,6 +54,7 @@ pub mod branding_signatures;
 pub mod bulk_change_reversals;
 pub mod bulk_change_runs;
 pub mod bulk_changes;
+pub mod card_batches;
 pub mod card_exports;
 pub mod card_numbers;
 pub mod card_types;

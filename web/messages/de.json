@@ -5615,5 +5615,14 @@
 	"batch_skipped": "{count} nicht erledigt, sie bleiben ausgewählt: {error}",
 	"req_selected": "Ausgewählte Anfragen: {count}",
 	"trash_selected": "Ausgewählt: {count}",
-	"groups_selected": "Ausgewählte Mitglieder: {count}"
+	"groups_selected": "Ausgewählte Mitglieder: {count}",
+	"cards_selected": "Ausgewählte Ausweise: {count}",
+	"cards_bulk_action": "Was ändern",
+	"cards_bulk_number": "Fortlaufende Nummern",
+	"cards_bulk_insurance": "Versicherung",
+	"cards_bulk_delete": "Ausweise löschen",
+	"cards_bulk_first": "Erste Nummer",
+	"cards_bulk_value": "Neuer Wert",
+	"cards_bulk_number_hint": "Die Ausweise erhalten die folgenden Nummern in der Reihenfolge der Liste; bereits nummerierte bleiben unverändert.",
+	"error_card_numbered": "Der Ausweis hat bereits eine Nummer."
 }

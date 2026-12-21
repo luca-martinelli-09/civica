@@ -107,6 +107,50 @@ async fn tessere_in_blocco_e_file_per_il_portale(app: laravel::Application) {
     )
     .await);
     assert_eq!(person_cards[0]["body_name"], "ANBIMA");
+
+    // in blocco: numeri in sequenza solo a chi non ce l'ha, poi l'assicurazione per tutte
+    let ids: Vec<Value> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].clone())
+        .collect();
+    let batch = |body: Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move { ok(call(ctx, &c, "POST", "/api/cards/batch", Some(body)).await) }
+    };
+    let numbered = batch(json!({"card_ids": ids, "action": "number", "value": "B0099"})).await;
+    assert_eq!(numbered["done"], json!([ids[1]]));
+    assert_eq!(
+        numbered["skipped"],
+        json!([{"id": ids[0], "reason": "card.numbered"}])
+    );
+    let insured =
+        batch(json!({"card_ids": ids, "action": "insurance", "value": "Integrativa"})).await;
+    assert_eq!(insured["done"], json!(ids));
+    let now =
+        ok(call(&ctx, &c, "GET", "/api/cards?valid_on=2027-06-01", None).await)["items"].clone();
+    let numbers: Vec<(&str, &str)> = now
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["card_number"].as_str().unwrap(),
+                c["insurance"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        numbers,
+        [("A-123", "Integrativa"), ("B0099", "Integrativa")]
+    );
+    let gone = batch(json!({"card_ids": ids, "action": "delete"})).await;
+    assert_eq!(gone["done"], json!(ids));
+    assert_eq!(
+        ok(call(&ctx, &c, "GET", "/api/cards", None).await)["total"],
+        0
+    );
 }
 
 #[laravel::test]

@@ -5615,5 +5615,14 @@
 	"batch_skipped": "{count} non fatte, restano selezionate: {error}",
 	"req_selected": "Richieste selezionate: {count}",
 	"trash_selected": "Selezionati: {count}",
-	"groups_selected": "Componenti selezionati: {count}"
+	"groups_selected": "Componenti selezionati: {count}",
+	"cards_selected": "Tessere selezionate: {count}",
+	"cards_bulk_action": "Cosa cambiare",
+	"cards_bulk_number": "Numeri in sequenza",
+	"cards_bulk_insurance": "Assicurazione",
+	"cards_bulk_delete": "Elimina le tessere",
+	"cards_bulk_first": "Primo numero",
+	"cards_bulk_value": "Nuovo valore",
+	"cards_bulk_number_hint": "Le tessere ricevono i numeri seguenti nell'ordine dell'elenco; quelle già numerate restano come sono.",
+	"error_card_numbered": "La tessera ha già un numero."
 }

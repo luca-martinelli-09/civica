@@ -19,18 +19,18 @@ use crate::http::handlers::{
     booking_cancellations, booking_confirmations, booking_notes, booking_pages, booking_payments,
     booking_rejections, booking_signatures, booking_statuses, booking_tags, bookings, branding,
     branding_logos, branding_signatures, bulk_change_reversals, bulk_change_runs, bulk_changes,
-    card_exports, card_numbers, card_types, cards, cash_account_openings, cash_accounts,
-    cash_closings, cash_entries, cash_statement_movements, cash_statements, cash_transfers,
-    charge_amounts, charge_cancellations, checkin_access_revocations, checkin_accesses,
-    checkin_lists, checkin_scans, children, co_guardians, coming_of_age, compensation_declarations,
-    compensation_previews, compensations, conduct_acceptances, conduct_codes, conduct_pending,
-    config_exports, config_imports, config_schema, consent_kinds, consistency_check_people,
-    consistency_checks, contact_channels, contact_logs, contact_points, cost_centers,
-    custom_field_group_names, custom_field_groups, custom_fields, data_reviews, deceased,
-    document_files, document_request_bulk_decisions, document_request_decisions, document_requests,
-    document_template_previews, document_template_versions, document_templates, document_types,
-    document_verifications, documents, domain_verifications, domains, donations, due_installments,
-    dunning_policies, duplicates, email_bounces, email_change_confirmations,
+    card_batches, card_exports, card_numbers, card_types, cards, cash_account_openings,
+    cash_accounts, cash_closings, cash_entries, cash_statement_movements, cash_statements,
+    cash_transfers, charge_amounts, charge_cancellations, checkin_access_revocations,
+    checkin_accesses, checkin_lists, checkin_scans, children, co_guardians, coming_of_age,
+    compensation_declarations, compensation_previews, compensations, conduct_acceptances,
+    conduct_codes, conduct_pending, config_exports, config_imports, config_schema, consent_kinds,
+    consistency_check_people, consistency_checks, contact_channels, contact_logs, contact_points,
+    cost_centers, custom_field_group_names, custom_field_groups, custom_fields, data_reviews,
+    deceased, document_files, document_request_bulk_decisions, document_request_decisions,
+    document_requests, document_template_previews, document_template_versions, document_templates,
+    document_types, document_verifications, documents, domain_verifications, domains, donations,
+    due_installments, dunning_policies, duplicates, email_bounces, email_change_confirmations,
     email_notice_customizations, email_notices, engagement_compensations,
     engagement_letter_previews, engagement_letters, engagements, enrollment_acceptances,
     enrollment_activity, enrollment_approvals, enrollment_assignments, enrollment_attendance,
@@ -663,6 +663,7 @@ fn routes_2() -> Api {
         .routes(routes!(card_types::index))
         .routes(routes!(person_cards::index))
         .routes(routes!(card_numbers::update))
+        .routes(routes!(card_batches::store))
         .routes(routes!(cards::update, cards::destroy))
         .routes(routes!(card_exports::show))
         .routes(routes!(consent_kinds::index, consent_kinds::store))

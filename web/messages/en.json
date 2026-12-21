@@ -5615,5 +5615,14 @@
 	"batch_skipped": "{count} not done, they stay selected: {error}",
 	"req_selected": "Requests selected: {count}",
 	"trash_selected": "Selected: {count}",
-	"groups_selected": "Members selected: {count}"
+	"groups_selected": "Members selected: {count}",
+	"cards_selected": "Cards selected: {count}",
+	"cards_bulk_action": "What to change",
+	"cards_bulk_number": "Numbers in sequence",
+	"cards_bulk_insurance": "Insurance",
+	"cards_bulk_delete": "Delete the cards",
+	"cards_bulk_first": "First number",
+	"cards_bulk_value": "New value",
+	"cards_bulk_number_hint": "Cards get the following numbers in list order; those already numbered stay as they are.",
+	"error_card_numbered": "The card already has a number."
 }
