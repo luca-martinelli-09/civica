@@ -50180,7 +50180,7 @@
               "string",
               "null"
             ],
-            "description": "`desk` (predefinito) o `paper`, se arriva su un modulo cartaceo."
+            "description": "`desk` (predefinito), `paper` se arriva su un modulo cartaceo, `online` per una domanda\narrivata online altrove e registrata dopo (solo con `submitted_on`)."
           },
           "membership_type_id": {
             "type": "string",
@@ -56549,7 +56549,7 @@
         "properties": {
           "channel": {
             "type": "string",
-            "description": "`desk` (predefinito) o `online`: online valgono anche le finestre d'iscrizione."
+            "description": "`desk` (predefinito) o `online`: online valgono anche le finestre d'iscrizione, tranne per\nun'iscrizione online registrata dopo (con `enrolled_on`)."
           },
           "choices": {
             "type": "array",
@@ -56565,7 +56565,7 @@
               "null"
             ],
             "format": "date",
-            "description": "Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, solo allo sportello e\nnon nel futuro): ne seguono l'esercizio e le scadenze delle rate."
+            "description": "Giorno dell'iscrizione, se non è oggi (un'iscrizione registrata dopo, non nel futuro): ne\nseguono l'esercizio e le scadenze delle rate."
           },
           "notify": {
             "type": "boolean",

@@ -4868,3 +4868,87 @@ async fn iscritti_di_tutte_le_offerte_col_dovuto(app: laravel::Application) {
     let bad = call(ctx, c, "GET", "/api/enrollments?offer=x", None).await;
     assert_eq!(bad.status, 400);
 }
+
+#[laravel::test]
+async fn supplementi_col_piano_del_corso(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/installment-plans",
+        Some(json!({"code": "due-rate", "name": "Due rate",
+        "lines": [{"share_bp": 5000, "due_rule": {"kind": "fixed", "date": "2026-11-30"}},
+                  {"share_bp": 5000, "due_rule": {"kind": "fixed", "date": "2027-02-28"}}]})),
+    )
+    .await);
+    let (unit, kind) = structure(&ctx, &c).await;
+    let offer = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "banda", "name": "Banda",
+        "offer_type_id": kind, "section_id": unit, "status": "published"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // il prezzo è nelle scelte: il corso a 0 € porta solo il piano
+    ok(call(&ctx, &c, "PUT", &format!("/api/offers/{offer}/prices"), Some(json!([
+        {"code": "corso", "label": "Corso", "amount_cents": 0, "revenue_nature": "specific_consideration",
+         "installment_plan": "due-rate"}]))).await);
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{offer}/options"),
+        Some(json!({"options": [
+        {"code": "durata", "label": "Durata", "min_choices": 1, "max_choices": 1, "choices": [
+            {"code": "30", "label": "30 minuti", "price_cents": 10000}]}]})),
+    )
+    .await);
+    let detail = ok(call(&ctx, &c, "GET", &format!("/api/offers/{offer}"), None).await);
+    let choice = detail["options"][0]["choices"][0]["id"].clone();
+    let kid = person(&ctx, &c, "Teo", "2016-01-01").await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/offers/{offer}/enrollments"),
+        Some(json!({"person_id": kid, "choices": [choice], "enrolled_on": "2026-10-01"})),
+    )
+    .await);
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{kid}/charges"),
+        None,
+    )
+    .await);
+    assert_eq!(charges.as_array().unwrap().len(), 1, "{charges}");
+    let rates: Vec<(String, i64)> = charges[0]["installments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["due_date"].as_str().unwrap().to_owned(),
+                r["amount_cents"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rates,
+        [
+            ("2026-11-30".to_owned(), 5000),
+            ("2027-02-28".to_owned(), 5000)
+        ]
+    );
+}

@@ -32,7 +32,8 @@ pub struct ApplicationInput {
     /// Per un minore: i tutori che firmano la domanda (la regola è del tipo di tessera).
     #[serde(default)]
     pub signatures: Vec<SignatureInput>,
-    /// `desk` (predefinito) o `paper`, se arriva su un modulo cartaceo.
+    /// `desk` (predefinito), `paper` se arriva su un modulo cartaceo, `online` per una domanda
+    /// arrivata online altrove e registrata dopo (solo con `submitted_on`).
     pub channel: Option<String>,
     /// Giorno in cui la domanda è stata presentata, se non è oggi (una domanda registrata dopo, non
     /// nel futuro).
@@ -95,7 +96,7 @@ pub async fn store(
             .await?
             .ok_or(AppError::MembershipInvalid)?;
     let channel = a.channel.as_deref().unwrap_or("desk");
-    if !matches!(channel, "desk" | "paper") {
+    if !(matches!(channel, "desk" | "paper") || channel == "online" && a.submitted_on.is_some()) {
         return Err(AppError::MembershipInvalid.into());
     }
     let day = a.submitted_on.map(crate::support::time::to_naive);
