@@ -3,11 +3,13 @@
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
+	import { reload } from '#lib/reload.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import AdmitteeFields from '#lib/components/membership/admittee-fields.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -94,6 +96,55 @@
 			} satisfies Schemas['Decision']
 		});
 	};
+
+	// approvazione in blocco delle spuntate, con una data e una delibera per tutte
+	let selected = $state<string[]>([]);
+	// le domande decise nel frattempo escono dalla selezione
+	$effect(() => {
+		const open = new Set(applications.map((a) => a.id));
+		if (selected.some((k) => !open.has(k))) selected = selected.filter((k) => open.has(k));
+	});
+	let approving = $state(false);
+	let bulk = $state({ on: '', ref: '' });
+	const bulkNeedsRef = $derived(
+		applications.some((a) => selected.includes(a.id) && a.admission_mode === 'board_resolution')
+	);
+	function openBulk() {
+		bulk = { on: today(), ref: '' };
+		approving = true;
+	}
+	async function approveSelected() {
+		const failed: string[] = [];
+		let last = '';
+		for (const app of applications.filter((a) => selected.includes(a.id))) {
+			// chi entra col pagamento della quota non si approva: resta selezionato
+			if (app.admission_mode === 'on_payment_with_ratification') {
+				failed.push(app.id);
+				last = m.apps_bulk_on_payment();
+				continue;
+			}
+			try {
+				await api(`/membership-applications/${app.id}/decision`, {
+					method: 'POST',
+					body: {
+						approve: true,
+						decided_on: bulk.on,
+						decision_ref: bulk.ref || null,
+						rejection_reason: null
+					} satisfies Schemas['Decision']
+				});
+			} catch (e) {
+				failed.push(app.id);
+				last = e instanceof ApiError ? e.message : m.error_internal();
+			}
+		}
+		selected = failed;
+		if (failed.length) {
+			// le approvate escono subito dalla tabella, anche se la finestra resta aperta
+			await reload();
+			throw new UserError(m.apps_bulk_failed({ count: failed.length, error: last }));
+		}
+	}
 
 	// firma di un tutore di un minore: con «uno con dichiarazione» e più tutori la si chiede subito
 	let signing = $state<{ app: Schemas['Application']; guardian: Schemas['GuardianRef'] } | null>(
@@ -192,7 +243,15 @@
 			label={m.apps_title()}
 			{columns}
 			{menu}
+			bind:selected
 		/>
+		<SelectionBar
+			count={selected.length}
+			label={m.apps_selected({ count: selected.length })}
+			onclear={() => (selected = [])}
+		>
+			<Button size="sm" onclick={openBulk}>{m.apps_approve()}</Button>
+		</SelectionBar>
 	{:else}
 		<!-- senza una riga la sezione sembrerebbe il titolo del libro soci che segue -->
 		<EmptyState compact title={m.apps_none()} />
@@ -276,6 +335,25 @@
 			</Field.Field>
 		{/if}
 	</Field.FieldGroup>
+</FormDialog>
+
+<FormDialog
+	bind:open={approving}
+	title={m.apps_approve()}
+	description={m.apps_selected({ count: selected.length })}
+	submitLabel={m.apps_approve()}
+	onsubmit={approveSelected}
+>
+	<div class="grid gap-3 sm:grid-cols-2">
+		<Field.Field>
+			<Field.FieldLabel for="bulk-ref">{m.apps_ref()}</Field.FieldLabel>
+			<Input id="bulk-ref" required={bulkNeedsRef} bind:value={bulk.ref} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="bulk-on">{m.apps_decided_on()}</Field.FieldLabel>
+			<DatePicker id="bulk-on" required bind:value={bulk.on} />
+		</Field.Field>
+	</div>
 </FormDialog>
 
 <FormDialog

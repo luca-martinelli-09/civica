@@ -5606,5 +5606,8 @@
 	"enrolled_change_date_hint": "Installments stay as they are: change due dates from the payments.",
 	"guardian_valid_from": "From",
 	"assignment_from": "From",
-	"apps_submitted_on_hint": "A past day for an application recorded later."
+	"apps_submitted_on_hint": "A past day for an application recorded later.",
+	"apps_selected": "Applications selected: {count}",
+	"apps_bulk_failed": "{count} applications were not approved and stay selected: {error}",
+	"apps_bulk_on_payment": "they are accepted on payment of the fee, one at a time"
 }
