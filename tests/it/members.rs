@@ -798,6 +798,11 @@ async fn quota_registrata_come_incasso(app: laravel::Application) {
     let credit =
         fee(json!({"paid_on": "2026-11-01", "amount_cents": 500, "method": "credit"})).await;
     assert_eq!(credit.body["error"]["code"], "payment.invalid");
+    // il rinnovo pagato dopo il 1° ottobre, con l'anno in corso già coperto: solo l'anno dopo,
+    // senza sovrapporsi al periodo che c'è
+    let renewal = ok(fee(json!({"paid_on": "2027-10-15", "amount_cents": 500, "method": "cash", "issue_receipt": false})).await);
+    assert_eq!(renewal["period"]["starts_on"], "2028-01-01", "{renewal}");
+    assert_eq!(renewal["period"]["ends_on"], "2028-12-31", "{renewal}");
 
     // cessata: lo storico fino alla cessazione sì, dopo no
     ok(call(
