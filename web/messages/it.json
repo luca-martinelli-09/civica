@@ -5605,5 +5605,6 @@
 	"enrolled_change_date": "Cambia la data d'iscrizione",
 	"enrolled_change_date_hint": "Le rate restano come sono: le scadenze si cambiano dai pagamenti.",
 	"guardian_valid_from": "Dal",
-	"assignment_from": "Dal"
+	"assignment_from": "Dal",
+	"apps_submitted_on_hint": "Un giorno passato per una domanda registrata dopo."
 }

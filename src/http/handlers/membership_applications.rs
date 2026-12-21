@@ -34,6 +34,11 @@ pub struct ApplicationInput {
     pub signatures: Vec<SignatureInput>,
     /// `desk` (predefinito) o `paper`, se arriva su un modulo cartaceo.
     pub channel: Option<String>,
+    /// Giorno in cui la domanda è stata presentata, se non è oggi (una domanda registrata dopo, non
+    /// nel futuro).
+    #[serde(default)]
+    #[schema(value_type = Option<chrono::NaiveDate>)]
+    pub submitted_on: Option<laravel::time::civil::Date>,
 }
 
 #[laravel::query]
@@ -93,6 +98,12 @@ pub async fn store(
     if !matches!(channel, "desk" | "paper") {
         return Err(AppError::MembershipInvalid.into());
     }
+    let day = a.submitted_on.map(crate::support::time::to_naive);
+    if let Some(d) = day
+        && d > crate::tenancy::today().await?
+    {
+        return Err(AppError::MembershipInvalid.into());
+    }
     let who = admittee(entity, a.party_id, a.representative_person_id).await?;
     let id = submit(NewApplication {
         legal_entity_id: entity,
@@ -105,6 +116,15 @@ pub async fn store(
         custom: Default::default(),
     })
     .await?;
+    if let Some(day) = day {
+        // SQL: la presentazione alla mezzanotte italiana del giorno indicato
+        use crate::sql::Fetch as _;
+        crate::sql::query("update membership_application set submitted_at = $2 where id = $1")
+            .bind(id)
+            .bind(crate::actions::register::midnight(day).naive_utc())
+            .exec()
+            .await?;
+    }
     Ok(Created(Saved { id }))
 }
 

@@ -5605,5 +5605,6 @@
 	"enrolled_change_date": "Change enrollment date",
 	"enrolled_change_date_hint": "Installments stay as they are: change due dates from the payments.",
 	"guardian_valid_from": "From",
-	"assignment_from": "From"
+	"assignment_from": "From",
+	"apps_submitted_on_hint": "A past day for an application recorded later."
 }

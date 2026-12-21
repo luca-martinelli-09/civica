@@ -453,6 +453,54 @@ async fn domande_ratifica_e_decadenza(app: laravel::Application) {
     .await;
     assert_eq!(reject.body["error"]["code"], "membership.invalid");
 
+    // registrata dopo: il giorno della presentazione, mai nel futuro
+    let ivo = person("Ivo").await;
+    let with_day = |d: &str| {
+        let mut b = apply(ivo.clone(), socio.clone());
+        b["submitted_on"] = json!(d);
+        b
+    };
+    let future = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(with_day("2099-01-01")),
+    )
+    .await;
+    assert_eq!(future.body["error"]["code"], "membership.invalid");
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(with_day("2025-10-03")),
+    )
+    .await);
+    let pending = ok(call(&ctx, &c, "GET", "/api/membership-applications", None).await);
+    let ivo_app = pending
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["first_name"] == "Ivo")
+        .unwrap();
+    assert_eq!(
+        ivo_app["submitted_at"], "2025-10-02T22:00:00Z",
+        "mezzanotte italiana"
+    );
+    let decided = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!(
+            "/api/membership-applications/{}/decision",
+            ivo_app["id"].as_str().unwrap()
+        ),
+        Some(json!({"approve": false, "decided_on": today, "rejection_reason": "prova"})),
+    )
+    .await;
+    assert!(decided.status.is_success(), "{}", decided.body);
+
     // al pagamento: socio subito, poi nell'elenco da ratificare
     let ada = ok(call(
         &ctx,

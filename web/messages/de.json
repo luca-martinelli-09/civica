@@ -5605,5 +5605,6 @@
 	"enrolled_change_date": "Anmeldedatum ändern",
 	"enrolled_change_date_hint": "Die Raten bleiben unverändert: Fälligkeiten ändert man bei den Zahlungen.",
 	"guardian_valid_from": "Ab",
-	"assignment_from": "Ab"
+	"assignment_from": "Ab",
+	"apps_submitted_on_hint": "Ein vergangener Tag für einen später erfassten Antrag."
 }
