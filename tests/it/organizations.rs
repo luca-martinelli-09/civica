@@ -604,3 +604,68 @@ async fn doppioni_e_unione(app: laravel::Application) {
     .await;
     assert_eq!(again.status, StatusCode::NOT_FOUND);
 }
+
+#[laravel::test]
+async fn campi_delle_organizzazioni_in_massa(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let (c, _) = cookies(&ctx).await;
+    let post = |path: &'static str, body: Value| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            let res = call(ctx, &ctx.a, &c, "POST", path, Some(body)).await;
+            assert!(res.status.is_success(), "{path}: {}", res.body);
+            res.body
+        }
+    };
+    let group = post(
+        "/api/custom-field-groups",
+        json!({"code": "convenzioni", "name": "Convenzioni", "entity": "organization"}),
+    )
+    .await;
+    post(
+        "/api/custom-fields",
+        json!({"group_id": group["id"], "key": "settore", "label": "Settore", "type": "text",
+               "privacy_class": "common"}),
+    )
+    .await;
+    let a = org(&ctx, &c, json!({"name": "Comune"})).await;
+    let b = org(&ctx, &c, json!({"name": "Parrocchia"})).await;
+    let preview = post(
+        "/api/bulk-changes",
+        json!({"entity": "organizations", "action": "set_custom", "ids": [a, b],
+               "values": {"settore": "pubblico"}}),
+    )
+    .await;
+    let change = preview["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/bulk-changes/{change}/run");
+    let done = call(&ctx, &ctx.a, &c, "POST", &path, None).await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    let shown = call(
+        &ctx,
+        &ctx.a,
+        &c,
+        "GET",
+        &format!("/api/organizations/{b}"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        shown.body["custom"]["settore"], "pubblico",
+        "{}",
+        shown.body
+    );
+    // un campo delle persone non vale per le organizzazioni
+    let wrong = call(
+        &ctx,
+        &ctx.a,
+        &c,
+        "POST",
+        "/api/bulk-changes",
+        Some(
+            json!({"entity": "organizations", "action": "set_archived", "ids": [a],
+                    "values": {"archived": true}}),
+        ),
+    )
+    .await;
+    assert_eq!(wrong.body["error"]["code"], "bulk.action_unknown");
+}

@@ -14287,11 +14287,12 @@ export interface components {
              *     values.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),
              *     `add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere
              *     i dati nel portale; values.notify, facoltativo, avvisa chi la vede all'esecuzione).
+             *     Organizzazioni: `set_custom`.
              */
             action: string;
             /** @description …o tutti i record dell'insieme, che vanno chiesti apposta. */
             all?: boolean;
-            /** @description `memberships` o `persons`. */
+            /** @description `memberships`, `persons` o `organizations`. */
             entity: string;
             /**
              * @description …il `$filter` di una richiesta OData sull'insieme (come in query_data), es.

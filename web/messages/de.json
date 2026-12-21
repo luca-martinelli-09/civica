@@ -5637,5 +5637,7 @@
 	"due_selected": "Ausgewählte Raten: {count}",
 	"due_bulk_remind": "Hinweis senden",
 	"due_bulk_pay": "Als bezahlt markieren",
-	"due_bulk_pay_hint": "Für jede der {count} Raten wird eine Zahlung über den Restbetrag im Namen der Person der Rate erfasst. Zahlt ein Elternteil für ein Kind oder mit Guthaben oder Gutschein, erfasse die Zahlung auf der Personenseite."
+	"due_bulk_pay_hint": "Für jede der {count} Raten wird eine Zahlung über den Restbetrag im Namen der Person der Rate erfasst. Zahlt ein Elternteil für ein Kind oder mit Guthaben oder Gutschein, erfasse die Zahlung auf der Personenseite.",
+	"orgs_selected": "Ausgewählte Organisationen: {count}",
+	"bulk_edit_title_orgs": "{count} Organisationen bearbeiten"
 }

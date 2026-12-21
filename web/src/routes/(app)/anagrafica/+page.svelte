@@ -204,7 +204,13 @@
 		tags={data.filters.tags.map((t) => t.tag)}
 	/>
 {:else if data.organizations}
-	<OrgList organizations={data.organizations.items} filtered={searching} onclear={clearSearch} />
+	<OrgList
+		organizations={data.organizations.items}
+		filtered={searching}
+		onclear={clearSearch}
+		fieldGroups={data.filters.fieldGroups}
+		lists={data.filters.lists}
+	/>
 {:else if data.parties}
 	<DataTable
 		rows={data.parties.items}

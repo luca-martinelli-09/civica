@@ -53010,7 +53010,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere\ni dati nel portale; values.notify, facoltativo, avvisa chi la vede all'esecuzione)."
+            "description": "Soci: `set_category` (values.category), `set_custom` (values sono i campi; `null` toglie il\nvalore), `set_status` (values.code, uno stato manuale che non chiude il rapporto, con\nvalues.reason e values.ref). Persone: `set_custom`, `set_archived` (values.archived),\n`add_tag` e `remove_tag` (values.tag), `request_review` (values.reason: chiede di rivedere\ni dati nel portale; values.notify, facoltativo, avvisa chi la vede all'esecuzione).\nOrganizzazioni: `set_custom`."
           },
           "all": {
             "type": "boolean",
@@ -53018,7 +53018,7 @@
           },
           "entity": {
             "type": "string",
-            "description": "`memberships` o `persons`."
+            "description": "`memberships`, `persons` o `organizations`."
           },
           "filter": {
             "type": [

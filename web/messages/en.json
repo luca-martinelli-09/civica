@@ -5637,5 +5637,7 @@
 	"due_selected": "Installments selected: {count}",
 	"due_bulk_remind": "Send the notice",
 	"due_bulk_pay": "Mark as paid",
-	"due_bulk_pay_hint": "One payment is recorded for each of the {count} installments, for the balance and in the name of the installment's person. For a parent paying for a child, or for credit and vouchers, record the payment from the person's page."
+	"due_bulk_pay_hint": "One payment is recorded for each of the {count} installments, for the balance and in the name of the installment's person. For a parent paying for a child, or for credit and vouchers, record the payment from the person's page.",
+	"orgs_selected": "Organizations selected: {count}",
+	"bulk_edit_title_orgs": "Edit {count} organizations"
 }
