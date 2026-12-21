@@ -5606,5 +5606,8 @@
 	"enrolled_change_date_hint": "Le rate restano come sono: le scadenze si cambiano dai pagamenti.",
 	"guardian_valid_from": "Dal",
 	"assignment_from": "Dal",
-	"apps_submitted_on_hint": "Un giorno passato per una domanda registrata dopo."
+	"apps_submitted_on_hint": "Un giorno passato per una domanda registrata dopo.",
+	"apps_selected": "Domande selezionate: {count}",
+	"apps_bulk_failed": "{count} domande non sono state approvate e restano selezionate: {error}",
+	"apps_bulk_on_payment": "si accettano col pagamento della quota, una per volta"
 }
