@@ -506,6 +506,7 @@ pub mod sso_providers;
 pub mod staff_hours;
 pub mod staff_roles;
 pub mod staff_thresholds;
+pub mod standing_group_member_batches;
 pub mod standing_group_member_changes;
 pub mod standing_group_member_endings;
 pub mod standing_group_members;

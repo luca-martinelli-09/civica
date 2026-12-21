@@ -120,11 +120,11 @@ use crate::http::handlers::{
     sent_emails, sessions, signups, site, site_icon, site_manifest, space_booking_exports,
     space_booking_settings, space_checkin_lists, space_closures, space_days, space_occupations,
     space_slots, spaces, sso_dev, sso_logins, sso_providers, staff_hours, staff_roles,
-    staff_thresholds, standing_group_member_changes, standing_group_member_endings,
-    standing_group_members, standing_groups, stripe_accounts, stripe_returns, structure, tags,
-    task_files, task_moves, task_statuses, tax_codes, tax_rules, tax_summaries,
-    tax_summary_exports, teaching, template_texts, tenant_exports, tenant_icons, tenant_language,
-    tenant_modules, tenant_theme, terms, timeline, tls_ask, trash_restorations,
+    staff_thresholds, standing_group_member_batches, standing_group_member_changes,
+    standing_group_member_endings, standing_group_members, standing_groups, stripe_accounts,
+    stripe_returns, structure, tags, task_files, task_moves, task_statuses, tax_codes, tax_rules,
+    tax_summaries, tax_summary_exports, teaching, template_texts, tenant_exports, tenant_icons,
+    tenant_language, tenant_modules, tenant_theme, terms, timeline, tls_ask, trash_restorations,
     trashed_organizations, trashed_persons, two_factor, two_factor_activations,
     two_factor_deactivations, two_factor_recovery_codes, two_factor_setups,
     two_factor_verifications, unit_types, units, volunteer_coverage, webhook_tests, webhooks,
@@ -972,6 +972,7 @@ fn routes_4() -> Api {
         ))
         .routes(routes!(person_standing_groups::index))
         .routes(routes!(standing_group_member_changes::store))
+        .routes(routes!(standing_group_member_batches::store))
         .routes(routes!(standing_group_member_endings::store))
         .routes(routes!(document_types::index, document_types::store))
         .routes(routes!(document_types::update, document_types::destroy))

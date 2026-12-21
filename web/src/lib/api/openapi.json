@@ -45420,6 +45420,52 @@
         ]
       }
     },
+    "/standing-group-members/batch": {
+      "post": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "Uscita o passaggio di gruppo e posizione per più componenti insieme. Permesso `person.write`.",
+        "operationId": "standing_group_member_batches.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`enrollment.bulk_invalid` (azione sconosciuta o gruppo mancante), `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/standing-group-members/{standing_group_member}": {
       "put": {
         "tags": [
@@ -63684,6 +63730,45 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "MemberBatch": {
+        "type": "object",
+        "required": [
+          "member_ids",
+          "action",
+          "on"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`leave` (escono, `on` è l'ultimo giorno nel gruppo) o `change` (passano a\n`standing_group_id` con `position` dal giorno `on`)."
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "I periodi in corso dei componenti."
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing_group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },

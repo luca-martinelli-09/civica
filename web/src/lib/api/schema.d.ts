@@ -11849,6 +11849,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/standing-group-members/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Uscita o passaggio di gruppo e posizione per più componenti insieme. Permesso `person.write`. */
+        post: operations["standing_group_member_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/standing-group-members/{standing_group_member}": {
         parameters: {
             query?: never;
@@ -17901,6 +17918,20 @@ export interface components {
             status_is_manual: boolean;
             status_label?: string | null;
             type_name?: string | null;
+        };
+        MemberBatch: {
+            /**
+             * @description `leave` (escono, `on` è l'ultimo giorno nel gruppo) o `change` (passano a
+             *     `standing_group_id` con `position` dal giorno `on`).
+             */
+            action: string;
+            /** @description I periodi in corso dei componenti. */
+            member_ids: string[];
+            /** Format: date */
+            on: string;
+            position?: string | null;
+            /** Format: uuid */
+            standing_group_id?: string | null;
         };
         MemberDetail: {
             /** @description Può cambiare il numero socio (`structure.manage`). */
@@ -51762,6 +51793,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThresholdRow"][];
+                };
+            };
+        };
+    };
+    "standing_group_member_batches.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `enrollment.bulk_invalid` (azione sconosciuta o gruppo mancante), `bulk.target_empty`, `bulk.too_many` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

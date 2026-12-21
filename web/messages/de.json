@@ -5614,5 +5614,6 @@
 	"apps_bulk_gone": "bereits entschieden oder nicht mehr vorhanden",
 	"batch_skipped": "{count} nicht erledigt, sie bleiben ausgewählt: {error}",
 	"req_selected": "Ausgewählte Anfragen: {count}",
-	"trash_selected": "Ausgewählt: {count}"
+	"trash_selected": "Ausgewählt: {count}",
+	"groups_selected": "Ausgewählte Mitglieder: {count}"
 }
