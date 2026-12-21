@@ -10,7 +10,8 @@ export const kindLabel: Record<string, () => string> = {
 	letter: m.tpl_kind_letter,
 	loan: m.tpl_kind_loan,
 	certificate: m.tpl_kind_certificate,
-	tax_summary: m.tpl_kind_tax_summary
+	tax_summary: m.tpl_kind_tax_summary,
+	enrollment_summary: m.tpl_kind_enrollment_summary
 };
 
 export const paperLabel: Record<string, () => string> = {

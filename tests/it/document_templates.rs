@@ -47,6 +47,7 @@ async fn versioni_anteprima_ed_emissione(app: laravel::Application) {
             "lettera-incarico",
             "ricevuta",
             "riepilogo-730",
+            "riepilogo-iscrizione",
             "tessera",
             "verbale-consegna"
         ]

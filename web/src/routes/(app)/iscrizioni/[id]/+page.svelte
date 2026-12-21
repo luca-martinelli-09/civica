@@ -9,7 +9,8 @@
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { toast } from '#lib/toast.svelte.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -75,12 +76,29 @@
 			body: { enrolled_on: enrolledOn } satisfies Schemas['EnrollmentDate']
 		});
 
+	// il riepilogo in PDF: un documento emesso dal modello «Riepilogo dell'iscrizione», scaricato subito
+	async function summaryPdf() {
+		try {
+			const { id } = await api<Schemas['Saved']>(`/enrollments/${e.id}/summary-document`, {
+				method: 'POST'
+			});
+			const link = document.createElement('a');
+			link.href = `/api/issued-documents/${id}/pdf`;
+			link.download = '';
+			link.click();
+			toast(m.enrolled_summary_done());
+		} catch (err) {
+			toast(err instanceof ApiError ? err.message : m.error_internal());
+		}
+	}
+
 	const primary = $derived(act?.primaryOf(target) ?? null);
 	const menu = $derived([
 		{ label: m.enrolled_open_person(), href: personHref },
 		{ label: m.enrolled_open_offer(), href: offerHref },
 		...(page.data.me?.permissions.includes('enrollment.write')
 			? [
+					{ label: m.enrolled_summary_pdf(), onselect: summaryPdf },
 					{
 						label: m.enrolled_change_date(),
 						onselect: () => {

@@ -1,0 +1,40 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.5; color: #1f1d1a; }
+  h1 { font-size: 15pt; margin: 24pt 0 4pt; }
+  .lead { margin: 0 0 16pt; color: #4a4640; }
+  table { width: 100%; border-collapse: collapse; margin: 8pt 0 12pt; }
+  th, td { text-align: left; padding: 5pt 4pt; border-bottom: 0.5pt solid #d8d2c8; vertical-align: top; }
+  th { font-size: 8.5pt; color: #6b655c; font-weight: normal; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .total td { font-weight: bold; border-bottom: none; }
+  .how { white-space: pre-line; }
+  .place { margin-top: 24pt; }
+</style>
+<h1>Riepilogo dell'iscrizione</h1>
+<p class="lead">
+<!-- testo: introduzione -->
+Iscrizione di <strong>{{ summary.person }}</strong> a <strong>{{ summary.offer }}</strong>{% if summary.enrolled_on %}, dal {{ summary.enrolled_on | date }}{% endif %}: le quote e le scadenze.
+<!-- /testo -->
+</p>
+<table>
+  <thead>
+    <tr><th>Voce</th><th>Scadenza</th><th class="n">Importo</th><th class="n">Pagato</th></tr>
+  </thead>
+  <tbody>
+    {% for r in summary.rows %}
+    <tr>
+      <td>{{ r.description }}</td>
+      <td>{{ r.due_date | date }}</td>
+      <td class="n">{{ r.amount | money }}</td>
+      <td class="n">{{ r.paid | money }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total"><td colspan="2">Totale</td><td class="n">{{ summary.total | money }}</td><td class="n">{{ summary.paid | money }}</td></tr>
+  </tbody>
+</table>
+<p>{% if summary.due > 0 %}Da pagare: <strong>{{ summary.due | money }}</strong>.{% else %}Tutto pagato.{% endif %}</p>
+{% if summary.how and summary.due > 0 %}
+<h2 style="font-size: 11pt; margin: 16pt 0 4pt;">Come pagare</h2>
+<p class="how">{{ summary.how }}</p>
+{% endif %}
+<p class="place">{{ today | date }}</p>

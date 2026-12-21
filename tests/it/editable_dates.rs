@@ -157,6 +157,72 @@ async fn date_registrate_dopo(app: laravel::Application) {
     .await;
     assert_eq!(missing.status, 404);
 
+    // le rate unite nella prima: dovuto e incassi passano alla prima, con la sua scadenza
+    for (i, cents) in [(1, 6000), (2, 4000)] {
+        let r = call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/payments",
+            Some(json!({"payer_person_id": ada, "method": "cash",
+            "amount_cents": cents, "received_on": "2025-11-01", "installment_ids": [rates[i]["id"]],
+            "issue_receipt": false})),
+        )
+        .await;
+        assert_eq!(r.status, 201, "{}", r.body);
+    }
+    let charge = charges(ada.clone()).await[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let merge = format!("/api/charges/{charge}/installment-merge");
+    let res = call(&ctx, &c, "POST", &merge, None).await;
+    assert_eq!(res.status, 204, "{}", res.body);
+    let after = charges(ada.clone()).await[0].clone();
+    let live: Vec<&Value> = after["installments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["cancelled"] == false)
+        .collect();
+    assert_eq!(live.len(), 1, "{after}");
+    assert_eq!(live[0]["amount_cents"], 30000, "{after}");
+    assert_eq!(live[0]["due_date"], "2025-10-05", "{after}");
+    assert_eq!(live[0]["paid_cents"], 10000, "{after}");
+    let again = call(&ctx, &c, "POST", &merge, None).await;
+    assert_eq!(
+        again.body["error"]["code"], "payment.invalid",
+        "una rata sola"
+    );
+
+    // il riepilogo dell'iscrizione in PDF, generato a mano: voci, scadenze e pagato di adesso
+    let doc = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/enrollments/{enrollment}/summary-document"),
+        None,
+    )
+    .await;
+    assert_eq!(doc.status, 201, "{}", doc.body);
+    let page = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/issued-documents/{}/preview", id(doc.body)),
+        None,
+    )
+    .await;
+    let page = String::from_utf8_lossy(&page.raw);
+    assert!(page.contains("Riepilogo dell"), "{page}");
+    assert!(
+        page.contains("Flauto")
+            && page.contains("300,00")
+            && page.contains("100,00")
+            && page.contains("200,00"),
+        "{page}"
+    );
+
     // l'inizio di una tutela, alla nascita e corretto dopo
     let rights = json!({"kind": "parent", "can_view": true, "can_enroll": true, "can_pay": true,
         "receives_communications": true, "can_sign": true});

@@ -46,6 +46,10 @@ fn pattern(locale: &str, id: &str) -> Option<&'static Pattern<&'static str>> {
 /// Le email il cui testo lo scrive chi invia: l'ente non ne fa un modello.
 pub const WRITTEN_BY_SENDER: &[&str] = &["document-email"];
 
+/// Chiavi `<codice>-subject` che non sono notifiche dell'ente: le descrizioni dei dati
+/// (`email-arg-subject`, `email-arg-body`) e l'invito alla console della piattaforma.
+const NOT_TENANT_NOTICES: &[&str] = &["email-arg", "operator-invite"];
+
 /// Le notifiche che partono per email: le chiavi `<codice>-subject` dei testi di sistema.
 pub fn catalog() -> Vec<&'static str> {
     RESOURCES[BASE_LOCALE]
@@ -56,7 +60,7 @@ pub fn catalog() -> Vec<&'static str> {
             _ => None,
         })
         .filter(|code| pattern(BASE_LOCALE, &format!("{code}-body")).is_some())
-        .filter(|code| !WRITTEN_BY_SENDER.contains(code))
+        .filter(|code| !WRITTEN_BY_SENDER.contains(code) && !NOT_TENANT_NOTICES.contains(code))
         .collect()
 }
 
@@ -332,6 +336,18 @@ pub(crate) async fn preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ogni_notifica_ha_nome_e_descrizione() {
+        for code in catalog() {
+            for part in ["name", "description"] {
+                assert!(
+                    pattern(BASE_LOCALE, &format!("notice-{code}-{part}")).is_some(),
+                    "manca notice-{code}-{part}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn testo_di_sistema_in_minijinja() {

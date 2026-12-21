@@ -1867,6 +1867,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/charges/{charge}/installment-merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unisce le rate di un addebito nella prima, con la sua scadenza: la prima prende tutto il dovuto
+         *     e gli incassi delle altre, che restano annullate. Le rate di mora restano a parte.
+         *     Permesso `payment.record`.
+         */
+        post: operations["installment_merges.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/checkin-accesses/{checkin_access}/revocation": {
         parameters: {
             query?: never;
@@ -3189,6 +3210,27 @@ export interface paths {
          *     che serve, l'iscrizione esce da "manca una firma". Permesso `enrollment.write`.
          */
         post: operations["enrollment_signatures.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enrollments/{enrollment}/summary-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emette il riepilogo dell'iscrizione (voci, scadenze, pagato, come pagare) dal modello
+         *     `riepilogo-iscrizione`, intestato alla persona iscritta: resta fra i suoi documenti emessi e si
+         *     scarica in PDF. Si rigenera quando serve, con le rate di quel momento. Permesso `enrollment.write`.
+         */
+        post: operations["enrollment_summary_documents.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -27863,6 +27905,44 @@ export interface operations {
             };
         };
     };
+    "installment_merges.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                charge: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unite */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid`: una rata sola */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: addebito inesistente o annullato */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "checkin_access_revocations.store": {
         parameters: {
             query?: never;
@@ -31188,6 +31268,45 @@ export interface operations {
                 };
             };
             /** @description `enrollment.signature_not_allowed`: non è un tutore che può firmare */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollment_summary_documents.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `request.invalid`: nessuna rata da riepilogare */
             400: {
                 headers: {
                     [name: string]: unknown;
