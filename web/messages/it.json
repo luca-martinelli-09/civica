@@ -5613,5 +5613,6 @@
 	"apps_bulk_signatures_missing": "mancano le firme dei tutori",
 	"apps_bulk_gone": "già decise o non più presenti",
 	"batch_skipped": "{count} non fatte, restano selezionate: {error}",
-	"req_selected": "Richieste selezionate: {count}"
+	"req_selected": "Richieste selezionate: {count}",
+	"trash_selected": "Selezionati: {count}"
 }

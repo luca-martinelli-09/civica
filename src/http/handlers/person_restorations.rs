@@ -23,6 +23,12 @@ pub async fn store(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.require(TRASH_RESTORE).await?;
+    restore(id).await?;
+    Ok(NoContent)
+}
+
+/// Toglie dal cestino, se è ancora nel termine; lo usa anche il ripristino in blocco.
+pub(crate) async fn restore(id: Uuid) -> Result<(), AppError> {
     let restored = update!(Person::query()
         .filter(Person::id.eq(id))
         .filter(within_retention()) {
@@ -31,8 +37,8 @@ pub async fn store(
     })
     .await?;
     if restored == 0 {
-        return Err(AppError::NotFound.into());
+        return Err(AppError::NotFound);
     }
     events::emit("person.restored", "person", id, json!({})).await?;
-    Ok(NoContent)
+    Ok(())
 }

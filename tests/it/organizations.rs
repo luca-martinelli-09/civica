@@ -144,16 +144,35 @@ async fn cestino_e_ripristino(app: laravel::Application) {
     .await;
     assert_eq!(foreign.status, StatusCode::NOT_FOUND);
 
+    // anche in blocco l'altro ente non la ripristina
+    let restore = json!({"organization_ids": [a, Uuid::nil()]});
+    let foreign = call(
+        &ctx,
+        &ctx.b,
+        &cb,
+        "POST",
+        "/api/trash/restorations",
+        Some(restore.clone()),
+    )
+    .await;
+    assert_eq!(foreign.body["done"], json!([]), "{}", foreign.body);
+
+    // in blocco: chi non è nel cestino si salta
     let back = call(
         &ctx,
         &ctx.a,
         &c,
         "POST",
-        &format!("/api/organizations/{a}/restoration"),
-        None,
+        "/api/trash/restorations",
+        Some(restore),
     )
     .await;
-    assert_eq!(back.status, StatusCode::NO_CONTENT, "{}", back.body);
+    assert_eq!(back.status, StatusCode::OK, "{}", back.body);
+    assert_eq!(back.body["done"], json!([a]));
+    assert_eq!(
+        back.body["skipped"],
+        json!([{"id": Uuid::nil(), "reason": "not_found"}])
+    );
     let list = call(&ctx, &ctx.a, &c, "GET", "/api/organizations", None).await;
     assert_eq!(ids(&list.body, "/items").len(), 2);
     let parties = call(&ctx, &ctx.a, &c, "GET", "/api/parties?q=Sona", None).await;

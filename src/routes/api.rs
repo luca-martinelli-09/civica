@@ -124,10 +124,11 @@ use crate::http::handlers::{
     standing_group_members, standing_groups, stripe_accounts, stripe_returns, structure, tags,
     task_files, task_moves, task_statuses, tax_codes, tax_rules, tax_summaries,
     tax_summary_exports, teaching, template_texts, tenant_exports, tenant_icons, tenant_language,
-    tenant_modules, tenant_theme, terms, timeline, tls_ask, trashed_organizations, trashed_persons,
-    two_factor, two_factor_activations, two_factor_deactivations, two_factor_recovery_codes,
-    two_factor_setups, two_factor_verifications, unit_types, units, volunteer_coverage,
-    webhook_tests, webhooks, widget_origins, widgets,
+    tenant_modules, tenant_theme, terms, timeline, tls_ask, trash_restorations,
+    trashed_organizations, trashed_persons, two_factor, two_factor_activations,
+    two_factor_deactivations, two_factor_recovery_codes, two_factor_setups,
+    two_factor_verifications, unit_types, units, volunteer_coverage, webhook_tests, webhooks,
+    widget_origins, widgets,
 };
 use crate::http::handlers::{notification_channels, portal_notification_channels, telegram_bots};
 use crate::*;
@@ -578,6 +579,7 @@ fn routes_1() -> Api {
         .routes(routes!(tenant_icons::update, tenant_icons::destroy))
         .routes(routes!(trashed_persons::index))
         .routes(routes!(person_restorations::store))
+        .routes(routes!(trash_restorations::store))
         .routes(routes!(trashed_organizations::index))
         .routes(routes!(organization_restorations::store))
         .routes(routes!(organization_duplicates::index))

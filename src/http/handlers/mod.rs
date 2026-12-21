@@ -532,6 +532,7 @@ pub mod tenant_theme;
 pub mod terms;
 pub mod timeline;
 pub mod tls_ask;
+pub mod trash_restorations;
 pub mod trashed_organizations;
 pub mod trashed_persons;
 pub mod two_factor;

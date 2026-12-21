@@ -47882,6 +47882,52 @@
         ]
       }
     },
+    "/trash/restorations": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Ripristina in blocco persone e organizzazioni dal cestino; chi non c'è più o ha passato il\ntermine si salta con `not_found`. Permesso `trash.restore`.",
+        "operationId": "trash_restorations.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashRestoration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/unit-types": {
       "post": {
         "tags": [
@@ -79314,6 +79360,25 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "TrashRestoration": {
+        "type": "object",
+        "properties": {
+          "organization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "person_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

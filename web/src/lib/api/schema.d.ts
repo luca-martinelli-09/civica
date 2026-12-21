@@ -12511,6 +12511,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trash/restorations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ripristina in blocco persone e organizzazioni dal cestino; chi non c'è più o ha passato il
+         *     termine si salta con `not_found`. Permesso `trash.restore`.
+         */
+        post: operations["trash_restorations.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/unit-types": {
         parameters: {
             query?: never;
@@ -23126,6 +23146,10 @@ export interface components {
             notices: components["schemas"]["PublicNoticeLink"][];
             safeguarding_officer?: null | components["schemas"]["PublicOfficer"];
             tax_code?: string | null;
+        };
+        TrashRestoration: {
+            organization_ids?: string[];
+            person_ids?: string[];
         };
         TrashedOrganization: {
             /** Format: date-time */
@@ -53475,6 +53499,38 @@ export interface operations {
             };
             /** @description `auth.forbidden` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "trash_restorations.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashRestoration"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutcome"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

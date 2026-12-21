@@ -5613,5 +5613,6 @@
 	"apps_bulk_signatures_missing": "die Unterschriften der Erziehungsberechtigten fehlen",
 	"apps_bulk_gone": "bereits entschieden oder nicht mehr vorhanden",
 	"batch_skipped": "{count} nicht erledigt, sie bleiben ausgewählt: {error}",
-	"req_selected": "Ausgewählte Anfragen: {count}"
+	"req_selected": "Ausgewählte Anfragen: {count}",
+	"trash_selected": "Ausgewählt: {count}"
 }

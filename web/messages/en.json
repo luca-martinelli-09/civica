@@ -5613,5 +5613,6 @@
 	"apps_bulk_signatures_missing": "guardian signatures are missing",
 	"apps_bulk_gone": "already decided or no longer there",
 	"batch_skipped": "{count} not done, they stay selected: {error}",
-	"req_selected": "Requests selected: {count}"
+	"req_selected": "Requests selected: {count}",
+	"trash_selected": "Selected: {count}"
 }
