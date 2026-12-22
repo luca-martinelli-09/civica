@@ -55,7 +55,9 @@
 			ends_on: '',
 			guardian_signature_rule: '',
 			payment_methods: [] as string[],
-			featured: false
+			featured: false,
+			price_hidden: false,
+			price_label: ''
 		};
 	}
 
@@ -77,7 +79,9 @@
 					ends_on: offer.ends_on ?? '',
 					guardian_signature_rule: offer.guardian_signature_rule ?? '',
 					payment_methods: offer.payment_methods,
-					featured: offer.featured
+					featured: offer.featured,
+					price_hidden: offer.price_hidden,
+					price_label: offer.price_label ?? ''
 				}
 			: {
 					...blank(),
@@ -242,6 +246,20 @@
 			bind:checked={form.featured}
 			class="md:col-span-2"
 		/>
+		<SwitchField
+			id="offer-price-hidden"
+			label={m.offers_price_hidden()}
+			description={m.offers_price_hidden_hint()}
+			bind:checked={form.price_hidden}
+			class="md:col-span-2"
+		/>
+		{#if !form.price_hidden}
+			<Field.Field class="md:col-span-2">
+				<Field.FieldLabel for="offer-price-label">{m.offers_price_label()}</Field.FieldLabel>
+				<Input id="offer-price-label" maxlength={60} bind:value={form.price_label} />
+				<Field.FieldDescription>{m.offers_price_label_hint()}</Field.FieldDescription>
+			</Field.Field>
+		{/if}
 		<MethodChoice id="offer-methods" bind:value={form.payment_methods} class="md:col-span-2" />
 	</FormSection>
 </FormPage>

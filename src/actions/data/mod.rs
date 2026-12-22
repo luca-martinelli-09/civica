@@ -165,6 +165,7 @@ pub mod portal_document_requests;
 pub mod portal_engagements;
 pub mod portal_fiscal_documents;
 pub mod portal_loan_requests;
+pub mod portal_memberships;
 pub mod portal_notices;
 pub mod portal_payments;
 pub mod portal_people;

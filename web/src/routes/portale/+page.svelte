@@ -213,7 +213,17 @@
 	<PageSection title={cards.length > 1 ? m.portal_cards() : m.portal_card()}>
 		<ul class="flex flex-wrap gap-x-6 gap-y-8">
 			{#each cards as c (c.card.code)}
-				<li class="w-full max-w-sm"><MemberCard card={c.card} person={c.person} /></li>
+				<li class="w-full max-w-sm">
+					<MemberCard card={c.card} person={c.person} />
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- da resolve(), più l'ancora -->
+					<a
+						href={`${person(c.person.id)}#socio`}
+						class="mt-1 flex min-h-11 items-center self-start rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+						aria-label={`${m.portal_member_history()}: ${c.person.first_name} ${c.person.last_name}`}
+						>{m.portal_member_history()}</a
+					>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				</li>
 			{/each}
 		</ul>
 	</PageSection>

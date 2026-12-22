@@ -37,6 +37,12 @@ pub struct Offer {
     pub status: String,
     /// In primo piano nella home del portale.
     pub featured: bool,
+    /// Il posto nel portale e sulle pagine pubbliche; assente = dopo quelle ordinate, per nome.
+    pub sort: Option<i32>,
+    /// Il testo mostrato al posto del prezzo di partenza.
+    pub price_label: Option<String>,
+    /// Le schede delle attività non mostrano il prezzo.
+    pub price_hidden: bool,
     /// Iscrizioni che occupano un posto.
     pub taken: i64,
     pub waitlisted: i64,
@@ -46,7 +52,7 @@ fn offer_select() -> String {
     format!(
         "select o.id, o.code, {} as name, o.offer_type_id, {} as type_name, o.section_id, o.season_id,
                 o.capacity, o.waitlist_enabled, o.waitlist_offer_hours, o.requires_approval, o.guardian_signature_rule, o.payment_methods, o.enrollment_windows, o.starts_on, o.ends_on,
-                o.status, o.featured,
+                o.status, o.featured, o.sort, o.price_label, o.price_hidden,
                 (select count(*) from enrollment e where e.tenant_id = o.tenant_id and e.offer_id = o.id
                    and e.status in {ALIVE}) as taken,
                 (select count(*) from enrollment e where e.tenant_id = o.tenant_id and e.offer_id = o.id
@@ -67,6 +73,20 @@ pub async fn list(locale: &str) -> laravel::Result<Vec<Offer>> {
     .bind(locale)
     .all()
     .await
+}
+
+/// Dà alle offerte l'ordine dell'elenco; le altre restano dove sono.
+pub async fn reorder(ids: &[Uuid]) -> laravel::Result<()> {
+    // SQL: la posizione viene dall'elenco (`with ordinality`); si scrivono solo quelle che cambiano
+    crate::sql::query(
+        "update offer o set sort = x.n
+         from unnest($1::uuid[]) with ordinality x(id, n)
+         where o.id = x.id and o.deleted_at is null and o.sort is distinct from x.n",
+    )
+    .bind(ids)
+    .exec()
+    .await?;
+    Ok(())
 }
 
 /// L'offerta, se non è nel cestino.

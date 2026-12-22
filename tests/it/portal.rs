@@ -327,7 +327,7 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
             .iter()
             .any(|o| o["name"] == "Coro")
     );
-    // le voci del riepilogo sommano al prezzo di partenza
+    // senza scelte a pagamento le voci del riepilogo sommano al prezzo di partenza
     for o in offers.as_array().unwrap() {
         let sum: i64 = o["prices"]
             .as_array()
@@ -569,6 +569,59 @@ async fn tessera_digitale_con_verifica(app: laravel::Application) {
     };
     assert_ne!(pdf(code.clone()).await, 404);
     assert_eq!(pdf("NONESISTE".into()).await, 404);
+
+    // lo storico da socia: la quota registrata senza importo e lo stato di oggi, senza i motivi
+    let history = |who: String| {
+        let (ctx, s) = (&ctx, session2.clone());
+        async move {
+            let path = format!("/api/portal/people/{who}/memberships");
+            send(&ctx.app, "GET", &ctx.a, &path, Some(&s), None).await
+        }
+    };
+    let seen = ok(history(marta.clone()).await);
+    assert_eq!(seen.as_array().unwrap().len(), 1, "{seen}");
+    assert_eq!(seen[0]["fees"][0]["status"], "recorded", "{seen}");
+    assert_eq!(
+        seen[0]["statuses"],
+        json!([{"label": "In regola", "valid": true, "from": today, "to": null}]),
+        "{seen}"
+    );
+    assert!(!seen.to_string().contains("pagamento della quota"));
+    // la quota da pagare, poi pagata
+    let period =
+        ok(call(&ctx, &c, "GET", &format!("/api/memberships/{member}"), None).await)["periods"][0]
+            ["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/memberships/{member}/periods/{period}/charge"),
+        Some(json!({"amount_cents": 1000})),
+    )
+    .await);
+    let due = ok(history(marta.clone()).await);
+    let fee = &due[0]["fees"][0];
+    assert_eq!(
+        (&fee["status"], &fee["amount_cents"], &fee["paid_cents"]),
+        (&json!("due"), &json!(1000), &json!(0)),
+        "{due}"
+    );
+    // chi non è della famiglia non c'è
+    let other = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ugo", "last_name": "Altri"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(history(other).await.status, 404);
 }
 
 #[laravel::test]
@@ -617,6 +670,117 @@ async fn attivita_pubbliche_e_calendario(app: laravel::Application) {
         text.contains("DTSTART;VALUE=DATE:20270615\r\nDTEND;VALUE=DATE:20270701\r\n"),
         "{text}"
     );
+}
+
+#[laravel::test]
+async fn ordine_e_prezzo_mostrato_delle_attivita(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let mut ids = vec![];
+    let body = |code: &str| json!({"code": code, "name": code, "offer_type_id": kind, "section_id": unit, "status": "published"});
+    for code in ["arpa", "banda", "coro"] {
+        let made = ok(call(&ctx, &c, "POST", "/api/offers", Some(body(code))).await);
+        ids.push(made["id"].as_str().unwrap().to_owned());
+    }
+    let list = || async {
+        let r = send(&ctx.app, "GET", &ctx.a, "/api/public/offers", None, None).await;
+        ok(r).as_array().unwrap().clone()
+    };
+    let names = |l: &[Value]| -> Vec<String> {
+        l.iter()
+            .map(|o| o["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(names(&list().await), ["arpa", "banda", "coro"]);
+
+    // l'ordine scelto; chi non c'è nell'elenco va dopo, per nome
+    let order = |offers: Value| {
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            "/api/offer-order",
+            Some(json!({"offers": offers})),
+        )
+    };
+    assert_eq!(order(json!([ids[2], ids[1]])).await.status, 204);
+    assert_eq!(names(&list().await), ["coro", "banda", "arpa"]);
+    assert_eq!(order(json!([ids[1], ids[0], ids[2]])).await.status, 204);
+    assert_eq!(names(&list().await), ["banda", "arpa", "coro"]);
+    let anonymous = send(
+        &ctx.app,
+        "PUT",
+        &ctx.a,
+        "/api/offer-order",
+        None,
+        Some(json!({"offers": []})),
+    )
+    .await;
+    assert_eq!(anonymous.status, 401);
+
+    // il prezzo di partenza: le quote, la durata meno cara e, per la settimana più conveniente col suo
+    // laboratorio, il minimo; le scelte facoltative e le riduzioni non contano
+    let banda = &ids[1];
+    ok(call(&ctx, &c, "PUT", &format!("/api/offers/{banda}/prices"), Some(json!([
+        {"code": "quota", "label": "Quota", "amount_cents": 1000, "revenue_nature": "specific_consideration"}]))).await);
+    ok(call(&ctx, &c, "PUT", &format!("/api/offers/{banda}/options"), Some(json!({"options": [
+        {"code": "durata", "label": "Durata", "min_choices": 1, "max_choices": 1, "choices": [
+            {"code": "lunga", "label": "Lunga", "price_cents": 15000},
+            {"code": "breve", "label": "Breve", "price_cents": 10000}]},
+        {"code": "strumento", "label": "Strumento", "min_choices": 1, "max_choices": 1, "choices": [
+            {"code": "tromba", "label": "Tromba", "price_cents": -500}]},
+        {"code": "maglia", "label": "Maglia", "min_choices": 0, "max_choices": 1, "choices": [
+            {"code": "si", "label": "Sì", "price_cents": 700}]},
+        {"code": "settimana", "label": "Settimana", "min_choices": 1, "max_choices": 2, "choices": [
+            {"code": "s1", "label": "Prima", "price_cents": 100}, {"code": "s2", "label": "Seconda", "price_cents": 200}]},
+        {"code": "laboratorio", "label": "Laboratorio", "min_choices": 1, "max_choices": 1, "per_choice_of": "settimana", "choices": [
+            {"code": "s1-cucina", "label": "Cucina", "price_cents": 400, "parent": "s1"},
+            {"code": "s2-teatro", "label": "Teatro", "price_cents": 50, "parent": "s2"}]}]}))).await);
+    // 1000 + 10000 + 0 + (200 + 50)
+    assert_eq!(list().await[0]["base_cents"], 11250);
+
+    // il testo al posto del prezzo e il prezzo nascosto: assenti non cambiano, vuoto toglie il testo
+    let path = format!("/api/offers/{banda}");
+    let save = |extra: Value| {
+        let mut b = body("banda");
+        b.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        call(&ctx, &c, "PUT", &path, Some(b))
+    };
+    for (sent, label, hidden) in [
+        (
+            json!({"price_label": " Gratis per i soci "}),
+            json!("Gratis per i soci"),
+            false,
+        ),
+        (
+            json!({"price_hidden": true}),
+            json!("Gratis per i soci"),
+            true,
+        ),
+        (json!({}), json!("Gratis per i soci"), true),
+        (
+            json!({"price_label": "", "price_hidden": false}),
+            Value::Null,
+            false,
+        ),
+    ] {
+        let r = save(sent.clone()).await;
+        assert_eq!(r.status, 204, "{sent}: {}", r.body);
+        let o = list().await[0].clone();
+        assert_eq!(
+            (&o["price_label"], &o["price_hidden"]),
+            (&label, &json!(hidden)),
+            "{sent}"
+        );
+    }
+    let long = save(json!({"price_label": "x".repeat(61)})).await;
+    assert_eq!(long.body["error"]["code"], "offer.invalid");
 }
 
 #[laravel::test]

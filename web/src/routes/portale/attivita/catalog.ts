@@ -13,7 +13,7 @@ import type { Schemas } from '#lib/api.js';
 import { spaceKinds } from '#lib/booking.js';
 import { date } from '#lib/format.js';
 import { m } from '#lib/paraglide/messages.js';
-import { money } from '#lib/revenue.js';
+import { offerPrice } from '#lib/offer-price.js';
 
 const icons: Record<string, typeof TicketIcon> = {
 	corsi: GraduationCapIcon,
@@ -80,7 +80,7 @@ export function catalog(
 						: o.starts_on
 							? m.portal_offer_from({ date: date(o.starts_on) })
 							: undefined,
-				price: o.base_cents ? m.portal_offer_price({ amount: money(o.base_cents) }) : undefined,
+				price: offerPrice(o, m.portal_offer_price),
 				action: m.portal_enroll_action(),
 				featured: o.featured
 			}

@@ -2,6 +2,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
@@ -17,6 +18,7 @@
 	import { filtering, passes, type FilterField, clearFilters } from '#lib/filters.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import OrderDialog from './order-dialog.svelte';
 	import { offerStatus } from './status.js';
 	import { api, type Schemas } from '#lib/api.js';
 	import type { PageProps } from './$types';
@@ -129,6 +131,7 @@
 			value: (o) => o.starts_on
 		}
 	];
+	let ordering = $state(false);
 	const manages = $derived(data.me.permissions.includes('offer.manage'));
 	const canCreate = $derived(manages && data.types.length > 0 && data.units.length > 0);
 </script>
@@ -179,12 +182,23 @@
 
 <PageHeader title={m.offers_title()} count={rows.length} description={m.offers_description()}>
 	{#if manages}
+		<Button
+			size="sm"
+			variant="outline"
+			disabled={data.offers.length < 2}
+			onclick={() => (ordering = true)}
+		>
+			<ArrowUpDownIcon data-icon="inline-start" />
+			{m.offers_order()}
+		</Button>
 		<Button size="sm" href={resolve('/(app)/offerte/nuova')} disabled={!canCreate}>
 			<PlusIcon data-icon="inline-start" />
 			{m.offers_new()}
 		</Button>
 	{/if}
 </PageHeader>
+
+<OrderDialog bind:open={ordering} offers={data.offers} seasons={data.seasons} />
 
 <FilterBar {fields} />
 

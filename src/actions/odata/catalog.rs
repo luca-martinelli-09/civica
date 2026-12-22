@@ -471,7 +471,7 @@ const ENTITIES: &[Entity] = &[
             codes(
                 "feeStatus",
                 "Quota",
-                "case when {t}.exempt_reason is not null then 'exempt' when {t}.enrollment_id is not null then 'paid' when {t}.charge_id is not null and coalesce((select sum(pa.amount_cents) from installment i join payment_allocation pa on pa.installment_id = i.id join payment p on p.id = pa.payment_id where i.charge_id = {t}.charge_id and p.status not in ('failed', 'cancelled')), 0) >= (select c.list_amount_cents from charge c where c.id = {t}.charge_id) then 'paid' else 'due' end",
+                "case when {t}.exempt_reason is not null then 'exempt' when {t}.enrollment_id is not null then 'paid' when {t}.charge_id is not null and coalesce((select sum(pa.amount_cents) from installment i join payment_allocation pa on pa.installment_id = i.id join payment p on p.id = pa.payment_id where i.charge_id = {t}.charge_id and p.status not in ('failed', 'cancelled')), 0) >= (select c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a where a.charge_id = c.id), 0) from charge c where c.id = {t}.charge_id) then 'paid' else 'due' end",
                 &[
                     ("paid", "Pagata"),
                     ("due", "Da pagare"),

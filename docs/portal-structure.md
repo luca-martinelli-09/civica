@@ -87,7 +87,10 @@ in fila.
 `/portale/attivita`: filtri a pillola («Tutte», «Corsi» e i tipi di spazio presenti, `?tipo=`) e
 la ricerca; le voci come card su tre colonne: una fascia colorata con l'icona del tipo (le
 attività non hanno foto), tipo (e «In primo piano»: queste vanno prima), nome, due righe di descrizione, date o luogo, «da 60 €» e
-«Iscriviti» o «Prenota».
+«Iscriviti» o «Prenota». L'ordine lo sceglie la segreteria trascinando le attività in Offerte, «Ordina»
+(senza un ordine scelto, per nome). «da» è il minimo che si paga: costi obbligatori più la scelta obbligatoria
+meno cara. Ogni offerta può mostrare un testo suo al posto del prezzo, o nasconderlo; il riepilogo
+dell'iscrizione mostra sempre i costi.
 
 ### Iscrizione a un'attività
 
@@ -246,7 +249,9 @@ consensi (canale `online`) e chiude le richieste aperte; «Esci» al posto di «
 
 `/portale/persona/[id]`: percorso «Profilo › Nome» (nel menu accende «La mia famiglia»), foto, tessera con QR, iscrizioni, registro
 (lezioni, assenze, recuperi), documenti a scadenza (con «Registra il documento»), e un
-collegamento a Pagamenti per quella persona.
+collegamento a Pagamenti per quella persona. **Storico da socio** (`#socio`, aperto anche dalla tessera in
+Panoramica): lo stato di oggi, le quote periodo per periodo (pagata, da pagare, esente, registrata) e gli
+stati nel tempo. Motivi e delibere restano alla segreteria.
 
 ## Dalla prova completa del 15/12/2026
 

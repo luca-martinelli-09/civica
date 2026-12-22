@@ -67,16 +67,17 @@ use crate::http::handlers::{
     oauth_authorizations, oauth_connections, oauth_grants, occurrence_pages, occurrence_records,
     occurrence_recoveries, occurrences, offer_addons, offer_dunning_policies,
     offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrence_generations,
-    offer_occurrences, offer_options, offer_pass_rules, offer_prices, offer_requirements,
-    offer_rule_previews, offer_schedules, offer_teachers, offer_type_requirements, offer_types,
-    offers, office_endings, office_role_grants, offices, online_payments, open_cash,
-    operator_actions, operator_invitation_acceptances, operator_invitations, operator_statuses,
-    operator_two_factor_resets, option_lists, organization_charges, organization_contact_points,
-    organization_duplicates, organization_estimates, organization_invoices, organization_payments,
-    organization_photos, organization_relation_endings, organization_relations,
-    organization_restorations, organizations, parties, party_activity, party_cities,
-    party_estimates, party_invoices, passkey_challenges, passkey_login_challenges, passkey_logins,
-    passkeys, password_reset_confirmations, password_resets, payee_account_verifications,
+    offer_occurrences, offer_options, offer_order, offer_pass_rules, offer_prices,
+    offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
+    offer_type_requirements, offer_types, offers, office_endings, office_role_grants, offices,
+    online_payments, open_cash, operator_actions, operator_invitation_acceptances,
+    operator_invitations, operator_statuses, operator_two_factor_resets, option_lists,
+    organization_charges, organization_contact_points, organization_duplicates,
+    organization_estimates, organization_invoices, organization_payments, organization_photos,
+    organization_relation_endings, organization_relations, organization_restorations,
+    organizations, parties, party_activity, party_cities, party_estimates, party_invoices,
+    passkey_challenges, passkey_login_challenges, passkey_logins, passkeys,
+    password_reset_confirmations, password_resets, payee_account_verifications,
     payment_bulk_receipts, payment_methods, payment_receipts, payment_refunds, payment_voids,
     payments, payout_batch_xmls, payout_batches, paypal_accounts, paypal_returns,
     pending_loan_kits, person_access, person_anonymizations, person_archives, person_cards,
@@ -101,9 +102,9 @@ use crate::http::handlers::{
     portal_documents, portal_engagement_acknowledgements, portal_engagements, portal_enrollments,
     portal_family, portal_family_signups, portal_fiscal_documents,
     portal_issued_document_signatures, portal_issued_documents, portal_lesson_checkins,
-    portal_lessons, portal_loan_requests, portal_membership_applications, portal_notices,
-    portal_offer_notices, portal_offers, portal_payment_options, portal_payments, portal_people,
-    portal_person_documents, portal_person_photos, portal_primary_contact_points,
+    portal_lessons, portal_loan_requests, portal_membership_applications, portal_memberships,
+    portal_notices, portal_offer_notices, portal_offers, portal_payment_options, portal_payments,
+    portal_people, portal_person_documents, portal_person_photos, portal_primary_contact_points,
     portal_profile_gaps, portal_profiles, portal_recoveries, portal_register, portal_reviews,
     portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
     price_rule_catalog, price_rule_previews, price_rules, profile_applications, profiles,
@@ -764,6 +765,7 @@ fn routes_3() -> Api {
         .routes(routes!(portal_payments::store))
         .routes(routes!(portal_payment_options::show))
         .routes(routes!(portal_cards::index))
+        .routes(routes!(portal_memberships::index))
         .routes(routes!(portal_card_pdfs::show))
         .routes(routes!(
             portal_person_documents::index,
@@ -953,6 +955,7 @@ fn routes_4() -> Api {
         .routes(routes!(dunning_policies::show, dunning_policies::update))
         .routes(routes!(offer_dunning_policies::update))
         .routes(routes!(offers::index, offers::store))
+        .routes(routes!(offer_order::update))
         .routes(routes!(offers::show, offers::update, offers::destroy))
         .routes(routes!(offer_options::update))
         .routes(routes!(offer_requirements::update))
