@@ -19517,6 +19517,386 @@
         ]
       }
     },
+    "/legal-entities/{legal_entity}/wallet-pass": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "La tessera in Google Wallet dell'entità. Permesso `person.read`.",
+        "operationId": "wallet_passes.show",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletPass"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Salva l'aspetto della tessera in Google Wallet: chi l'ha già salvata lo vede alla prossima\napertura del link. Permesso `structure.manage`.",
+        "operationId": "wallet_passes.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletPassInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletPass"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`wallet.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/legal-entities/{legal_entity}/wallet-pass/hero": {
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Carica l'immagine grande (PNG o JPEG, al massimo 512 KB; Google consiglia 1032×812): il corpo è\nil file. Permesso `structure.manage`.",
+        "operationId": "wallet_pass_heroes.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`image.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Toglie l'immagine grande. Permesso `structure.manage`.",
+        "operationId": "wallet_pass_heroes.destroy",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tolta"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/legal-entities/{legal_entity}/wallet-pass/issuer": {
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Imposta l'emittente dell'entità; la chiave si salva cifrata. Permesso `structure.manage`.",
+        "operationId": "wallet_pass_issuers.update",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletIssuerInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletPass"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`wallet.invalid` (con `detail`): ID o chiave non validi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Toglie l'emittente dell'entità: le tessere tornano a quello della piattaforma.\nPermesso `structure.manage`.",
+        "operationId": "wallet_pass_issuers.destroy",
+        "parameters": [
+          {
+            "name": "legal_entity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/lists": {
       "get": {
         "tags": [
@@ -38074,6 +38454,71 @@
         ]
       }
     },
+    "/portal/people/{person}/cards/{code}/google-wallet": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Il link per salvare la tessera in Google Wallet, con l'aspetto scelto dall'entità. Riaperto,\naggiorna la tessera già salvata. Basta l'accesso.",
+        "operationId": "portal_card_wallets.show",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletLink"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`wallet.unavailable`: nessun emittente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/portal/people/{person}/cards/{code}/pdf": {
       "get": {
         "tags": [
@@ -44899,6 +45344,43 @@
             "description": "Manifest",
             "content": {
               "application/manifest+json": {}
+            }
+          }
+        }
+      }
+    },
+    "/site/wallet-images/{sha}": {
+      "get": {
+        "tags": [
+          "domains"
+        ],
+        "summary": "Il logo di un'entità o l'immagine grande del pass, per impronta: solo PNG e JPEG usati da un\npass. Pubblica.",
+        "operationId": "site_wallet_images.show",
+        "parameters": [
+          {
+            "name": "sha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Immagine",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
             }
           }
         }
@@ -56456,6 +56938,65 @@
           },
           "rule_name": {
             "type": "string"
+          }
+        }
+      },
+      "Design": {
+        "type": "object",
+        "description": "L'aspetto della tessera in Google Wallet. Google mette i dati in posti fissi: in alto logo e\ntitolo, poi il nome del socio col sottotitolo, le righe di dati, il QR della verifica e in fondo\nl'immagine grande.",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Colore di sfondo `#rrggbb`; assente = il colore principale dell'entità."
+          },
+          "barcode_text": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WalletField",
+                "description": "Il dato scritto sotto il QR; assente = nessuno."
+              }
+            ]
+          },
+          "card_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il titolo accanto al logo; assente = il nome dell'entità."
+          },
+          "expiry_notification": {
+            "type": "boolean",
+            "description": "L'avviso di Google due giorni prima della scadenza."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/WalletItem"
+              }
+            },
+            "description": "Righe di dati sotto il nome: al massimo 3, da 1 a 3 voci ciascuna."
+          },
+          "show_logo": {
+            "type": "boolean",
+            "description": "Il logo dell'entità in alto a sinistra."
+          },
+          "subheader": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sopra il nome del socio, es. «Socio»; assente = nessuno."
           }
         }
       },
@@ -71963,6 +72504,7 @@
           "member_number",
           "valid",
           "code",
+          "google_wallet",
           "verify_url",
           "qr_svg"
         ],
@@ -71979,6 +72521,10 @@
           },
           "entity_name": {
             "type": "string"
+          },
+          "google_wallet": {
+            "type": "boolean",
+            "description": "Si può salvare in Google Wallet: l'entità o la piattaforma hanno un emittente."
           },
           "member_number": {
             "type": "integer",
@@ -80908,6 +81454,112 @@
           "gains",
           "loses"
         ]
+      },
+      "WalletField": {
+        "type": "string",
+        "description": "Un dato della tessera da mettere nel pass.",
+        "enum": [
+          "number",
+          "category",
+          "valid_until",
+          "member_since",
+          "year"
+        ]
+      },
+      "WalletIssuerInput": {
+        "type": "object",
+        "required": [
+          "issuer_id",
+          "service_account"
+        ],
+        "properties": {
+          "issuer_id": {
+            "type": "string",
+            "description": "L'ID dell'emittente nella Google Pay & Wallet Console."
+          },
+          "service_account": {
+            "type": "string",
+            "description": "Il file JSON della chiave dell'account di servizio, com'è."
+          }
+        }
+      },
+      "WalletItem": {
+        "type": "object",
+        "description": "Una voce di una riga: il dato e la sua etichetta (vuota = quella predefinita).",
+        "required": [
+          "field"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/WalletField"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WalletLink": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Il link «Salva in Google Wallet»."
+          }
+        }
+      },
+      "WalletPass": {
+        "type": "object",
+        "required": [
+          "design",
+          "platform_issuer"
+        ],
+        "properties": {
+          "account_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'account di servizio dell'emittente proprio."
+          },
+          "design": {
+            "$ref": "#/components/schemas/Design"
+          },
+          "hero": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'impronta dell'immagine grande, se c'è (`/site/wallet-images/{sha}`)."
+          },
+          "issuer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'ID dell'emittente proprio dell'entità; assente = quello della piattaforma."
+          },
+          "platform_issuer": {
+            "type": "boolean",
+            "description": "La piattaforma ha un suo emittente."
+          }
+        }
+      },
+      "WalletPassInput": {
+        "type": "object",
+        "required": [
+          "design"
+        ],
+        "properties": {
+          "design": {
+            "$ref": "#/components/schemas/Design"
+          }
+        }
       },
       "WebhookDelivery": {
         "type": "object",

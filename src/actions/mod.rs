@@ -47,6 +47,7 @@ pub mod fiscal;
 pub mod fiscal_register;
 pub mod fund_statements;
 pub mod gdpr;
+pub mod google_wallet;
 pub mod governance;
 pub mod holidays;
 pub mod imports;

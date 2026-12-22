@@ -25,6 +25,11 @@ pub struct PortalCard {
     pub valid: bool,
     pub covered_until: Option<chrono::NaiveDate>,
     pub code: String,
+    #[serde(skip)]
+    pub legal_entity_id: Uuid,
+    /// Si può salvare in Google Wallet: l'entità o la piattaforma hanno un emittente.
+    #[sqlx(skip)]
+    pub google_wallet: bool,
     #[sqlx(skip)]
     pub verify_url: String,
     /// QR della verifica, in SVG.
@@ -41,7 +46,7 @@ pub const CARD_SELECT: &str = "select e.name as entity_name, m.member_number,
         coalesce(r.label_i18n ->> $1, r.label_i18n ->> 'it') as status_label,
         (m.ended_on is null and coalesce(r.card_valid, false)) as valid,
         (select max(ends_on) from membership_period x where x.tenant_id = m.tenant_id and x.membership_id = m.id) as covered_until,
-        m.card_code as code
+        m.card_code as code, m.legal_entity_id
      from membership m
      join legal_entity e on e.tenant_id = m.tenant_id and e.id = m.legal_entity_id
      left join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
@@ -98,4 +103,65 @@ pub async fn card(
         )
         .first()
         .await
+}
+
+/// La tessera viva per Google Wallet: i dati della tessera, l'entità e il nome del socio.
+pub struct WalletCard {
+    pub number: i32,
+    pub category: String,
+    pub until: Option<laravel::time::civil::Date>,
+    pub admitted_on: Option<laravel::time::civil::Date>,
+    pub legal_entity_id: Uuid,
+    pub entity_name: String,
+    pub name: String,
+}
+
+/// La tessera viva della persona col codice dato, per Google Wallet, se c'è.
+pub async fn wallet_card(person: Uuid, code: &str) -> laravel::Result<Option<WalletCard>> {
+    type Row = (
+        i32,
+        String,
+        Option<laravel::time::civil::Date>,
+        Option<laravel::time::civil::Date>,
+        Uuid,
+        String,
+        String,
+    );
+    let row: Option<Row> = db::table("membership as m")
+        .join(
+            "legal_entity as e",
+            col("e.id").eq(col("m.legal_entity_id")),
+        )
+        .join("person as p", col("p.id").eq(col("m.person_id")))
+        .select((
+            "m.member_number",
+            "m.category",
+            db::raw!(
+                "(select max(ends_on) from membership_period x
+                      where x.tenant_id = m.tenant_id and x.membership_id = m.id)"
+            )
+            .alias("until"),
+            "m.admitted_on",
+            "m.legal_entity_id",
+            "e.name",
+            db::raw!("concat_ws(' ', p.first_name, p.last_name)").alias("name"),
+        ))
+        .filter(
+            col("m.person_id").eq(person)
+                & col("m.card_code").eq(code)
+                & col("m.ended_on").is_null(),
+        )
+        .first()
+        .await?;
+    Ok(row.map(
+        |(number, category, until, admitted_on, legal_entity_id, entity_name, name)| WalletCard {
+            number,
+            category,
+            until,
+            admitted_on,
+            legal_entity_id,
+            entity_name,
+            name,
+        },
+    ))
 }

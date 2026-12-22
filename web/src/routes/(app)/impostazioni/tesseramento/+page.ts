@@ -12,8 +12,13 @@ export const load: PageLoad = async ({ fetch, url }) => {
 				fetch
 			})
 		: [];
+	const wallet = entity
+		? await api<Schemas['WalletPass']>(`/legal-entities/${entity}/wallet-pass`, { fetch })
+		: null;
 	return {
 		entity,
+		wallet,
+		branding: entities.find((e) => e.legal_entity_id === entity),
 		entities: entities.map((e) => ({ id: e.legal_entity_id, name: e.name })),
 		types: types.filter((t) => t.legal_entity_id === entity),
 		rules

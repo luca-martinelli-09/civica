@@ -6,6 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import RulesCard from './rules-card.svelte';
 	import TypesCard from './types-card.svelte';
+	import WalletCard from './wallet-card.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -29,4 +30,7 @@
 	{#if data.entities.length > 1}<FilterBar fields={[entityField]} search={false} />{/if}
 	<TypesCard entity={data.entity} types={data.types} />
 	<RulesCard entity={data.entity} types={data.types} rules={data.rules} />
+	{#if data.wallet}
+		<WalletCard entity={data.entity} pass={data.wallet} branding={data.branding} />
+	{/if}
 </div>

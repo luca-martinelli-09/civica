@@ -31,6 +31,8 @@ pub async fn index(
     for card in &mut rows {
         card.verify_url = verify_url(&origin, &card.code);
         card.qr_svg = qr_svg(&card.verify_url, 180)?;
+        card.google_wallet =
+            crate::actions::google_wallet::available(&state, card.legal_entity_id).await?;
         card.page = match page(&current.tenant, id, &card.code, &origin).await {
             Ok(found) => found.map(|(_, html, paper)| {
                 let (width, height) = paper.css_pixels();

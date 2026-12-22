@@ -90,6 +90,12 @@ pub struct AppState {
     pub telegram_bot_token: Option<Arc<str>>,
     /// Indirizzo dell'API di Telegram (`TELEGRAM_API_BASE`) al posto di quello vero: un finto, nei test.
     pub telegram_api_base: Option<Arc<str>>,
+    /// L'emittente Google Wallet della piattaforma (`GOOGLE_WALLET_ISSUER_ID`,
+    /// `GOOGLE_WALLET_KEY_FILE`), per le entità senza un emittente proprio.
+    pub google_wallet: Option<Arc<actions::google_wallet::Issuer>>,
+    /// Indirizzo delle API di Google Wallet e del token (`GOOGLE_WALLET_API_BASE`) al posto di
+    /// quelli veri: un finto, nei test.
+    pub google_wallet_api_base: Option<Arc<str>>,
 }
 
 /// La `MASTER_KEY` di `.env.example`, pubblica: va bene solo in sviluppo (`SECURE_COOKIES=false`).
@@ -186,6 +192,8 @@ impl AppState {
                 .filter(|s| !s.trim().is_empty())
                 .map(Into::into),
             telegram_api_base: env("TELEGRAM_API_BASE").ok().map(Into::into),
+            google_wallet: actions::google_wallet::Issuer::from_env(),
+            google_wallet_api_base: env("GOOGLE_WALLET_API_BASE").ok().map(Into::into),
         })
     }
 }

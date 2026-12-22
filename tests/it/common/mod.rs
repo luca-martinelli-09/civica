@@ -94,6 +94,8 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
         operator_two_factor: true,
         telegram_bot_token: Some("1:bot-della-piattaforma".into()),
         telegram_api_base: Some(fake_telegram().await.into()),
+        google_wallet: Some(std::sync::Arc::new(test_wallet_issuer())),
+        google_wallet_api_base: Some(fake_google_wallet().await.into()),
     };
     // lo stato dell'API di questo test al posto di quello dell'ambiente
     app.swap(state);
@@ -486,6 +488,49 @@ pub async fn fake_telegram() -> String {
                 },
             ),
         );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{address}")
+}
+
+/// L'emittente Google Wallet dei test, con una chiave RSA fatta apposta (non vale da nessuna parte).
+pub fn test_wallet_issuer() -> app::actions::google_wallet::Issuer {
+    let key = include_str!("../fixtures/wallet-test-key.pem");
+    let json = json!({ "client_email": "wallet@test.iam.gserviceaccount.com", "private_key": key });
+    app::actions::google_wallet::Issuer::parse("3388000000000000001", &json.to_string()).unwrap()
+}
+
+/// Le chiamate ricevute dal finto Google Wallet: metodo e percorso.
+pub static WALLET_CALLS: std::sync::LazyLock<std::sync::Mutex<Vec<String>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Un finto Google Wallet in locale: dà un token, conosce le classi già create (dopo la prima
+/// `POST`) e nessun oggetto.
+pub async fn fake_google_wallet() -> String {
+    use axum::http::{Method, StatusCode, Uri};
+    use axum::response::IntoResponse;
+    let app = axum::Router::new().fallback(|method: Method, uri: Uri| async move {
+        let path = uri.path().to_owned();
+        WALLET_CALLS
+            .lock()
+            .unwrap()
+            .push(format!("{method} {path}"));
+        if path == "/token" {
+            return axum::Json(json!({"access_token": "token-di-prova"})).into_response();
+        }
+        let known_class = method == Method::PUT
+            && path.contains("/genericClass/")
+            && WALLET_CALLS
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.starts_with("POST") && c.ends_with("/genericClass"));
+        if method == Method::PUT && !known_class {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        axum::Json(json!({})).into_response()
+    });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

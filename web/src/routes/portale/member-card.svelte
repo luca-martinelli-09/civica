@@ -1,10 +1,12 @@
 <script lang="ts">
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
-	import type { Schemas } from '#lib/api.js';
+	import WalletIcon from '@lucide/svelte/icons/wallet';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -24,6 +26,23 @@
 	let width = $state(0);
 	const name = $derived(`${person.first_name} ${person.last_name}`);
 	const number = $derived(m.card_number({ number: card.member_number }));
+	let saving = $state(false);
+	let walletError = $state<string | null>(null);
+
+	// il link firmato vale poco: si chiede al momento e si apre subito
+	async function saveToWallet() {
+		saving = true;
+		walletError = null;
+		try {
+			const { url } = await api<Schemas['WalletLink']>(
+				`/portal/people/${person.id}/cards/${card.code}/google-wallet`
+			);
+			window.location.assign(url);
+		} catch (e) {
+			walletError = e instanceof ApiError ? e.message : m.error_internal();
+			saving = false;
+		}
+	}
 </script>
 
 {#snippet validity()}
@@ -89,6 +108,16 @@
 			PDF
 		</Button>
 	</div>
+	{#if card.google_wallet}
+		<!-- shortcut: pulsante della casa; prima della pubblicazione va il badge ufficiale di Google -->
+		<Button variant="outline" class="w-fit" disabled={saving} onclick={saveToWallet}>
+			{#if saving}<Spinner data-icon="inline-start" />{:else}<WalletIcon
+					data-icon="inline-start"
+				/>{/if}
+			{m.card_google_wallet()}
+		</Button>
+		{#if walletError}<p class="text-sm text-destructive">{walletError}</p>{/if}
+	{/if}
 </article>
 
 <Dialog.Root bind:open>
