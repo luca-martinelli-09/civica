@@ -65,6 +65,7 @@
 		filtered,
 		onclear,
 		sorting,
+		sortParam,
 		defaultSort,
 		paged = false
 	}: {
@@ -92,6 +93,8 @@
 		 * l'ordine lo fa l'API, `local` se lo fa la tabella.
 		 */
 		sorting?: 'server' | 'local';
+		/** Il parametro dell'ordine nell'indirizzo, se la pagina ha due tabelle. */
+		sortParam?: string;
 		defaultSort?: string;
 		/** Elenco a pagine: la casella dell'intestazione tocca solo le righe della pagina. */
 		paged?: boolean;
@@ -221,6 +224,7 @@
 	{empty}
 	{filtered}
 	{onclear}
+	{sortParam}
 	{defaultSort}
 	{paged}
 />

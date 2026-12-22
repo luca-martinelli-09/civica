@@ -128,7 +128,7 @@
 
 	<PageSection bare title={m.st_fr_movements()} count={s.movements.length}>
 		<DataTable
-			rows={s.movements}
+			rows={s.movements.toSorted((a, b) => b.day.localeCompare(a.day))}
 			{key}
 			label={m.st_fr_movements()}
 			columns={[

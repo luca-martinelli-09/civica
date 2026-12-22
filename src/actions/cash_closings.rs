@@ -51,7 +51,7 @@ pub async fn open(account: Uuid, entity: Uuid) -> Result<OpenCash, AppError> {
     let payments: Vec<CashPayment> = crate::sql::query_built(&format!(
         "select p.id, p.received_on, p.amount_cents, pe.first_name || ' ' || pe.last_name as payer_name,
                 document_label(d.series, d.year, d.number) as receipt_number
-         {OPEN} order by p.created_at"
+         {OPEN} order by p.received_on desc nulls last, p.created_at desc"
     ))
     .bind(account)
     .bind(entity).all()

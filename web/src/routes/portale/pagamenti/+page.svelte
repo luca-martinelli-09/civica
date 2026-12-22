@@ -118,8 +118,10 @@
 					)
 			)
 			.sort(
+				// da pagare: prima la scadenza più vicina; pagate: prima le più recenti
 				(a, b) =>
-					(b.left > 0 ? 1 : 0) - (a.left > 0 ? 1 : 0) || a.due_date.localeCompare(b.due_date)
+					(b.left > 0 ? 1 : 0) - (a.left > 0 ? 1 : 0) ||
+					(a.left > 0 ? 1 : -1) * a.due_date.localeCompare(b.due_date)
 			)
 	);
 	type Tab = 'open' | 'paid' | 'all';

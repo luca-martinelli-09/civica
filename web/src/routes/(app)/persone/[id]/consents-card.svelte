@@ -146,12 +146,12 @@
 {/snippet}
 {#snippet history(c: C)}
 	<ul class="flex flex-col gap-0.5 text-xs text-muted-foreground">
-		{#each c.history as a, i (a.id)}
+		{#each c.history.toReversed() as a (a.id)}
 			<li>
 				<span title={m.consents_recorded_at({ at: dateTime(a.recorded_at) })}
 					>{date(a.given_on)}</span
 				>
-				· {actLabel(c.history, i)}
+				· {actLabel(c.history, c.history.indexOf(a))}
 				· {channels[a.channel]?.() ?? a.channel}
 				· {a.given_by_name ?? m.consents_subject()}
 				· {m.notices_version({ version: a.version })}

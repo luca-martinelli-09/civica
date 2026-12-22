@@ -42,7 +42,7 @@ pub async fn grants(entity: Uuid, year: i32) -> laravel::Result<Vec<PublicGrant>
              left join organization o on o.tenant_id = p.tenant_id and o.id = p.organization_id
              where p.legal_entity_id = $1 and t.public_grant and p.published and p.deleted_at is null
                and p.received_on is not null and extract(year from p.received_on) = $2
-             order by p.received_on",
+             order by p.received_on desc, p.created_at desc",
     )
     .bind(entity)
     .bind(year)

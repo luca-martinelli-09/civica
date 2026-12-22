@@ -26,7 +26,7 @@ pub use crate::actions::data::passkeys::PasskeyInfo;
 pub async fn index(account: CurrentAccount) -> laravel::Result<Json<Vec<PasskeyInfo>>> {
     let rows = AccountPasskey::query()
         .filter(AccountPasskey::account_id.eq(account.id))
-        .order_by("created_at")
+        .order_by(AccountPasskey::created_at.desc())
         .get()
         .await?;
     Ok(Json(rows.into_iter().map(info).collect()))

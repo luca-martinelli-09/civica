@@ -139,9 +139,9 @@
 								/>
 							</summary>
 							<ul class="flex flex-col gap-1 text-xs text-muted-foreground">
-								{#each c.history as a, i (a.id)}
+								{#each c.history.toReversed() as a (a.id)}
 									<li>
-										{date(a.given_on)} · {actLabel(c.history, i)}
+										{date(a.given_on)} · {actLabel(c.history, c.history.indexOf(a))}
 										· {a.given_by_name ?? m.consents_subject()}
 										· {m.notices_version({ version: a.version })}
 										{#if a.declaration}· {m.consents_declaration_short()}{/if}

@@ -15,7 +15,13 @@
 	const when = (b: B) => `${date(b.starts_at)} · ${time(b.starts_at)}–${time(b.ends_at)}`;
 	const href = (b: B) => resolve('/(app)/prenotazioni/[id]', { id: b.id });
 	const columns: Column<B>[] = [
-		{ label: m.person_bookings_when(), cell: whenCell, primary: true },
+		{
+			label: m.person_bookings_when(),
+			cell: whenCell,
+			primary: true,
+			sort: 'quando',
+			value: (b) => b.starts_at
+		},
 		{ label: m.booking_space(), cell: spaceCell },
 		{ label: m.bookings_filter_status(), cell: statusCell },
 		{ label: m.fee_amount(), cell: amountCell, right: true, end: true }
@@ -39,5 +45,11 @@
 
 <PageSection bare title={m.bookings_title()}>
 	{#snippet description()}{m.person_bookings_hint()}{/snippet}
-	<DataTable rows={bookings} key={(b) => b.id} label={m.bookings_title()} {columns} />
+	<DataTable
+		rows={bookings}
+		key={(b) => b.id}
+		label={m.bookings_title()}
+		{columns}
+		defaultSort="-quando"
+	/>
 </PageSection>

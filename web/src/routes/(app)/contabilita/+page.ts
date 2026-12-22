@@ -51,7 +51,8 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (filters.max) query.set('amount_max', cents(filters.max));
 	if (filters.matched) query.set('matched', bool(filters.matched));
 	if (filters.document) query.set('has_document', bool(filters.document));
-	if (filters.sort) query.set('sort', filters.sort);
+	// in pagina i più recenti in alto; l'esportazione senza un ordine scelto resta cronologica
+	query.set('sort', filters.sort || '-date');
 	const list = emptyParams(query);
 	const [accounts, movements, tags, centers, entities, expenses, payments, categories] =
 		await Promise.all([
