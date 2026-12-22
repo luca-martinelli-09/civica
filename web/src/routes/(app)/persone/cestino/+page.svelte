@@ -1,11 +1,11 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import { batch } from '#lib/batch.js';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -15,7 +15,6 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	let error = $state<string | null>(null);
 	type Person = PageProps['data']['trash'][number];
 	type Org = PageProps['data']['organizations'][number];
 	const columns: Column<Person>[] = [
@@ -31,34 +30,34 @@
 	let people = $state<string[]>([]);
 	let orgs = $state<string[]>([]);
 	const picked = $derived(people.length + orgs.length);
-	async function restoreSelected() {
-		error = null;
-		try {
-			await batch(
-				'/trash/restorations',
-				{ person_ids: people, organization_ids: orgs } satisfies Schemas['TrashRestoration'],
-				(ids) => {
-					people = people.filter((id) => ids.includes(id));
-					orgs = orgs.filter((id) => ids.includes(id));
-				}
-			);
-			people = [];
-			orgs = [];
-		} catch (e) {
-			error = e instanceof Error ? e.message : m.error_internal();
-		}
-		await reload();
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const restoreSelected = () =>
+		(confirmation = {
+			title: m.trash_restore(),
+			detail: m.trash_selected({ count: picked }),
+			action: m.trash_restore(),
+			run: async () => {
+				await batch(
+					'/trash/restorations',
+					{ person_ids: people, organization_ids: orgs } satisfies Schemas['TrashRestoration'],
+					async (ids) => {
+						people = people.filter((id) => ids.includes(id));
+						orgs = orgs.filter((id) => ids.includes(id));
+						await reload();
+					}
+				);
+				people = [];
+				orgs = [];
+			}
+		});
 
-	async function restore(path: string) {
-		error = null;
-		try {
-			await api(path, { method: 'POST' });
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	const restore = (name: string, path: string) =>
+		(confirmation = {
+			title: m.trash_restore(),
+			detail: name,
+			action: m.trash_restore(),
+			run: () => api(path, { method: 'POST' })
+		});
 </script>
 
 <svelte:head>
@@ -70,8 +69,6 @@
 	title={m.trash_title()}
 	description={m.trash_description()}
 />
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 {#snippet nameCell(person: Person)}
 	<a
@@ -95,12 +92,21 @@
 {/snippet}
 <!-- l'unica azione della riga, quella che la riporta in vita -->
 {#snippet menu(person: Person)}
-	<Button variant="outline" size="sm" onclick={() => restore(`/persons/${person.id}/restoration`)}>
+	<Button
+		variant="outline"
+		size="sm"
+		onclick={() =>
+			restore(`${person.first_name} ${person.last_name}`, `/persons/${person.id}/restoration`)}
+	>
 		{m.trash_restore()}
 	</Button>
 {/snippet}
 {#snippet orgMenu(o: Org)}
-	<Button variant="outline" size="sm" onclick={() => restore(`/organizations/${o.id}/restoration`)}>
+	<Button
+		variant="outline"
+		size="sm"
+		onclick={() => restore(o.name, `/organizations/${o.id}/restoration`)}
+	>
 		{m.trash_restore()}
 	</Button>
 {/snippet}
@@ -138,3 +144,5 @@
 >
 	<Button size="sm" onclick={restoreSelected}>{m.trash_restore()}</Button>
 </SelectionBar>
+
+<ConfirmDialog bind:confirmation />

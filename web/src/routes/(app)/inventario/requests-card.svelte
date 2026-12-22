@@ -1,8 +1,8 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -17,7 +17,6 @@
 	/** Le richieste di un bene arrivate dal portale: evase (dopo la consegna) o rifiutate. */
 	let { requests }: { requests: Schemas['LoanRequest'][] } = $props();
 	let notes = $state<Record<string, string>>({});
-	let error = $state<string | null>(null);
 
 	type Status = 'fulfilled' | 'rejected';
 	const send = (id: string, status: Status, note: string | null) =>
@@ -26,16 +25,17 @@
 			body: { status, note } satisfies Schemas['LoanRequestDecision']
 		});
 
-	async function decide(r: Schemas['LoanRequest'], status: Status) {
-		error = null;
-		try {
-			await send(r.id, status, notes[r.id] || null);
-			selected = selected.filter((k) => k !== r.id);
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const decide = (r: Schemas['LoanRequest'], status: Status) =>
+		(confirmation = {
+			title: status === 'fulfilled' ? m.loan_requests_bulk_fulfil() : m.loan_requests_reject(),
+			detail: [r.person_name, r.category_name, notes[r.id]].filter(Boolean).join(' · '),
+			action: m.confirm_yes(),
+			run: async () => {
+				await send(r.id, status, notes[r.id] || null);
+				selected = selected.filter((k) => k !== r.id);
+			}
+		});
 
 	// azioni in blocco sulle richieste spuntate: la nota della finestra vale dove la riga non ne ha
 	let selected = $state<string[]>([]);
@@ -129,7 +129,6 @@
 {#if requests.length}
 	<PageSection bare title={m.loan_requests_title()} count={requests.length}>
 		{#snippet description()}{m.loan_requests_hint()}{/snippet}
-		{#if error}<ErrorAlert message={error} />{/if}
 		<DataTable
 			rows={requests}
 			key={(r) => r.id}
@@ -169,3 +168,5 @@
 		</Field.Field>
 	</FormDialog>
 {/if}
+
+<ConfirmDialog bind:confirmation />

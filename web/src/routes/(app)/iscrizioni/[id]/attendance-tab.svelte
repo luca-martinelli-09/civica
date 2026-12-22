@@ -1,11 +1,12 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import ListChecksIcon from '@lucide/svelte/icons/list-checks';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import {
 		filterLessons,
 		initials,
@@ -175,7 +176,8 @@
 
 	// azioni in blocco: solo le lezioni che si possono segnare, le altre si dicono saltate
 	let picked = $state<string[]>([]);
-	async function bulk(status: string | null) {
+	let confirmation = $state<Confirmation | null>(null);
+	function bulk(status: string | null, title: string) {
 		const chosen = data.lessons.filter((l) => picked.includes(l.id));
 		const ok = chosen.filter(editable);
 		const skipped = chosen.length - ok.length;
@@ -194,7 +196,22 @@
 			status,
 			note: status ? (l.note ?? null) : null
 		}));
-		if (await apply(items, done)) picked = [];
+		confirmation = {
+			title,
+			detail: [
+				m.att_selected({ count: ok.length }),
+				skipped ? m.att_skipped({ count: skipped }) : ''
+			]
+				.filter(Boolean)
+				.join(' · '),
+			action: m.confirm_yes(),
+			// il toast con «Annulla» lo dà già `apply`
+			done: '',
+			run: async () => {
+				if (!(await apply(items, done))) throw new UserError(error ?? m.error_internal());
+				picked = [];
+			}
+		};
 	}
 
 	// la lezione aperta (dal calendario o dalla nota): presenza e nota
@@ -408,11 +425,16 @@
 				variant={i === 0 ? 'default' : 'outline'}
 				class="shrink-0"
 				disabled={busy}
-				onclick={() => bulk(s.code)}>{m.att_mark_as({ state: s.label })}</Button
+				onclick={() => bulk(s.code, m.att_mark_as({ state: s.label }))}
+				>{m.att_mark_as({ state: s.label })}</Button
 			>
 		{/each}
-		<Button size="sm" variant="ghost" class="shrink-0" disabled={busy} onclick={() => bulk(null)}
-			>{m.att_clear()}</Button
+		<Button
+			size="sm"
+			variant="ghost"
+			class="shrink-0"
+			disabled={busy}
+			onclick={() => bulk(null, m.att_clear())}>{m.att_clear()}</Button
 		>
 	</SelectionBar>
 {/if}
@@ -490,3 +512,5 @@
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
+
+<ConfirmDialog bind:confirmation />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { invalidateAll } from '$app/navigation';
 	import { api, type Schemas } from '#lib/api.js';
@@ -10,7 +11,6 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { toast } from '#lib/toast.svelte.js';
 
 	/** Email e telefono principali e gli altri recapiti: si aggiungono, cambiano, tolgono e promuovono. */
 	let { profile: p }: { profile: Schemas['PortalProfile'] } = $props();
@@ -43,15 +43,17 @@
 			? api(`${base}/${editing}`, { method: 'PUT', body })
 			: api(base, { method: 'POST', body });
 	};
-	async function makePrimary(c: Schemas['ContactPoint']) {
-		try {
-			await api(`${base}/${c.id}/primary`, { method: 'POST' });
-			toast(m.done());
-			await invalidateAll();
-		} catch (e) {
-			toast(e instanceof Error ? e.message : m.error_internal());
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const makePrimary = (c: Schemas['ContactPoint']) =>
+		(confirmation = {
+			title: m.portal_data_make_primary(),
+			detail: c.value,
+			action: m.confirm_yes(),
+			run: async () => {
+				await api(`${base}/${c.id}/primary`, { method: 'POST' });
+				await invalidateAll();
+			}
+		});
 </script>
 
 {#snippet row(kind: string, value: string, note?: string | null)}
@@ -126,3 +128,5 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

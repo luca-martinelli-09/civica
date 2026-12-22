@@ -1,12 +1,11 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { reload } from '#lib/reload.js';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -15,7 +14,6 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { date, dateTime, time, today } from '#lib/format.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { codesOf, DAYS, dayName, daysOf, weekly } from '#lib/weekdays.js';
 
@@ -39,8 +37,6 @@
 	let form = $state({ day: '', time: '17:00', minutes: 60, days: [] as string[], space: '' });
 	let staff = $state<Schemas['PersonRow'] | null>(null);
 	let outcome = $state<Schemas['Generated'] | null>(null);
-	let error = $state<string | null>(null);
-	let busy = $state(false);
 
 	function describe(s: Schemas['Schedule']) {
 		const days = daysOf(s.rrule);
@@ -98,28 +94,18 @@
 		outcome = editing ? saved : null;
 	}
 
-	async function run(action: () => Promise<unknown>) {
-		busy = true;
-		error = null;
-		try {
-			await action();
-			await reload();
-		} catch (e) {
-			error =
-				e instanceof ApiError
-					? [e.message, e.detail].filter(Boolean).join(' · ')
-					: m.error_internal();
-		} finally {
-			busy = false;
-		}
-	}
-
+	let confirmation = $state<Confirmation | null>(null);
 	const generate = () =>
-		run(async () => {
-			outcome = await api<Schemas['Generated']>(`/offers/${offer}/occurrences/generation`, {
-				method: 'POST',
-				body: {} satisfies Schemas['GenerateInput']
-			});
+		(confirmation = {
+			title: m.schedules_generate(),
+			detail: schedules.map(describe).join(' · '),
+			action: m.schedules_generate(),
+			run: async () => {
+				outcome = await api<Schemas['Generated']>(`/offers/${offer}/occurrences/generation`, {
+					method: 'POST',
+					body: {} satisfies Schemas['GenerateInput']
+				});
+			}
 		});
 	const remove = (id: string) => api(`/offer-schedules/${id}`, { method: 'DELETE' });
 	const columns: Column<Schemas['Schedule']>[] = [
@@ -152,13 +138,7 @@
 				<PlusIcon data-icon="inline-start" />
 				{m.schedules_new()}
 			</Button>
-			<Button
-				size="sm"
-				variant="ghost"
-				disabled={busy || schedules.length === 0}
-				onclick={generate}
-			>
-				{#if busy}<Spinner data-icon="inline-start" />{/if}
+			<Button size="sm" variant="ghost" disabled={schedules.length === 0} onclick={generate}>
 				{m.schedules_generate()}
 			</Button>
 		{/if}
@@ -188,7 +168,6 @@
 				</ul>
 			{/if}
 		{/if}
-		{#if error}<ErrorAlert message={error} />{/if}
 	</div>
 </PageSection>
 
@@ -243,3 +222,5 @@
 		<PersonPicker id="schedule-staff" teacher label={m.schedules_staff()} bind:person={staff} />
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

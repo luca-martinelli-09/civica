@@ -1,20 +1,17 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { api, errorText, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import RichText from '#lib/components/app/rich-text.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { countryName } from '#lib/countries.js';
 	import { customValue } from '#lib/custom-fields.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { signupFields } from '#lib/signup-labels.js';
-	import { toast } from '#lib/toast.svelte.js';
 
 	/**
 	 * I dati di una registrazione fatta quando l'account c'era già: cosa si aggiungerebbe alla scheda
@@ -56,25 +53,24 @@
 		];
 	});
 
-	let pending = $state(false);
-	let error = $state<string | null>(null);
-	async function add() {
-		pending = true;
-		error = null;
-		try {
-			await api('/portal/family-signup', {
-				method: 'POST',
-				body: { sent_at: signup.sent_at } satisfies Schemas['PendingSignupAcceptance']
-			});
-			toast(m.portal_signup_added());
-		} catch (e) {
-			error = errorText(e);
-		} finally {
-			pending = false;
-		}
-		// anche dopo un errore: se è arrivata un'altra registrazione si rivede quella
-		await invalidateAll();
-	}
+	const add = () =>
+		(confirmation = {
+			title: m.portal_signup_add(),
+			detail: m.portal_signup_title({ date: date(signup.sent_at) }),
+			action: m.portal_signup_add(),
+			done: m.portal_signup_added(),
+			run: async () => {
+				try {
+					await api('/portal/family-signup', {
+						method: 'POST',
+						body: { sent_at: signup.sent_at } satisfies Schemas['PendingSignupAcceptance']
+					});
+				} finally {
+					// anche dopo un errore: se è arrivata un'altra registrazione si rivede quella
+					await invalidateAll();
+				}
+			}
+		});
 
 	let confirmation = $state<Confirmation | null>(null);
 	const discard = () =>
@@ -109,13 +105,11 @@
 			</ul>
 		</div>
 	{/if}
-	{#if error}<ErrorAlert message={error} />{/if}
 	<div class="flex flex-wrap gap-2">
-		<Button disabled={pending} onclick={add}>
-			{#if pending}<Spinner data-icon="inline-start" />{/if}
+		<Button onclick={add}>
 			{m.portal_signup_add()}
 		</Button>
-		<Button variant="destructive" disabled={pending} onclick={discard}>
+		<Button variant="destructive" onclick={discard}>
 			{m.portal_signup_discard()}
 		</Button>
 	</div>

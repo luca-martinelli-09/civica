@@ -1,8 +1,7 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { reload } from '#lib/reload.js';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -23,7 +22,6 @@
 	/** Tutela dei minori: responsabile, codice di condotta e chi non l'ha ancora accettato. */
 	let { data }: PageProps = $props();
 
-	let error = $state<string | null>(null);
 	const reasons: Record<string, () => string> = {
 		staff: m.safeguarding_reason_staff,
 		member: m.safeguarding_reason_member
@@ -80,25 +78,23 @@
 		{ label: m.safeguarding_last_accepted(), cell: last }
 	]);
 
-	async function onPaper(person: string, code: string) {
-		error = null;
-		try {
-			await api(`/persons/${person}/conduct-acceptance`, {
-				method: 'POST',
-				body: { conduct_code_id: code } satisfies Schemas['AcceptanceInput']
-			});
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const onPaper = (p: { person_id: string; person_name: string }, code: string) =>
+		(confirmation = {
+			title: m.safeguarding_on_paper(),
+			detail: p.person_name,
+			action: m.confirm_yes(),
+			run: () =>
+				api(`/persons/${p.person_id}/conduct-acceptance`, {
+					method: 'POST',
+					body: { conduct_code_id: code } satisfies Schemas['AcceptanceInput']
+				})
+		});
 </script>
 
 <svelte:head><title>{m.safeguarding_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.safeguarding_title()} description={m.safeguarding_description()} />
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 {#snippet who(p: Schemas['PendingConduct'])}<span class="font-medium">{p.person_name}</span
 	>{/snippet}
@@ -198,9 +194,7 @@
 					{#snippet menu(p: Schemas['PendingConduct'])}
 						<RowMenu
 							name={p.person_name}
-							actions={[
-								{ label: m.safeguarding_on_paper(), onselect: () => onPaper(p.person_id, code.id) }
-							]}
+							actions={[{ label: m.safeguarding_on_paper(), onselect: () => onPaper(p, code.id) }]}
 						/>
 					{/snippet}
 				</DataTable>
@@ -246,3 +240,5 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import FormActions from '#lib/components/app/form-actions.svelte';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
@@ -100,21 +101,18 @@
 			Date.now() < Date.parse(o.ends_at)
 	);
 
-	async function grant(person: string) {
-		error = null;
-		try {
-			await api(`/occurrences/${o.id}/recovery-grants`, {
-				method: 'POST',
-				body: { person_id: person }
-			});
-			await reload();
-		} catch (e) {
-			error =
-				e instanceof ApiError
-					? [e.message, e.detail].filter(Boolean).join(' · ')
-					: m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const grant = (p: { person_id: string; first_name: string; last_name: string }) =>
+		(confirmation = {
+			title: m.register_grant(),
+			detail: `${p.first_name} ${p.last_name}`,
+			action: m.register_grant(),
+			run: () =>
+				api(`/occurrences/${o.id}/recovery-grants`, {
+					method: 'POST',
+					body: { person_id: p.person_id }
+				})
+		});
 
 	// una lezione fuori calendario inserita per sbaglio si toglie finché non è registrata
 	let removing = $state(false);
@@ -254,7 +252,7 @@
 													variant="link"
 													size="sm"
 													class="h-auto px-0"
-													onclick={() => grant(p.person_id)}
+													onclick={() => grant(p)}
 												>
 													{m.register_grant()}
 												</Button>
@@ -345,3 +343,5 @@
 	destructive
 	onsubmit={remove}
 />
+
+<ConfirmDialog bind:confirmation />

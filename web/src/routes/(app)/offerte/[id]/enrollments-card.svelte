@@ -1,18 +1,17 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { filtering, clearFilters } from '#lib/filters.js';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -107,7 +106,6 @@
 	let bulkNotice = $state<string | null>(null);
 	let bulkWithdrawOpen = $state(false);
 	let bulkReason = $state('');
-	let error = $state<string | null>(null);
 	async function bulk(action: 'approve' | 'withdraw') {
 		const done = await api<Schemas['BulkOutcome']>(`/offers/${offer}/enrollments/bulk`, {
 			method: 'POST',
@@ -124,15 +122,14 @@
 		});
 		picked = [];
 	}
-	async function bulkApprove() {
-		error = null;
-		try {
-			await bulk('approve');
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const bulkApprove = () =>
+		(confirmation = {
+			title: m.enrollments_approve(),
+			detail: m.enrollments_selected({ count: inView.length }),
+			action: m.enrollments_approve(),
+			run: () => bulk('approve')
+		});
 
 	// filtri: le righe sono già tutte caricate, si filtrano qui; lo stato resta nell'indirizzo
 	const fields = $derived([
@@ -338,7 +335,6 @@
 			{/if}
 		</Alert.Root>
 	{/if}
-	{#if error}<ErrorAlert message={error} />{/if}
 	{#if bulkNotice}
 		<Alert.Root>
 			<CircleCheckIcon />
@@ -410,3 +406,5 @@
 		<Input id="bulk-withdraw-reason" required bind:value={bulkReason} />
 	</Field.Field>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

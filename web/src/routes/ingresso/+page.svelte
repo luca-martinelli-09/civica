@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { onMount, tick } from 'svelte';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -181,6 +182,7 @@
 		}
 	}
 
+	let confirmation = $state<Confirmation | null>(null);
 	function leave() {
 		result = null;
 		// i passaggi non ancora caricati non si perdono: si esce solo a coda vuota
@@ -313,12 +315,14 @@
 				<Button variant="outline" onclick={flush}>{m.se_retry()}</Button>
 				<Button
 					variant="ghost"
-					onclick={() => {
-						if (window.confirm(m.volunteer_discard() + '?')) {
-							keep(null);
-							leave();
-						}
-					}}>{m.volunteer_discard()}</Button
+					onclick={() =>
+						(confirmation = {
+							title: m.volunteer_discard(),
+							run: async () => {
+								keep(null);
+								leave();
+							}
+						})}>{m.volunteer_discard()}</Button
 				>
 			{/if}
 			{#if saved?.access && active(saved, new Date())}
@@ -344,3 +348,5 @@
 		{/if}
 	</main>
 </div>
+
+<ConfirmDialog bind:confirmation />

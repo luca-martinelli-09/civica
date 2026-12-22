@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { reload } from '#lib/reload.js';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
@@ -41,7 +39,6 @@
 		default: [data.entity]
 	});
 
-	let error = $state<string | null>(null);
 	let pageKind = $state<string | null>(null);
 	const pageOf = (kind: string) => data.pages.find((p) => p.kind === kind);
 
@@ -54,21 +51,26 @@
 		api(`/notices/${n.id}/publication${accept ? '?accept_emails=true' : ''}`, { method: 'POST' });
 
 	// un testo con email che non sono dell'ente si pubblica solo dopo averle viste
-	async function publish(n: Schemas['Notice']) {
-		error = null;
-		try {
-			await publication(n, false);
-			await reload();
-		} catch (e) {
-			if (e instanceof ApiError && e.code === 'notice.foreign_email') {
-				confirmation = {
-					title: m.notices_foreign_email_title(),
-					detail: m.notices_foreign_email_detail({ emails: e.detail ?? '' }),
-					run: () => publication(n, true).then(reload)
-				};
-			} else error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	const publish = (n: Schemas['Notice']) =>
+		(confirmation = {
+			title: m.notices_publish(),
+			detail: `${n.title} · ${m.notices_version_label()} ${n.version}`,
+			action: m.notices_publish(),
+			run: async () => {
+				try {
+					await publication(n, false);
+				} catch (e) {
+					// la finestra resta aperta e diventa l'avviso sulle email
+					if (e instanceof ApiError && e.code === 'notice.foreign_email')
+						confirmation = {
+							title: m.notices_foreign_email_title(),
+							detail: m.notices_foreign_email_detail({ emails: e.detail ?? '' }),
+							run: () => publication(n, true)
+						};
+					throw e;
+				}
+			}
+		});
 
 	type N = Schemas['Notice'];
 	const columns: Column<N>[] = [
@@ -130,7 +132,6 @@
 
 <div class="flex flex-col gap-4">
 	{#if data.entities.length > 1}<FilterBar fields={[entityField]} search={false} />{/if}
-	{#if error}<ErrorAlert message={error} />{/if}
 	<KindsCard kinds={data.kinds} />
 
 	{#each byKind as g (g.kind)}

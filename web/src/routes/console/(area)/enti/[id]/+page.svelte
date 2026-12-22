@@ -43,19 +43,27 @@
 	let confirmSlug = $state('');
 	let exporting = $state(false);
 
-	async function act(path: string, done: string, body?: unknown) {
+	const act = (action: string, path: string, done: string, body?: unknown) =>
+		(confirmation = {
+			title: action,
+			detail: t.name,
+			action,
+			done,
+			run: async () => {
+				await api(`/platform/tenants/${t.id}${path}`, { method: 'POST', body });
+				await invalidateAll();
+			}
+		});
+	async function prepareExport() {
+		exporting = true;
 		error = null;
 		try {
-			await api(`/platform/tenants/${t.id}${path}`, { method: 'POST', body });
-			toast(done);
+			await api(`/platform/tenants/${t.id}/export`, { method: 'POST' });
+			toast(m.console_export_ready());
 			await invalidateAll();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
-	}
-	async function prepareExport() {
-		exporting = true;
-		await act('/export', m.console_export_ready());
 		exporting = false;
 	}
 	const archive = () =>
@@ -92,7 +100,7 @@
 						: [
 								{
 									label: m.console_restore(),
-									onselect: () => act('/restoration', m.console_restored())
+									onselect: () => act(m.console_restore(), '/restoration', m.console_restored())
 								}
 							]),
 					{ label: m.console_delete(), onselect: () => ((confirmSlug = ''), (deleting = true)) }
@@ -101,11 +109,15 @@
 					t.status === 'active'
 						? {
 								label: m.console_deactivate(),
-								onselect: () => act('/status', m.console_deactivated(), { status: 'inactive' })
+								onselect: () =>
+									act(m.console_deactivate(), '/status', m.console_deactivated(), {
+										status: 'inactive'
+									})
 							}
 						: {
 								label: m.console_activate(),
-								onselect: () => act('/status', m.console_activated(), { status: 'active' })
+								onselect: () =>
+									act(m.console_activate(), '/status', m.console_activated(), { status: 'active' })
 							},
 					{ label: m.arec_open(), onselect: () => (recoveryFor = t) },
 					{ label: m.console_archive(), onselect: archive }
@@ -127,7 +139,9 @@
 		{/snippet}
 		{#snippet action()}
 			{#if !t.archive_expired}
-				<Button variant="outline" onclick={() => act('/restoration', m.console_restored())}
+				<Button
+					variant="outline"
+					onclick={() => act(m.console_restore(), '/restoration', m.console_restored())}
 					>{m.console_restore()}</Button
 				>
 			{/if}

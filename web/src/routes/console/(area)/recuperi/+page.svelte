@@ -1,32 +1,32 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { toast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	/** I recuperi dell'accesso: l'attesa, le opposizioni e l'invito al nuovo amministratore. */
 	let { data }: PageProps = $props();
 	type Row = Schemas['AccessRecovery'];
 
-	let error = $state<string | null>(null);
-	async function complete(r: Row) {
-		error = null;
-		try {
-			await api(`/platform/recoveries/${r.id}/completion`, { method: 'POST' });
-			toast(m.console_recovery_done());
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const complete = (r: Row) =>
+		(confirmation = {
+			title: m.arec_complete(),
+			detail: r.tenant_name,
+			action: m.arec_complete(),
+			done: m.console_recovery_done(),
+			run: async () => {
+				await api(`/platform/recoveries/${r.id}/completion`, { method: 'POST' });
+				await invalidateAll();
+			}
+		});
 	const waiting = (r: Row) => new Date(r.wait_until) > new Date();
 </script>
 
@@ -54,7 +54,6 @@
 
 <PageHeader title={m.arec_list()} count={data.recoveries.length} description={m.arec_list_hint()} />
 
-{#if error}<ErrorAlert message={error} />{/if}
 <DataTable
 	rows={data.recoveries}
 	key={(r) => r.id}
@@ -75,3 +74,5 @@
 		>{m.console_nav_tenants()}</a
 	>.
 </p>
+
+<ConfirmDialog bind:confirmation />

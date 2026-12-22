@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -12,12 +12,10 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { clearFilters, filtering, type FilterField } from '#lib/filters.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { toast } from '#lib/toast.svelte.js';
 	import RecoveryDialog from './recovery-dialog.svelte';
 	import { tenantStatuses } from './tenant-status.js';
 	import type { PageProps } from './$types';
@@ -37,20 +35,20 @@
 	]);
 	const href = (t: Row) => resolve('/console/(area)/enti/[id]', { id: t.id });
 
-	let error = $state<string | null>(null);
 	let confirmation = $state<Confirmation | null>(null);
 	let recoveryFor = $state<Row | null>(null);
 
-	async function act(t: Row, path: string, done: string, body?: unknown) {
-		error = null;
-		try {
-			await api(`/platform/tenants/${t.id}${path}`, { method: 'POST', body });
-			toast(done);
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	const act = (t: Row, action: string, path: string, done: string, body?: unknown) =>
+		(confirmation = {
+			title: action,
+			detail: t.name,
+			action,
+			done,
+			run: async () => {
+				await api(`/platform/tenants/${t.id}${path}`, { method: 'POST', body });
+				await invalidateAll();
+			}
+		});
 	const archive = (t: Row) =>
 		(confirmation = {
 			title: m.console_archive_title({ name: t.name }),
@@ -90,18 +88,24 @@
 					: [
 							{
 								label: m.console_restore(),
-								onselect: () => act(t, '/restoration', m.console_restored())
+								onselect: () => act(t, m.console_restore(), '/restoration', m.console_restored())
 							}
 						]
 				: [
 						t.status === 'active'
 							? {
 									label: m.console_deactivate(),
-									onselect: () => act(t, '/status', m.console_deactivated(), { status: 'inactive' })
+									onselect: () =>
+										act(t, m.console_deactivate(), '/status', m.console_deactivated(), {
+											status: 'inactive'
+										})
 								}
 							: {
 									label: m.console_activate(),
-									onselect: () => act(t, '/status', m.console_activated(), { status: 'active' })
+									onselect: () =>
+										act(t, m.console_activate(), '/status', m.console_activated(), {
+											status: 'active'
+										})
 								},
 						{ label: m.arec_open(), onselect: () => (recoveryFor = t) },
 						{ label: m.console_archive(), onselect: () => archive(t) }
@@ -127,7 +131,6 @@
 </PageHeader>
 
 <FilterBar {fields} searchLabel={m.console_search()} />
-{#if error}<ErrorAlert message={error} />{/if}
 <DataTable
 	rows={data.tenants.items}
 	key={(t) => t.id}

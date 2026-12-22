@@ -32,7 +32,7 @@
 		title: string;
 		description?: string;
 		submitLabel?: string;
-		/** Conferma a cosa fatta; di serie «Salvato» per i moduli e «Fatto» per le conferme. */
+		/** Conferma a cosa fatta; di serie «Salvato» per i moduli e «Fatto» per le conferme, vuota nessuna. */
 		doneMessage?: string;
 		cancelLabel?: string;
 		/** Conferma di un'azione che toglie qualcosa: pulsante rosso. */
@@ -73,7 +73,8 @@
 			await onsubmit();
 			dirty = false;
 			open = false;
-			toast(doneMessage ?? (destructive ? m.done() : m.saved()));
+			const done = doneMessage ?? (destructive ? m.done() : m.saved());
+			if (done) toast(done);
 			await reload();
 		} catch (e) {
 			error = formError(e, form);

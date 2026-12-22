@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -13,8 +14,7 @@
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
@@ -27,27 +27,23 @@
 	/** Richieste di documenti dal portale: si approvano (nasce l'attestato) o si respingono. */
 	let { data }: PageProps = $props();
 
-	let error = $state<string | null>(null);
 	const statuses: Record<string, () => string> = {
 		requested: m.req_status_requested,
 		approved: m.req_status_approved,
 		rejected: m.req_status_rejected
 	};
-	async function approve(id: string) {
-		error = null;
-		try {
-			await api(`/document-requests/${id}/decision`, {
-				method: 'POST',
-				body: { approve: true, reason: null } satisfies Schemas['DocumentRequestDecision']
-			});
-			await reload();
-		} catch (e) {
-			error =
-				e instanceof ApiError
-					? [e.message, e.detail].filter(Boolean).join(' · ')
-					: m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const approve = (r: { id: string; person_name: string }) =>
+		(confirmation = {
+			title: m.req_approve(),
+			detail: r.person_name,
+			action: m.req_approve(),
+			run: () =>
+				api(`/document-requests/${r.id}/decision`, {
+					method: 'POST',
+					body: { approve: true, reason: null } satisfies Schemas['DocumentRequestDecision']
+				})
+		});
 	let rejecting = $state('');
 	let open = $state(false);
 	let reason = $state('');
@@ -78,15 +74,13 @@
 		);
 		selected = [];
 	}
-	async function approveSelected() {
-		error = null;
-		try {
-			await decideSelected(true);
-			await reload();
-		} catch (e) {
-			error = e instanceof Error ? e.message : m.error_internal();
-		}
-	}
+	const approveSelected = () =>
+		(confirmation = {
+			title: m.req_approve(),
+			detail: m.req_selected({ count: selected.length }),
+			action: m.req_approve(),
+			run: () => decideSelected(true)
+		});
 
 	// ricerca e stato nell'indirizzo
 	const fields: FilterField[] = [
@@ -182,7 +176,7 @@
 		<RowMenu
 			name={r.person_name}
 			actions={[
-				{ label: m.req_approve(), onselect: () => approve(r.id) },
+				{ label: m.req_approve(), onselect: () => approve(r) },
 				{
 					label: m.req_reject(),
 					onselect: () => ((rejecting = r.id), (reason = ''), (open = true))
@@ -202,8 +196,6 @@
 <svelte:head><title>{m.req_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.req_title()} count={data.requests.total} description={m.req_description()} />
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 <div class="flex flex-col gap-4">
 	<FilterBar {fields} searchLabel={m.req_search()} />
@@ -246,3 +238,5 @@
 		<Field.FieldDescription>{m.req_reason_hint()}</Field.FieldDescription>
 	</Field.Field>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

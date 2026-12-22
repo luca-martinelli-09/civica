@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -14,7 +15,6 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { SvelteMap } from 'svelte/reactivity';
@@ -121,7 +121,6 @@
 
 	// in blocco: approva, ritira, insegnante, esporta (anche fra pagine diverse)
 	let selected = $state<string[]>([]);
-	let error = $state<string | null>(null);
 	const seen = new SvelteMap<string, Row>();
 	$effect(() => {
 		for (const r of list.items) seen.set(r.id, r);
@@ -134,15 +133,14 @@
 		batch('/enrollments/batch', { ...body, enrollment_ids: selected }, keep).then(
 			() => (selected = [])
 		);
-	async function approveSelected() {
-		error = null;
-		try {
-			await run({ action: 'approve' });
-			await reload();
-		} catch (e) {
-			error = e instanceof Error ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const approveSelected = () =>
+		(confirmation = {
+			title: m.enrollments_approve(),
+			detail: m.enrollments_selected({ count: selected.length }),
+			action: m.enrollments_approve(),
+			run: () => run({ action: 'approve' })
+		});
 	let withdrawing = $state(false);
 	let reason = $state('');
 	let assigning = $state(false);
@@ -286,8 +284,6 @@
 
 <FilterBar {fields} search="cerca" searchLabel={m.enrolled_search()} />
 
-{#if error}<ErrorAlert message={error} />{/if}
-
 <DataTable
 	rows={list.items}
 	key={(r) => r.id}
@@ -357,3 +353,5 @@
 </FormDialog>
 
 <Pagination total={list.total} perPage={list.per_page} />
+
+<ConfirmDialog bind:confirmation />

@@ -12,9 +12,9 @@
 </script>
 
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import type { RowAction } from '#lib/components/app/row-menu.svelte';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import { api, ApiError } from '#lib/api.js';
@@ -55,15 +55,6 @@
 
 	const full = (e: ActionTarget) => `${e.first_name} ${e.last_name}`;
 	let error = $state<string | null>(null);
-	async function run(work: () => Promise<unknown>) {
-		error = null;
-		try {
-			await work();
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
 
 	// modifica delle scelte, anche pagata: supplementi ricalcolati
 	let chosen = $state<string[]>([]);
@@ -125,15 +116,20 @@
 			? { cents: done.released_cents, person: withdrawing!.person_id }
 			: null;
 	}
+	let confirmation = $state<Confirmation | null>(null);
 	const withdrawOrphans = () =>
-		run(async () => {
-			for (const id of orphans!.ids) {
-				await api(`/enrollments/${id}/withdrawal`, {
-					method: 'POST',
-					body: { reason: orphans!.reason } satisfies Schemas['Withdrawal']
-				});
+		(confirmation = {
+			title: m.addons_withdraw_too(),
+			detail: m.addons_orphans({ count: orphans!.ids.length }),
+			run: async () => {
+				for (const id of orphans!.ids) {
+					await api(`/enrollments/${id}/withdrawal`, {
+						method: 'POST',
+						body: { reason: orphans!.reason } satisfies Schemas['Withdrawal']
+					});
+				}
+				orphans = null;
 			}
-			orphans = null;
 		});
 
 	// trasferimento a un'altra offerta: gli addebiti seguono, la differenza va sulle rate non pagate
@@ -226,10 +222,13 @@
 			} satisfies Schemas['SignatureInput']
 		});
 
-	const accept = (id: string) =>
-		run(() => api<Schemas['Accepted']>(`/enrollments/${id}/acceptance`, { method: 'POST' }));
-	const approve = (id: string) => run(() => api(`/enrollments/${id}/approval`, { method: 'POST' }));
-	const resume = (id: string) => run(() => api(`/enrollments/${id}/resume`, { method: 'POST' }));
+	const confirmStep = (e: ActionTarget, action: string, path: string) =>
+		(confirmation = {
+			title: action,
+			detail: full(e),
+			action,
+			run: () => api(`/enrollments/${e.id}/${path}`, { method: 'POST' })
+		});
 
 	/** L'azione che sblocca l'iscrizione nel suo stato, da mostrare come pulsante. */
 	export function primaryOf(e: ActionTarget): PrimaryAction | null {
@@ -237,13 +236,25 @@
 			case 'pending_signature':
 				return { label: m.signatures_sign(), onselect: () => startSigning(e) };
 			case 'place_offered':
-				return { label: m.enrollments_accept(), onselect: () => accept(e.id) };
+				return {
+					label: m.enrollments_accept(),
+					onselect: () => confirmStep(e, m.enrollments_accept(), 'acceptance')
+				};
 			case 'pending_approval':
-				return { label: m.enrollments_approve(), onselect: () => approve(e.id) };
+				return {
+					label: m.enrollments_approve(),
+					onselect: () => confirmStep(e, m.enrollments_approve(), 'approval')
+				};
 			case 'waitlisted':
-				return { label: m.enrollments_assign(), onselect: () => accept(e.id) };
+				return {
+					label: m.enrollments_assign(),
+					onselect: () => confirmStep(e, m.enrollments_assign(), 'acceptance')
+				};
 			case 'suspended':
-				return { label: m.suspension_resume(), onselect: () => resume(e.id) };
+				return {
+					label: m.suspension_resume(),
+					onselect: () => confirmStep(e, m.suspension_resume(), 'resume')
+				};
 			default:
 				return null;
 		}
@@ -483,3 +494,5 @@
 		</Field.FieldGroup>
 	{/if}
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

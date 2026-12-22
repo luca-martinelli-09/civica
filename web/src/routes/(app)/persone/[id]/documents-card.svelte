@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { reload } from '#lib/reload.js';
@@ -95,15 +96,13 @@
 		editOpen = true;
 	}
 
-	async function verify(id: string) {
-		error = null;
-		try {
-			await api(`/documents/${id}/verification`, { method: 'POST' });
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const verify = (d: Schemas['PersonDocument']) =>
+		(confirmation = {
+			title: m.docs_verify({ name: d.type_name }),
+			action: m.confirm_yes(),
+			run: () => api(`/documents/${d.id}/verification`, { method: 'POST' })
+		});
 
 	type D = Schemas['PersonDocument'];
 	const issuer = (d: D) => (d.attrs as Record<string, string>)?.issuer;
@@ -138,7 +137,7 @@
 		actions={[
 			{ label: m.edit(), onselect: () => startEdit(d) },
 			...(d.status !== 'verified'
-				? [{ label: m.docs_verify({ name: d.type_name }), onselect: () => verify(d.id) }]
+				? [{ label: m.docs_verify({ name: d.type_name }), onselect: () => verify(d) }]
 				: [])
 		]}
 		remove={{ run: () => api(`/documents/${d.id}`, { method: 'DELETE' }) }}
@@ -238,3 +237,5 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

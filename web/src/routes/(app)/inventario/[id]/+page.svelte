@@ -1,9 +1,9 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -69,17 +69,25 @@
 				missing_accessories: back.missing
 			} satisfies Schemas['LoanReturnInput']
 		});
-	async function accessoriesBack(id: string, accessories: string[]) {
-		await api(`/asset-loans/${id}/accessory-returns`, {
-			method: 'POST',
-			body: { accessories } satisfies Schemas['AccessoriesBack']
+	let confirmation = $state<Confirmation | null>(null);
+	const accessoriesBack = (id: string, accessories: string[]) =>
+		(confirmation = {
+			title: m.loan_accessories_back(),
+			detail: accessories.join(', '),
+			action: m.confirm_yes(),
+			run: () =>
+				api(`/asset-loans/${id}/accessory-returns`, {
+					method: 'POST',
+					body: { accessories } satisfies Schemas['AccessoriesBack']
+				})
 		});
-		await reload();
-	}
-	async function markSigned() {
-		await api(`/asset-loans/${current!.id}/signature`, { method: 'POST' });
-		await reload();
-	}
+	const markSigned = () =>
+		(confirmation = {
+			title: m.loan_mark_signed(),
+			detail: current!.holder_name,
+			action: m.confirm_yes(),
+			run: () => api(`/asset-loans/${current!.id}/signature`, { method: 'POST' })
+		});
 	// passaggio diretto a un'altra persona e addebito dei danni a chi lo ha
 	let passOpen = $state(false);
 	let passTo = $state<Schemas['PersonRow'] | null>(null);
@@ -515,3 +523,5 @@
 		<Field.FieldDescription>{m.loan_return_hint()}</Field.FieldDescription>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

@@ -42,24 +42,22 @@
 		disabled: m.access_disabled
 	};
 
-	async function act(action: () => Promise<unknown>) {
-		error = null;
-		try {
-			await action();
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
-
-	const invite = () =>
-		act(async () => {
-			await api('/accounts/invitations', {
-				method: 'POST',
-				body: { person_id: person.id } satisfies Schemas['InvitationRequest']
-			});
-			invited = true;
-		});
+	const invite = () => {
+		const action = access.account ? m.access_reinvite() : m.access_invite();
+		confirmation = {
+			title: action,
+			detail: m.confirm_sends_email({ email: person.email ?? '' }),
+			action,
+			run: async () => {
+				await api('/accounts/invitations', {
+					method: 'POST',
+					body: { person_id: person.id } satisfies Schemas['InvitationRequest']
+				});
+				invited = true;
+				await invalidateAll();
+			}
+		};
+	};
 
 	async function openAssign() {
 		error = null;

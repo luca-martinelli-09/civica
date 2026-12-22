@@ -1,9 +1,8 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
-	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -22,23 +21,20 @@
 	let error = $state<string | null>(null);
 	// il PDF è un documento emesso dal modello «Riepilogo per il 730», con il QR della verifica
 	let issued = $state<{ year: number; id: string } | null>(null);
-	let issuing = $state(false);
-	async function issue() {
-		error = null;
-		issuing = true;
-		try {
-			const { id } = await api<Schemas['Saved']>(`/persons/${person}/tax-summary/document`, {
-				method: 'POST',
-				body: { year } satisfies Schemas['TaxDocumentInput']
-			});
-			issued = { year, id };
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		} finally {
-			issuing = false;
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const issue = () =>
+		(confirmation = {
+			title: m.tax_summary_issue(),
+			detail: String(year),
+			action: m.tax_summary_issue(),
+			run: async () => {
+				const { id } = await api<Schemas['Saved']>(`/persons/${person}/tax-summary/document`, {
+					method: 'POST',
+					body: { year } satisfies Schemas['TaxDocumentInput']
+				});
+				issued = { year, id };
+			}
+		});
 
 	type R = Schemas['DeductionSummary'];
 	const columns: Column<R>[] = [
@@ -94,8 +90,7 @@
 		/>
 		{#if rows.length > 0}
 			<div class="flex flex-wrap gap-2">
-				<Button size="sm" variant="outline" disabled={issuing} onclick={issue}>
-					{#if issuing}<Spinner data-icon="inline-start" />{/if}
+				<Button size="sm" variant="outline" onclick={issue}>
 					{m.tax_summary_issue()}
 				</Button>
 				{#if issued?.year === year}
@@ -113,3 +108,5 @@
 		{/if}
 	{/if}
 </PageSection>
+
+<ConfirmDialog bind:confirmation />

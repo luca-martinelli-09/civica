@@ -1,6 +1,6 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { goto } from '$app/navigation';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -8,7 +8,7 @@
 	import MergeIcon from '@lucide/svelte/icons/merge';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -112,15 +112,14 @@
 		await goto(`${resolve('/(app)/anagrafica')}?tipo=organizzazioni`);
 	}
 
-	async function restore() {
-		restoreError = null;
-		try {
-			await api(`/organizations/${id}/restoration`, { method: 'POST' });
-			await reload();
-		} catch (e) {
-			restoreError = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const restore = () =>
+		(confirmation = {
+			title: m.trash_restore(),
+			detail: o.name,
+			action: m.trash_restore(),
+			run: () => api(`/organizations/${id}/restoration`, { method: 'POST' })
+		});
 
 	/** Salva i campi personalizzati: l'organizzazione si aggiorna tutta, con solo i campi cambiati. */
 	const saveCustom = (custom: Record<string, unknown>) =>
@@ -322,3 +321,5 @@
 		{/if}
 	</div>
 </div>
+
+<ConfirmDialog bind:confirmation />

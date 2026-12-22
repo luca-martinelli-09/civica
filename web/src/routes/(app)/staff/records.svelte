@@ -1,9 +1,8 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import { reload } from '#lib/reload.js';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -37,22 +36,18 @@
 		entities: Schemas['LegalEntity'][];
 	} = $props();
 
-	let error = $state<string | null>(null);
-	async function approve(id: string) {
-		error = null;
-		try {
-			await api(`/expense-claims/${id}/decision`, {
-				method: 'POST',
-				body: { approve: true, reason: null } satisfies Schemas['ClaimDecision']
-			});
-			await reload();
-		} catch (e) {
-			error =
-				e instanceof ApiError
-					? [e.message, e.detail].filter(Boolean).join(' · ')
-					: m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const approve = (c: Schemas['ExpenseClaim']) =>
+		(confirmation = {
+			title: m.staff_approve(),
+			detail: `${c.person_name} · ${money(c.amount_cents)}`,
+			action: m.staff_approve(),
+			run: () =>
+				api(`/expense-claims/${c.id}/decision`, {
+					method: 'POST',
+					body: { approve: true, reason: null } satisfies Schemas['ClaimDecision']
+				})
+		});
 	let rejecting = $state<string | null>(null);
 	let rejectOpen = $state(false);
 	let reason = $state('');
@@ -199,7 +194,7 @@
 			actions={[
 				...(c.status === 'submitted'
 					? [
-							{ label: m.staff_approve(), onselect: () => approve(c.id) },
+							{ label: m.staff_approve(), onselect: () => approve(c) },
 							{
 								label: m.staff_reject(),
 								onselect: () => ((rejecting = c.id), (reason = ''), (rejectOpen = true))
@@ -244,8 +239,6 @@
 {/snippet}
 {#snippet policyPeriod(p: Policy)}{day(p.valid_from)} – {day(p.valid_to)}{/snippet}
 {#snippet policyFlag()}<Badge variant="destructive">{m.staff_policy_expiring()}</Badge>{/snippet}
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 <!-- tabelle una sotto l'altra, a tutta larghezza -->
 <div class="flex flex-col gap-6">
@@ -371,3 +364,5 @@
 >
 	<ClaimFields bind:claim />
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

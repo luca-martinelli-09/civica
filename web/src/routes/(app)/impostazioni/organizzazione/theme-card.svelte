@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ColorPicker from '#lib/components/app/color-picker.svelte';
@@ -29,18 +30,28 @@
 		theme.palette !== DEFAULT_THEME.palette || theme.accent !== DEFAULT_THEME.accent
 	);
 
+	const put = async (palette: Palette, color: string) => {
+		await api('/tenant/theme', {
+			method: 'PUT',
+			body: { palette, accent: color } satisfies Schemas['TenantThemeInput']
+		});
+		await invalidateAll();
+	};
 	async function save(palette: Palette, color: string) {
 		error = null;
 		try {
-			await api('/tenant/theme', {
-				method: 'PUT',
-				body: { palette, accent: color } satisfies Schemas['TenantThemeInput']
-			});
-			await invalidateAll();
+			await put(palette, color);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+	let confirmation = $state<Confirmation | null>(null);
+	const reset = () =>
+		(confirmation = {
+			title: m.theme_reset(),
+			action: m.confirm_yes(),
+			run: () => put(DEFAULT_THEME.palette, DEFAULT_THEME.accent)
+		});
 	const sendIcon = async (blob: Blob) => {
 		await api('/tenant/theme/icon', { method: 'PUT', body: blob });
 		await invalidateAll();
@@ -55,11 +66,7 @@
 	{#snippet description()}{m.theme_description()}{/snippet}
 	{#snippet action()}
 		{#if changed}
-			<Button
-				variant="ghost"
-				size="sm"
-				onclick={() => save(DEFAULT_THEME.palette, DEFAULT_THEME.accent)}>{m.theme_reset()}</Button
-			>
+			<Button variant="ghost" size="sm" onclick={reset}>{m.theme_reset()}</Button>
 		{/if}
 	{/snippet}
 	{#if error}<ErrorAlert message={error} />{/if}
@@ -130,3 +137,5 @@
 		</div>
 	</Field.FieldSet>
 </PageSection>
+
+<ConfirmDialog bind:confirmation />

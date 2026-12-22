@@ -1,6 +1,6 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { reload } from '#lib/reload.js';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -37,10 +37,16 @@
 				space_ids: form.spaces
 			} satisfies Schemas['PassRule']
 		});
+	let confirmation = $state<Confirmation | null>(null);
 	const remove = () =>
-		api(`/offers/${offer}/pass-rule`, { method: 'PUT', body: null }).then(
-			() => ((open = false), reload())
-		);
+		(confirmation = {
+			title: m.pass_remove(),
+			action: m.confirm_yes(),
+			run: async () => {
+				await api(`/offers/${offer}/pass-rule`, { method: 'PUT', body: null });
+				open = false;
+			}
+		});
 </script>
 
 <PageSection title={m.pass_title()}>
@@ -95,3 +101,5 @@
 		{/if}
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />
