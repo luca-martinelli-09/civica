@@ -6,12 +6,12 @@ use uuid::Uuid;
 use crate::actions::data::passkeys::PasskeyInfo;
 use crate::sql::Fetch as _;
 
-/// Le passkey dell'operatore, dalla più vecchia.
+/// Le passkey dell'operatore, dalla più recente.
 pub async fn list(operator: Uuid) -> laravel::Result<Vec<PasskeyInfo>> {
     // SQL: tabella della piattaforma senza modello, le date chrono del contratto
     crate::sql::query(
         "select id, name, created_at, last_used_at from platform.operator_passkey
-         where operator_id = $1 order by created_at, id",
+         where operator_id = $1 order by created_at desc, id",
     )
     .bind(operator)
     .all()

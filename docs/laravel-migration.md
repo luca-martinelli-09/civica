@@ -1838,3 +1838,10 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
   quota collegata all'iscrizione che la comprende, storico degli stati del socio correggibile
   (audit anche su modifiche ed eliminazioni, migrazione `0141`). Dettagli nel
   [resoconto](reports/work-2026-12-20-editable-dates.md).
+
+## Ordine degli elenchi (22/12/2026)
+
+- Gli storici si aprono dal più recente: addebiti e incassi della scheda, prima nota, prenotazioni della
+  persona, incassi aperti della cassa, movimenti dei rendiconti e delle raccolte, passkey, contributi della
+  trasparenza, storico dei consensi, rate pagate del portale. `GET /movements` senza `sort` resta
+  cronologico, quindi anche l'esportazione della prima nota quando non si sceglie un ordine.

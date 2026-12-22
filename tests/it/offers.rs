@@ -3613,6 +3613,8 @@ async fn chiusura_di_cassa_per_operatore(app: laravel::Application) {
         (2, json!(6000)),
         "solo i contanti"
     );
+    let first = open["payments"][0]["payer_name"].as_str().unwrap();
+    assert!(first.starts_with("Bea"), "prima l'ultimo incasso: {first}");
     let short = json!({"legal_entity_id": entity, "counted_cents": 5500});
     let refused = call(&ctx, &c, "POST", "/api/cash/closings", Some(short)).await;
     assert_eq!(

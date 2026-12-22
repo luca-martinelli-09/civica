@@ -36,7 +36,9 @@
 	const key = (r: Row) => `${r.source}:${r.source_id}`;
 	const perPage = $derived(Number(page.url.searchParams.get('righe')) || PAGE_SIZES[0]);
 	const at = $derived(Math.max(1, Number(page.url.searchParams.get('pagina')) || 1));
-	const rows = $derived(movements.slice((at - 1) * perPage, at * perPage));
+	const rows = $derived(
+		movements.toSorted((a, b) => b.day.localeCompare(a.day)).slice((at - 1) * perPage, at * perPage)
+	);
 	const origins: Record<Row['origin'], () => string> = {
 		tag: m.st_origin_tag,
 		proposed: m.st_origin_proposed,

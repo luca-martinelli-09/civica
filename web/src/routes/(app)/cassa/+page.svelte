@@ -174,6 +174,7 @@
 				label={m.cash_open()}
 				columns={openColumns}
 				sortParam="ordine_aperti"
+				defaultSort="-data"
 			/>
 		{/if}
 	</PageSection>

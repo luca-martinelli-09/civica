@@ -695,7 +695,7 @@
 			filtered={filtering(page.url.searchParams, filterFields, ['cerca'])}
 			onclear={() => clearFilters(filterFields, ['cerca'])}
 			sorting="server"
-			defaultSort="date"
+			defaultSort="-data"
 			paged
 		/>
 		<Pagination total={data.movements.total} perPage={data.movements.per_page} />

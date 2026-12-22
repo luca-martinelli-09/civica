@@ -5,6 +5,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
+	import CreditCardIcon from '@lucide/svelte/icons/credit-card';
 	import { resolve } from '$app/paths';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
@@ -15,7 +16,7 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { type FilterField, clearFilters, writeFilter } from '#lib/filters.js';
+	import { type FilterField, clearFilters, filtering, passes, writeFilter } from '#lib/filters.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import BlockedItem from '#lib/components/app/blocked-item.svelte';
@@ -197,27 +198,29 @@
 			{ value: 'cancelled', label: m.pay_status_cancelled() }
 		]
 	};
-	const yearFields = $derived<FilterField[]>([
-		statusField,
-		...(years.length > 1
+	const yearField = (key: string, years: string[]): FilterField[] =>
+		years.length > 1
 			? [
 					{
-						key: 'anno',
+						key,
 						label: m.pay_filter_year(),
 						icon: CalendarIcon,
-						kind: 'select' as const,
+						kind: 'select',
 						options: years.map((y) => ({ value: y, label: y }))
 					}
 				]
-			: [])
-	]);
+			: [];
+	const chargeFields = $derived([statusField, ...yearField('anno', years)]);
 	const filter = $derived(page.url.searchParams.get('addebiti') || 'all');
 	const year = $derived(page.url.searchParams.get('anno') ?? '');
 	// gli annullati restano nascosti finché non si chiedono (o si filtra proprio su di loro)
 	const showCancelled = $derived(
 		page.url.searchParams.get('annullati') === '1' || filter === 'cancelled'
 	);
-	const showVoided = $derived(page.url.searchParams.get('incassi_annullati') === '1');
+	const paymentStatus = $derived(page.url.searchParams.get('incassi_stato'));
+	const showVoided = $derived(
+		page.url.searchParams.get('incassi_annullati') === '1' || paymentStatus === 'cancelled'
+	);
 	function toggleParam(key: string, on: boolean) {
 		const next = writeFilter(
 			page.url.searchParams,
@@ -298,13 +301,48 @@
 		[...new Set(p.allocations.map((a) => chargeName.get(a.installment_id)).filter(Boolean))].join(
 			', '
 		) || (p.available_cents > 0 ? m.pay_free_amount() : m.ledger_source_payment());
+	const paymentDay = (p: Schemas['PersonPayment']) => p.received_on ?? p.created_at;
+	const paymentFields = $derived<FilterField[]>([
+		{
+			key: 'incassi_stato',
+			label: m.pay_col_status(),
+			icon: CircleDotIcon,
+			kind: 'select',
+			options: [
+				{ value: 'succeeded', label: m.pay_status_received() },
+				{ value: 'pending', label: m.payment_status_pending() },
+				{ value: 'failed', label: m.payment_status_failed() },
+				{ value: 'cancelled', label: m.pay_status_cancelled() }
+			]
+		},
+		{
+			key: 'incassi_metodo',
+			label: m.pay_col_method(),
+			icon: CreditCardIcon,
+			kind: 'select',
+			options: [...new Set(payments.map((p) => p.method))].map((value) => ({
+				value,
+				label: methodLabel(value)
+			}))
+		},
+		...yearField(
+			'incassi_anno',
+			[...new Set(payments.map((p) => paymentDay(p).slice(0, 4)))].sort().reverse()
+		)
+	]);
 	const paymentRows = $derived(
 		payments
-			.filter((p) => showVoided || !voided(p))
+			.filter(
+				(p) =>
+					(showVoided || !voided(p)) &&
+					passes(paymentStatus, voided(p) ? 'cancelled' : p.status) &&
+					passes(page.url.searchParams.get('incassi_metodo'), p.method) &&
+					passes(page.url.searchParams.get('incassi_anno'), paymentDay(p).slice(0, 4))
+			)
 			.map((p): MoneyRow<Schemas['PersonPayment']> => ({
 				key: p.id,
 				item: p,
-				date: p.received_on ?? p.created_at,
+				date: paymentDay(p),
 				title: paymentTitle(p),
 				subtitle: [
 					p.payer_name,
@@ -328,6 +366,17 @@
 	// azioni massive: sulle righe spuntate, con il riepilogo prima e l'esito per riga dopo
 	let pickedCharges = $state<string[]>([]);
 	let pickedPayments = $state<string[]>([]);
+	// cambiando i filtri la selezione riparte: un'azione in blocco non tocca righe nascoste
+	const chargeKeys = $derived(chargeRows.map((r) => r.key).join());
+	const paymentKeys = $derived(paymentRows.map((r) => r.key).join());
+	$effect.pre(() => {
+		void chargeKeys;
+		pickedCharges = [];
+	});
+	$effect.pre(() => {
+		void paymentKeys;
+		pickedPayments = [];
+	});
 	type Bulk = {
 		title: string;
 		action: string;
@@ -762,7 +811,7 @@
 		{#if charges.length === 0 && payments.length === 0}
 			<EmptyState title={m.pay_empty_title()} />
 		{:else}
-			<FilterBar fields={yearFields} search={false}>
+			<FilterBar fields={chargeFields} search={false}>
 				{#snippet actions()}
 					{@render cancelledToggle('charges-cancelled', 'annullati', showCancelled)}
 				{/snippet}
@@ -788,7 +837,9 @@
 				total={totals.amount}
 				empty={{ title: m.money_no_charges() }}
 				filtered={charges.length > 0}
-				onclear={() => clearFilters(yearFields, ['annullati'])}
+				onclear={() => clearFilters(chargeFields, ['annullati'])}
+				sorting="local"
+				defaultSort="-data"
 			/>
 		{/if}
 	</PageSection>
@@ -798,9 +849,11 @@
 		<div id="incassi" class="scroll-mt-28">
 			<PageSection bare title={m.money_payments()}>
 				{#snippet description()}{m.money_payments_hint()}{/snippet}
-				{#snippet action()}
-					{@render cancelledToggle('payments-cancelled', 'incassi_annullati', showVoided)}
-				{/snippet}
+				<FilterBar fields={paymentFields} search={false}>
+					{#snippet actions()}
+						{@render cancelledToggle('payments-cancelled', 'incassi_annullati', showVoided)}
+					{/snippet}
+				</FilterBar>
 				<MoneyTable
 					rows={paymentRows}
 					label={m.money_payments()}
@@ -808,6 +861,11 @@
 					bind:selected={pickedPayments}
 					menu={paymentMenu}
 					empty={{ title: m.money_no_payments() }}
+					filtered={filtering(page.url.searchParams, paymentFields)}
+					onclear={() => clearFilters(paymentFields)}
+					sorting="local"
+					sortParam="ordine_incassi"
+					defaultSort="-data"
 				/>
 			</PageSection>
 		</div>
