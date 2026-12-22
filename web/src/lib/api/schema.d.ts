@@ -19067,6 +19067,10 @@ export interface components {
             code: string;
             /** Format: date */
             ends_on?: string | null;
+            /**
+             * @description Quando ci si iscrive online: `[{from, to, condition}]`, istanti; senza `from` o `to` è aperta da
+             *     quel lato, vuoto = sempre. Il periodo dell'offerta non conta.
+             */
             enrollment_windows?: Record<string, never>[];
             /** @description In primo piano nella home del portale; assente = non cambia (nuova: no). */
             featured?: boolean | null;

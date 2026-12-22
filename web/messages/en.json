@@ -5676,5 +5676,9 @@
 	"portal_fee_included": "Included in {name}",
 	"portal_status_between": "From {from} to {to}",
 	"portal_status_since": "Since {date}",
-	"portal_status_until": "Until {date}"
+	"portal_status_until": "Until {date}",
+	"offers_enrollment_opens": "Online enrolment opens",
+	"offers_enrollment_closes": "Online enrolment closes",
+	"offers_enrollment_dates_hint": "Independent of the period. Outside these dates the published offer is hidden from the members' area and the public page; staff can always enrol people. Empty = no limit.",
+	"offers_enrollment_windows_kept": "Online enrolment for this offer has several windows or a condition: they cannot be edited here and stay as they are."
 }

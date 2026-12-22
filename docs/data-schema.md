@@ -1094,7 +1094,7 @@ Le colonne di regola (`refund_policy`, `suspension_policy`, `guardian_signature_
 | `waitlist_enabled` | `boolean` | Lista d'attesa |
 | `waitlist_offer_hours` ✱ | `integer` | Ore per accettare un posto liberato  |
 | `requires_approval` | `boolean` | Approvazione manuale |
-| `enrollment_windows` ✱ | `jsonb` | Finestre di iscrizione `[ { from, to, condition } ]`: la condizione (grammatica §1.1) dice a chi vale la finestra (categoria di partecipante, rinnovo, socio); senza condizione vale per tutti |
+| `enrollment_windows` ✱ | `jsonb` | Finestre di iscrizione `[ { from, to, condition } ]`: la condizione (grammatica §1.1) dice a chi vale la finestra (categoria di partecipante, rinnovo, socio); senza condizione vale per tutti; senza `from` o `to` è aperta da quel lato. Vale solo online e non dipende da `starts_on`/`ends_on` |
 | `hold_minutes` ✱ | `smallint` | Minuti per cui un posto resta trattenuto nel carrello (`cart_hold`); predefinito 10 |
 | `staff_match_rule` ✱ | `jsonb` | Abbinamento fra un campo personalizzato dello staff e un'opzione dell'iscrizione o un valore fisso (§17.7): `{ staff_field, match: { enrollment_option } }` oppure `{ staff_field, match: { value } }` |
 | `event_id` ✱ | `uuid` | Evento a cui appartiene (biglietti) |

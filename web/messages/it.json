@@ -5676,5 +5676,9 @@
 	"portal_fee_included": "Compresa in {name}",
 	"portal_status_between": "Dal {from} al {to}",
 	"portal_status_since": "Dal {date}",
-	"portal_status_until": "Fino al {date}"
+	"portal_status_until": "Fino al {date}",
+	"offers_enrollment_opens": "Apertura iscrizioni online",
+	"offers_enrollment_closes": "Chiusura iscrizioni online",
+	"offers_enrollment_dates_hint": "Non dipendono dal periodo. Fuori da queste date l'offerta pubblicata non compare nell'area riservata né sulla pagina pubblica; dalla segreteria si iscrive sempre. Vuoto = nessun limite.",
+	"offers_enrollment_windows_kept": "Le iscrizioni online di questa offerta hanno più finestre o una condizione: qui non si modificano e restano come sono."
 }

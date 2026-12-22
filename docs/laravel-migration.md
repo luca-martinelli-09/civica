@@ -1855,3 +1855,11 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
 - L'importo della quota di un periodo è al netto degli sconti, anche in `feeStatus` di OData: una quota
   scontata e saldata non risulta più da pagare.
 - La tessera dice «Tesseramento fino al»: la fine del periodo non prova che la quota sia pagata.
+
+## Date delle iscrizioni online (22/12/2026)
+
+- Il modulo dell'offerta ha apertura e chiusura delle iscrizioni online, distinte dal periodo, che serve a lezioni,
+  calendario e chiusura automatica. Sono `offer.enrollment_windows`: nessuna migrazione. `from` o `to` può
+  mancare (aperta da quel lato), non tutti e due.
+- I giorni valgono in ora italiana, l'ultimo compreso (`lib/enrollment-window.ts`). Più finestre, o una con
+  condizione, dal modulo non si toccano: restano come sono.

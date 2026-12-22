@@ -137,7 +137,8 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
                and not exists (select 1 from offer_addon a where a.addon_offer_id = o.id)
                and (jsonb_array_length(o.enrollment_windows) = 0
                     or exists (select 1 from jsonb_array_elements(o.enrollment_windows) w
-                               where (w ->> 'from')::timestamptz <= now() and now() <= (w ->> 'to')::timestamptz))
+                               where now() between coalesce((w ->> 'from')::timestamptz, '-infinity')
+                                               and coalesce((w ->> 'to')::timestamptz, 'infinity')))
              order by o.sort nulls last, 2",
         )
         .bind(locale).all()

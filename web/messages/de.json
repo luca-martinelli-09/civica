@@ -5676,5 +5676,9 @@
 	"portal_fee_included": "In {name} enthalten",
 	"portal_status_between": "Vom {from} bis {to}",
 	"portal_status_since": "Seit {date}",
-	"portal_status_until": "Bis {date}"
+	"portal_status_until": "Bis {date}",
+	"offers_enrollment_opens": "Beginn der Online-Anmeldung",
+	"offers_enrollment_closes": "Ende der Online-Anmeldung",
+	"offers_enrollment_dates_hint": "Unabhängig vom Zeitraum. Außerhalb dieser Daten erscheint das veröffentlichte Angebot weder im Mitgliederbereich noch auf der öffentlichen Seite; das Sekretariat kann immer anmelden. Leer = keine Grenze.",
+	"offers_enrollment_windows_kept": "Die Online-Anmeldung dieses Angebots hat mehrere Zeitfenster oder eine Bedingung: Sie lassen sich hier nicht ändern und bleiben unverändert."
 }
