@@ -16326,7 +16326,7 @@
         "tags": [
           "money"
         ],
-        "summary": "Avvisa o segna pagate più rate. `remind` salta chi non ha un'email (`contact.email_invalid`);\n`pay` registra a nome della persona della rata un incasso del residuo, e salta le rate già\npagate (`payment.invalid`). Permesso `payment.record`.",
+        "summary": "Avvisa o segna pagate più rate. `remind` manda un'email per destinatario con tutte le sue\nrate (anche di più persone che segue) e salta chi non ha un'email (`contact.email_invalid`);\n`pay` registra a nome della persona della rata un incasso del residuo, e salta le rate già\npagate (`payment.invalid`). Permesso `payment.record`.",
         "operationId": "installment_batches.store",
         "requestBody": {
           "content": {
@@ -16351,6 +16351,52 @@
           },
           "400": {
             "description": "`enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/installments/batch/reminder-preview": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "L'anteprima dell'avviso in blocco: quante rate, persone ed email, e chi si salta. Non manda né\nregistra nulla. Permesso `payment.record`.",
+        "operationId": "installment_batches.preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderBatchPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
             "content": {
               "application/json": {
                 "schema": {
@@ -75260,6 +75306,55 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ReminderBatch": {
+        "type": "object",
+        "required": [
+          "installment_ids"
+        ],
+        "properties": {
+          "installment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ReminderBatchPreview": {
+        "type": "object",
+        "description": "Cosa farebbe l'avviso in blocco, senza mandare nulla.",
+        "required": [
+          "installments",
+          "people",
+          "emails",
+          "skipped"
+        ],
+        "properties": {
+          "emails": {
+            "type": "integer",
+            "description": "Le email che partirebbero: una per destinatario.",
+            "minimum": 0
+          },
+          "installments": {
+            "type": "integer",
+            "description": "Le rate che si avviserebbero.",
+            "minimum": 0
+          },
+          "people": {
+            "type": "integer",
+            "description": "Le persone di quelle rate.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedItem"
+            },
+            "description": "Le rate che si saltano, col motivo (`contact.email_invalid`, `payment.invalid`…)."
           }
         }
       },

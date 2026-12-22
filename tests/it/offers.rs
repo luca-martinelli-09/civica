@@ -1470,6 +1470,134 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
 }
 
 #[laravel::test]
+async fn avviso_in_blocco_una_email_per_destinatario(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let offer = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "banda", "name": "Banda",
+        "offer_type_id": kind, "section_id": unit, "status": "published"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(&ctx, &c, "PUT", &format!("/api/offers/{offer}/prices"), Some(json!([
+        {"code": "corso", "label": "Corso", "amount_cents": 27000, "revenue_nature": "specific_consideration"},
+        {"code": "tessera", "label": "Tessera", "amount_cents": 500, "revenue_nature": "specific_consideration"}
+    ]))).await);
+    let mom = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Mamma", "last_name": "Banda",
+        "birth_date": "1980-01-01", "email": "mamma.banda@example.org"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // due figli seguiti dalla stessa mamma e un adulto senza email
+    let mut people = vec![];
+    for (name, birth) in [
+        ("Uno", "2014-01-01"),
+        ("Due", "2016-01-01"),
+        ("Senza", "1990-01-01"),
+    ] {
+        let p = person(&ctx, &c, name, birth).await;
+        if name != "Senza" {
+            ok(call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": mom, "ward_id": p, "kind": "parent",
+                "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await);
+        }
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/offers/{offer}/enrollments"),
+            Some(json!({"person_id": p})),
+        )
+        .await);
+        people.push(p);
+    }
+    let due =
+        ok(call(&ctx, &c, "GET", "/api/installments/due?entro=365", None).await)["items"].clone();
+    let ids: Vec<String> = due
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| people.iter().any(|p| r["person_id"] == p.as_str()))
+        .map(|r| r["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids.len(), 6, "{due}");
+
+    // l'anteprima conta senza mandare: 4 rate di 2 persone in una email, 2 saltate senza email
+    let preview = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/installments/batch/reminder-preview",
+        Some(json!({"installment_ids": ids})),
+    )
+    .await);
+    assert_eq!(
+        (
+            &preview["installments"],
+            &preview["people"],
+            &preview["emails"]
+        ),
+        (&json!(4), &json!(2), &json!(1)),
+        "{preview}"
+    );
+    assert_eq!(preview["skipped"].as_array().unwrap().len(), 2);
+    assert_eq!(preview["skipped"][0]["reason"], "contact.email_invalid");
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let sent = |tenant: uuid::Uuid| async move {
+        tenancy::run(tenant, async || {
+            sql::query(
+                "select template, payload ->> 'list', payload ->> 'total' from message
+                 where recipient = 'mamma.banda@example.org' and template like 'installment%' order by queued_at",
+            )
+            .all::<(String, Option<String>, Option<String>)>()
+            .await
+        })
+        .await
+        .unwrap()
+    };
+    assert!(sent(tenant).await.is_empty());
+
+    // l'avviso: una sola email alla mamma, con le rate di entrambi i figli e il totale
+    let out = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/installments/batch",
+        Some(json!({"installment_ids": ids, "action": "remind"})),
+    )
+    .await);
+    assert_eq!(out["done"].as_array().unwrap().len(), 4, "{out}");
+    assert_eq!(out["skipped"].as_array().unwrap().len(), 2);
+    let mails = sent(tenant).await;
+    assert_eq!(mails.len(), 1, "{mails:?}");
+    let (template, list, total) = &mails[0];
+    assert_eq!(template, "installments-summary");
+    assert_eq!(total.as_deref(), Some("550,00"));
+    let list = list.as_deref().unwrap();
+    assert!(
+        list.contains("Uno Grest · 275,00 €") && list.contains("Due Grest · 275,00 €"),
+        "{list}"
+    );
+    assert!(list.contains("- Corso: 270,00 €"), "{list}");
+}
+
+#[laravel::test]
 async fn ritiro_rimborso_e_credito(app: laravel::Application) {
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")

@@ -681,6 +681,7 @@ fn routes_2() -> Api {
         .routes(routes!(offer_enrollment_bulk::store))
         .routes(routes!(enrollment_batches::store))
         .routes(routes!(installment_batches::store))
+        .routes(routes!(installment_batches::preview))
         .routes(routes!(asset_batches::store))
         .routes(routes!(enrollment_acceptances::store))
         .routes(routes!(offer_addons::index, offer_addons::update))

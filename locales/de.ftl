@@ -137,6 +137,21 @@ installment-overdue-body =
 
     { $tenant }
 
+installments-summary-subject = Offene Raten: { $total } € · { $tenant }
+installments-summary-body =
+    Hallo { $name },
+
+    diese Raten sind noch nicht bezahlt:
+
+    { $list }
+
+    Gesamt: { $total } €
+    Sie können im Sekretariat bezahlen; falls Sie schon bezahlt haben, ignorieren Sie diese Nachricht.
+
+    { $tenant }
+installments-summary-person = { $person } · { $total } €
+installments-summary-due = - { $description }: { $amount } €, fällig am { $date }
+installments-summary-overdue = - { $description }: { $amount } €, überfällig seit { $date }
 dunning-escalation-subject = { $count } überfällige Raten zur Nachverfolgung · { $tenant }
 dunning-escalation-body =
     Hallo,
@@ -355,6 +370,8 @@ notice-installment-due-name = Rate fällig
 notice-installment-due-description = Erinnerung vor der Fälligkeit einer Rate.
 notice-installment-overdue-name = Rate überfällig
 notice-installment-overdue-description = Mahnung für eine überfällige, unbezahlte Rate.
+notice-installments-summary-name = Ratenübersicht
+notice-installments-summary-description = Erinnerung oder Mahnung für mehrere Raten zusammen: eine E-Mail pro Empfänger, mit den Raten jeder Person und der Summe.
 notice-dunning-escalation-name = Überfällige Raten
 notice-dunning-escalation-description = An das Sekretariat: die Liste der lange überfälligen, unbezahlten Raten.
 notice-safeguarding-report-name = Neue vertrauliche Meldung

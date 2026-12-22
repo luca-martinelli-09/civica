@@ -24,14 +24,8 @@ pub struct BatchOutcome {
     pub skipped: Vec<SkippedItem>,
 }
 
-/// Esegue `work` su ogni id (senza doppioni, nell'ordine dato), al più [`MAX_ITEMS`].
-pub async fn each<F>(
-    ids: &[Uuid],
-    mut work: impl FnMut(Uuid) -> F,
-) -> Result<BatchOutcome, AppError>
-where
-    F: Future<Output = Result<(), AppError>> + Send,
-{
+/// Gli id senza doppioni, nell'ordine dato: almeno uno, al più [`MAX_ITEMS`].
+pub fn ids(ids: &[Uuid]) -> Result<Vec<Uuid>, AppError> {
     let mut seen = std::collections::HashSet::new();
     let ids: Vec<Uuid> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
     if ids.is_empty() {
@@ -40,6 +34,18 @@ where
     if ids.len() > MAX_ITEMS {
         return Err(AppError::BulkChangeInvalid("bulk.too_many"));
     }
+    Ok(ids)
+}
+
+/// Esegue `work` su ogni id (senza doppioni, nell'ordine dato), al più [`MAX_ITEMS`].
+pub async fn each<F>(
+    ids: &[Uuid],
+    mut work: impl FnMut(Uuid) -> F,
+) -> Result<BatchOutcome, AppError>
+where
+    F: Future<Output = Result<(), AppError>> + Send,
+{
+    let ids = self::ids(ids)?;
     let mut out = BatchOutcome::default();
     for id in ids {
         let job = work(id);
