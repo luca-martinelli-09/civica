@@ -190,7 +190,7 @@
 	}
 </script>
 
-<svelte:head><title>{template.name} · {m.tpl_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{template.name} · {m.tpl_title()} · {data.site.name}</title></svelte:head>
 
 <div class="flex flex-col gap-6">
 	<PageHeader

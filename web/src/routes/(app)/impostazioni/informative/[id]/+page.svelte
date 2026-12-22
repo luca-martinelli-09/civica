@@ -19,7 +19,7 @@
 	);
 </script>
 
-<svelte:head><title>{n.title} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{n.title} · {data.site.name}</title></svelte:head>
 
 {#if n.published_at}
 	<PageHeader

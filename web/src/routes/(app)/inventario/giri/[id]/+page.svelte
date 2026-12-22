@@ -118,7 +118,7 @@
 	<span class="text-muted-foreground">{lineDetailText(l)}</span>
 {/snippet}
 
-<svelte:head><title>{s.location} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{s.location} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={s.location}

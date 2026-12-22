@@ -199,7 +199,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{d?.title ?? m.tasks_new()} · {m.app_name()}</title>
+	<title>{d?.title ?? m.tasks_new()} · {data.site.name}</title>
 </svelte:head>
 
 <FormPage

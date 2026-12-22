@@ -515,7 +515,7 @@
 	let centerOpen = $state(false);
 </script>
 
-<svelte:head><title>{m.ledger_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.ledger_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.ledger_title()} description={m.ledger_description()}>
 	<DropdownMenu.Root>

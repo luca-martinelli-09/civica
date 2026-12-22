@@ -90,7 +90,7 @@
 	const title = widget ? m.widget_edit({ name: widget.name }) : m.widget_new();
 </script>
 
-<svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{title} · {data.site.name}</title></svelte:head>
 
 <FormPage
 	{title}

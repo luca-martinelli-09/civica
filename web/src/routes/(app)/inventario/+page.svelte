@@ -241,7 +241,7 @@
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- le schede vengono da resolve(), più la sezione -->
 
-<svelte:head><title>{m.inventory_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.inventory_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={m.inventory_title()}

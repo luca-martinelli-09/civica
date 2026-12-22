@@ -61,7 +61,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.trash_title()} · {m.app_name()}</title>
+	<title>{m.trash_title()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader

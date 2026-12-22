@@ -153,7 +153,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.qx_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.qx_title()} · {data.site.name}</title></svelte:head>
 
 <div class="flex flex-col gap-6">
 	<PageHeader

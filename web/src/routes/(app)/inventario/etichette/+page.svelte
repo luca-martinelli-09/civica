@@ -11,7 +11,7 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>{m.inventory_labels()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.inventory_labels()} · {data.site.name}</title></svelte:head>
 
 <!-- stesso intervallo del contenuto (gap-6), nascosto in stampa -->
 <div class="flex flex-col gap-6 print:hidden">

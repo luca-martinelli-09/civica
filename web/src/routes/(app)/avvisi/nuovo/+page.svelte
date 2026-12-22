@@ -6,6 +6,6 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>{m.an_new()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.an_new()} · {data.site.name}</title></svelte:head>
 
 <AnnouncementForm options={data.options} />

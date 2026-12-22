@@ -65,7 +65,7 @@
 	</Button>
 {/snippet}
 
-<svelte:head><title>{m.price_list_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.price_list_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.price_list_title()} description={m.price_list_description()}>
 	{@render add('default')}

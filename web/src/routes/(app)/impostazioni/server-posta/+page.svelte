@@ -49,7 +49,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.mail_server_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.mail_server_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.mail_server_title()} description={m.mail_server_description()} />
 

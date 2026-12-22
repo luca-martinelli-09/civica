@@ -81,7 +81,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{role?.name ?? m.roles_new()} · {m.app_name()}</title>
+	<title>{role?.name ?? m.roles_new()} · {data.site.name}</title>
 </svelte:head>
 
 <FormLayout

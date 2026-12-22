@@ -8,6 +8,9 @@
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import PersonForm from '#lib/components/person/person-form.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	// dalla scheda di un minore o di un tutore: la nuova persona diventa subito l'altro della tutela
 	const wardOf = page.url.searchParams.get('tutore_di');
@@ -46,7 +49,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.person_new()} · {m.app_name()}</title>
+	<title>{m.person_new()} · {data.site.name}</title>
 </svelte:head>
 
 <FormLayout

@@ -56,7 +56,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.nav_projects()} · {m.app_name()}</title>
+	<title>{m.nav_projects()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader title={m.nav_projects()}>

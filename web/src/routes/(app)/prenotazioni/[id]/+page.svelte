@@ -169,7 +169,7 @@
 {#snippet rowName(r: Row)}<span class="font-medium">{r.name}</span>{/snippet}
 {#snippet rowNote(r: Row)}{r.note}{/snippet}
 
-<svelte:head><title>{b.person_name} · {b.space_name} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{b.person_name} · {b.space_name} · {data.site.name}</title></svelte:head>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- i percorsi vengono da resolve(), più la query -->
 <PageHeader

@@ -120,7 +120,7 @@
 	</div>
 {/snippet}
 
-<svelte:head><title>{m.wh_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.wh_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.wh_title()} description={m.wh_description()}>
 	<Button href={resolve('/(app)/impostazioni/webhook/[id]', { id: 'nuovo' })}>

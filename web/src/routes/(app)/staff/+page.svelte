@@ -284,7 +284,7 @@
 	</Button>
 {/snippet}
 
-<svelte:head><title>{m.staff_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.staff_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={m.staff_title()}

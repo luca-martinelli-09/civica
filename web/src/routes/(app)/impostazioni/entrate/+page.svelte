@@ -69,7 +69,7 @@
 	<RowMenu name={c.name} actions={[{ label: m.edit(), onselect: () => edit(c) }]} />
 {/snippet}
 
-<svelte:head><title>{m.revenue_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.revenue_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.revenue_title()} description={m.revenue_description()}>
 	<Button onclick={() => edit()}>

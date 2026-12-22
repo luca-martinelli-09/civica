@@ -7,7 +7,8 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>{m.inventory_edit()} · {data.asset.name} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.inventory_edit()} · {data.asset.name} · {data.site.name}</title></svelte:head
+>
 
 <AssetForm
 	title={m.inventory_edit()}

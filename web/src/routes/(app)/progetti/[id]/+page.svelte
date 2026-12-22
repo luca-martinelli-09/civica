@@ -16,7 +16,7 @@
 </script>
 
 <svelte:head>
-	<title>{p.name} · {m.app_name()}</title>
+	<title>{p.name} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader

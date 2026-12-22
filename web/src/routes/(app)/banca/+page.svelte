@@ -124,7 +124,7 @@
 		});
 </script>
 
-<svelte:head><title>{m.bank_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.bank_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.bank_title()} description={m.bank_description()}>
 	<Button disabled={!data.account} onclick={startImport}>

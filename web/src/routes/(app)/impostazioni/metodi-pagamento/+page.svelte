@@ -96,7 +96,7 @@
 	>
 {/snippet}
 
-<svelte:head><title>{m.pm_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.pm_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.pm_title()} description={m.pm_description()} />
 

@@ -19,7 +19,7 @@
 	let unmatching = $state(false);
 </script>
 
-<svelte:head><title>{m.bank_assign()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.bank_assign()} · {data.site.name}</title></svelte:head>
 
 <FormLayout
 	title={`${money(t.amount_cents)} · ${t.description}`}

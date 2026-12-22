@@ -228,7 +228,7 @@
 	</div>
 {/snippet}
 
-<svelte:head><title>{m.bookings_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.bookings_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={m.bookings_title()}

@@ -67,7 +67,7 @@
 {/snippet}
 {#snippet statusCell(r: Row)}<StatusChip status={r.status} />{/snippet}
 
-<svelte:head><title>{e.subject || e.kind} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{e.subject || e.kind} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={e.subject || e.kind}

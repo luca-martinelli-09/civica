@@ -53,7 +53,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.booking_entry()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.booking_entry()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.booking_entry()} description={m.booking_entry_description()} />
 

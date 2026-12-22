@@ -215,7 +215,7 @@
 	</Button>
 {/snippet}
 
-<svelte:head><title>{m.nav_bookable()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.nav_bookable()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.nav_bookable()} count={listed.length} description={m.bookable_description()}>
 	{@render add('default')}

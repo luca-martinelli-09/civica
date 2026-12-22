@@ -242,7 +242,7 @@
 	{/if}
 {/snippet}
 
-<svelte:head><title>{a.code} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{a.code} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={a.name}

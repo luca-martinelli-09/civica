@@ -186,7 +186,8 @@
 	/>
 {/snippet}
 
-<svelte:head><title>{m.st_cash_year({ year: s.year_label })} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.st_cash_year({ year: s.year_label })} · {data.site.name}</title></svelte:head
+>
 
 <PageHeader
 	title={m.st_cash_year({ year: s.year_label })}

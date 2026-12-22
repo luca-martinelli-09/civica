@@ -9,7 +9,7 @@
 </script>
 
 <svelte:head
-	><title>{m.staff_edit()} · {data.engagement.person_name} · {m.app_name()}</title></svelte:head
+	><title>{m.staff_edit()} · {data.engagement.person_name} · {data.site.name}</title></svelte:head
 >
 
 <EngagementForm

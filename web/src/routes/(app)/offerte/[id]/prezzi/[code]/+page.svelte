@@ -92,7 +92,7 @@
 	const title = old ? m.prices_edit({ name: old.label }) : m.prices_new();
 </script>
 
-<svelte:head><title>{title} · {data.offer.name} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{title} · {data.offer.name} · {data.site.name}</title></svelte:head>
 
 <FormPage
 	{title}

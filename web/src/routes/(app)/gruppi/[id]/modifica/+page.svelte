@@ -7,7 +7,7 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>{m.groups_edit()} · {data.group.name} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.groups_edit()} · {data.group.name} · {data.site.name}</title></svelte:head>
 
 <GroupForm
 	title={m.groups_edit()}

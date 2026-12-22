@@ -66,7 +66,7 @@
 	/>
 {/snippet}
 
-<svelte:head><title>{m.widget_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.widget_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.widget_title()} description={m.widget_description()}>
 	<Button href={resolve('/(app)/impostazioni/widget/[id]', { id: 'nuovo' })}>

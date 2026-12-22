@@ -118,7 +118,7 @@
 	/>
 {/snippet}
 
-<svelte:head><title>{m.notices_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.notices_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.notices_title()} description={m.notices_description()}>
 	{#if data.entity}

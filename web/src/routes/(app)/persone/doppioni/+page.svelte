@@ -64,7 +64,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.dup_title()} · {m.app_name()}</title>
+	<title>{m.dup_title()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader title={m.dup_title()} description={m.dup_description()} />

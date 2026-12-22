@@ -82,7 +82,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.nav_rules()} · {m.app_name()}</title>
+	<title>{m.nav_rules()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader title={m.nav_rules()} description={m.rules_description()} />

@@ -63,7 +63,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.projects_settings()} · {m.app_name()}</title>
+	<title>{m.projects_settings()} · {data.site.name}</title>
 </svelte:head>
 
 <FormLayout

@@ -14,7 +14,7 @@
 	const side = $derived(data.line.side === 'in' ? m.st_incoming() : m.st_outgoing());
 </script>
 
-<svelte:head><title>{data.line.label} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{data.line.label} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={data.line.label}

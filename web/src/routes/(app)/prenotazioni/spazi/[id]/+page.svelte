@@ -307,7 +307,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.booking_settings_title({ name: data.space.name })} · {m.app_name()}</title>
+	<title>{m.booking_settings_title({ name: data.space.name })} · {data.site.name}</title>
 </svelte:head>
 
 <FormPage

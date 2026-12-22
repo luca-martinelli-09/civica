@@ -95,7 +95,7 @@
 	}
 </script>
 
-<svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{title} · {data.site.name}</title></svelte:head>
 
 <FormPage {title} {crumbs} cancelHref={t ? undefined : back} value={form} onsubmit={save}>
 	<FormSection title={m.booking_section_general()}>
