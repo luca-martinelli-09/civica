@@ -174,7 +174,6 @@
 					]}
 					bind:value={form.season_id}
 				/>
-				<Field.FieldDescription>{m.offers_season_hint()}</Field.FieldDescription>
 			</Field.Field>
 		{/if}
 		<Field.Field>

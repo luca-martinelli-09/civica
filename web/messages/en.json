@@ -948,7 +948,6 @@
 	"offers_season": "Season",
 	"offers_season_none": "No season",
 	"offers_season_all": "All seasons",
-	"offers_season_hint": "With a season, the offer can be copied into the next one from Settings → Organisation.",
 	"offers_ends": "End",
 	"offers_taken": "{taken} enrolled",
 	"offers_taken_of": "{taken} of {capacity}",
