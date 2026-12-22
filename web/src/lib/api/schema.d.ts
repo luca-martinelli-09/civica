@@ -5044,6 +5044,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legal-entities/{legal_entity}/wallet-pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** La tessera in Google Wallet dell'entità. Permesso `person.read`. */
+        get: operations["wallet_passes.show"];
+        /**
+         * Salva l'aspetto della tessera in Google Wallet: chi l'ha già salvata lo vede alla prossima
+         *     apertura del link. Permesso `structure.manage`.
+         */
+        put: operations["wallet_passes.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/legal-entities/{legal_entity}/wallet-pass/hero": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Carica l'immagine grande (PNG o JPEG, al massimo 512 KB; Google consiglia 1032×812): il corpo è
+         *     il file. Permesso `structure.manage`.
+         */
+        put: operations["wallet_pass_heroes.update"];
+        post?: never;
+        /** Toglie l'immagine grande. Permesso `structure.manage`. */
+        delete: operations["wallet_pass_heroes.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/legal-entities/{legal_entity}/wallet-pass/issuer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Imposta l'emittente dell'entità; la chiave si salva cifrata. Permesso `structure.manage`. */
+        put: operations["wallet_pass_issuers.update"];
+        post?: never;
+        /**
+         * Toglie l'emittente dell'entità: le tessere tornano a quello della piattaforma.
+         *     Permesso `structure.manage`.
+         */
+        delete: operations["wallet_pass_issuers.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lists": {
         parameters: {
             query?: never;
@@ -9856,6 +9919,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/people/{person}/cards/{code}/google-wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Il link per salvare la tessera in Google Wallet, con l'aspetto scelto dall'entità. Riaperto,
+         *     aggiorna la tessera già salvata. Basta l'accesso.
+         */
+        get: operations["portal_card_wallets.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/people/{person}/cards/{code}/pdf": {
         parameters: {
             query?: never;
@@ -11773,6 +11856,26 @@ export interface paths {
         };
         /** Manifest dell'app (Web App Manifest). Pubblico. */
         get: operations["site_manifest.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/site/wallet-images/{sha}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Il logo di un'entità o l'immagine grande del pass, per impronta: solo PNG e JPEG usati da un
+         *     pass. Pubblica.
+         */
+        get: operations["site_wallet_images.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15530,6 +15633,26 @@ export interface components {
             receipts: string[];
             rule: string;
             rule_name: string;
+        };
+        /**
+         * @description L'aspetto della tessera in Google Wallet. Google mette i dati in posti fissi: in alto logo e
+         *     titolo, poi il nome del socio col sottotitolo, le righe di dati, il QR della verifica e in fondo
+         *     l'immagine grande.
+         */
+        Design: {
+            /** @description Colore di sfondo `#rrggbb`; assente = il colore principale dell'entità. */
+            background?: string | null;
+            barcode_text?: null | components["schemas"]["WalletField"];
+            /** @description Il titolo accanto al logo; assente = il nome dell'entità. */
+            card_title?: string | null;
+            /** @description L'avviso di Google due giorni prima della scadenza. */
+            expiry_notification?: boolean;
+            /** @description Righe di dati sotto il nome: al massimo 3, da 1 a 3 voci ciascuna. */
+            rows: components["schemas"]["WalletItem"][][];
+            /** @description Il logo dell'entità in alto a sinistra. */
+            show_logo?: boolean;
+            /** @description Sopra il nome del socio, es. «Socio»; assente = nessuno. */
+            subheader?: string | null;
         };
         /** @description Un invio registrato. */
         DocumentEmail: {
@@ -20812,6 +20935,8 @@ export interface components {
             /** Format: date */
             covered_until?: string | null;
             entity_name: string;
+            /** @description Si può salvare in Google Wallet: l'entità o la piattaforma hanno un emittente. */
+            google_wallet: boolean;
             /** Format: int32 */
             member_number: number;
             page?: null | components["schemas"]["CardPage"];
@@ -23734,6 +23859,40 @@ export interface components {
          * @enum {string}
          */
         VoteChange: "gains" | "loses";
+        /**
+         * @description Un dato della tessera da mettere nel pass.
+         * @enum {string}
+         */
+        WalletField: "number" | "category" | "valid_until" | "member_since" | "year";
+        WalletIssuerInput: {
+            /** @description L'ID dell'emittente nella Google Pay & Wallet Console. */
+            issuer_id: string;
+            /** @description Il file JSON della chiave dell'account di servizio, com'è. */
+            service_account: string;
+        };
+        /** @description Una voce di una riga: il dato e la sua etichetta (vuota = quella predefinita). */
+        WalletItem: {
+            field: components["schemas"]["WalletField"];
+            label?: string | null;
+        };
+        WalletLink: {
+            /** @description Il link «Salva in Google Wallet». */
+            url: string;
+        };
+        WalletPass: {
+            /** @description L'account di servizio dell'emittente proprio. */
+            account_email?: string | null;
+            design: components["schemas"]["Design"];
+            /** @description L'impronta dell'immagine grande, se c'è (`/site/wallet-images/{sha}`). */
+            hero?: string | null;
+            /** @description L'ID dell'emittente proprio dell'entità; assente = quello della piattaforma. */
+            issuer_id?: string | null;
+            /** @description La piattaforma ha un suo emittente. */
+            platform_issuer: boolean;
+        };
+        WalletPassInput: {
+            design: components["schemas"]["Design"];
+        };
         WebhookDelivery: {
             /** Format: int32 */
             attempts: number;
@@ -36113,6 +36272,263 @@ export interface operations {
             };
         };
     };
+    "wallet_passes.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletPass"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "wallet_passes.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletPassInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletPass"];
+                };
+            };
+            /** @description `wallet.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "wallet_pass_heroes.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `image.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "wallet_pass_heroes.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "wallet_pass_issuers.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletIssuerInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletPass"];
+                };
+            };
+            /** @description `wallet.invalid` (con `detail`): ID o chiave non validi */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "wallet_pass_issuers.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                legal_entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "lists.index": {
         parameters: {
             query?: never;
@@ -47492,6 +47908,45 @@ export interface operations {
             };
         };
     };
+    "portal_card_wallets.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `wallet.unavailable`: nessun emittente */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "portal_card_pdfs.show": {
         parameters: {
             query?: never;
@@ -51930,6 +52385,36 @@ export interface operations {
                 };
                 content: {
                     "application/manifest+json": unknown;
+                };
+            };
+        };
+    };
+    "site_wallet_images.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immagine */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

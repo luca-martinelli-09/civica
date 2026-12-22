@@ -570,6 +570,98 @@ async fn tessera_digitale_con_verifica(app: laravel::Application) {
     assert_ne!(pdf(code.clone()).await, 404);
     assert_eq!(pdf("NONESISTE".into()).await, 404);
 
+    // Google Wallet: l'aspetto scelto dall'entità finisce nel link firmato
+    let wallet = format!("/api/legal-entities/{entity}/wallet-pass");
+    let initial = ok(call(&ctx, &c, "GET", &wallet, None).await);
+    assert_eq!(
+        (
+            initial["platform_issuer"].clone(),
+            initial["design"]["subheader"].clone()
+        ),
+        (json!(true), json!("Socio"))
+    );
+    let bad = call(
+        &ctx,
+        &c,
+        "PUT",
+        &wallet,
+        Some(json!({"design": {"rows": [[]], "show_logo": true, "expiry_notification": true}})),
+    )
+    .await;
+    assert_eq!(bad.body["error"]["code"], "wallet.invalid", "{}", bad.body);
+    let saved = ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &wallet,
+        Some(json!({"design": {"card_title": "Banda di prova",
+        "subheader": "Musicista", "background": "#8b191c",
+        "rows": [[{"field": "number", "label": "N°"}, {"field": "valid_until"}]],
+        "barcode_text": "number", "show_logo": true, "expiry_notification": true}})),
+    )
+    .await);
+    assert_eq!(saved["design"]["expiry_notification"], true, "{saved}");
+    let link = ok(send(
+        &ctx.app,
+        "GET",
+        &ctx.a,
+        &format!("/api/portal/people/{marta}/cards/{code}/google-wallet"),
+        Some(&session2),
+        None,
+    )
+    .await)["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let jwt = link
+        .strip_prefix("https://pay.google.com/gp/v/save/")
+        .unwrap();
+    let part = |i: usize| -> serde_json::Value {
+        use base64::Engine as _;
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(jwt.split('.').nth(i).unwrap())
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    assert_eq!(part(0)["alg"], "RS256");
+    let claims = part(1);
+    assert_eq!(
+        (claims["aud"].clone(), claims["typ"].clone()),
+        (json!("google"), json!("savetowallet"))
+    );
+    let object = &claims["payload"]["genericObjects"][0];
+    assert_eq!(object["header"]["defaultValue"]["value"], "Marta Bassi");
+    assert_eq!(
+        object["cardTitle"]["defaultValue"]["value"],
+        "Banda di prova"
+    );
+    assert_eq!(object["subheader"]["defaultValue"]["value"], "Musicista");
+    assert_eq!(object["hexBackgroundColor"], "#8b191c");
+    assert_eq!(object["textModulesData"][0]["header"], "N°");
+    assert_eq!(object["textModulesData"][1]["header"], "Scadenza");
+    assert!(
+        object["barcode"]["value"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("/tessera/{code}")),
+        "{object}"
+    );
+    let class = &claims["payload"]["genericClasses"][0];
+    assert_eq!(class["id"], object["classId"]);
+    assert_eq!(
+        class["classTemplateInfo"]["cardTemplateOverride"]["cardRowTemplateInfos"][0]["twoItems"]["endItem"]
+            ["firstValue"]["fields"][0]["fieldPath"],
+        "object.textModulesData['valid_until']"
+    );
+    // la classe nuova si crea con l'API REST, prima del link
+    assert!(
+        crate::common::WALLET_CALLS
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c == "POST /walletobjects/v1/genericClass")
+    );
+
     // lo storico da socia: la quota registrata senza importo e lo stato di oggi, senza i motivi
     let history = |who: String| {
         let (ctx, s) = (&ctx, session2.clone());

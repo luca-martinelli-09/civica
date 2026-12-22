@@ -97,21 +97,22 @@ use crate::http::handlers::{
     platform_two_factor_confirmations, platform_two_factor_setups,
     platform_two_factor_verifications, portal_absences, portal_announcements,
     portal_asset_categories, portal_asset_loans, portal_booking_needs, portal_bookings,
-    portal_card_pdfs, portal_cards, portal_conduct, portal_conduct_acceptances, portal_consents,
-    portal_contact_points, portal_custom_values, portal_document_files, portal_document_requests,
-    portal_documents, portal_engagement_acknowledgements, portal_engagements, portal_enrollments,
-    portal_family, portal_family_signups, portal_fiscal_documents,
-    portal_issued_document_signatures, portal_issued_documents, portal_lesson_checkins,
-    portal_lessons, portal_loan_requests, portal_membership_applications, portal_memberships,
-    portal_notices, portal_offer_notices, portal_offers, portal_payment_options, portal_payments,
-    portal_people, portal_person_documents, portal_person_photos, portal_primary_contact_points,
-    portal_profile_gaps, portal_profiles, portal_recoveries, portal_register, portal_reviews,
-    portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
-    price_rule_catalog, price_rule_previews, price_rules, profile_applications, profiles,
-    project_images, project_statuses, project_tasks, projects, public_access_recoveries,
-    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
-    public_cards, public_checkin, public_documents, public_exports, public_notices, public_offers,
-    public_places, public_space_slots, public_tax_codes, public_transparency, public_unsubscribes,
+    portal_card_pdfs, portal_card_wallets, portal_cards, portal_conduct,
+    portal_conduct_acceptances, portal_consents, portal_contact_points, portal_custom_values,
+    portal_document_files, portal_document_requests, portal_documents,
+    portal_engagement_acknowledgements, portal_engagements, portal_enrollments, portal_family,
+    portal_family_signups, portal_fiscal_documents, portal_issued_document_signatures,
+    portal_issued_documents, portal_lesson_checkins, portal_lessons, portal_loan_requests,
+    portal_membership_applications, portal_memberships, portal_notices, portal_offer_notices,
+    portal_offers, portal_payment_options, portal_payments, portal_people, portal_person_documents,
+    portal_person_photos, portal_primary_contact_points, portal_profile_gaps, portal_profiles,
+    portal_recoveries, portal_register, portal_reviews, portal_safeguarding_reports,
+    portal_tax_summary, practice_types, practices, price_lists, price_rule_catalog,
+    price_rule_previews, price_rules, profile_applications, profiles, project_images,
+    project_statuses, project_tasks, projects, public_access_recoveries, public_bookable_spaces,
+    public_booking_payments, public_booking_slots, public_bookings, public_cards, public_checkin,
+    public_documents, public_exports, public_notices, public_offers, public_places,
+    public_space_slots, public_tax_codes, public_transparency, public_unsubscribes,
     public_widget_origins, public_widgets, query_catalog, query_files, query_previews,
     rasd_records, receipt_counters, recovery_grants, relation_types, relationship_types,
     reminder_previews, report_lines, resolved_terms, revenue_categories, revenue_natures,
@@ -119,18 +120,18 @@ use crate::http::handlers::{
     safeguarding_channels, safeguarding_officers, safeguarding_report_statuses,
     safeguarding_reports, search, seasons, section_revenue, section_revenue_exports,
     seen_notifications, sent_email_cancellations, sent_email_resends, sent_email_retries,
-    sent_emails, sessions, signups, site, site_icon, site_manifest, space_booking_exports,
-    space_booking_settings, space_checkin_lists, space_closures, space_days, space_occupations,
-    space_slots, spaces, sso_dev, sso_logins, sso_providers, staff_hours, staff_roles,
-    staff_thresholds, standing_group_member_batches, standing_group_member_changes,
+    sent_emails, sessions, signups, site, site_icon, site_manifest, site_wallet_images,
+    space_booking_exports, space_booking_settings, space_checkin_lists, space_closures, space_days,
+    space_occupations, space_slots, spaces, sso_dev, sso_logins, sso_providers, staff_hours,
+    staff_roles, staff_thresholds, standing_group_member_batches, standing_group_member_changes,
     standing_group_member_endings, standing_group_members, standing_groups, stripe_accounts,
     stripe_returns, structure, tags, task_files, task_moves, task_statuses, tax_codes, tax_rules,
     tax_summaries, tax_summary_exports, teaching, template_texts, tenant_exports, tenant_icons,
     tenant_language, tenant_modules, tenant_theme, terms, timeline, tls_ask, trash_restorations,
     trashed_organizations, trashed_persons, two_factor, two_factor_activations,
     two_factor_deactivations, two_factor_recovery_codes, two_factor_setups,
-    two_factor_verifications, unit_types, units, volunteer_coverage, webhook_tests, webhooks,
-    widget_origins, widgets,
+    two_factor_verifications, unit_types, units, volunteer_coverage, wallet_pass_heroes,
+    wallet_pass_issuers, wallet_passes, webhook_tests, webhooks, widget_origins, widgets,
 };
 use crate::http::handlers::{notification_channels, portal_notification_channels, telegram_bots};
 use crate::*;
@@ -609,6 +610,15 @@ fn routes_1() -> Api {
 fn routes_2() -> Api {
     Api::new()
         .routes(routes!(membership_types::update, membership_types::destroy))
+        .routes(routes!(wallet_passes::show, wallet_passes::update))
+        .routes(routes!(
+            wallet_pass_issuers::update,
+            wallet_pass_issuers::destroy
+        ))
+        .routes(routes!(
+            wallet_pass_heroes::update,
+            wallet_pass_heroes::destroy
+        ))
         .routes(routes!(membership_status_rules::index))
         .routes(routes!(membership_status_rules::update))
         .routes(routes!(memberships::index, memberships::store))
@@ -767,6 +777,7 @@ fn routes_3() -> Api {
         .routes(routes!(portal_cards::index))
         .routes(routes!(portal_memberships::index))
         .routes(routes!(portal_card_pdfs::show))
+        .routes(routes!(portal_card_wallets::show))
         .routes(routes!(
             portal_person_documents::index,
             portal_person_documents::store
@@ -1093,6 +1104,7 @@ fn routes_5() -> Api {
         .routes(routes!(domains::destroy, domains::update))
         .routes(routes!(site::show))
         .routes(routes!(site_icon::show))
+        .routes(routes!(site_wallet_images::show))
         .routes(routes!(site_manifest::show))
         .routes(routes!(handoffs::store))
         .routes(routes!(handoff_checks::store))

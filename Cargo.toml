@@ -46,6 +46,8 @@ serde_json = "1"
 serde_norway = "0.9"
 sha2 = "0.10"
 hmac = "0.12"
+# il JWT RS256 di Google Wallet (link «Salva» e token dell'account di servizio)
+jsonwebtoken = "9"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # I dati dell'API passano da sqlx 0.8 col proprio pool `app_user`, soggetto alla RLS (tenancy.rs);
 # Laravel usa la sua connessione (`app_owner`) solo per le migrazioni.

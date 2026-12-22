@@ -360,6 +360,10 @@ pub enum AppError {
     RequestInvalid(String),
     #[error("notifica non valida: {0}")]
     NotificationInvalid(String),
+    #[error("Google Wallet: {0}")]
+    WalletInvalid(String),
+    #[error("Google Wallet non configurato")]
+    WalletUnavailable,
     #[error("webhook non valido: {0}")]
     WebhookInvalid(String),
     #[error("server di posta: {0}")]
@@ -543,6 +547,7 @@ impl AppError {
             | Self::QueryFieldUnknown(d)
             | Self::RequestInvalid(d)
             | Self::NotificationInvalid(d)
+            | Self::WalletInvalid(d)
             | Self::WebhookInvalid(d)
             | Self::MailServerInvalid(d)
             | Self::ApiKeyInvalid(d)
@@ -742,6 +747,8 @@ impl AppError {
             Self::QueryFieldUnknown(_) => "query.field_unknown",
             Self::RequestInvalid(_) => "request.invalid",
             Self::NotificationInvalid(_) => "notification.invalid",
+            Self::WalletInvalid(_) => "wallet.invalid",
+            Self::WalletUnavailable => "wallet.unavailable",
             Self::WebhookInvalid(_) => "webhook.invalid",
             Self::MailServerInvalid(_) => "mail_server.invalid",
             Self::ApiKeyInvalid(_) => "api_key.invalid",
@@ -1018,6 +1025,7 @@ impl AppError {
             | Self::QueryFieldUnknown(_)
             | Self::RequestInvalid(_)
             | Self::NotificationInvalid(_)
+            | Self::WalletInvalid(_)
             | Self::WebhookInvalid(_)
             | Self::MailServerInvalid(_)
             | Self::ApiKeyInvalid(_)
@@ -1054,7 +1062,7 @@ impl AppError {
             | Self::PasswordTooShort
             | Self::PasswordTooLong
             | Self::PersonWithoutEmail => StatusCode::BAD_REQUEST,
-            Self::PdfUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::PdfUnavailable | Self::WalletUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) | Self::Db(_) => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Laravel(e) => e.status(),
         }
