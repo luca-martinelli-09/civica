@@ -62,6 +62,8 @@ pub struct OfferInput {
     /// `card`, `paypal`, `bank_transfer`, `cash`: fra quelli dell'entità; vuoto = tutti.
     #[serde(default)]
     pub payment_methods: Vec<String>,
+    /// Quando ci si iscrive online: `[{from, to, condition}]`, istanti; senza `from` o `to` è aperta da
+    /// quel lato, vuoto = sempre. Il periodo dell'offerta non conta.
     #[serde(default = "empty")]
     #[schema(value_type = Vec<Object>)]
     pub enrollment_windows: Value,
@@ -104,15 +106,19 @@ async fn check_offer(current: &CurrentAccount, o: &mut OfferInput) -> Result<Str
         .as_array()
         .ok_or_else(|| AppError::OfferInvalid("finestre".into()))?;
     for w in windows {
-        let instant = |k: &str| {
-            w.get(k)
-                .and_then(Value::as_str)
+        let instant = |k: &str| match w.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => v
+                .as_str()
                 .and_then(|s| s.parse::<chrono::DateTime<chrono::Utc>>().ok())
+                .map(Some)
+                .ok_or_else(|| AppError::OfferInvalid(format!("finestra: {k} non è un istante"))),
         };
-        let (Some(from), Some(to)) = (instant("from"), instant("to")) else {
-            return Err(AppError::OfferInvalid("finestra: servono from e to".into()));
-        };
-        if to <= from {
+        let (from, to) = (instant("from")?, instant("to")?);
+        if from.is_none() && to.is_none() {
+            return Err(AppError::OfferInvalid("finestra: serve from o to".into()));
+        }
+        if from.zip(to).is_some_and(|(from, to)| to <= from) {
             return Err(AppError::OfferInvalid("finestra: to prima di from".into()));
         }
         if let Some(cond) = w.get("condition").filter(|c| !c.is_null()) {

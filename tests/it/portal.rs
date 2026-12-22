@@ -673,6 +673,83 @@ async fn attivita_pubbliche_e_calendario(app: laravel::Application) {
 }
 
 #[laravel::test]
+async fn date_delle_iscrizioni_online(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    // un periodo già finito: non regola le iscrizioni
+    let body = |windows: Value| {
+        json!({"code": "coro", "name": "Coro", "offer_type_id": kind, "section_id": unit,
+        "status": "published", "starts_on": "2020-01-01", "ends_on": "2020-06-30", "enrollment_windows": windows})
+    };
+    let made = ok(call(&ctx, &c, "POST", "/api/offers", Some(body(json!([])))).await);
+    let path = format!("/api/offers/{}", made["id"].as_str().unwrap());
+    let person = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Lia", "last_name": "Prova", "birth_date": "1990-01-01"})),
+    )
+    .await);
+    let enroll = json!({"person_id": person["id"], "choices": [], "channel": "online"});
+
+    let (past, future) = ("2020-01-01T00:00:00Z", "2999-01-01T00:00:00Z");
+    // una data sola lascia aperto dall'altro lato
+    for (windows, open) in [
+        (json!([]), true),
+        (json!([{"from": past, "to": null}]), true),
+        (json!([{"to": future}]), true),
+        (json!([{"from": past, "to": future}]), true),
+        (json!([{"from": future}]), false),
+        (json!([{"from": null, "to": past}]), false),
+    ] {
+        ok(call(&ctx, &c, "PUT", &path, Some(body(windows.clone()))).await);
+        let list = ok(send(&ctx.app, "GET", &ctx.a, "/api/public/offers", None, None).await);
+        assert_eq!(
+            list.as_array().unwrap().len(),
+            usize::from(open),
+            "{windows}"
+        );
+        if !open {
+            let r = call(
+                &ctx,
+                &c,
+                "POST",
+                &format!("{path}/enrollments"),
+                Some(enroll.clone()),
+            )
+            .await;
+            assert_eq!(
+                r.body["error"]["code"], "enrollment.window_closed",
+                "{windows}"
+            );
+        }
+    }
+    for wrong in [
+        json!([{}]),
+        json!([{"from": "2026-06-01"}]),
+        json!([{"from": future, "to": past}]),
+    ] {
+        let r = call(&ctx, &c, "PUT", &path, Some(body(wrong.clone()))).await;
+        assert_eq!(r.body["error"]["code"], "offer.invalid", "{wrong}");
+    }
+    ok(call(&ctx, &c, "PUT", &path, Some(body(json!([{"from": past}])))).await);
+    let r = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("{path}/enrollments"),
+        Some(enroll),
+    )
+    .await;
+    assert!(r.status.is_success(), "{}", r.body);
+}
+
+#[laravel::test]
 async fn ordine_e_prezzo_mostrato_delle_attivita(app: laravel::Application) {
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")

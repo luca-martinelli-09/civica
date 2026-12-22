@@ -66842,7 +66842,8 @@
             "type": "array",
             "items": {
               "type": "object"
-            }
+            },
+            "description": "Quando ci si iscrive online: `[{from, to, condition}]`, istanti; senza `from` o `to` è aperta da\nquel lato, vuoto = sempre. Il periodo dell'offerta non conta."
           },
           "featured": {
             "type": [

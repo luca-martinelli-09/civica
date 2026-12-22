@@ -311,13 +311,17 @@ pub async fn enroll(
         let open = o.windows.as_array().is_some_and(|ws| {
             ws.is_empty()
                 || ws.iter().any(|w| {
-                    let at = |k: &str| {
-                        w.get(k)
-                            .and_then(Value::as_str)
-                            .and_then(|s| s.parse::<DateTime<Utc>>().ok())
-                    };
-                    at("from").is_some_and(|f| f <= now)
-                        && at("to").is_some_and(|t| now <= t)
+                    // una data assente lascia aperto da quel lato; una illeggibile chiude
+                    let side =
+                        |k: &str, holds: fn(DateTime<Utc>, DateTime<Utc>) -> bool| match w.get(k) {
+                            None | Some(Value::Null) => true,
+                            Some(v) => v
+                                .as_str()
+                                .and_then(|s| s.parse().ok())
+                                .is_some_and(|t| holds(t, now)),
+                        };
+                    side("from", |from, now| from <= now)
+                        && side("to", |to, now| now <= to)
                         && w.get("condition")
                             .is_none_or(|c| c.is_null() || conditions::evaluate(c, &facts))
                 })

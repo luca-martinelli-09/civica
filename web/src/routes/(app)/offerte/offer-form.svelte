@@ -12,6 +12,7 @@
 	import MethodChoice from '#lib/components/app/method-choice.svelte';
 	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import type { Crumb } from '#lib/components/app/crumbs.svelte';
+	import { isSimple, windowDays, withDays, type EnrollmentWindow } from '#lib/enrollment-window.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import { offerStatus } from './status.js';
@@ -35,6 +36,7 @@
 		seasons: Schemas['Season'][];
 	} = $props();
 
+	const windows = $derived((offer?.enrollment_windows ?? []) as EnrollmentWindow[]);
 	// svelte-ignore state_referenced_locally
 	let codeTouched = $state(!!offer);
 	let form = $state(start());
@@ -53,6 +55,8 @@
 			status: 'draft',
 			starts_on: '',
 			ends_on: '',
+			opens_on: '',
+			closes_on: '',
 			guardian_signature_rule: '',
 			payment_methods: [] as string[],
 			featured: false,
@@ -77,6 +81,7 @@
 					status: offer.status,
 					starts_on: offer.starts_on ?? '',
 					ends_on: offer.ends_on ?? '',
+					...windowDays(windows),
 					guardian_signature_rule: offer.guardian_signature_rule ?? '',
 					payment_methods: offer.payment_methods,
 					featured: offer.featured,
@@ -93,15 +98,17 @@
 	}
 
 	async function save() {
+		const { opens_on, closes_on, ...fields } = form;
 		const body = {
-			...form,
+			...fields,
 			capacity: form.capacity ? Number(form.capacity) : null,
 			waitlist_offer_hours: form.waitlist_enabled ? form.waitlist_offer_hours || null : null,
 			starts_on: form.starts_on || null,
 			ends_on: form.ends_on || null,
 			guardian_signature_rule: form.guardian_signature_rule || null,
 			season_id: form.season_id || null,
-			enrollment_windows: offer?.enrollment_windows ?? []
+			// il contratto descrive le finestre come oggetti liberi, che in TypeScript diventano vuoti
+			enrollment_windows: withDays(windows, opens_on, closes_on) as Record<string, never>[]
 		} satisfies Schemas['OfferInput'];
 		if (offer) return api(`/offers/${offer.id}`, { method: 'PUT', body });
 		const { id } = await api<Schemas['Saved']>('/offers', { method: 'POST', body });
@@ -202,6 +209,23 @@
 	</FormSection>
 
 	<FormSection title={m.offers_section_enrollment()}>
+		{#if isSimple(windows)}
+			<Field.Field>
+				<Field.FieldLabel for="offer-opens">{m.offers_enrollment_opens()}</Field.FieldLabel>
+				<DatePicker id="offer-opens" max={form.closes_on} bind:value={form.opens_on} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="offer-closes">{m.offers_enrollment_closes()}</Field.FieldLabel>
+				<DatePicker id="offer-closes" min={form.opens_on} bind:value={form.closes_on} />
+			</Field.Field>
+			<Field.FieldDescription class="md:col-span-2">
+				{m.offers_enrollment_dates_hint()}
+			</Field.FieldDescription>
+		{:else}
+			<Field.FieldDescription class="md:col-span-2">
+				{m.offers_enrollment_windows_kept()}
+			</Field.FieldDescription>
+		{/if}
 		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="offer-signatures">{m.signature_rule()}</Field.FieldLabel>
 			<Choice
