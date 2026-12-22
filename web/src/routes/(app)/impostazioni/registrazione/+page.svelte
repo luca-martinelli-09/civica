@@ -135,7 +135,7 @@
 	});
 </script>
 
-<svelte:head><title>{pageTitle} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{pageTitle} · {data.site.name}</title></svelte:head>
 
 <FormPage
 	title={pageTitle}

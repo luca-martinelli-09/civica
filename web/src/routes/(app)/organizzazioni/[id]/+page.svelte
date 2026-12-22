@@ -149,7 +149,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{o.name} · {m.app_name()}</title>
+	<title>{o.name} · {data.site.name}</title>
 </svelte:head>
 
 <PartyHeader

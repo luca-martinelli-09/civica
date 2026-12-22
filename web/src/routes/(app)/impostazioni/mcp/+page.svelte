@@ -50,7 +50,7 @@
 	</InputGroup.Root>
 {/snippet}
 
-<svelte:head><title>{m.nav_mcp()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.nav_mcp()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.nav_mcp()} description={m.mcp_description()} />
 

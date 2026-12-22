@@ -89,7 +89,7 @@
 {/snippet}
 {#snippet totalCell(s: Series)}{money(s.total_cents)}{/snippet}
 
-<svelte:head><title>{m.nav_accountant()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.nav_accountant()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.nav_accountant()} description={m.fr_description()} />
 

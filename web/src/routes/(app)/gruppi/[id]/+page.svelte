@@ -201,7 +201,7 @@
 	/>
 {/snippet}
 
-<svelte:head><title>{data.group.name} · {m.groups_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{data.group.name} · {m.groups_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	crumbs={[{ label: m.groups_title(), href: resolve('/(app)/gruppi') }]}

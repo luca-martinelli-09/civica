@@ -177,7 +177,7 @@
 	/>
 {/snippet}
 
-<svelte:head><title>{m.gov_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.gov_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.gov_title()} description={m.gov_description()}>
 	{#if data.roles.length}

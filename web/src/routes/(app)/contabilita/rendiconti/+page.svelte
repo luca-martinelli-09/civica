@@ -71,7 +71,7 @@
 {#snippet fiveTotal(f: Five)}{money(f.total_cents)}{/snippet}
 <!-- eslint-enable svelte/no-navigation-without-resolve -->
 
-<svelte:head><title>{m.nav_statements()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.nav_statements()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.nav_statements()} description={m.st_description()} />
 

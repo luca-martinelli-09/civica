@@ -92,7 +92,7 @@
 		});
 </script>
 
-<svelte:head><title>{m.safeguarding_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.safeguarding_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.safeguarding_title()} description={m.safeguarding_description()} />
 

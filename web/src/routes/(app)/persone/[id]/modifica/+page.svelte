@@ -21,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.person.last_name} {data.person.first_name} · {m.app_name()}</title>
+	<title>{data.person.last_name} {data.person.first_name} · {data.site.name}</title>
 </svelte:head>
 
 <FormLayout

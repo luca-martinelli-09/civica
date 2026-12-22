@@ -14,7 +14,7 @@
 	const list = resolve('/(app)/prenotazioni');
 </script>
 
-<svelte:head><title>{m.bookings_new()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.bookings_new()} · {data.site.name}</title></svelte:head>
 
 <FormLayout title={m.bookings_new()} crumbs={[{ label: m.bookings_title(), href: list }]}>
 	<DeskBooking

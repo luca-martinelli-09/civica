@@ -90,7 +90,7 @@
 	</Button>
 {/snippet}
 
-<svelte:head><title>{m.groups_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.groups_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.groups_title()} count={rows.length} description={m.groups_description()}>
 	<Button size="sm" href={resolve('/(app)/gruppi/nuovo')} disabled={!canCreate}>

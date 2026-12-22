@@ -14,6 +14,7 @@
 	import { enrollmentStatus } from '../../../(app)/offerte/status.js';
 	import type { PageProps } from './$types';
 	import RegisterCard from './register-card.svelte';
+	import MembershipCard from './membership-card.svelte';
 	import MemberCard from '../../member-card.svelte';
 	import PersonDocuments from '../../person-documents.svelte';
 	import { choose } from '../../family.svelte.js';
@@ -72,6 +73,14 @@
 				</ul>
 			{/if}
 		</PageSection>
+
+		{#if data.memberships.length}
+			<div id="socio" class="flex scroll-mt-32 flex-col gap-6">
+				{#each data.memberships as s (s.id)}
+					<MembershipCard membership={s} many={data.memberships.length > 1} />
+				{/each}
+			</div>
+		{/if}
 
 		<RegisterCard person={d.person.id} lessons={data.lessons} recoveries={data.recoveries} />
 

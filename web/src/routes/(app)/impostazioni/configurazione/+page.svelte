@@ -110,7 +110,7 @@
 	/>
 {/snippet}
 
-<svelte:head><title>{m.config_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.config_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.config_title()} description={m.config_description()} />
 

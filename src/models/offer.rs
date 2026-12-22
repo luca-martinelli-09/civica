@@ -51,6 +51,13 @@ pub struct Offer {
     /// In primo piano nella home del portale.
     #[default]
     pub featured: bool,
+    /// Il posto nel portale e sulle pagine pubbliche; vuoto = dopo quelle ordinate, per nome.
+    pub sort: Option<i32>,
+    /// Il testo al posto di «da X €» sulla scheda del portale.
+    pub price_label: Option<String>,
+    /// La scheda del portale non mostra il prezzo.
+    #[default]
+    pub price_hidden: bool,
 }
 
 impl Offer {

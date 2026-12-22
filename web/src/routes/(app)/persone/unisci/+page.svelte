@@ -86,7 +86,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.merge_title()} · {m.app_name()}</title>
+	<title>{m.merge_title()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader

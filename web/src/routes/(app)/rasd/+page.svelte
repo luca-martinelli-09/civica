@@ -189,7 +189,7 @@
 {#snippet workSpan(w: Worker)}{span(w.valid_from, w.valid_to)}{/snippet}
 {#snippet workOn(w: Worker)}{@render notified(w.notified_on)}{/snippet}
 
-<svelte:head><title>{m.rasd_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.rasd_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.rasd_title()} description={m.rasd_description()} />
 

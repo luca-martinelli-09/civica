@@ -66,7 +66,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.teaching_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.teaching_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	crumbs={[{ label: m.register_title(), href: resolve('/(app)/registro') }]}

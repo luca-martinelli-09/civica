@@ -9,7 +9,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.nav_fields()} · {m.app_name()}</title>
+	<title>{m.nav_fields()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader title={m.nav_fields()} description={m.fields_page_description()} />

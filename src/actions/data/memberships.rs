@@ -96,7 +96,7 @@ pub struct PaidPeriod {
     /// `payment`, `manual`, `import`.
     pub source: String,
     pub charge_id: Option<Uuid>,
-    /// Importo dell'addebito; assente senza addebito (quota gratuita, a mano, importata).
+    /// Importo dell'addebito, tolti gli sconti; assente senza addebito (quota gratuita, a mano, importata).
     pub amount_cents: Option<i64>,
     /// Incassato sull'addebito, esclusi gli incassi annullati.
     pub paid_cents: i64,
@@ -137,7 +137,8 @@ impl PaidPeriod {
 
 // SQL: l'incasso più recente dell'addebito con una lateral, il pagato con le ripartizioni valide
 const PAID_PERIODS: &str = "select mp.id, mp.starts_on, mp.ends_on, mp.source, mp.charge_id,
-        c.list_amount_cents as amount_cents,
+        c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a
+                                          where a.tenant_id = c.tenant_id and a.charge_id = c.id), 0)::bigint as amount_cents,
         coalesce((select sum(pa.amount_cents) from installment i
                   join payment_allocation pa on pa.tenant_id = i.tenant_id and pa.installment_id = i.id
                   join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id

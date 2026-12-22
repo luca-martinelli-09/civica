@@ -89,7 +89,7 @@
 	/>
 {/snippet}
 
-<svelte:head><title>{s.name} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{s.name} · {data.site.name}</title></svelte:head>
 
 <FormPage
 	title={s.name}

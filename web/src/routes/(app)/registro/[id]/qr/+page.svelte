@@ -29,7 +29,7 @@
 	});
 </script>
 
-<svelte:head><title>{m.qr_show()} · {o.offer_name} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.qr_show()} · {o.offer_name} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={m.qr_title()}

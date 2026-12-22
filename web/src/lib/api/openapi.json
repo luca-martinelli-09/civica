@@ -25286,6 +25286,35 @@
         ]
       }
     },
+    "/offer-order": {
+      "put": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Sceglie l'ordine delle attività nel portale e sulle pagine pubbliche. Permesso `offer.manage`.",
+        "operationId": "offer_order.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/offer-schedules/{offer_schedule}": {
       "put": {
         "tags": [
@@ -38931,6 +38960,56 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/IssuedDocument"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/people/{person}/memberships": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "I rapporti da socio di una persona della famiglia, anche finiti, con le quote e gli stati nel\ntempo. Basta l'accesso.",
+        "operationId": "portal_memberships.index",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortalMembership"
                   }
                 }
               }
@@ -66569,6 +66648,7 @@
           "enrollment_windows",
           "status",
           "featured",
+          "price_hidden",
           "taken",
           "waitlisted"
         ],
@@ -66633,6 +66713,17 @@
             },
             "description": "I metodi con cui si paga, fra quelli dell'entità; vuoto = tutti."
           },
+          "price_hidden": {
+            "type": "boolean",
+            "description": "Le schede delle attività non mostrano il prezzo."
+          },
+          "price_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il testo mostrato al posto del prezzo di partenza."
+          },
           "requires_approval": {
             "type": "boolean"
           },
@@ -66646,6 +66737,14 @@
           "section_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "sort": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Il posto nel portale e sulle pagine pubbliche; assente = dopo quelle ordinate, per nome."
           },
           "starts_on": {
             "type": [
@@ -66772,6 +66871,20 @@
             },
             "description": "`card`, `paypal`, `bank_transfer`, `cash`: fra quelli dell'entità; vuoto = tutti."
           },
+          "price_hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Le schede delle attività non mostrano il prezzo; assente = non cambia (nuova: lo mostra)."
+          },
+          "price_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il testo mostrato al posto del prezzo di partenza (al più 60 caratteri); vuoto = il prezzo\ncalcolato, assente = non cambia."
+          },
           "requires_approval": {
             "type": "boolean"
           },
@@ -66888,6 +67001,22 @@
               "null"
             ],
             "description": "Codice dell'opzione per ogni scelta della quale questa si ripete."
+          }
+        }
+      },
+      "OfferOrder": {
+        "type": "object",
+        "required": [
+          "offers"
+        ],
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Le attività nell'ordine in cui si mostrano; quelle che mancano tengono il loro posto."
           }
         }
       },
@@ -69457,7 +69586,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Importo dell'addebito; assente senza addebito (quota gratuita, a mano, importata)."
+            "description": "Importo dell'addebito, tolti gli sconti; assente senza addebito (quota gratuita, a mano, importata)."
           },
           "charge_id": {
             "type": [
@@ -72136,6 +72265,55 @@
           }
         }
       },
+      "PortalFee": {
+        "type": "object",
+        "description": "La quota di un periodo.",
+        "required": [
+          "starts_on",
+          "ends_on",
+          "status",
+          "paid_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "offer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il corso che comprende la quota."
+          },
+          "paid_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "paid_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "description": "`paid`, `due` (un addebito ancora da pagare), `included` (compresa in un corso), `exempt`,\n`recorded` (periodo coperto senza un importo: importato o registrato a mano)."
+          }
+        }
+      },
       "PortalField": {
         "type": "object",
         "required": [
@@ -72210,6 +72388,91 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "PortalMembership": {
+        "type": "object",
+        "description": "Un rapporto da socio visto dal portale. Motivi e delibere restano alla segreteria.",
+        "required": [
+          "id",
+          "entity_name",
+          "member_number",
+          "valid",
+          "fees",
+          "statuses"
+        ],
+        "properties": {
+          "admitted_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "admitted_year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "covered_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Fine dell'ultimo periodo coperto dalla quota."
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "entity_name": {
+            "type": "string"
+          },
+          "fees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalFee"
+            },
+            "description": "Le quote, dalla più recente."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "member_number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo stato di oggi."
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalStatus"
+            },
+            "description": "Gli stati nel tempo, dal più recente."
+          },
+          "type_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "Lo stato di oggi rende valida la tessera."
           }
         }
       },
@@ -72385,13 +72648,14 @@
           "base_cents",
           "prices",
           "options",
-          "featured"
+          "featured",
+          "price_hidden"
         ],
         "properties": {
           "base_cents": {
             "type": "integer",
             "format": "int64",
-            "description": "Voci obbligatorie senza categoria: il prezzo di partenza, prima di scelte e sconti."
+            "description": "Il prezzo di partenza: le voci obbligatorie senza categoria e, per ogni scelta obbligatoria,\nla meno cara; prima degli sconti."
           },
           "description": {
             "type": [
@@ -72422,6 +72686,17 @@
             "items": {
               "$ref": "#/components/schemas/OfferOption"
             }
+          },
+          "price_hidden": {
+            "type": "boolean",
+            "description": "La scheda non mostra il prezzo."
+          },
+          "price_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il testo da mostrare al posto del prezzo di partenza."
           },
           "prices": {
             "type": "array",
@@ -72870,6 +73145,39 @@
           "declaration": {
             "type": "boolean",
             "description": "Chi firma dichiara che l'altro tutore è d'accordo."
+          }
+        }
+      },
+      "PortalStatus": {
+        "type": "object",
+        "description": "Uno stato del socio, dal giorno in cui è cominciato all'ultimo.",
+        "required": [
+          "label",
+          "valid"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Assente se lo storico comincia dopo."
+          },
+          "label": {
+            "type": "string"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Assente = ancora in corso."
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "Con questo stato la tessera è valida."
           }
         }
       },

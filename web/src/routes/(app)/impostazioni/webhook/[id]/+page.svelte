@@ -64,7 +64,7 @@
 	];
 </script>
 
-<svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{title} · {data.site.name}</title></svelte:head>
 
 {#if secret}
 	<FormLayout {title} {crumbs} description={m.wh_dialog_hint()}>

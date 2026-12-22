@@ -93,7 +93,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.nav_home()} · {m.app_name()}</title>
+	<title>{m.nav_home()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader

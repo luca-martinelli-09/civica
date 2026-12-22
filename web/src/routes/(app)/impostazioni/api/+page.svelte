@@ -83,7 +83,7 @@
 	{/if}
 {/snippet}
 
-<svelte:head><title>{m.apikey_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.apikey_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.apikey_title()} description={m.apikey_description()}>
 	<Button variant="outline" href="/api/docs" target="_blank">

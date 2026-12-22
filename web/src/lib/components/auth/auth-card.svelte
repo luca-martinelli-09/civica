@@ -22,7 +22,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · {m.app_name()}</title>
+	<title>{title} · {page.data.site?.backoffice_host ? page.data.site.name : m.app_name()}</title>
 </svelte:head>
 
 <main class="flex min-h-svh flex-col items-center justify-center gap-6 p-4">

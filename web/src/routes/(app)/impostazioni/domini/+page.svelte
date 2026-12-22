@@ -79,7 +79,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.domains_title()} · {m.app_name()}</title>
+	<title>{m.domains_title()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader title={m.domains_title()} description={m.domains_description()} />

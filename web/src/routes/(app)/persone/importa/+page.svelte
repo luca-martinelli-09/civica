@@ -15,6 +15,9 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { columnLabel } from '#lib/person-columns.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	let file = $state<File | null>(null);
 	let report = $state<Schemas['ImportReport'] | null>(null);
@@ -71,7 +74,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.import_title()} · {m.app_name()}</title>
+	<title>{m.import_title()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader

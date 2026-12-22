@@ -49,7 +49,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.nav_roles()} · {m.app_name()}</title>
+	<title>{m.nav_roles()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader title={m.nav_roles()} description={m.roles_description()}>

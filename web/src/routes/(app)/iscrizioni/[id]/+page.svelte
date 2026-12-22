@@ -234,7 +234,7 @@
 	});
 </script>
 
-<svelte:head><title>{name} · {e.offer_name} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{name} · {e.offer_name} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={name}

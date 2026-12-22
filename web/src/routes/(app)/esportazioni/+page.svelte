@@ -361,7 +361,7 @@
 		`${resolve('/(app)/esportazioni/personalizzata')}${q ? `?${new URLSearchParams({ q })}` : ''}`;
 </script>
 
-<svelte:head><title>{m.exp_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.exp_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.exp_title()} description={m.exp_description()}>
 	<DropdownMenu.Root>

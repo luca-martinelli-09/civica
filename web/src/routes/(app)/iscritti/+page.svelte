@@ -194,7 +194,7 @@
 	];
 </script>
 
-<svelte:head><title>{m.nav_enrolled()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.nav_enrolled()} · {data.site.name}</title></svelte:head>
 
 {#snippet personCell(r: Row)}
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->

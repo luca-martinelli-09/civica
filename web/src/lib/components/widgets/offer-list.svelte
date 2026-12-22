@@ -3,7 +3,7 @@
 	import type { Schemas } from '#lib/api.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { offerPrice } from '#lib/offer-price.js';
 
 	/** Le attività aperte alle iscrizioni, con il link per iscriversi dal portale (fuori dall'iframe). */
 	let { offers }: { offers: Schemas['PortalOffer'][] } = $props();
@@ -17,10 +17,7 @@
 		<div class="min-w-0">
 			<h2 class="truncate font-medium">{o.name}</h2>
 			<p class="text-sm text-muted-foreground">
-				{[
-					o.starts_on && date(o.starts_on),
-					o.base_cents && m.public_offers_from({ amount: money(o.base_cents) })
-				]
+				{[o.starts_on && date(o.starts_on), offerPrice(o, m.public_offers_from)]
 					.filter(Boolean)
 					.join(' · ')}
 			</p>

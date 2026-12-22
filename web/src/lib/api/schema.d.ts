@@ -6399,6 +6399,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/offer-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sceglie l'ordine delle attività nel portale e sulle pagine pubbliche. Permesso `offer.manage`. */
+        put: operations["offer_order.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/offer-schedules/{offer_schedule}": {
         parameters: {
             query?: never;
@@ -10030,6 +10047,26 @@ export interface paths {
          *     `/issued-documents/{issued_document}/pdf`. Basta l'accesso.
          */
         get: operations["portal_issued_documents.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people/{person}/memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I rapporti da socio di una persona della famiglia, anche finiti, con le quote e gli stati nel
+         *     tempo. Basta l'accesso.
+         */
+        get: operations["portal_memberships.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -18985,11 +19022,20 @@ export interface components {
             offer_type_id?: string | null;
             /** @description I metodi con cui si paga, fra quelli dell'entità; vuoto = tutti. */
             payment_methods: string[];
+            /** @description Le schede delle attività non mostrano il prezzo. */
+            price_hidden: boolean;
+            /** @description Il testo mostrato al posto del prezzo di partenza. */
+            price_label?: string | null;
             requires_approval: boolean;
             /** Format: uuid */
             season_id?: string | null;
             /** Format: uuid */
             section_id: string;
+            /**
+             * Format: int32
+             * @description Il posto nel portale e sulle pagine pubbliche; assente = dopo quelle ordinate, per nome.
+             */
+            sort?: number | null;
             /** Format: date */
             starts_on?: string | null;
             /** @description `draft`, `published`, `closed`, `archived`. */
@@ -19030,6 +19076,13 @@ export interface components {
             offer_type_id: string;
             /** @description `card`, `paypal`, `bank_transfer`, `cash`: fra quelli dell'entità; vuoto = tutti. */
             payment_methods?: string[];
+            /** @description Le schede delle attività non mostrano il prezzo; assente = non cambia (nuova: lo mostra). */
+            price_hidden?: boolean | null;
+            /**
+             * @description Il testo mostrato al posto del prezzo di partenza (al più 60 caratteri); vuoto = il prezzo
+             *     calcolato, assente = non cambia.
+             */
+            price_label?: string | null;
             requires_approval?: boolean;
             /** Format: uuid */
             season_id?: string | null;
@@ -19063,6 +19116,10 @@ export interface components {
             no_repeat?: boolean;
             /** @description Codice dell'opzione per ogni scelta della quale questa si ripete. */
             per_choice_of?: string | null;
+        };
+        OfferOrder: {
+            /** @description Le attività nell'ordine in cui si mostrano; quelle che mancano tengono il loro posto. */
+            offers: string[];
         };
         /** @description Voce di listino di un'offerta. */
         OfferPrice: {
@@ -19899,7 +19956,7 @@ export interface components {
         PaidPeriod: {
             /**
              * Format: int64
-             * @description Importo dell'addebito; assente senza addebito (quota gratuita, a mano, importata).
+             * @description Importo dell'addebito, tolti gli sconti; assente senza addebito (quota gratuita, a mano, importata).
              */
             amount_cents?: number | null;
             /** Format: uuid */
@@ -20835,6 +20892,26 @@ export interface components {
             offer_name: string;
             status: string;
         };
+        /** @description La quota di un periodo. */
+        PortalFee: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            /** Format: date */
+            ends_on: string;
+            /** @description Il corso che comprende la quota. */
+            offer_name?: string | null;
+            /** Format: int64 */
+            paid_cents: number;
+            /** Format: date */
+            paid_on?: string | null;
+            /** Format: date */
+            starts_on: string;
+            /**
+             * @description `paid`, `due` (un addebito ancora da pagare), `included` (compresa in un corso), `exempt`,
+             *     `recorded` (periodo coperto senza un importo: importato o registrato a mano).
+             */
+            status: string;
+        };
         PortalField: {
             /** @description Chi accede lo può cambiare: campo `edit` e persona di cui cambia i dati. */
             editable: boolean;
@@ -20855,6 +20932,34 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        /** @description Un rapporto da socio visto dal portale. Motivi e delibere restano alla segreteria. */
+        PortalMembership: {
+            /** Format: date */
+            admitted_on?: string | null;
+            /** Format: int32 */
+            admitted_year?: number | null;
+            /**
+             * Format: date
+             * @description Fine dell'ultimo periodo coperto dalla quota.
+             */
+            covered_until?: string | null;
+            /** Format: date */
+            ended_on?: string | null;
+            entity_name: string;
+            /** @description Le quote, dalla più recente. */
+            fees: components["schemas"]["PortalFee"][];
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            member_number: number;
+            /** @description Lo stato di oggi. */
+            status_label?: string | null;
+            /** @description Gli stati nel tempo, dal più recente. */
+            statuses: components["schemas"]["PortalStatus"][];
+            type_name?: string | null;
+            /** @description Lo stato di oggi rende valida la tessera. */
+            valid: boolean;
         };
         PortalMembershipApplication: {
             birth_country?: string | null;
@@ -20903,7 +21008,8 @@ export interface components {
         PortalOffer: {
             /**
              * Format: int64
-             * @description Voci obbligatorie senza categoria: il prezzo di partenza, prima di scelte e sconti.
+             * @description Il prezzo di partenza: le voci obbligatorie senza categoria e, per ogni scelta obbligatoria,
+             *     la meno cara; prima degli sconti.
              */
             base_cents: number;
             description?: string | null;
@@ -20915,6 +21021,10 @@ export interface components {
             id: string;
             name: string;
             options: components["schemas"]["OfferOption"][];
+            /** @description La scheda non mostra il prezzo. */
+            price_hidden: boolean;
+            /** @description Il testo da mostrare al posto del prezzo di partenza. */
+            price_label?: string | null;
             /** @description Le voci obbligatorie senza categoria, una per addebito, per il riepilogo dei costi. */
             prices: components["schemas"]["PortalPrice"][];
             /** Format: date */
@@ -21046,6 +21156,22 @@ export interface components {
         PortalSignatureInput: {
             /** @description Chi firma dichiara che l'altro tutore è d'accordo. */
             declaration?: boolean;
+        };
+        /** @description Uno stato del socio, dal giorno in cui è cominciato all'ultimo. */
+        PortalStatus: {
+            /**
+             * Format: date
+             * @description Assente se lo storico comincia dopo.
+             */
+            from?: string | null;
+            label: string;
+            /**
+             * Format: date
+             * @description Assente = ancora in corso.
+             */
+            to?: string | null;
+            /** @description Con questo stato la tessera è valida. */
+            valid: boolean;
         };
         Practice: {
             /** Format: int64 */
@@ -39212,6 +39338,28 @@ export interface operations {
             };
         };
     };
+    "offer_order.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferOrder"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     "offer_schedules.update": {
         parameters: {
             query?: never;
@@ -47910,6 +48058,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssuedDocument"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_memberships.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalMembership"][];
                 };
             };
             404: {

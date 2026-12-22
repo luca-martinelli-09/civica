@@ -100,7 +100,7 @@
 </script>
 
 <svelte:head
-	><title>{editing ? m.ledger_edit_expense() : m.ledger_new_expense()} · {m.app_name()}</title
+	><title>{editing ? m.ledger_edit_expense() : m.ledger_new_expense()} · {data.site.name}</title
 	></svelte:head
 >
 

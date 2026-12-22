@@ -133,7 +133,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · {m.app_name()}</title>
+	<title>{title} · {data.site.name}</title>
 </svelte:head>
 
 <FormPage

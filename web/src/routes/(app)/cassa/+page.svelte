@@ -153,7 +153,7 @@
 {#snippet openAmount(p: Open)}<span class="tabular-nums">{money(p.amount_cents)}</span>{/snippet}
 {#snippet noteCell(c: Closing)}{c.note ?? ''}{/snippet}
 
-<svelte:head><title>{m.cash_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.cash_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.cash_title()} description={m.cash_description()} />
 

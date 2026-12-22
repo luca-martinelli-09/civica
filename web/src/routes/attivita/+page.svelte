@@ -5,7 +5,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { money } from '#lib/revenue.js';
+	import { offerPrice } from '#lib/offer-price.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -52,7 +52,7 @@
 							{/if}
 							<Card.Footer class="flex items-center justify-between gap-2">
 								<span class="text-sm text-muted-foreground">
-									{o.base_cents ? m.public_offers_from({ amount: money(o.base_cents) }) : ''}
+									{offerPrice(o, m.public_offers_from) ?? ''}
 								</span>
 								<Button href={resolve('/portale/iscrizione/[id]', { id: o.id })}
 									>{m.public_offers_enroll()}</Button

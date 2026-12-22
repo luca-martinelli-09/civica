@@ -49,7 +49,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.apikey_new()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.apikey_new()} · {data.site.name}</title></svelte:head>
 
 {#if token}
 	<PageHeader title={m.apikey_created()} {crumbs} />

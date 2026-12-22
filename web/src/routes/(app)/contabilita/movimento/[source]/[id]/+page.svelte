@@ -47,7 +47,7 @@
 	);
 </script>
 
-<svelte:head><title>{sources[mv.source]?.() ?? mv.source} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{sources[mv.source]?.() ?? mv.source} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	crumbs={[{ label: m.ledger_title(), href: back }]}

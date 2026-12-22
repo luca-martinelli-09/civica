@@ -1845,3 +1845,13 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
   persona, incassi aperti della cassa, movimenti dei rendiconti e delle raccolte, passkey, contributi della
   trasparenza, storico dei consensi, rate pagate del portale. `GET /movements` senza `sort` resta
   cronologico, quindi anche l'esportazione della prima nota quando non si sceglie un ordine.
+
+## Ordine e prezzo delle attività, storico da socio (22/12/2026)
+
+- La migrazione `0145` aggiunge a `offer` `sort`, `price_label` e `price_hidden`. `PUT /offer-order` salva
+  l'ordine; le offerte non elencate tengono il loro posto. I tre campi viaggiano con l'esportazione della configurazione.
+- `base_cents` del catalogo comprende la scelta obbligatoria meno cara (`least_choices`).
+- `GET /portal/people/{person}/memberships`: rapporti, quote e stati nel tempo, senza motivi né delibere.
+- L'importo della quota di un periodo è al netto degli sconti, anche in `feeStatus` di OData: una quota
+  scontata e saldata non risulta più da pagare.
+- La tessera dice «Tesseramento fino al»: la fine del periodo non prova che la quota sia pagata.

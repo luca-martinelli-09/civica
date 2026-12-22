@@ -752,7 +752,7 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
                         'waitlist_enabled', o.waitlist_enabled, 'waitlist_offer_hours', o.waitlist_offer_hours,
                         'requires_approval', o.requires_approval,
                         'enrollment_windows', o.enrollment_windows, 'starts_on', o.starts_on, 'ends_on', o.ends_on,
-                        'status', o.status, 'featured', o.featured, 'payment_methods', o.payment_methods, 'guardian_signature_rule', o.guardian_signature_rule,
+                        'status', o.status, 'featured', o.featured, 'sort', o.sort, 'price_label', o.price_label, 'price_hidden', o.price_hidden, 'payment_methods', o.payment_methods, 'guardian_signature_rule', o.guardian_signature_rule,
                         'dunning_policy', o.dunning_policy, 'suspension_policy', o.suspension_policy, 'refund_policy', o.refund_policy,
                         'occurrence_policy', o.occurrence_policy, 'pass_rule', o.pass_rule, 'loan_kit', o.loan_kit,
                         'options', (select coalesce(jsonb_agg(jsonb_build_object('code', op.code, 'label', op.label_i18n,
@@ -1473,6 +1473,9 @@ async fn import_rows(
                         "loan_kit",
                         "payment_methods",
                         "featured",
+                        "sort",
+                        "price_label",
+                        "price_hidden",
                     ],
                     &[
                         Ref {

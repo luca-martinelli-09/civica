@@ -117,7 +117,7 @@
 	const title = list ? m.price_list_edit({ name: list.name }) : m.price_list_new();
 </script>
 
-<svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{title} · {data.site.name}</title></svelte:head>
 
 <FormPage
 	{title}

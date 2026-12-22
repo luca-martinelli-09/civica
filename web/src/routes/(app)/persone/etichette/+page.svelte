@@ -10,7 +10,7 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>{m.people_labels()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.people_labels()} · {data.site.name}</title></svelte:head>
 
 <!-- la testata non va sul foglio -->
 <div class="contents print:hidden">

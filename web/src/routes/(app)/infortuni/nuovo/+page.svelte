@@ -16,7 +16,7 @@
 	}
 </script>
 
-<svelte:head><title>{m.inj_new()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.inj_new()} · {data.site.name}</title></svelte:head>
 
 <InjuryForm
 	title={m.inj_new()}

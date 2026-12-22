@@ -66,7 +66,7 @@
 	<Button size="sm" href={create}><PlusIcon data-icon="inline-start" />{m.an_new()}</Button>
 {/snippet}
 
-<svelte:head><title>{m.nav_announcements()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.nav_announcements()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.nav_announcements()} description={m.an_description()}>
 	{@render newButton()}

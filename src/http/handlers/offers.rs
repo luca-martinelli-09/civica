@@ -21,6 +21,9 @@ use crate::error::{AppError, ErrorBody};
 use crate::models::{self, OfferPolicy};
 use crate::permissions::{OFFER_READ, PERSON_READ, beyond_own};
 
+/// Più lungo non sta nella scheda dell'attività.
+const MAX_PRICE_LABEL: usize = 60;
+
 const STATUSES: [&str; 4] = ["draft", "published", "closed", "archived"];
 
 pub use crate::actions::data::offers::Offer;
@@ -69,6 +72,11 @@ pub struct OfferInput {
     pub status: String,
     /// In primo piano nella home del portale; assente = non cambia (nuova: no).
     pub featured: Option<bool>,
+    /// Il testo mostrato al posto del prezzo di partenza (al più 60 caratteri); vuoto = il prezzo
+    /// calcolato, assente = non cambia.
+    pub price_label: Option<String>,
+    /// Le schede delle attività non mostrano il prezzo; assente = non cambia (nuova: lo mostra).
+    pub price_hidden: Option<bool>,
 }
 
 fn empty() -> Value {
@@ -111,6 +119,14 @@ async fn check_offer(current: &CurrentAccount, o: &mut OfferInput) -> Result<Str
             check_condition(current, cond).await?;
         }
     }
+    if let Some(label) = &mut o.price_label {
+        *label = label.trim().to_owned();
+        if label.chars().count() > MAX_PRICE_LABEL {
+            return Err(AppError::OfferInvalid(
+                "testo del prezzo troppo lungo".into(),
+            ));
+        }
+    }
     o.payment_methods = crate::actions::payment_methods::clean(&o.payment_methods)
         .map_err(AppError::OfferInvalid)?;
     Ok(code)
@@ -148,6 +164,8 @@ pub async fn store(
         waitlist_offer_hours: o.waitlist_offer_hours,
         payment_methods: serde_json::json!(o.payment_methods),
         featured: o.featured.unwrap_or(false),
+        price_label: o.price_label.as_deref().filter(|l| !l.is_empty()),
+        price_hidden: o.price_hidden.unwrap_or(false),
     })
     .await
     .map_err(db_error)?;
@@ -167,6 +185,7 @@ pub async fn update(
     let code = check_offer(&current, &mut o).await?;
     let (locale, name) = (&current.tenant.default_locale, o.name.trim());
     let featured = o.featured;
+    let (price_label, price_hidden) = (&o.price_label, o.price_hidden);
     // il nome nella lingua si fonde con le altre lingue nella stessa istruzione
     let done = models::Offer::query()
         .filter(models::Offer::id.eq(id) & models::Offer::is_kept())
@@ -187,6 +206,8 @@ pub async fn update(
             waitlist_offer_hours: o.waitlist_offer_hours,
             payment_methods: serde_json::json!(o.payment_methods),
             featured: db::raw!("coalesce({featured}::boolean, featured)"),
+            price_label: db::raw!("nullif(coalesce({price_label}::text, price_label), '')"),
+            price_hidden: db::raw!("coalesce({price_hidden}::boolean, price_hidden)"),
         })
         .await
         .map_err(db_error)?;

@@ -80,7 +80,7 @@
 {#snippet sentTo(r: Sent)}<span class="break-all">{r.recipient}</span>{/snippet}
 {#snippet sentState(r: Sent)}<StatusChip status={r.status} />{/snippet}
 
-<svelte:head><title>{m.nav_reminders()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.nav_reminders()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.nav_reminders()} description={m.rem_description()} />
 

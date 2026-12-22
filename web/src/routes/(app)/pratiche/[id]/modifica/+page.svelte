@@ -7,7 +7,7 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>{data.practice.title} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{data.practice.title} · {data.site.name}</title></svelte:head>
 
 {#key data.practice.id}
 	<PracticeForm

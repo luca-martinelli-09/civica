@@ -61,7 +61,7 @@
 		});
 </script>
 
-<svelte:head><title>{m.nav_sent_emails()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.nav_sent_emails()} · {data.site.name}</title></svelte:head>
 
 {#snippet whenCell(r: Row)}<span class="whitespace-nowrap tabular-nums"
 		>{dateTime(r.queued_at)}</span

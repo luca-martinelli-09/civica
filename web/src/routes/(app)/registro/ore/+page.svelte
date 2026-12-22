@@ -65,7 +65,7 @@
 {#snippet notHeld(h: Schemas['StaffHours'])}{h.not_held}{/snippet}
 {#snippet toRecord(h: Schemas['StaffHours'])}{h.to_record}{/snippet}
 
-<svelte:head><title>{m.hours_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.hours_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	crumbs={[{ label: m.register_title(), href: resolve('/(app)/registro') }]}

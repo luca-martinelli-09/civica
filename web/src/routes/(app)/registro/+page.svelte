@@ -166,7 +166,7 @@
 	const grid = $derived(data.view === 'mese' || data.view === 'settimana');
 </script>
 
-<svelte:head><title>{m.register_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.register_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.register_title()} description={m.register_description()}>
 	<Button variant="ghost" size="sm" href={resolve('/(app)/registro/ore')}>{m.hours_title()}</Button>

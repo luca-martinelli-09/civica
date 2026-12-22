@@ -35,7 +35,7 @@
 	const q = $derived(page.url.searchParams);
 </script>
 
-<svelte:head><title>{m.inj_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.inj_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader title={m.inj_title()} count={data.injuries.length} description={m.inj_description()}>
 	<Button size="sm" href={resolve('/(app)/infortuni/nuovo')}>

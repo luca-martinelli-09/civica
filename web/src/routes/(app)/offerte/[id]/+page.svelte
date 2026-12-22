@@ -40,7 +40,7 @@
 	let assigning = $state<{ id: string; name: string } | null>(null);
 </script>
 
-<svelte:head><title>{offer.name} · {m.offers_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{offer.name} · {m.offers_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={offer.name}

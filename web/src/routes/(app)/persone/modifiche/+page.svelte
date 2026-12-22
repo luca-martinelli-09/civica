@@ -62,7 +62,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.bulk_history_title()} · {m.app_name()}</title>
+	<title>{m.bulk_history_title()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader

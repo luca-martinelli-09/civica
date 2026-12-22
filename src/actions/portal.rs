@@ -12,6 +12,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::media::Collection;
+use crate::actions::offers::OfferOption;
 use crate::error::AppError;
 use crate::models;
 use crate::sql::Fetch as _;
@@ -88,13 +89,18 @@ pub struct PortalOffer {
     pub description: Option<String>,
     pub starts_on: Option<chrono::NaiveDate>,
     pub ends_on: Option<chrono::NaiveDate>,
-    /// Voci obbligatorie senza categoria: il prezzo di partenza, prima di scelte e sconti.
+    /// Il prezzo di partenza: le voci obbligatorie senza categoria e, per ogni scelta obbligatoria,
+    /// la meno cara; prima degli sconti.
     pub base_cents: i64,
     /// Le voci obbligatorie senza categoria, una per addebito, per il riepilogo dei costi.
     pub prices: Vec<PortalPrice>,
-    pub options: Vec<crate::actions::offers::OfferOption>,
+    pub options: Vec<OfferOption>,
     /// In primo piano nella home del portale.
     pub featured: bool,
+    /// Il testo da mostrare al posto del prezzo di partenza.
+    pub price_label: Option<String>,
+    /// La scheda non mostra il prezzo.
+    pub price_hidden: bool,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -103,28 +109,27 @@ pub struct PortalPrice {
     pub amount_cents: i64,
 }
 
-/// Offerta, nome, descrizione, inizio, fine, prezzo di partenza, in primo piano.
+/// Offerta, nome, descrizione, inizio, fine, in primo piano, testo del prezzo, prezzo nascosto.
 type OfferRow = (
     Uuid,
     String,
     Option<String>,
     Option<chrono::NaiveDate>,
     Option<chrono::NaiveDate>,
-    i64,
+    bool,
+    Option<String>,
     bool,
 );
 
 /// Offerte aperte alle iscrizioni online, con le opzioni: per il portale, le pagine pubbliche e i
-/// feed. Le finestre con una condizione sulla persona si controllano all'iscrizione.
+/// feed, nell'ordine scelto dall'ente. Le finestre con una condizione sulla persona si controllano all'iscrizione.
 pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
-    // SQL: finestre d'iscrizione nel jsonb, prezzo di partenza da sottoquery
+    // SQL: finestre d'iscrizione nel jsonb
     let rows: Vec<OfferRow> =
         crate::sql::query(
             "select o.id, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it'),
                     coalesce(o.description_i18n ->> $1, o.description_i18n ->> 'it'), o.starts_on, o.ends_on,
-                    coalesce((select sum(amount_cents) from offer_price p
-                              where p.offer_id = o.id and p.mandatory and p.participant_category is null), 0)::bigint,
-                    o.featured
+                    o.featured, o.price_label, o.price_hidden
              from offer o
              where o.status = 'published' and o.deleted_at is null
                and not exists (select 1 from season s where s.id = o.season_id and s.status = 'closed')
@@ -133,7 +138,7 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
                and (jsonb_array_length(o.enrollment_windows) = 0
                     or exists (select 1 from jsonb_array_elements(o.enrollment_windows) w
                                where (w ->> 'from')::timestamptz <= now() and now() <= (w ->> 'to')::timestamptz))
-             order by 2",
+             order by o.sort nulls last, 2",
         )
         .bind(locale).all()
         .await?;
@@ -149,11 +154,11 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
         .get()
         .await?;
     let mut out = vec![];
-    for (id, name, description, starts_on, ends_on, base_cents, featured) in rows {
+    for (id, name, description, starts_on, ends_on, featured, price_label, price_hidden) in rows {
         let options = options.remove(&id).unwrap_or_default();
         let (mine, rest): (Vec<_>, Vec<_>) = prices.into_iter().partition(|p| p.offer_id == id);
         prices = rest;
-        let prices = mine
+        let prices: Vec<_> = mine
             .into_iter()
             .map(|p| PortalPrice {
                 label: models::localized(&p.label_i18n, locale).unwrap_or_default(),
@@ -166,13 +171,44 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
             description,
             starts_on,
             ends_on,
-            base_cents,
+            base_cents: prices.iter().map(|p| p.amount_cents).sum::<i64>()
+                + least_choices(&options),
             prices,
             options,
             featured,
+            price_label,
+            price_hidden,
         });
     }
     Ok(out)
+}
+
+/// Quanto aggiungono almeno le scelte obbligatorie: di ogni opzione le meno care, con quelle che ne
+/// dipendono. Le riduzioni non contano, come negli addebiti.
+fn least_choices(options: &[OfferOption]) -> i64 {
+    options
+        .iter()
+        .filter(|o| o.per_choice_of.is_none())
+        .map(|o| least_of(options, o, None))
+        .sum()
+}
+
+/// Il minimo di un'opzione, fra le scelte che valgono con la scelta madre `parent`.
+fn least_of(options: &[OfferOption], option: &OfferOption, parent: Option<&str>) -> i64 {
+    let mut costs: Vec<i64> = option
+        .choices
+        .iter()
+        .filter(|c| c.parent.is_none() || c.parent.as_deref() == parent)
+        .map(|c| {
+            let nested = options
+                .iter()
+                .filter(|o| o.per_choice_of.as_ref() == Some(&option.code));
+            let nested: i64 = nested.map(|o| least_of(options, o, Some(&c.code))).sum();
+            c.price_cents.max(0) + nested
+        })
+        .collect();
+    costs.sort_unstable();
+    costs.iter().take(option.min_choices.max(0) as usize).sum()
 }
 
 #[derive(serde::Serialize, utoipa::ToSchema)]

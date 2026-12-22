@@ -131,7 +131,7 @@
 {/snippet}
 {#snippet leftCell(d: Due)}{money(d.left_cents)}{/snippet}
 
-<svelte:head><title>{m.due_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.due_title()} · {data.site.name}</title></svelte:head>
 
 <PageHeader
 	title={m.due_title()}

@@ -65,7 +65,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.nav_parties()} · {m.app_name()}</title>
+	<title>{m.nav_parties()} · {data.site.name}</title>
 </svelte:head>
 
 {#snippet nameCell(p: Party)}

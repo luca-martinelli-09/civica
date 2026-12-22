@@ -170,7 +170,7 @@
 	}
 </script>
 
-<svelte:head><title>{o.offer_name} · {m.register_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{o.offer_name} · {m.register_title()} · {data.site.name}</title></svelte:head>
 
 <FormLayout
 	title={[o.offer_name, o.pupil_name].filter(Boolean).join(' · ')}

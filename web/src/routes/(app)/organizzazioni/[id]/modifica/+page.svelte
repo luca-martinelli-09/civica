@@ -8,7 +8,7 @@
 	const o = $derived(data.organization);
 </script>
 
-<svelte:head><title>{m.org_edit({ name: o.name })} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.org_edit({ name: o.name })} · {data.site.name}</title></svelte:head>
 
 <OrgForm
 	title={m.org_edit({ name: o.name })}

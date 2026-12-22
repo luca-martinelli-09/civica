@@ -121,7 +121,7 @@
 	];
 </script>
 
-<svelte:head><title>{m.tpl_title()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{m.tpl_title()} · {data.site.name}</title></svelte:head>
 
 {#snippet nameCell(t: T)}
 	<span class="flex flex-col">

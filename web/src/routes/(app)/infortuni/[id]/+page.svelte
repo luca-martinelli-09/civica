@@ -22,7 +22,7 @@
 	}
 </script>
 
-<svelte:head><title>{title} · {i.person_name} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{title} · {i.person_name} · {data.site.name}</title></svelte:head>
 
 {#snippet removeButton()}
 	<Button variant="ghost" onclick={() => (removing = true)}>{m.delete()}</Button>

@@ -119,7 +119,7 @@
 {/snippet}
 
 <svelte:head
-	><title>{s ? m.st_five_year({ year: s.year }) : m.st_new_five()} · {m.app_name()}</title
+	><title>{s ? m.st_five_year({ year: s.year }) : m.st_new_five()} · {data.site.name}</title
 	></svelte:head
 >
 

@@ -235,7 +235,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.imp_title()} · {m.app_name()}</title>
+	<title>{m.imp_title()} · {data.site.name}</title>
 </svelte:head>
 
 <PageHeader title={m.imp_title()} description={m.imp_description()} />

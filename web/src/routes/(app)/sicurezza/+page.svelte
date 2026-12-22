@@ -101,7 +101,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.security_title()} · {m.app_name()}</title>
+	<title>{m.security_title()} · {data.site.name}</title>
 </svelte:head>
 
 <div class="flex flex-col gap-4">
