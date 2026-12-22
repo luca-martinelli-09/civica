@@ -1,19 +1,18 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { errorText, type Schemas } from '#lib/api.js';
+	import { type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { PAGE_SIZES } from '#lib/filters.js';
 	import { date } from '#lib/format.js';
 	import { sources } from '#lib/movements.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { reload } from '#lib/reload.js';
 	import { money } from '#lib/revenue.js';
 	import { assignLine, lineItems } from '#lib/statements.js';
 
@@ -48,29 +47,26 @@
 
 	let selected = $state<string[]>([]);
 	let line = $state('');
-	let busy = $state(false);
-	let error = $state<string | null>(null);
-	async function assign() {
+	let confirmation = $state<Confirmation | null>(null);
+	function assign() {
 		const to = lines.find((l) => l.code === line);
 		if (!to) return;
-		busy = true;
-		error = null;
-		try {
-			await assignLine(
-				movements
-					.filter((r) => selected.includes(key(r)))
-					.map(({ source, source_id }) => ({ source, source_id })),
-				to,
-				tags
-			);
-			selected = [];
-			line = '';
-			await reload();
-		} catch (e) {
-			error = errorText(e);
-		} finally {
-			busy = false;
-		}
+		confirmation = {
+			title: m.st_assign(),
+			detail: `${m.st_selected({ count: selected.length })} · ${lineItems([to])[0]?.label ?? ''}`,
+			action: m.st_assign(),
+			run: async () => {
+				await assignLine(
+					movements
+						.filter((r) => selected.includes(key(r)))
+						.map(({ source, source_id }) => ({ source, source_id })),
+					to,
+					tags
+				);
+				selected = [];
+				line = '';
+			}
+		};
 	}
 	const href = (r: Row) =>
 		resolve('/(app)/contabilita/movimento/[source]/[id]', { source: r.source, id: r.source_id });
@@ -97,7 +93,6 @@
 	<span class={r.amount_cents < 0 ? 'text-destructive' : ''}>{money(r.amount_cents)}</span>
 {/snippet}
 
-{#if error}<ErrorAlert message={error} />{/if}
 <DataTable
 	{rows}
 	{key}
@@ -131,5 +126,7 @@
 		items={lineItems(lines)}
 		bind:value={line}
 	/>
-	<Button size="sm" disabled={!line || busy} onclick={assign}>{m.st_assign()}</Button>
+	<Button size="sm" disabled={!line} onclick={assign}>{m.st_assign()}</Button>
 </SelectionBar>
+
+<ConfirmDialog bind:confirmation />

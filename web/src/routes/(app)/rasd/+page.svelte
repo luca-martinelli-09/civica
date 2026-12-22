@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -110,10 +111,20 @@
 		editing = a;
 	}
 	const save = () => api(`/rasd/activities/${editing!.id}`, { method: 'PUT', body: form });
-	async function clearData(a: Activity) {
-		await api(`/rasd/activities/${a.id}`, { method: 'DELETE' });
-		await reload();
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const clearData = (a: Activity) =>
+		(confirmation = {
+			title: m.rasd_remove(),
+			detail: a.name,
+			run: () => api(`/rasd/activities/${a.id}`, { method: 'DELETE' })
+		});
+	const unmark = () =>
+		(confirmation = {
+			title: m.rasd_unmark(),
+			detail: m.rasd_selected({ count: picked[active!].length }),
+			action: m.rasd_unmark(),
+			run: () => notify(null)
+		});
 	const span = (from?: string | null, to?: string | null) =>
 		[from && date(from), to && date(to)].filter(Boolean).join(' – ') || '—';
 	const empty = $derived({ title: m.rasd_none() });
@@ -259,7 +270,7 @@
 	onclear={() => (picked = { cards: [], activities: [], workers: [] })}
 >
 	<Button size="sm" onclick={() => ((on = today()), (marking = true))}>{m.rasd_mark()}</Button>
-	<Button size="sm" variant="outline" onclick={() => notify(null)}>{m.rasd_unmark()}</Button>
+	<Button size="sm" variant="outline" onclick={unmark}>{m.rasd_unmark()}</Button>
 </SelectionBar>
 
 <FormDialog bind:open={marking} title={m.rasd_mark()} onsubmit={() => notify(on)}>
@@ -301,3 +312,5 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

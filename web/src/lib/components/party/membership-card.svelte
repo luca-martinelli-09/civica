@@ -239,7 +239,12 @@
 			body: { reason: exemption.reason, ref: exemption.ref || null } satisfies Schemas['Exemption']
 		}).then(refresh);
 	const removeExemption = (p: Schemas['PaidPeriod']) =>
-		api(`${periodPath(p)}/exemption`, { method: 'DELETE' }).then(refresh);
+		(confirmation = {
+			title: m.ms_exempt_remove(),
+			detail: periodText(p),
+			action: m.ms_exempt_remove(),
+			run: () => api(`${periodPath(p)}/exemption`, { method: 'DELETE' }).then(refresh)
+		});
 	let charging = $state<Schemas['PaidPeriod'] | null>(null);
 	let periodFee = $state({ euros: 0, pay: false, on: today, method: 'cash', receipt: true });
 	function startCharge(p: Schemas['PaidPeriod']) {

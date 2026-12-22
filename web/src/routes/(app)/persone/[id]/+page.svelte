@@ -1,8 +1,8 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import { goto } from '$app/navigation';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -13,7 +13,7 @@
 	import MergeIcon from '@lucide/svelte/icons/merge';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import { api, ApiError, errorText } from '#lib/api.js';
+	import { api, errorText } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -79,18 +79,23 @@
 	let deceasedOn = $state(today());
 	let restoreError = $state<string | null>(null);
 
-	/** Azioni che si annullano dalla scheda: ripristino, decesso, fusione. */
-	async function act(action: () => Promise<unknown>) {
-		restoreError = null;
-		try {
-			await action();
-			await reload();
-		} catch (e) {
-			restoreError = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
-	const undoDeceased = () => act(() => api(`/persons/${p.id}/deceased`, { method: 'DELETE' }));
-	const undoMerge = (id: string) => act(() => api(`/merges/${id}/reversal`, { method: 'POST' }));
+	let confirmation = $state<Confirmation | null>(null);
+	/** Azioni che si annullano dalla scheda (ripristino, decesso, fusione, archivio), con la conferma. */
+	const act = (action: string, path: string, method: 'POST' | 'PUT' | 'DELETE', detail?: string) =>
+		(confirmation = {
+			title: action,
+			detail: [`${p.first_name} ${p.last_name}`, detail].filter(Boolean).join(' · '),
+			action,
+			run: () => api(path, { method })
+		});
+	const undoDeceased = () => act(m.deceased_undo(), `/persons/${p.id}/deceased`, 'DELETE');
+	const undoMerge = (merge: { id: string; undo_until: string }) =>
+		act(
+			m.merge_undo(),
+			`/merges/${merge.id}/reversal`,
+			'POST',
+			m.merge_undo_until({ date: date(merge.undo_until) })
+		);
 	const recordDeceased = () =>
 		api(`/persons/${p.id}/deceased`, { method: 'POST', body: { deceased_on: deceasedOn } });
 
@@ -100,9 +105,10 @@
 		await goto(`${resolve('/(app)/anagrafica')}?tipo=persone`);
 	}
 
-	const restore = () => act(() => api(`/persons/${p.id}/restoration`, { method: 'POST' }));
-	const archive = () => act(() => api(`/persons/${p.id}/archive`, { method: 'PUT' }));
-	const unarchive = () => act(() => api(`/persons/${p.id}/archive`, { method: 'DELETE' }));
+	const restore = () => act(m.trash_restore(), `/persons/${p.id}/restoration`, 'POST');
+	const archive = () =>
+		act(m.person_archive(), `/persons/${p.id}/archive`, 'PUT', m.person_archived_description());
+	const unarchive = () => act(m.person_unarchive(), `/persons/${p.id}/archive`, 'DELETE');
 
 	// i tag: uno per riga nel modulo, suggeriti fra quelli già in uso
 	let tagsOpen = $state(false);
@@ -372,7 +378,7 @@
 			</Alert.Title>
 			<Alert.Description class="flex flex-col items-start gap-2">
 				{m.merge_undo_until({ date: date(merge.undo_until) })}
-				<Button size="sm" variant="outline" onclick={() => undoMerge(merge.id)}
+				<Button size="sm" variant="outline" onclick={() => undoMerge(merge)}
 					>{m.merge_undo()}</Button
 				>
 			</Alert.Description>
@@ -714,3 +720,5 @@
 		{/if}
 	</div>
 </div>
+
+<ConfirmDialog bind:confirmation />

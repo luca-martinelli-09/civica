@@ -1,10 +1,9 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -44,26 +43,26 @@
 			? (categories.find((c) => c.code === p.revenue_category)?.name ?? p.revenue_category)
 			: (natures.find((n) => n.code === p.revenue_nature)?.name ?? p.revenue_nature);
 
-	let error = $state<string | null>(null);
 	const put = (list: Schemas['OfferPrice'][]) =>
 		api(`/offers/${offer}/prices`, { method: 'PUT', body: list });
 
 	const remove = (code: string) => put(prices.filter((p) => p.code !== code));
 
+	let confirmation = $state<Confirmation | null>(null);
 	// la copia ha un codice nuovo, libero nel listino
-	async function duplicate(p: Schemas['OfferPrice']) {
-		error = null;
+	function duplicate(p: Schemas['OfferPrice']) {
 		let n = 2;
 		while (prices.some((x) => x.code === `${p.code}-${n}`)) n++;
-		try {
-			await put([
-				...prices,
-				{ ...p, code: `${p.code}-${n}`, label: m.prices_copy_label({ name: p.label }) }
-			]);
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
+		confirmation = {
+			title: m.duplicate(),
+			detail: p.label,
+			action: m.duplicate(),
+			run: () =>
+				put([
+					...prices,
+					{ ...p, code: `${p.code}-${n}`, label: m.prices_copy_label({ name: p.label }) }
+				])
+		};
 	}
 	const editHref = (code: string) =>
 		resolve('/(app)/offerte/[id]/prezzi/[code]', { id: offer, code });
@@ -141,7 +140,6 @@
 			{m.prices_new()}
 		</Button>
 	{/snippet}
-	{#if error}<ErrorAlert message={error} />{/if}
 	<DataTable
 		rows={prices}
 		key={(p) => p.code}
@@ -152,3 +150,5 @@
 		empty={{ title: m.prices_empty() }}
 	/>
 </PageSection>
+
+<ConfirmDialog bind:confirmation />

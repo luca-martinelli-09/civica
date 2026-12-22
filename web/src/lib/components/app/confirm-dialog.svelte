@@ -1,6 +1,16 @@
 <script lang="ts" module>
-	/** Un'azione che toglie qualcosa, da confermare: il titolo dice cosa, `detail` su cosa. */
-	export type Confirmation = { title: string; detail?: string; run: () => Promise<unknown> };
+	/**
+	 * Un'azione da confermare: il titolo dice cosa, `detail` su cosa. Senza `action` toglie qualcosa
+	 * (pulsante rosso, «Non si può annullare»); con `action`, il verbo del pulsante, è una modifica.
+	 */
+	export type Confirmation = {
+		title: string;
+		detail?: string;
+		action?: string;
+		/** Il toast a cosa fatta, di serie «Fatto»; vuoto se lo dà già `run`. */
+		done?: string;
+		run: () => Promise<unknown>;
+	};
 </script>
 
 <script lang="ts">
@@ -19,8 +29,11 @@
 <FormDialog
 	bind:open={() => confirmation !== null, (o) => !o && (confirmation = null)}
 	title={last?.title ?? ''}
-	description={[last?.detail, m.confirm_irreversible()].filter(Boolean).join(' · ')}
-	submitLabel={m.confirm_yes()}
-	destructive
+	description={last?.action
+		? last.detail
+		: [last?.detail, m.confirm_irreversible()].filter(Boolean).join(' · ')}
+	submitLabel={last?.action ?? m.confirm_yes()}
+	doneMessage={last?.done ?? m.done()}
+	destructive={!last?.action}
 	onsubmit={() => last!.run()}
 />

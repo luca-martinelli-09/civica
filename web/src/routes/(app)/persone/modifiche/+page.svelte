@@ -1,10 +1,9 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -15,9 +14,7 @@
 	/** La cronologia delle modifiche in massa, da cui si annulla quella eseguita. */
 	let { data }: PageProps = $props();
 	type Change = Schemas['BulkChange'];
-	let error = $state<string | null>(null);
 	let notice = $state<string | null>(null);
-	let pending = $state<string | null>(null);
 
 	const columns: Column<Change>[] = [
 		{ label: m.bulk_history_when(), cell: whenCell },
@@ -50,19 +47,18 @@
 		return `${on} · ${text}`;
 	}
 
-	async function undo(c: Change) {
-		error = notice = null;
-		pending = c.id;
-		try {
-			const done = await api<Change>(`/bulk-changes/${c.id}/reversal`, { method: 'POST' });
-			notice = m.bulk_history_undone({ changed: done.changed, skipped: done.skipped });
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		} finally {
-			pending = null;
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const undo = (c: Change) =>
+		(confirmation = {
+			title: m.bulk_edit_undo(),
+			detail: what(c),
+			action: m.bulk_edit_undo(),
+			run: async () => {
+				notice = null;
+				const done = await api<Change>(`/bulk-changes/${c.id}/reversal`, { method: 'POST' });
+				notice = m.bulk_history_undone({ changed: done.changed, skipped: done.skipped });
+			}
+		});
 </script>
 
 <svelte:head>
@@ -75,7 +71,6 @@
 	description={m.bulk_history_description()}
 />
 
-{#if error}<ErrorAlert message={error} />{/if}
 {#if notice}
 	<Alert.Root><Alert.Title>{notice}</Alert.Title></Alert.Root>
 {/if}
@@ -92,7 +87,7 @@
 {/snippet}
 {#snippet menu(c: Change)}
 	{#if c.status === 'applied'}
-		<Button size="sm" variant="outline" disabled={pending !== null} onclick={() => undo(c)}>
+		<Button size="sm" variant="outline" onclick={() => undo(c)}>
 			{m.bulk_edit_undo()}
 		</Button>
 	{/if}
@@ -106,3 +101,5 @@
 	{menu}
 	empty={{ title: m.bulk_history_none(), description: m.bulk_history_description() }}
 />
+
+<ConfirmDialog bind:confirmation />

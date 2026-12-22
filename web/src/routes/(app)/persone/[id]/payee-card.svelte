@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -17,7 +18,6 @@
 	let account = $state<Schemas['PayeeAccount'] | null | undefined>(undefined);
 	let open = $state(false);
 	let form = $state({ iban: '', holder: '' });
-	let error = $state<string | null>(null);
 	const load = async () => {
 		account = await api<Schemas['PayeeAccount'] | null>(`/persons/${person}/payee-account`);
 	};
@@ -31,18 +31,17 @@
 			method: 'POST',
 			body: { iban: form.iban, holder_name: form.holder } satisfies Schemas['PayeeInput']
 		}).then(load);
-	async function verify() {
-		error = null;
-		try {
-			await api(`/payee-accounts/${account!.id}/verification`, { method: 'POST' });
-			await load();
-		} catch (e) {
-			error =
-				e instanceof ApiError
-					? [e.message, e.detail].filter(Boolean).join(' · ')
-					: m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const verify = () =>
+		(confirmation = {
+			title: m.payee_verify(),
+			detail: `${account!.holder_name} · IBAN …${account!.iban_last4}`,
+			action: m.payee_verify(),
+			run: async () => {
+				await api(`/payee-accounts/${account!.id}/verification`, { method: 'POST' });
+				await load();
+			}
+		});
 </script>
 
 <PageSection title={m.payee_title()}>
@@ -77,7 +76,6 @@
 	{:else}
 		<EmptyState compact title={m.payee_none()} />
 	{/if}
-	{#if error}<ErrorAlert message={error} />{/if}
 </PageSection>
 
 <FormDialog bind:open title={m.payee_change()} description={m.payee_change_hint()} onsubmit={save}>
@@ -92,3 +90,5 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

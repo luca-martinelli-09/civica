@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
 	import EuroIcon from '@lucide/svelte/icons/euro';
@@ -9,7 +10,7 @@
 	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
 	import DocumentLines from '#lib/components/accounting/document-lines.svelte';
 	import DocumentEmailDialog, {
@@ -25,13 +26,11 @@
 	import { batch } from '#lib/batch.js';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { date, dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
-	import { toast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -136,7 +135,6 @@
 		dialogOpen = true;
 	}
 
-	let error = $state<string | null>(null);
 	let crediting = $state<Row | null>(null);
 	let emailing = $state<EmailTarget | null>(null);
 	const kindName = (r: Row) =>
@@ -145,19 +143,14 @@
 			: r.kind === 'credit_note'
 				? m.invoice_credit_note()
 				: m.docs_history_estimate();
-	async function act(path: string, body?: Schemas['EstimateStatus']) {
-		error = null;
-		try {
-			await api(path, { method: 'POST', body });
-			toast(m.done());
-			await reload();
-		} catch (e) {
-			error =
-				e instanceof ApiError
-					? [e.message, e.detail].filter(Boolean).join(' ')
-					: m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const act = (r: Row, action: string, path: string, body?: Schemas['EstimateStatus']) =>
+		(confirmation = {
+			title: action,
+			detail: `${kindName(r)} ${r.number} · ${money(r.total_cents)}`,
+			action,
+			run: () => api(path, { method: 'POST', body })
+		});
 
 	function actionsOf(r: Row): RowAction[] {
 		const items: RowAction[] = [{ label: m.docs_open_pdf(), href: pdf(r) }];
@@ -179,24 +172,26 @@
 				{ label: m.invoice_issue(), onselect: () => (issuing = r) }
 			);
 		} else if (r.kind === 'estimate') {
-			const to = (status: Schemas['EstimateStatus']['status']) => () =>
-				act(`/estimates/${r.id}/status`, { status });
+			const to = (label: string, status: Schemas['EstimateStatus']['status']) => ({
+				label,
+				onselect: () => act(r, label, `/estimates/${r.id}/status`, { status })
+			});
 			if (r.status === 'open') {
 				items.push(
 					{
 						label: m.estimate_edit(),
 						onselect: () => ((editingDraft = null), (editing = r), (dialogOpen = true))
 					},
-					{ label: m.estimate_accept(), onselect: to('accepted') },
-					{ label: m.estimate_reject(), onselect: to('rejected') }
+					to(m.estimate_accept(), 'accepted'),
+					to(m.estimate_reject(), 'rejected')
 				);
 			} else if (r.status === 'rejected') {
-				items.push({ label: m.estimate_reopen(), onselect: to('open') });
+				items.push(to(m.estimate_reopen(), 'open'));
 			}
 			if (r.status === 'open' || r.status === 'accepted') {
 				items.push({
 					label: m.estimate_to_invoice(),
-					onselect: () => act(`/estimates/${r.id}/invoice`)
+					onselect: () => act(r, m.estimate_to_invoice(), `/estimates/${r.id}/invoice`)
 				});
 			}
 		} else {
@@ -237,8 +232,6 @@
 		{m.invoice_new()}
 	</Button>
 </PageHeader>
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 {#snippet menu(r: Row)}
 	<RowMenu
@@ -363,3 +356,5 @@
 
 <InvoiceCreditNoteDialog bind:invoice={crediting} />
 <DocumentEmailDialog bind:target={emailing} />
+
+<ConfirmDialog bind:confirmation />

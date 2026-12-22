@@ -1,10 +1,9 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { date } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -50,19 +49,18 @@
 			} satisfies Schemas['OrganizationMergeRequest']
 		});
 
-	let error = $state<string | null>(null);
-	async function different(pair: Schemas['DuplicatePair']) {
-		error = null;
-		try {
-			await api('/persons/not-duplicates', {
-				method: 'POST',
-				body: { person_id: pair.a.id, other_person_id: pair.b.id } satisfies Schemas['PersonPair']
-			});
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const different = ({ a, b }: Schemas['DuplicatePair']) =>
+		(confirmation = {
+			title: m.dup_different(),
+			detail: `${a.first_name} ${a.last_name} · ${b.first_name} ${b.last_name}`,
+			action: m.confirm_yes(),
+			run: () =>
+				api('/persons/not-duplicates', {
+					method: 'POST',
+					body: { person_id: a.id, other_person_id: b.id } satisfies Schemas['PersonPair']
+				})
+		});
 </script>
 
 <svelte:head>
@@ -70,8 +68,6 @@
 </svelte:head>
 
 <PageHeader title={m.dup_title()} description={m.dup_description()} />
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 <div class="flex flex-col gap-6">
 	<PageSection bare title={m.nav_people()} count={data.pairs.length}>
@@ -172,3 +168,5 @@
 		</Button>
 	{/if}
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

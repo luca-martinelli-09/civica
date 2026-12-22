@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
@@ -6,7 +7,6 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { goto } from '$app/navigation';
-	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import ArrowDownUpIcon from '@lucide/svelte/icons/arrow-down-up';
@@ -16,8 +16,7 @@
 	import LandmarkIcon from '@lucide/svelte/icons/landmark';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import UploadIcon from '@lucide/svelte/icons/upload';
-	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -76,7 +75,6 @@
 	// filtri e ordine li applica l'API, su tutte le pagine
 
 	let report = $state<Schemas['BankImport'] | null>(null);
-	let error = $state<string | null>(null);
 
 	let importing = $state(false);
 	let target = $state('');
@@ -104,21 +102,26 @@
 		if (target !== data.account?.id) await show(target);
 	}
 
-	async function match(t: Schemas['BankTransaction'], items: Schemas['Suggestion'][]) {
-		error = null;
-		try {
-			await api(`/bank/transactions/${t.id}/match`, {
-				method: 'POST',
-				body: {
-					installment_ids: items.map((s) => s.installment_id),
-					payer_person_id: items[0].payer_person_id
-				} satisfies Schemas['MatchInput']
-			});
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const combined = (t: Schemas['BankTransaction']) =>
+		m.bank_match_combined({
+			count: t.combined.length,
+			names: [...new Set(t.combined.map((s) => s.person_name))].join(', ')
+		});
+	const match = (t: Schemas['BankTransaction'], items: Schemas['Suggestion'][], title: string) =>
+		(confirmation = {
+			title,
+			detail: `${date(t.booked_on)} · ${money(t.amount_cents)}`,
+			action: m.confirm_yes(),
+			run: () =>
+				api(`/bank/transactions/${t.id}/match`, {
+					method: 'POST',
+					body: {
+						installment_ids: items.map((s) => s.installment_id),
+						payer_person_id: items[0].payer_person_id
+					} satisfies Schemas['MatchInput']
+				})
+		});
 </script>
 
 <svelte:head><title>{m.bank_title()} · {m.app_name()}</title></svelte:head>
@@ -142,7 +145,6 @@
 		</Alert.Title>
 	</Alert.Root>
 {/if}
-{#if error}<ErrorAlert message={error} />{/if}
 
 {#snippet dateCell(t: Schemas['BankTransaction'])}
 	<span class="whitespace-nowrap">{date(t.booked_on)}</span>
@@ -175,21 +177,18 @@
 		<RowMenu
 			name={t.description}
 			actions={[
-				...t.suggestions.map((s) => ({
-					label: m.bank_match_with({
+				...t.suggestions.map((s) => {
+					const label = m.bank_match_with({
 						name: s.person_name,
 						item: `${s.description} · ${date(s.due_date)}`
-					}),
-					onselect: () => match(t, [s])
-				})),
+					});
+					return { label, onselect: () => match(t, [s], label) };
+				}),
 				...(t.combined.length
 					? [
 							{
-								label: m.bank_match_combined({
-									count: t.combined.length,
-									names: [...new Set(t.combined.map((s) => s.person_name))].join(', ')
-								}),
-								onselect: () => match(t, t.combined)
+								label: combined(t),
+								onselect: () => match(t, t.combined, combined(t))
 							}
 						]
 					: []),
@@ -282,3 +281,5 @@
 	submitLabel={m.bank_unmatch()}
 	onsubmit={() => api(`/bank/transactions/${unmatching?.id}/match`, { method: 'DELETE' })}
 />
+
+<ConfirmDialog bind:confirmation />

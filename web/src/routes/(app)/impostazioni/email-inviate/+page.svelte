@@ -5,7 +5,6 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { filtering, clearFilters, type FilterField } from '#lib/filters.js';
 	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
@@ -13,9 +12,8 @@
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
 	import MailIcon from '@lucide/svelte/icons/mail';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import { dateTime } from '#lib/format.js';
-	import { toast } from '#lib/toast.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import StatusChip from './status-chip.svelte';
 	import { statuses } from './status.js';
@@ -50,20 +48,17 @@
 		}
 	]);
 
-	let error = $state<string | null>(null);
 	let confirmation = $state<Confirmation | null>(null);
 	const href = (r: Row) => resolve('/(app)/impostazioni/email-inviate/[id]', { id: r.id });
 
-	async function retry(r: Row) {
-		error = null;
-		try {
-			await api(`/sent-emails/${r.id}/retry`, { method: 'POST' });
-			toast(m.se_retry_done());
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	const retry = (r: Row) =>
+		(confirmation = {
+			title: m.se_retry(),
+			detail: m.confirm_sends_email({ email: r.recipient }),
+			action: m.se_retry(),
+			done: m.se_retry_done(),
+			run: () => api(`/sent-emails/${r.id}/retry`, { method: 'POST' })
+		});
 </script>
 
 <svelte:head><title>{m.nav_sent_emails()} · {m.app_name()}</title></svelte:head>
@@ -116,7 +111,6 @@
 />
 
 <FilterBar fields={filterFields} searchLabel={m.se_search()}></FilterBar>
-{#if error}<ErrorAlert message={error} />{/if}
 <DataTable
 	rows={data.emails.items}
 	key={(r) => r.id}

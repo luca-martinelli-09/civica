@@ -1,14 +1,13 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { countryName } from '#lib/countries.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -42,8 +41,6 @@
 	// svelte-ignore state_referenced_locally
 	let merged = $state<Person>(data.second);
 	let picks = $state<Record<string, 'kept' | 'merged'>>({});
-	let pending = $state(false);
-	let error = $state<string | null>(null);
 
 	const show = (p: Person, f: Field) => {
 		const v = p[f as keyof Person] as string | null | undefined;
@@ -65,25 +62,27 @@
 		picks = {};
 	}
 
-	async function submit() {
-		pending = true;
-		error = null;
-		try {
-			await api('/persons/merge', {
-				method: 'POST',
-				body: {
-					kept_id: kept.id,
-					merged_id: merged.id,
-					fields: Object.fromEntries(differing.map((f) => [f, pick(f)]))
-				} satisfies Schemas['MergeRequest']
-			});
-			await goto(resolve('/(app)/persone/[id]', { id: kept.id }));
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		} finally {
-			pending = false;
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const submit = () =>
+		(confirmation = {
+			title: m.merge_confirm(),
+			detail: m.merge_confirm_detail({
+				kept: `${kept.first_name} ${kept.last_name}`,
+				merged: `${merged.first_name} ${merged.last_name}`
+			}),
+			action: m.merge_confirm(),
+			run: async () => {
+				await api('/persons/merge', {
+					method: 'POST',
+					body: {
+						kept_id: kept.id,
+						merged_id: merged.id,
+						fields: Object.fromEntries(differing.map((f) => [f, pick(f)]))
+					} satisfies Schemas['MergeRequest']
+				});
+				await goto(resolve('/(app)/persone/[id]', { id: kept.id }));
+			}
+		});
 </script>
 
 <svelte:head>
@@ -95,8 +94,6 @@
 	title={m.merge_title()}
 	description={m.merge_description()}
 />
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 <Card.Root>
 	<Card.Content class="flex flex-col gap-1 overflow-x-auto">
@@ -139,9 +136,10 @@
 	</Card.Content>
 	<Card.Footer class="flex flex-col items-start gap-2">
 		<p class="text-sm text-muted-foreground">{m.merge_links()}</p>
-		<Button disabled={pending} onclick={submit}>
-			{#if pending}<Spinner data-icon="inline-start" />{/if}
+		<Button onclick={submit}>
 			{m.merge_confirm()}
 		</Button>
 	</Card.Footer>
 </Card.Root>
+
+<ConfirmDialog bind:confirmation />

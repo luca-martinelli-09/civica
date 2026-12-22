@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -73,14 +74,20 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
-	async function setStatus(status: string) {
-		await api(`/safeguarding-reports/${reading!.id}/status`, {
-			method: 'POST',
-			body: { status } satisfies Schemas['ReportStatus']
+	let confirmation = $state<Confirmation | null>(null);
+	const setStatus = (status: string, action: string) =>
+		(confirmation = {
+			title: action,
+			action,
+			run: async () => {
+				await api(`/safeguarding-reports/${reading!.id}/status`, {
+					method: 'POST',
+					body: { status } satisfies Schemas['ReportStatus']
+				});
+				readOpen = false;
+				await load();
+			}
 		});
-		readOpen = false;
-		await load();
-	}
 	const channel = $derived(channels.find((c) => c.legal_entity_id === form.entity));
 </script>
 
@@ -176,13 +183,17 @@
 		<p class="text-sm whitespace-pre-line">{reading?.body}</p>
 		<Dialog.Footer>
 			{#if reading?.status === 'received'}
-				<Button variant="outline" onclick={() => setStatus('in_progress')}>
+				<Button variant="outline" onclick={() => setStatus('in_progress', m.safeguarding_take())}>
 					{m.safeguarding_take()}
 				</Button>
 			{/if}
 			{#if reading?.status !== 'closed'}
-				<Button onclick={() => setStatus('closed')}>{m.safeguarding_close()}</Button>
+				<Button onclick={() => setStatus('closed', m.safeguarding_close())}
+					>{m.safeguarding_close()}</Button
+				>
 			{/if}
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<ConfirmDialog bind:confirmation />

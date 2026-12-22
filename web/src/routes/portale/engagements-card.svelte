@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { toCents } from '#lib/revenue.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { api, errorText, ApiError, type Schemas } from '#lib/api.js';
@@ -51,10 +52,17 @@
 				other_entities_cents: toCents(others)
 			} satisfies Schemas['DeclarationInput']
 		});
-	async function acknowledge(id: string) {
-		await api(`/portal/engagements/${id}/acknowledgement`, { method: 'POST' });
-		await load();
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const acknowledge = (e: { id: string; role_label: string }) =>
+		(confirmation = {
+			title: m.staff_letter_ack(),
+			detail: e.role_label,
+			action: m.confirm_yes(),
+			run: async () => {
+				await api(`/portal/engagements/${e.id}/acknowledgement`, { method: 'POST' });
+				await load();
+			}
+		});
 </script>
 
 {#if loadError}<ErrorAlert message={loadError} />{/if}
@@ -80,7 +88,7 @@
 						{#if e.letter_acknowledged_at}
 							<Badge variant="secondary">{m.staff_letter_read()}</Badge>
 						{:else}
-							<Button size="sm" onclick={() => acknowledge(e.id)}>{m.staff_letter_ack()}</Button>
+							<Button size="sm" onclick={() => acknowledge(e)}>{m.staff_letter_ack()}</Button>
 						{/if}
 					</Card.Content>
 				{/if}
@@ -126,3 +134,5 @@
 		<Input id="dc-others" type="number" min="0" step="0.01" bind:value={others} />
 	</Field.Field>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

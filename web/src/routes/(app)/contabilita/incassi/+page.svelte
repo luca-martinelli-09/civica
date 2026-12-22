@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
 	import CreditCardIcon from '@lucide/svelte/icons/credit-card';
@@ -12,7 +13,6 @@
 	import { downloadCsv } from '#lib/csv.js';
 	import { reload } from '#lib/reload.js';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
@@ -122,23 +122,27 @@
 
 	// in blocco: ricevute per chi non ce l'ha, zip delle ricevute, esportazione
 	let selected = $state<string[]>([]);
-	let error = $state<string | null>(null);
 	const picked = $derived(data.payments.filter((p) => selected.includes(p.id)));
 	const receipts = $derived(picked.flatMap((p) => (p.receipt_id ? [p.receipt_id] : [])));
-	async function issueReceipts() {
-		error = null;
-		try {
-			await batch(
-				'/payments/receipts',
-				{
-					payment_ids: picked.filter((p) => !p.receipt_id).map((p) => p.id)
-				} satisfies Schemas['PaymentBulkReceipts'],
-				(ids) => void (selected = ids)
-			);
-		} catch (e) {
-			error = e instanceof Error ? e.message : m.error_internal();
-		}
-		await reload();
+	let confirmation = $state<Confirmation | null>(null);
+	function issueReceipts() {
+		const without = picked.filter((p) => !p.receipt_id);
+		confirmation = {
+			title: m.payments_bulk_receipts(),
+			detail: m.payments_bulk_receipts_detail({
+				count: without.filter((p) => p.status === 'succeeded').length
+			}),
+			action: m.payments_bulk_receipts(),
+			run: () =>
+				batch(
+					'/payments/receipts',
+					{ payment_ids: without.map((p) => p.id) } satisfies Schemas['PaymentBulkReceipts'],
+					async (ids) => {
+						selected = ids;
+						await reload();
+					}
+				)
+		};
 	}
 	function exportPicked() {
 		downloadCsv('incassi.csv', [
@@ -224,8 +228,6 @@
 	{/if}
 {/snippet}
 
-{#if error}<ErrorAlert message={error} />{/if}
-
 <section class="flex flex-col gap-4" aria-label={m.nav_payments()}>
 	<FilterBar fields={filterFields} searchLabel={m.payments_search()} />
 	<DataTable
@@ -265,3 +267,5 @@
 	</SelectionBar>
 	<Pagination total={rows.length} {perPage} />
 </section>
+
+<ConfirmDialog bind:confirmation />

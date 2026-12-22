@@ -1,9 +1,8 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { reload } from '#lib/reload.js';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
@@ -37,21 +36,20 @@
 	let selected = $state<string[]>([]);
 	let ref = $state('');
 	let on = $state(today());
-	let error = $state<string | null>(null);
 	const date = (iso: string | null | undefined) => (iso ? day(iso) : '—');
 
-	async function promote(c: Schemas['ComingOfAge']) {
-		error = null;
-		try {
-			await api(`/memberships/${c.membership_id}/category`, {
-				method: 'PUT',
-				body: { category: c.proposed_category } satisfies Schemas['CategoryChange']
-			});
-			await reload();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
+	const promote = (c: Schemas['ComingOfAge']) =>
+		(confirmation = {
+			title: m.coming_change({ category: categoryName(types, c.proposed_category) }),
+			detail: `${c.first_name} ${c.last_name}`,
+			action: m.confirm_yes(),
+			run: () =>
+				api(`/memberships/${c.membership_id}/category`, {
+					method: 'PUT',
+					body: { category: c.proposed_category } satisfies Schemas['CategoryChange']
+				})
+		});
 
 	// la ratifica dei selezionati: delibera e data nella finestra
 	let ratifying = $state(false);
@@ -238,7 +236,6 @@
 	<PageSection bare title={m.coming_title()}>
 		{#snippet description()}{m.coming_description()}{/snippet}
 		<div class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
 			<DataTable
 				rows={comingOfAge}
 				key={(c) => c.membership_id}
@@ -250,3 +247,5 @@
 		</div>
 	</PageSection>
 {/if}
+
+<ConfirmDialog bind:confirmation />

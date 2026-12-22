@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { untrack } from 'svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -10,7 +11,6 @@
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { goto } from '$app/navigation';
-	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -237,31 +237,34 @@
 	}
 	let bulkTag = $state('');
 	let bulkCenter = $state('');
-	async function classify(body: Partial<Schemas['ClassifyInput']>) {
-		error = null;
+	const tagName = (id: string) => data.tags.find((t) => t.id === id)?.name ?? '';
+	let confirmation = $state<Confirmation | null>(null);
+	function classify(action: string, name: string, body: Partial<Schemas['ClassifyInput']>) {
 		const movements = [...new Set(selected.map((k) => k.split(':').slice(0, 2).join(':')))].map(
 			(k) => {
 				const [source, source_id] = k.split(':');
 				return { source, source_id };
 			}
 		);
-		try {
-			await api('/movements/classification', {
-				method: 'POST',
-				body: {
-					movements,
-					add_tag_ids: [],
-					remove_tag_ids: [],
-					cost_center_id: null,
-					clear_cost_center: false,
-					...body
-				} satisfies Schemas['ClassifyInput']
-			});
-			selected = [];
-			await reload();
-		} catch (e) {
-			failed(e);
-		}
+		confirmation = {
+			title: action,
+			detail: `${name} · ${m.ledger_selected({ count: movements.length })}`,
+			action,
+			run: async () => {
+				await api('/movements/classification', {
+					method: 'POST',
+					body: {
+						movements,
+						add_tag_ids: [],
+						remove_tag_ids: [],
+						cost_center_id: null,
+						clear_cost_center: false,
+						...body
+					} satisfies Schemas['ClassifyInput']
+				});
+				selected = [];
+			}
+		};
 	}
 
 	// le righe nella forma comune delle tabelle dei movimenti, con lo stato e la ricevuta dell'incasso
@@ -719,7 +722,7 @@
 				size="sm"
 				variant="outline"
 				disabled={!bulkTag}
-				onclick={() => classify({ add_tag_ids: [bulkTag] })}
+				onclick={() => classify(m.ledger_add_tag(), tagName(bulkTag), { add_tag_ids: [bulkTag] })}
 			>
 				{m.ledger_add_tag()}
 			</Button>
@@ -736,7 +739,11 @@
 				size="sm"
 				variant="outline"
 				onclick={() =>
-					classify(bulkCenter ? { cost_center_id: bulkCenter } : { clear_cost_center: true })}
+					classify(
+						m.ledger_set_center(),
+						openCenters.find((c) => c.id === bulkCenter)?.name ?? m.ledger_no_center(),
+						bulkCenter ? { cost_center_id: bulkCenter } : { clear_cost_center: true }
+					)}
 			>
 				{m.ledger_set_center()}
 			</Button>
@@ -774,7 +781,8 @@
 				<DropdownMenu.Content align="end">
 					<DropdownMenu.Item
 						disabled={!bulkTag}
-						onSelect={() => classify({ remove_tag_ids: [bulkTag] })}
+						onSelect={() =>
+							classify(m.ledger_remove_tag(), tagName(bulkTag), { remove_tag_ids: [bulkTag] })}
 						>{m.ledger_remove_tag()}</DropdownMenu.Item
 					>
 					<DropdownMenu.Item
@@ -852,3 +860,5 @@
 <TagDialog bind:open={tagOpen} />
 
 <CostCenterDialog bind:open={centerOpen} />
+
+<ConfirmDialog bind:confirmation />

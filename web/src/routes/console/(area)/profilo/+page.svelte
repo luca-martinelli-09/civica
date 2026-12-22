@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
+	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
@@ -8,14 +8,12 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import CodeInput from '#lib/components/auth/code-input.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { toast } from '#lib/toast.svelte.js';
 	import PasskeysSection from '#lib/components/auth/passkeys-section.svelte';
 	import RecoveryCodesList from '../../recovery-codes-list.svelte';
 	import type { PageProps } from './$types';
@@ -25,7 +23,6 @@
 	const p = $derived(data.profile);
 	type Session = Schemas['OperatorSessionRow'];
 
-	let error = $state<string | null>(null);
 	let confirmation = $state<Confirmation | null>(null);
 
 	let editing = $state(false);
@@ -53,16 +50,16 @@
 		codes = res.recovery_codes;
 	}
 
-	async function revoke(s: Session) {
-		error = null;
-		try {
-			await api(`/platform/profile/sessions/${s.id}`, { method: 'DELETE' });
-			toast(m.console_session_closed());
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	const revoke = (s: Session) =>
+		(confirmation = {
+			title: m.console_session_close(),
+			action: m.console_session_close(),
+			done: m.console_session_closed(),
+			run: async () => {
+				await api(`/platform/profile/sessions/${s.id}`, { method: 'DELETE' });
+				await invalidateAll();
+			}
+		});
 	const revokeOthers = () =>
 		(confirmation = {
 			title: m.console_sessions_close_others(),
@@ -77,7 +74,6 @@
 <svelte:head><title>{m.console_profile()} · {m.console_title()}</title></svelte:head>
 
 <PageHeader title={m.console_profile()} description={m.console_profile_description()} />
-{#if error}<ErrorAlert message={error} />{/if}
 
 <div class="grid gap-6 lg:grid-cols-2">
 	<PageSection title={m.console_profile_data()}>

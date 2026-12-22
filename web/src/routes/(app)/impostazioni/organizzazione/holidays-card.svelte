@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -39,22 +40,19 @@
 		load();
 	});
 
-	async function act(run: () => Promise<unknown>) {
-		error = null;
-		try {
-			await run();
-			await load();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let confirmation = $state<Confirmation | null>(null);
 	const national = () =>
-		act(() =>
-			api('/holidays/national', {
-				method: 'POST',
-				body: { year: Number(year) } satisfies Schemas['NationalInput']
-			})
-		);
+		(confirmation = {
+			title: m.holidays_national({ year }),
+			action: m.confirm_yes(),
+			run: async () => {
+				await api('/holidays/national', {
+					method: 'POST',
+					body: { year: Number(year) } satisfies Schemas['NationalInput']
+				});
+				await load();
+			}
+		});
 	async function save() {
 		await api(editing ? `/holidays/${editing}` : '/holidays', {
 			method: editing ? 'PUT' : 'POST',
@@ -154,3 +152,5 @@
 		</div>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

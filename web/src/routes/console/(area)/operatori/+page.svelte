@@ -2,14 +2,13 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -28,7 +27,6 @@
 		inactive: { label: m.console_status_inactive, tone: 'muted' }
 	};
 
-	let error = $state<string | null>(null);
 	let confirmation = $state<Confirmation | null>(null);
 	// il modulo serve per l'invito (editing null) e per la modifica
 	let open = $state(false);
@@ -46,16 +44,24 @@
 			toast(m.console_invite_sent({ email: form.email }));
 		}
 	}
-	async function act(o: Row, path: string, done: string, body?: unknown) {
-		error = null;
-		try {
-			await api(`/platform/operators/${o.id}${path}`, { method: 'POST', body });
-			toast(done);
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	const act = (
+		o: Row,
+		action: string,
+		path: string,
+		done: string,
+		body?: unknown,
+		detail = o.name
+	) =>
+		(confirmation = {
+			title: action,
+			detail,
+			action,
+			done,
+			run: async () => {
+				await api(`/platform/operators/${o.id}${path}`, { method: 'POST', body });
+				await invalidateAll();
+			}
+		});
 	const resetTwoFactor = (o: Row) =>
 		(confirmation = {
 			title: m.console_reset_2fa_title({ name: o.name }),
@@ -71,18 +77,28 @@
 			? [
 					{
 						label: m.console_reinvite(),
-						onselect: () => act(o, '/invitation', m.console_invite_sent({ email: o.email }))
+						onselect: () =>
+							act(
+								o,
+								m.console_reinvite(),
+								'/invitation',
+								m.console_invite_sent({ email: o.email }),
+								undefined,
+								m.confirm_sends_email({ email: o.email })
+							)
 					}
 				]
 			: []),
 		o.status === 'inactive'
 			? {
 					label: m.console_activate(),
-					onselect: () => act(o, '/status', m.console_activated(), { active: true })
+					onselect: () =>
+						act(o, m.console_activate(), '/status', m.console_activated(), { active: true })
 				}
 			: {
 					label: m.console_deactivate(),
-					onselect: () => act(o, '/status', m.console_deactivated(), { active: false })
+					onselect: () =>
+						act(o, m.console_deactivate(), '/status', m.console_deactivated(), { active: false })
 				},
 		...(o.two_factor ? [{ label: m.console_reset_2fa(), onselect: () => resetTwoFactor(o) }] : [])
 	];
@@ -134,7 +150,6 @@
 	</Button>
 </PageHeader>
 
-{#if error}<ErrorAlert message={error} />{/if}
 <DataTable
 	rows={data.operators}
 	key={(o) => o.id}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { reload } from '#lib/reload.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DayChoice from '#lib/components/booking/day-choice.svelte';
@@ -88,7 +89,14 @@
 			busy = false;
 		}
 	}
-	const claim = () => run(() => api(signed('claim'), { method: 'POST' }));
+	let confirmation = $state<Confirmation | null>(null);
+	const claim = () =>
+		(confirmation = {
+			title: m.manage_booking_claim(),
+			detail: `${b.space_name} · ${bookingWhen(b.starts_at, b.ends_at)}`,
+			action: m.manage_booking_claim(),
+			run: () => api(signed('claim'), { method: 'POST' })
+		});
 	const payNow = () =>
 		run(
 			pay ??
@@ -224,3 +232,5 @@
 </FormDialog>
 
 <PayDialog bind:this={payDialog} />
+
+<ConfirmDialog bind:confirmation />

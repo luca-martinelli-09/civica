@@ -4,14 +4,12 @@
 	import DescList from '#lib/components/app/desc-list.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import DocumentPreview from '#lib/components/templates/document-preview.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { reload } from '#lib/reload.js';
 	import { resolve } from '$app/paths';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import { dateTime } from '#lib/format.js';
-	import { toast } from '#lib/toast.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import StatusChip from '../status-chip.svelte';
 	import ResendDialog from '../resend-dialog.svelte';
@@ -28,7 +26,6 @@
 		e.resend !== 'none' && ['sent', 'failed', 'bounced'].includes(e.status)
 	);
 
-	let error = $state<string | null>(null);
 	let confirmation = $state<Confirmation | null>(null);
 	let resending = $state<Schemas['SentEmail'] | null>(null);
 
@@ -46,16 +43,14 @@
 	};
 	const source = $derived(e.source_type ? sources[e.source_type] : undefined);
 
-	async function retry() {
-		error = null;
-		try {
-			await api(`/sent-emails/${e.id}/retry`, { method: 'POST' });
-			toast(m.se_retry_done());
-			await reload();
-		} catch (err) {
-			error = err instanceof ApiError ? err.message : m.error_internal();
-		}
-	}
+	const retry = () =>
+		(confirmation = {
+			title: m.se_retry(),
+			detail: m.confirm_sends_email({ email: e.recipient }),
+			action: m.se_retry(),
+			done: m.se_retry_done(),
+			run: () => api(`/sent-emails/${e.id}/retry`, { method: 'POST' })
+		});
 
 	type Row = Schemas['SentEmailRow'];
 	const resendColumns: Column<Row>[] = [
@@ -102,8 +97,6 @@
 		>
 	{/if}
 </PageHeader>
-
-{#if error}<ErrorAlert message={error} />{/if}
 
 <div class="grid gap-4 md:grid-cols-2">
 	<PageSection title={m.se_details()}>

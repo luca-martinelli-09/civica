@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -50,24 +51,34 @@
 	};
 	const isOwn = (key: Term) => resolved.find((x) => x.term === key)?.own ?? false;
 
+	const put = async (key: Term, singular: string, plural: string) => {
+		await api('/terms', {
+			method: 'PUT',
+			body: {
+				section_id: scope || null,
+				term: key,
+				singular,
+				plural
+			} satisfies Schemas['TermInput']
+		});
+		saved = key;
+		await invalidateAll();
+	};
 	async function save(key: Term, singular: string, plural: string) {
 		error = null;
 		try {
-			await api('/terms', {
-				method: 'PUT',
-				body: {
-					section_id: scope || null,
-					term: key,
-					singular,
-					plural
-				} satisfies Schemas['TermInput']
-			});
-			saved = key;
-			await invalidateAll();
+			await put(key, singular, plural);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+	let confirmation = $state<Confirmation | null>(null);
+	const restore = (key: Term) =>
+		(confirmation = {
+			title: m.terms_restore({ term: defaultTerms[key]()[0] }),
+			action: m.confirm_yes(),
+			run: () => put(key, '', '')
+		});
 
 	/** Cosa si vede se il campo resta vuoto: il termine dell'ente o quello predefinito. */
 	const inherited = (key: Term, plural: boolean) =>
@@ -123,7 +134,7 @@
 						variant="ghost"
 						size="icon"
 						aria-label={m.terms_restore({ term: defaultTerms[key]()[0] })}
-						onclick={() => save(key, '', '')}
+						onclick={() => restore(key)}
 					>
 						<RotateCcwIcon />
 					</Button>
@@ -135,3 +146,5 @@
 		<p class="text-xs text-muted-foreground">{m.terms_hint()}</p>
 	</div>
 </PageSection>
+
+<ConfirmDialog bind:confirmation />
