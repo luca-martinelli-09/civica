@@ -210,6 +210,8 @@ pub async fn send_notices_for(only: Option<Uuid>) -> Result<usize, AppError> {
             let mut sent_of = already_sent(&open).await?;
             let recipients = recipients(open.iter().map(|o| o.person_id).collect()).await?;
             let mut escalated = vec![];
+            // gli avvisi del giro, poi un'email per destinatario
+            let mut due = vec![];
             for o in &open {
                 let policy = policy_of(o);
                 if policy.is_null() {
@@ -239,29 +241,11 @@ pub async fn send_notices_for(only: Option<Uuid>) -> Result<usize, AppError> {
                 if kind == "reminder" && o.is_late_fee {
                     continue;
                 }
-                let template = if kind == "notice" {
-                    "installment-overdue"
-                } else {
-                    "installment-due"
-                };
-                for (to, email, name) in recipients.get(&o.person_id).into_iter().flatten() {
-                    enqueue_email(
-                        NewEmail {
-                            source: None,
-                            person_id: Some(*to),
-                            recipient: email,
-                            template,
-                            locale: &locale,
-                            payload: json!({"name": name, "person": o.person_name, "description": o.description,
-                                            "amount": crate::support::money::euros_it(o.left_cents),
-                                            "date": o.due_date.format("%d/%m/%Y").to_string(), "tenant": tenant_name}),
-                        },
-                    )
-                    .await?;
-                }
+                due.push(o);
                 log(o.id, kind, d).await?;
                 sent_count += 1;
             }
+            send_grouped(&due, &recipients, &tenant_name, &locale).await?;
             send_escalations(&escalated, &tenant_name, &locale).await?;
             Ok::<_, AppError>(())
         })
@@ -402,44 +386,185 @@ pub(crate) async fn open_installment(id: Uuid) -> laravel::Result<Option<Open>> 
         .await
 }
 
-/// Manda subito l'avviso della rata, fuori dalla politica: promemoria se non è ancora scaduta,
-/// sollecito se lo è. Lo segna fra gli avvisi partiti, così il giro notturno non lo ripete lo
-/// stesso giorno.
-pub(crate) async fn remind_now(o: &Open, tenant_name: &str, locale: &str) -> Result<(), AppError> {
-    let to = recipients(vec![o.person_id]).await?;
-    let Some(list) = to.get(&o.person_id).filter(|l| !l.is_empty()) else {
-        return Err(AppError::ContactEmailInvalid);
-    };
+/// Le rate da avvisare insieme e a chi scriverne.
+pub(crate) struct Plan {
+    pub(crate) opens: Vec<Open>,
+    pub(crate) recipients: std::collections::HashMap<Uuid, Recipients>,
+}
+
+impl Plan {
+    /// Le email che partiranno: una per destinatario.
+    pub(crate) fn emails(&self) -> usize {
+        groups(&self.opens.iter().collect::<Vec<_>>(), &self.recipients).len()
+    }
+}
+
+/// Un destinatario con le rate di cui gli si scrive, delle persone che segue, in ordine di nome.
+type Group<'a> = ((Uuid, String), (String, Vec<&'a Open>));
+
+/// Le rate raggruppate per destinatario: chi segue più persone (due figli) riceve una sola email;
+/// una persona con due tutori che pagano dà un'email a ciascuno.
+fn groups<'a>(
+    opens: &[&'a Open],
+    recipients: &std::collections::HashMap<Uuid, Recipients>,
+) -> Vec<Group<'a>> {
+    let mut out: std::collections::BTreeMap<(Uuid, String), (String, Vec<&'a Open>)> =
+        Default::default();
+    for o in opens {
+        for (to, email, name) in recipients.get(&o.person_id).into_iter().flatten() {
+            out.entry((*to, email.clone()))
+                .or_insert_with(|| (name.clone(), vec![]))
+                .1
+                .push(o);
+        }
+    }
+    for (_, list) in out.values_mut() {
+        list.sort_by(|a, b| (&a.person_name, a.due_date).cmp(&(&b.person_name, b.due_date)));
+    }
+    out.into_iter().collect()
+}
+
+/// L'elenco del riepilogo: per ogni persona il suo totale e le sue rate, scadute o in scadenza.
+fn summary_list(list: &[&Open], today: NaiveDate, locale: &str) -> String {
+    let money = crate::support::money::euros_it;
+    let mut out: Vec<String> = vec![];
+    for chunk in list.chunk_by(|a, b| a.person_id == b.person_id) {
+        let total: i64 = chunk.iter().map(|o| o.left_cents).sum();
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push(crate::i18n::t(
+            locale,
+            "installments-summary-person",
+            &[("person", &chunk[0].person_name), ("total", &money(total))],
+        ));
+        for o in chunk {
+            let id = if o.due_date < today {
+                "installments-summary-overdue"
+            } else {
+                "installments-summary-due"
+            };
+            let date = o.due_date.format("%d/%m/%Y").to_string();
+            out.push(crate::i18n::t(
+                locale,
+                id,
+                &[
+                    ("description", &o.description),
+                    ("amount", &money(o.left_cents)),
+                    ("date", &date),
+                ],
+            ));
+        }
+    }
+    out.join("\n")
+}
+
+/// Le email degli avvisi di queste rate, una per destinatario. Con una rata sola resta l'avviso
+/// della rata (promemoria se non è scaduta, sollecito se lo è); con più rate, anche di più
+/// persone seguite dallo stesso destinatario, il riepilogo con le rate di ognuna e il totale.
+pub(crate) async fn send_grouped(
+    opens: &[&Open],
+    recipients: &std::collections::HashMap<Uuid, Recipients>,
+    tenant_name: &str,
+    locale: &str,
+) -> Result<(), AppError> {
     let today = crate::tenancy::today().await?;
-    let late = (today - o.due_date).num_days();
-    let (kind, template) = if late > 0 {
-        ("notice", "installment-overdue")
-    } else {
-        ("reminder", "installment-due")
-    };
-    for (to, email, name) in list {
+    for ((to, email), (name, list)) in groups(opens, recipients) {
+        let money = crate::support::money::euros_it;
+        let (template, payload) = match list.as_slice() {
+            [o] => (
+                if o.due_date < today {
+                    "installment-overdue"
+                } else {
+                    "installment-due"
+                },
+                json!({"name": name, "person": o.person_name, "description": o.description,
+                       "amount": money(o.left_cents),
+                       "date": o.due_date.format("%d/%m/%Y").to_string(), "tenant": tenant_name}),
+            ),
+            _ => (
+                "installments-summary",
+                json!({"name": name, "count": list.len(),
+                       "total": money(list.iter().map(|o| o.left_cents).sum()),
+                       "list": summary_list(&list, today, locale), "tenant": tenant_name}),
+            ),
+        };
         enqueue_email(NewEmail {
             source: None,
-            person_id: Some(*to),
-            recipient: email,
+            person_id: Some(to),
+            recipient: &email,
             template,
             locale,
-            payload: json!({"name": name, "person": o.person_name, "description": o.description,
-                            "amount": crate::support::money::euros_it(o.left_cents),
-                            "date": o.due_date.format("%d/%m/%Y").to_string(), "tenant": tenant_name}),
+            payload,
         })
         .await?;
     }
-    // SQL: `on conflict do nothing`, l'avviso di oggi può essere già partito
-    crate::sql::query(
-        "insert into dunning_log (installment_id, kind, days) values ($1, $2, $3)
-         on conflict (tenant_id, installment_id, kind, days) do nothing",
+    Ok(())
+}
+
+/// Le rate da avvisare subito, fuori dalla politica, con i motivi di chi si salta: annullata o
+/// sconosciuta (`not_found`), già pagata (`payment.invalid`), nessuno con un'email
+/// (`contact.email_invalid`). Non scrive nulla: serve all'invio e alla sua anteprima.
+pub(crate) async fn plan_now(
+    ids: &[Uuid],
+) -> Result<(Plan, Vec<crate::actions::batch::SkippedItem>), AppError> {
+    let ids = crate::actions::batch::ids(ids)?;
+    let mut opens = vec![];
+    let mut skipped = vec![];
+    let skip = |id, e: AppError| crate::actions::batch::SkippedItem {
+        id,
+        reason: e.client_code().unwrap_or_default(),
+    };
+    for id in ids {
+        match open_installment(id).await? {
+            None => skipped.push(skip(id, AppError::NotFound)),
+            Some(o) if o.left_cents <= 0 => {
+                skipped.push(skip(id, AppError::PaymentInvalid("rata già pagata".into())))
+            }
+            Some(o) => opens.push(o),
+        }
+    }
+    let recipients = recipients(opens.iter().map(|o| o.person_id).collect()).await?;
+    let (opens, nobody): (Vec<Open>, Vec<Open>) = opens
+        .into_iter()
+        .partition(|o| recipients.get(&o.person_id).is_some_and(|l| !l.is_empty()));
+    skipped.extend(
+        nobody
+            .into_iter()
+            .map(|o| skip(o.id, AppError::ContactEmailInvalid)),
+    );
+    Ok((Plan { opens, recipients }, skipped))
+}
+
+/// Manda subito gli avvisi delle rate pianificate e li segna fra gli avvisi partiti, così il giro
+/// notturno non li ripete lo stesso giorno.
+pub(crate) async fn remind_now(
+    plan: &Plan,
+    tenant_name: &str,
+    locale: &str,
+) -> Result<(), AppError> {
+    let today = crate::tenancy::today().await?;
+    send_grouped(
+        &plan.opens.iter().collect::<Vec<_>>(),
+        &plan.recipients,
+        tenant_name,
+        locale,
     )
-    .bind(o.id)
-    .bind(kind)
-    .bind(late.abs() as i32)
-    .exec()
     .await?;
+    for o in &plan.opens {
+        let late = (today - o.due_date).num_days();
+        let kind = if late > 0 { "notice" } else { "reminder" };
+        // SQL: `on conflict do nothing`, l'avviso di oggi può essere già partito
+        crate::sql::query(
+            "insert into dunning_log (installment_id, kind, days) values ($1, $2, $3)
+             on conflict (tenant_id, installment_id, kind, days) do nothing",
+        )
+        .bind(o.id)
+        .bind(kind)
+        .bind(late.abs() as i32)
+        .exec()
+        .await?;
+    }
     Ok(())
 }
 

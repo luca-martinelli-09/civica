@@ -137,6 +137,21 @@ installment-overdue-body =
 
     { $tenant }
 
+installments-summary-subject = Installments to pay: € { $total } · { $tenant }
+installments-summary-body =
+    Hello { $name },
+
+    these installments are not paid yet:
+
+    { $list }
+
+    Total: € { $total }
+    You can pay at the office; if you have already paid, please ignore this message.
+
+    { $tenant }
+installments-summary-person = { $person } · € { $total }
+installments-summary-due = - { $description }: € { $amount }, due on { $date }
+installments-summary-overdue = - { $description }: € { $amount }, overdue since { $date }
 dunning-escalation-subject = { $count } overdue instalments to follow up · { $tenant }
 dunning-escalation-body =
     Hello,
@@ -355,6 +370,8 @@ notice-installment-due-name = Installment due
 notice-installment-due-description = Reminder before an installment is due.
 notice-installment-overdue-name = Installment overdue
 notice-installment-overdue-description = Reminder for an installment that is overdue and unpaid.
+notice-installments-summary-name = Installments summary
+notice-installments-summary-description = Reminder or notice for several installments at once: one email per recipient, with each person's installments and the total.
 notice-dunning-escalation-name = Overdue installments to follow up
 notice-dunning-escalation-description = To the office: the list of installments long overdue and still unpaid.
 notice-safeguarding-report-name = New confidential report

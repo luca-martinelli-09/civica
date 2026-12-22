@@ -10,7 +10,7 @@
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import EuroIcon from '@lucide/svelte/icons/euro';
 	import SirenIcon from '@lucide/svelte/icons/siren';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
@@ -82,14 +82,25 @@
 			selected = [];
 			await reload();
 		});
+	// prima dell'avviso, quante email partono e chi si salta: l'anteprima non manda nulla
+	let reminding = $state(false);
+	let preview = $state<Schemas['ReminderBatchPreview'] | null>(null);
 	async function remindSelected() {
 		error = null;
 		try {
-			await run({ action: 'remind', method: '', issue_receipt: false });
+			preview = await api<Schemas['ReminderBatchPreview']>('/installments/batch/reminder-preview', {
+				method: 'POST',
+				body: { installment_ids: selected }
+			});
+			reminding = true;
 		} catch (e) {
 			error = e instanceof Error ? e.message : m.error_internal();
 		}
 	}
+	// il totale delle rate scelte in questa pagina, per la conferma dell'incasso
+	const selectedTotal = $derived(
+		data.due.items.filter((d) => selected.includes(d.id)).reduce((t, d) => t + d.left_cents, 0)
+	);
 	let paying = $state(false);
 	let method = $state('cash');
 	let paidOn = $state(today());
@@ -177,9 +188,29 @@
 </SelectionBar>
 
 <FormDialog
+	bind:open={reminding}
+	title={m.due_bulk_remind()}
+	description={preview
+		? [
+				m.due_remind_confirm({
+					emails: preview.emails,
+					installments: preview.installments,
+					people: preview.people
+				}),
+				preview.skipped.length ? m.due_remind_skipped({ count: preview.skipped.length }) : ''
+			]
+				.filter(Boolean)
+				.join(' ')
+		: ''}
+	submitLabel={m.due_remind_send()}
+	disabled={!preview?.emails}
+	onsubmit={() => run({ action: 'remind', method: '', issue_receipt: false })}
+/>
+
+<FormDialog
 	bind:open={paying}
 	title={m.due_bulk_pay()}
-	description={m.due_bulk_pay_hint({ count: selected.length })}
+	description={`${m.due_bulk_pay_hint({ count: selected.length })} ${m.due_bulk_pay_total({ amount: money(selectedTotal) })}`}
 	onsubmit={() =>
 		run({ action: 'pay', method, received_on: paidOn || null, issue_receipt: withReceipt })}
 >

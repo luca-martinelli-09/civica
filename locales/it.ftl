@@ -137,6 +137,21 @@ installment-overdue-body =
 
     { $tenant }
 
+installments-summary-subject = Rate da pagare: { $total } € · { $tenant }
+installments-summary-body =
+    Ciao { $name },
+
+    queste rate non risultano ancora pagate:
+
+    { $list }
+
+    Totale: { $total } €
+    Puoi pagarle in segreteria; se hai già pagato, ignora questo messaggio.
+
+    { $tenant }
+installments-summary-person = { $person } · { $total } €
+installments-summary-due = - { $description }: { $amount } €, scade il { $date }
+installments-summary-overdue = - { $description }: { $amount } €, scaduta il { $date }
 dunning-escalation-subject = { $count } rate scadute da seguire · { $tenant }
 dunning-escalation-body =
     Ciao,
@@ -355,6 +370,8 @@ notice-installment-due-name = Rata in scadenza
 notice-installment-due-description = Promemoria prima della scadenza di una rata.
 notice-installment-overdue-name = Rata scaduta
 notice-installment-overdue-description = Sollecito per una rata scaduta e non pagata.
+notice-installments-summary-name = Riepilogo delle rate
+notice-installments-summary-description = Promemoria o sollecito di più rate insieme: un'email per destinatario, con le rate di ogni persona e il totale.
 notice-dunning-escalation-name = Rate scadute da seguire
 notice-dunning-escalation-description = Alla segreteria: l'elenco delle rate scadute da tempo e ancora non pagate.
 notice-safeguarding-report-name = Nuova segnalazione riservata

@@ -4328,11 +4328,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Avvisa o segna pagate più rate. `remind` salta chi non ha un'email (`contact.email_invalid`);
+         * Avvisa o segna pagate più rate. `remind` manda un'email per destinatario con tutte le sue
+         *     rate (anche di più persone che segue) e salta chi non ha un'email (`contact.email_invalid`);
          *     `pay` registra a nome della persona della rata un incasso del residuo, e salta le rate già
          *     pagate (`payment.invalid`). Permesso `payment.record`.
          */
         post: operations["installment_batches.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installments/batch/reminder-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * L'anteprima dell'avviso in blocco: quante rate, persone ed email, e chi si salta. Non manda né
+         *     registra nulla. Permesso `payment.record`.
+         */
+        post: operations["installment_batches.preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21798,6 +21819,20 @@ export interface components {
             min_age?: number | null;
             name: string;
         };
+        ReminderBatch: {
+            installment_ids: string[];
+        };
+        /** @description Cosa farebbe l'avviso in blocco, senza mandare nulla. */
+        ReminderBatchPreview: {
+            /** @description Le email che partirebbero: una per destinatario. */
+            emails: number;
+            /** @description Le rate che si avviserebbero. */
+            installments: number;
+            /** @description Le persone di quelle rate. */
+            people: number;
+            /** @description Le rate che si saltano, col motivo (`contact.email_invalid`, `payment.invalid`…). */
+            skipped: components["schemas"]["SkippedItem"][];
+        };
         ReminderPreviewInput: {
             /**
              * Format: int64
@@ -33959,6 +33994,38 @@ export interface operations {
                 };
             };
             /** @description `enrollment.bulk_invalid`, `bulk.target_empty`, `bulk.too_many` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "installment_batches.preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderBatchPreview"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
             400: {
                 headers: {
                     [name: string]: unknown;
