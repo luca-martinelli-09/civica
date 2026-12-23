@@ -109,8 +109,15 @@ pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
     Ok(crate::sql::query_built(&format!(
         "{PAYMENTS}
          where p.payer_party_id = $1
-            -- pagati dai tutori: un incasso liberato da un ritiro non ha più ripartizioni sulla persona
-            or p.payer_person_id in (select guardian_id from guardianship where ward_id = $1)
+            -- pagati dai tutori e liberati da un ritiro: senza più ripartizioni, si riconoscono
+            -- dall'audit di quelle tolte dalle rate della persona (non dagli incassi dei fratelli)
+            or (p.payer_person_id in (select guardian_id from guardianship where ward_id = $1)
+                and not exists (select 1 from payment_allocation pa where pa.payment_id = p.id)
+                and exists (select 1 from audit_log l
+                            join installment i on i.id = (l.before ->> 'installment_id')::uuid
+                            join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
+                            where l.entity = 'payment_allocation' and l.action = 'delete'
+                              and (l.before ->> 'payment_id')::uuid = p.id and c.party_id = $1))
             or exists (select 1 from payment_allocation pa
                        join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
                        join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
