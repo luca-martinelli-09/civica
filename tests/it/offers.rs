@@ -1597,6 +1597,122 @@ async fn avviso_in_blocco_una_email_per_destinatario(app: laravel::Application) 
     assert!(list.contains("- Corso: 270,00 €"), "{list}");
 }
 
+/// Un genitore paga per due figli: nella scheda di ciascun figlio solo l'incasso che lo riguarda,
+/// anche quando il ritiro l'ha liberato da tutte le rate; nella scheda del genitore tutti e due.
+#[laravel::test]
+async fn incassi_del_tutore_solo_sul_figlio_giusto(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    ok(call(&ctx, &c, "PUT", "/api/installment-plans", Some(json!({"code": "tre", "name": "Tre rate",
+        "lines": [{"share_bp": 10000, "due_rule": {"kind": "monthly", "day_of_month": 5, "count": 3}}]}))).await);
+    let (unit, kind) = structure(&ctx, &c).await;
+    let offer = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "flauto", "name": "Flauto",
+        "offer_type_id": kind, "section_id": unit, "status": "published"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(&ctx, &c, "PUT", &format!("/api/offers/{offer}/prices"), Some(json!([{"code": "retta", "label": "Retta",
+        "amount_cents": 9000, "revenue_nature": "specific_consideration", "installment_plan": "tre"}]))).await);
+    let mom = person(&ctx, &c, "Mamma", "1980-01-01").await;
+    let mut kids = vec![];
+    for name in ["Anna", "Samuele"] {
+        let kid = person(&ctx, &c, name, "2014-01-01").await;
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/guardianships",
+            Some(json!({"guardian_id": mom, "ward_id": kid,
+            "kind": "parent", "can_view": true, "can_enroll": true, "can_pay": true,
+            "receives_communications": true, "can_sign": true})),
+        )
+        .await);
+        let enrollment = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/offers/{offer}/enrollments"),
+            Some(json!({"person_id": kid})),
+        )
+        .await)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let rates = ok(call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/persons/{kid}/charges"),
+            None,
+        )
+        .await)[0]["installments"]
+            .clone();
+        kids.push((kid, enrollment, rates));
+    }
+    // per Anna la prima rata, per Samuele la terza
+    let mut paid = vec![];
+    for ((_, _, rates), rate) in kids.iter().zip([0, 2]) {
+        paid.push(
+            ok(call(
+                &ctx,
+                &c,
+                "POST",
+                "/api/payments",
+                Some(json!({"payer_person_id": mom, "method": "bank_transfer",
+                "amount_cents": 3000, "received_on": "2026-11-02",
+                "installment_ids": [rates[rate]["id"]]})),
+            )
+            .await)["id"]
+                .clone(),
+        );
+    }
+    let ids = |person: &str| {
+        let path = format!("/api/persons/{person}/payments");
+        let (ctx, c) = (&ctx, &c);
+        async move {
+            let mut ids: Vec<Value> = ok(call(ctx, c, "GET", &path, None).await)
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p["id"].clone())
+                .collect();
+            ids.sort_by_key(|id| id.to_string());
+            ids
+        }
+    };
+    let mut both = paid.clone();
+    both.sort_by_key(|id| id.to_string());
+    assert_eq!(ids(&kids[0].0).await, [paid[0].clone()]);
+    assert_eq!(ids(&kids[1].0).await, [paid[1].clone()]);
+    assert_eq!(ids(&mom).await, both);
+
+    // Samuele si ritira dalla seconda rata: la terza si annulla e il suo incasso resta senza rate,
+    // ma si vede ancora nella sua scheda e non in quella di Anna
+    let (samuele, enrollment, rates) = &kids[1];
+    let withdrawn = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/enrollments/{enrollment}/withdrawal"),
+        Some(json!({"reason": "Trasferimento", "effective_on": rates[1]["due_date"]})),
+    )
+    .await);
+    assert_eq!(withdrawn["released_cents"], 3000);
+    assert_eq!(ids(samuele).await, [paid[1].clone()]);
+    assert_eq!(ids(&kids[0].0).await, [paid[0].clone()]);
+    assert_eq!(ids(&mom).await, both);
+}
+
 #[laravel::test]
 async fn ritiro_rimborso_e_credito(app: laravel::Application) {
     let ctx = setup(&app).await;
@@ -2706,6 +2822,181 @@ async fn detrazione_sport_e_verifica_pubblica(app: laravel::Application) {
     assert_eq!(
         ok(call(&ctx, &c, "GET", &summary_path, None).await),
         json!([])
+    );
+}
+
+/// Un corso col prezzo nelle scelte (voce del corso a 0 € detraibile, supplemento della formula a
+/// 270 €, quota associativa non detraibile): la ricevuta del tutore ha la detrazione della formula,
+/// anche nel riepilogo per il 730 e dopo una riemissione.
+#[laravel::test]
+async fn detrazione_dei_corsi_col_prezzo_nelle_scelte(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "asd", "name": "ASD",
+        "legal_form": "asd", "tax_code": "01234567897", "fiscal_year_start_month": 1,
+        "registrations": [{"registry": "sport_registry", "number": "RAS-1"}]})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let unit = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/units",
+        Some(json!({"code": "asd-u", "name": "ASD",
+        "legal_entity_id": entity, "active": true})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let kind = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offer-types",
+        Some(json!({"code": "corso-sport",
+        "name": "Corso", "delivery": "group", "deduction_rule_code": "sport_i_quinquies"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let offer = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "tromba", "name": "Tromba",
+        "offer_type_id": kind, "section_id": unit, "status": "published"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{offer}/prices"),
+        Some(json!([
+        {"code": "corso", "label": "Corso", "amount_cents": 0,
+         "revenue_nature": "specific_consideration", "deductible": true},
+        {"code": "tessera", "label": "Quota associativa", "amount_cents": 500,
+         "revenue_nature": "membership_fee"}])),
+    )
+    .await);
+    ok(call(&ctx, &c, "PUT", &format!("/api/offers/{offer}/options"), Some(json!({"options": [
+        {"code": "formula", "label": "Formula", "min_choices": 1, "max_choices": 1, "choices": [
+            {"code": "ind30", "label": "Individuale 30 minuti e collettiva", "price_cents": 27000}]}]}))).await);
+    let detail = ok(call(&ctx, &c, "GET", &format!("/api/offers/{offer}"), None).await);
+    let choice = detail["options"][0]["choices"][0]["id"].clone();
+    let kid = person(&ctx, &c, "Teo", "2015-03-01").await;
+    let mom = person(&ctx, &c, "Mamma", "1985-03-01").await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/guardianships",
+        Some(json!({"guardian_id": mom, "ward_id": kid,
+        "kind": "parent", "can_view": true, "can_enroll": true, "can_pay": true,
+        "receives_communications": true, "can_sign": true})),
+    )
+    .await);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/offers/{offer}/enrollments"),
+        Some(json!({"person_id": kid, "choices": [choice]})),
+    )
+    .await);
+    let rates: Vec<Value> = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{kid}/charges"),
+        None,
+    )
+    .await)
+    .as_array()
+    .unwrap()
+    .iter()
+    .flat_map(|x| x["installments"].as_array().unwrap().clone())
+    .map(|r| r["id"].clone())
+    .collect();
+    assert_eq!(rates.len(), 2, "formula e quota");
+    let paid = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/payments",
+        Some(json!({"payer_person_id": mom,
+        "method": "bank_transfer", "amount_cents": 27500, "received_on": "2026-11-02",
+        "installment_ids": rates})),
+    )
+    .await);
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let deductions = |id: &str| {
+        let id: uuid::Uuid = id.parse().unwrap();
+        async move {
+            tenancy::run(tenant, async || {
+                Ok::<_, laravel::Error>(
+                    FiscalDocument::find_or_fail(id).await?.data.expect("dati")["deductions"]
+                        .clone(),
+                )
+            })
+            .await
+            .unwrap()
+        }
+    };
+    let receipt = paid["receipt"]["id"].as_str().unwrap().to_owned();
+    let found = deductions(&receipt).await;
+    assert_eq!(
+        (found.as_array().map(Vec::len), found[0]["amount"].clone()),
+        (Some(1), json!(27000)),
+        "{found}"
+    );
+    let summary_path = format!("/api/persons/{mom}/tax-summary?year=2026");
+    let summary = ok(call(&ctx, &c, "GET", &summary_path, None).await);
+    assert_eq!(
+        (
+            summary.as_array().unwrap().len(),
+            summary[0]["paid_cents"].clone()
+        ),
+        (1, json!(27000)),
+        "{summary}"
+    );
+
+    let new = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/fiscal-documents/{receipt}/reissues"),
+        Some(json!({"reason": "Ricalcolo"})),
+    )
+    .await);
+    assert_eq!(
+        deductions(new["id"].as_str().unwrap()).await[0]["amount"],
+        27000
+    );
+    let summary = ok(call(&ctx, &c, "GET", &summary_path, None).await);
+    assert_eq!(
+        (
+            summary.as_array().unwrap().len(),
+            summary[0]["receipts"].clone()
+        ),
+        (1, json!([new["number"].clone()]))
     );
 }
 

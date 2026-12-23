@@ -63,16 +63,22 @@ type DeductionRow = (
 /// di offerta valida in quel giorno, beneficiario nell'età prevista, entità con la registrazione
 /// richiesta in corso. Un addebito senza voce di listino (a mano) non conta.
 async fn deductions(payment: Uuid, day: NaiveDate) -> Result<Vec<Value>, AppError> {
-    // SQL: nove join con la regola fiscale in vigore e le registrazioni richieste (`any` su un array)
+    // SQL: join con la regola fiscale in vigore e le registrazioni richieste (`any` su un array)
     let rows: Vec<DeductionRow> = crate::sql::query(
         "select r.code, r.wording, r.min_age, r.max_age, p.first_name || ' ' || p.last_name, p.birth_date,
                 sum(pa.amount_cents)::bigint
          from payment_allocation pa
          join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
          join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         join offer_price op on op.tenant_id = c.tenant_id and op.id = c.offer_price_id and op.deductible
          join enrollment e on e.tenant_id = c.tenant_id and e.id = c.enrollment_id
          join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
+                     -- la voce detraibile; il supplemento di una scelta (il prezzo del corso nelle
+                     -- formule) vale se il listino dell'offerta ha una voce detraibile
+                     and (exists (select 1 from offer_price op where op.tenant_id = c.tenant_id
+                                  and op.id = c.offer_price_id and op.deductible)
+                          or (c.offer_option_choice_id is not null
+                              and exists (select 1 from offer_price op where op.tenant_id = o.tenant_id
+                                          and op.offer_id = o.id and op.deductible)))
          join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
          join platform.tax_rule r on r.code = t.deduction_rule_code
                                  and r.valid_from <= $2 and (r.valid_to is null or r.valid_to >= $2)
