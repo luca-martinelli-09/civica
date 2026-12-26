@@ -129,6 +129,10 @@ Aggiornamento: `docker compose pull && docker compose up -d`. Il servizio `migra
 API, worker e scheduler e applica le migrazioni nuove; se fallisce, gli altri non ripartono con il
 codice nuovo. Per fissare una versione, `APP_VERSION=1.2.3` in `.env`.
 
+Se il nuovo `compose.yaml` cambia la rete (dalla `v0.0.23`, con IPv6), passare una volta da
+`docker compose down`, senza `-v`, e poi `docker compose up -d`: ricreando la rete da solo, Compose può
+ricollegare `db` senza il suo nome, e `migrate` si ferma con «Name or service not known».
+
 #### Aggiornamento da un volume con password condivisa
 
 1. Prima della manutenzione verificare un backup completo e la disponibilità della `MASTER_KEY`. Conservare il file di configurazione attuale per il recupero.

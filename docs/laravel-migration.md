@@ -1882,4 +1882,4 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
 - **Segreti**: quelli dei webhook sono cifrati (`enc:`; i vecchi si cifrano alla prima consegna), come le email
   della piattaforma in coda.
 - Verificare un documento manda `?file=` col file guardato: se è cambiato, 409 `document.file_changed`.
-- In produzione la rete Docker ha IPv6: al primo aggiornamento `docker compose` la ricrea.
+- In produzione la rete Docker ha IPv6: la prima volta serve `docker compose down` (`docs/production.md`).
