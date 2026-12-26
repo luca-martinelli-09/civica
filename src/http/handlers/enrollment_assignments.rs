@@ -55,12 +55,26 @@ pub async fn store(
 ) -> laravel::Result<Created<Generated>> {
     if !crate::permissions::has(current.id, ASSIGNMENT_WRITE).await? {
         // l'insegnante mette l'orario ai suoi allievi, non li passa ad altri
-        let mine = Assignment::query()
+        Assignment::query()
             .filter(Assignment::enrollment_id.eq(enrollment) & Assignment::valid_to.is_null())
             .filter(Assignment::staff_person_id.eq(current.person_id))
+            .first()
+            .await?
+            .filter(|_| a.staff_person_id == current.person_id)
+            .ok_or(AppError::Forbidden(ASSIGNMENT_WRITE))?;
+        // e solo dal giorno in cui non c'è un altro insegnante, che perderebbe le sue lezioni
+        let day = match (a.valid_from, a.dtstart) {
+            (Some(day), _) => to_naive(day),
+            (None, Some(start)) => to_naive_datetime(start).date(),
+            (None, None) => crate::tenancy::today().await?,
+        };
+        let others = Assignment::query()
+            .filter(Assignment::enrollment_id.eq(enrollment))
+            .filter(Assignment::staff_person_id.ne(current.person_id))
+            .filter(Assignment::valid_to.is_null() | Assignment::valid_to.ge(from_naive(day)))
             .exists()
             .await?;
-        if !mine || a.staff_person_id != current.person_id {
+        if others {
             return Err(AppError::Forbidden(ASSIGNMENT_WRITE).into());
         }
     }

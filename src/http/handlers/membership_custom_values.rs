@@ -29,10 +29,17 @@ pub struct MembershipCustomInput {
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
     current: CurrentAccount,
-    mut membership: Membership,
+    membership: Membership,
     Valid(c): Valid<MembershipCustomInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(MembershipPolicy::admit, ()).await?;
+    // riletto e bloccato: due modifiche insieme non si cancellano i campi a vicenda
+    let mut membership = Membership::query()
+        .filter(Membership::id.eq(membership.id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(crate::error::AppError::NotFound)?;
     let mut custom = match &membership.custom {
         Value::Object(m) => m.clone(),
         _ => Map::new(),

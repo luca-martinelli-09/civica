@@ -35,6 +35,13 @@ pub async fn store(
     Valid(s): Valid<StatusInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(BookingPolicy::manage, ()).await?;
+    if s.status == "confirmed" {
+        let row = crate::models::Booking::find(booking)
+            .await?
+            .ok_or(crate::error::AppError::NotFound)?;
+        crate::actions::booking_guardians::ensure_signed(&row, &current.tenant.default_locale)
+            .await?;
+    }
     crate::booking_flow::set_status(
         booking,
         &s.status,

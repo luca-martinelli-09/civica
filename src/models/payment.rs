@@ -87,6 +87,26 @@ impl PaymentPolicy {
         account.permits(PAYMENT_RECORD).await
     }
 
+    /// Addebiti e incassi delle organizzazioni, che nessuna portata divide: chi vede tutto l'ente.
+    pub async fn view_whole(account: &CurrentAccount) -> laravel::Result<Access> {
+        if !crate::permissions::everywhere(account.id, PERSON_READ).await? {
+            return Ok(Access::deny(
+                crate::error::AppError::Forbidden(PERSON_READ).code(),
+            ));
+        }
+        Self::view_any(account).await
+    }
+
+    /// Banca e registri fiscali: sono di tutto l'ente, un ruolo limitato non ci arriva.
+    pub async fn whole(account: &CurrentAccount) -> laravel::Result<Access> {
+        if !crate::permissions::everywhere(account.id, PAYMENT_RECORD).await? {
+            return Ok(Access::deny(
+                crate::error::AppError::Forbidden(PAYMENT_RECORD).code(),
+            ));
+        }
+        account.permits(PAYMENT_RECORD).await
+    }
+
     pub async fn void(account: &CurrentAccount) -> laravel::Result<Access> {
         account.permits(PAYMENT_VOID).await
     }

@@ -56,7 +56,15 @@ pub async fn store(
         Some(account) if account.status != "invited" => {
             return Err(AppError::AccountAlreadyActive.into());
         }
-        Some(account) => account.id,
+        Some(account) => {
+            // l'email della persona può essere stata corretta dopo il primo invito
+            let email = email.trim();
+            if crate::actions::data::account_email_changes::taken(email, account.id).await? {
+                return Err(AppError::EmailTaken.into());
+            }
+            crate::actions::data::account_invitations::set_email(account.id, email).await?;
+            account.id
+        }
         None => invited(req.person_id, email.trim()).await?,
     };
     // l'invito parte sempre: è un'azione esplicita della segreteria

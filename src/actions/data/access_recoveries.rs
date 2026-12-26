@@ -192,11 +192,11 @@ pub async fn grant_admin(account: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Segna la pratica conclusa dall'operatore.
-pub async fn mark_completed(id: Uuid, operator: Uuid) -> laravel::Result<()> {
-    db::table("platform.access_recovery")
-        .filter(col("id").eq(id))
+/// Segna la pratica conclusa dall'operatore; falso se nel frattempo qualcuno si è opposto o l'ha conclusa.
+pub async fn mark_completed(id: Uuid, operator: Uuid) -> laravel::Result<bool> {
+    let done = db::table("platform.access_recovery")
+        .filter(col("id").eq(id) & col("objected_at").is_null() & col("completed_at").is_null())
         .update(values! { completed_at: db::raw!("now()"), completed_by_operator_id: operator })
         .await?;
-    Ok(())
+    Ok(done > 0)
 }

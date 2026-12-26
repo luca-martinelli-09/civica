@@ -299,6 +299,11 @@ pub async fn apply(
     account: Uuid,
 ) -> Result<(), AppError> {
     let person = Account::find_or_fail(account).await?.person_id;
+    // la scheda di chi l'ente conosce già non la cambia chi ne sa nome ed email: i dati restano in
+    // attesa, e li conferma lui dal portale
+    if data::known(person).await? {
+        return Ok(());
+    }
     let Some((enc, sent_at)) = data::take(person).await? else {
         return Ok(());
     };

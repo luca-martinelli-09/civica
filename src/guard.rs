@@ -26,10 +26,14 @@ const LIMITS: &[(&str, i32, i32)] = &[
     ("/api/public/family-signup", 10, 3600),
     ("/api/public/tax-code", 30, 600),
     ("/api/auth/password-reset", 10, 600),
+    ("/api/auth/password-reset/confirmation", 20, 600),
+    ("/api/auth/invitation/acceptance", 20, 600),
     ("/api/auth/magic-link", 10, 600),
     // accessi: il limite per email c'è già, questo ferma chi prova tante email dallo stesso indirizzo
     ("/api/auth/login", 30, 600),
     ("/api/auth/2fa/verification", 30, 600),
+    ("/api/auth/passkeys/login/challenge", 60, 900),
+    ("/api/auth/passkeys/login/finish", 30, 900),
     ("/api/platform/login", 10, 900),
     ("/api/platform/2fa/confirmation", 10, 900),
     ("/api/platform/2fa/verification", 10, 900),
@@ -42,17 +46,21 @@ const LIMITS: &[(&str, i32, i32)] = &[
     ("/api/oauth/token", 60, 600),
     // i figli dal portale: oltre al tetto per account, chi crea account in serie
     ("/api/portal/children", 20, 3600),
+    // ogni segnalazione scrive un'email ai responsabili
+    ("/api/portal/safeguarding-reports", 10, 3600),
 ];
 
 /// Le letture senza accesso con un limite: i comuni suggeriti mentre si scrive.
 const READ_LIMITS: &[(&str, i32, i32)] = &[("/api/public/places", 120, 600)];
+/// Le disponibilità degli spazi (`/api/public/spaces/…`), che costano: larghe per chi sfoglia il calendario.
+const SPACES_LIMIT: &(&str, i32, i32) = &("/api/public/spaces", 300, 600);
 
 /// Limite per indirizzo IP sui moduli pubblici; senza indirizzo (test in processo) non si conta.
 pub async fn limit(mut req: Request, next: Next) -> Response {
     if let Some((path, max, window)) = limit_for(req.method(), req.uri().path())
         && let Some(ip) = crate::tenancy::client_ip(&mut req)
     {
-        match hit(&format!("{path}|{ip}"), *window).await {
+        match hit(&format!("{path}|{}", network(ip)), *window).await {
             Ok(n) if n > *max => return AppError::RateLimited.into_response(),
             Ok(_) => {}
             // il contatore non deve fermare il servizio
@@ -62,21 +70,94 @@ pub async fn limit(mut req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
+/// L'indirizzo che conta per i limiti: di un IPv6 la rete /64, che è di un cliente solo.
+fn network(ip: std::net::IpAddr) -> std::net::IpAddr {
+    match ip {
+        std::net::IpAddr::V6(v6) if v6.to_ipv4_mapped().is_none() => {
+            std::net::Ipv6Addr::from_bits(v6.to_bits() & (u128::MAX << 64)).into()
+        }
+        other => other,
+    }
+}
+
+/// Rifiuta una scrittura che il browser dice partita da un'altra pagina: `SameSite` non ferma i
+/// sottodomini vicini (gli altri enti), e una rotta senza corpo non ha il controllo del
+/// `Content-Type` JSON. Chi non è un browser non manda `Sec-Fetch-Site`.
+pub async fn same_origin(req: Request, next: Next) -> Response {
+    if from_another_page(&req) {
+        return AppError::Forbidden("origin").into_response();
+    }
+    next.run(req).await
+}
+
+fn from_another_page(req: &Request) -> bool {
+    let site = req.headers().get("sec-fetch-site");
+    !req.method().is_safe()
+        && req.headers().contains_key(header::COOKIE)
+        && site.is_some_and(|s| s == "same-site" || s == "cross-site")
+}
+
 /// Il limite di una richiesta, se c'è: i moduli di `LIMITS` e i webhook in entrata.
 fn limit_for(method: &Method, path: &str) -> Option<&'static (&'static str, i32, i32)> {
     // il router di Laravel ignora le barre finali: `/api/auth/login/` è lo stesso login
     let path = path.trim_end_matches('/');
     let limits = match *method {
         Method::POST => LIMITS,
-        Method::GET => READ_LIMITS,
+        // un `HEAD` esegue lo stesso lavoro
+        Method::GET | Method::HEAD => READ_LIMITS,
         _ => &[],
     };
     let exact = limits.iter().find(|(p, _, _)| path == *p);
     // i webhook in entrata: un lettore all'ingresso chiama spesso, ma non migliaia di volte
     exact.or_else(|| {
-        path.starts_with("/api/hooks/")
-            .then_some(&("/api/hooks", 240, 60))
+        if path.starts_with("/api/hooks/") {
+            return Some(&("/api/hooks", 240, 60));
+        }
+        if !method.is_safe() {
+            // cambi e disdette dal link della prenotazione
+            return path.starts_with("/api/public/bookings/").then_some(&(
+                "/api/public/bookings",
+                30,
+                600,
+            ));
+        }
+        [
+            SPACES_LIMIT,
+            &("/api/public/bookings", 120, 600),
+            // il rimando a un fornitore esterno scrive uno stato a ogni richiesta
+            &("/api/auth/sso", 60, 600),
+        ]
+        .into_iter()
+        .find(|(p, _, _)| path.starts_with(&format!("{p}/")))
     })
+}
+
+/// Un posto per una richiesta che aspetta un server scelto dall'ente tenendo aperta la transazione:
+/// poche alla volta in tutto il processo, o finirebbero le connessioni al database di tutti gli enti.
+pub(crate) fn slow_turn() -> Result<tokio::sync::SemaphorePermit<'static>, crate::error::AppError> {
+    static TURNS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    TURNS
+        .try_acquire()
+        .map_err(|_| crate::error::AppError::RateLimited)
+}
+
+/// Al più `most` richieste con questa chiave in `window` secondi, poi `request.rate_limited`.
+pub(crate) async fn at_most(
+    key: &str,
+    window: i32,
+    most: i32,
+) -> Result<(), crate::error::AppError> {
+    if hit(key, window).await? > most {
+        return Err(crate::error::AppError::RateLimited);
+    }
+    Ok(())
+}
+
+/// Il turno di una chiamata MCP: ognuna usa più connessioni (la sua e quella della rotta che
+/// chiama), quindi aspetta qui, prima di prenderne una.
+pub(crate) async fn mcp_turn() -> tokio::sync::SemaphorePermit<'static> {
+    static TURNS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(5);
+    TURNS.acquire().await.expect("semaforo sempre aperto")
 }
 
 /// Conta una richiesta per la chiave nella finestra di `window` secondi; restituisce quante ne
@@ -108,7 +189,14 @@ pub async fn sweep() -> laravel::Result<u64> {
         .filter(db::raw!("at < now() - interval '30 days'"))
         .delete()
         .await?;
-    Ok(counters + failures)
+    // le sessioni di chi non è mai entrato: servono pochi minuti, fra una richiesta e l'accesso
+    let empty = db::table("sessions")
+        .filter(db::raw!(
+            "user_id is null and last_activity < (now() at time zone 'utc') - interval '1 day'"
+        ))
+        .delete()
+        .await?;
+    Ok(counters + failures + empty)
 }
 
 /// Intestazioni di sicurezza su ogni risposta dell'API: niente sniffing del tipo, incorniciamento
@@ -142,6 +230,23 @@ pub async fn headers(State(state): State<AppState>, req: Request, next: Next) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scritture_da_altre_pagine_rifiutate() {
+        let from = |method: Method, site: &str| {
+            let req = axum::http::Request::builder()
+                .method(method)
+                .header("cookie", "psid=x")
+                .header("sec-fetch-site", site)
+                .body(axum::body::Body::empty())
+                .unwrap();
+            from_another_page(&req)
+        };
+        assert!(from(Method::POST, "same-site"));
+        assert!(from(Method::DELETE, "cross-site"));
+        assert!(!from(Method::POST, "same-origin"));
+        assert!(!from(Method::GET, "cross-site"));
+    }
 
     #[test]
     fn la_barra_finale_non_salta_il_limite() {

@@ -45,6 +45,25 @@ pub async fn revoke_grants(account: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Annulla i link mandati per email e non ancora usati (accesso, reimpostazione, cambio dell'email).
+pub async fn cancel_tokens(account: Uuid) -> laravel::Result<()> {
+    db::table("auth_token")
+        .filter(col("account_id").eq(account) & col("used_at").is_null())
+        .update(values! { used_at: db::raw!("now()") })
+        .await?;
+    Ok(())
+}
+
+/// Scollega gli accessi con Google e Microsoft: si ricollegano da soli al prossimo accesso con la
+/// stessa email.
+pub async fn unlink_identities(account: Uuid) -> laravel::Result<()> {
+    db::table("account_identity")
+        .filter(col("account_id").eq(account))
+        .delete()
+        .await?;
+    Ok(())
+}
+
 /// Toglie i tentativi d'accesso falliti con l'email dell'account.
 pub async fn clear_login_attempts(account: Uuid) -> laravel::Result<()> {
     let email = db::table("account")

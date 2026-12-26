@@ -20,11 +20,10 @@ pub async fn store(
 ) -> laravel::Result<NoContent> {
     current.authorize(BookingPolicy::manage, ()).await?;
     let row = BookingRow::find(booking).await?.ok_or(AppError::NotFound)?;
+    crate::actions::booking_guardians::ensure_signed(&row, &current.tenant.default_locale).await?;
     if row.status == "waitlist" {
         crate::booking_flow::promote(booking, true, Some(current.id)).await?;
     } else {
-        crate::actions::booking_guardians::ensure_signed(&row, &current.tenant.default_locale)
-            .await?;
         crate::booking_flow::approve(booking).await?;
     }
     Ok(NoContent)

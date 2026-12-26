@@ -100,11 +100,15 @@ pub(crate) async fn insert(
             .first()
             .await?
             .ok_or(AppError::NotFound)?;
-        let lent: i64 = AssetLoan::query()
-            .filter(AssetLoan::asset_stock_id.eq(stock.id) & AssetLoan::returned_on.is_null())
-            .sum(AssetLoan::quantity)
-            .await?
-            .unwrap_or(0);
+        // anche a chi è fuori dalla portata di chi consegna: i pezzi sono gli stessi
+        let lent: i64 = crate::tenancy::unlimited(async || {
+            Ok(AssetLoan::query()
+                .filter(AssetLoan::asset_stock_id.eq(stock.id) & AssetLoan::returned_on.is_null())
+                .sum(AssetLoan::quantity)
+                .await?
+                .unwrap_or(0))
+        })
+        .await?;
         let available = i64::from(stock.quantity_total) - lent;
         if available < i64::from(l.quantity) {
             return Err(invalid(format!("ne restano {available}")));

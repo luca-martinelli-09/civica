@@ -23,12 +23,17 @@ pub async fn related(
     column: &str,
     id: Uuid,
     skip: &[String],
+    viewer: Uuid,
 ) -> laravel::Result<Vec<Value>> {
     // SQL: ogni riga come jsonb (`to_jsonb`) senza le colonne escluse
     crate::sql::query_built(&format!(
-        "select to_jsonb(r) - $2::text[] - 'tenant_id' from public.\"{table}\" r where r.\"{column}\" = $1"
+        "select to_jsonb(r) - $2::text[] - 'tenant_id' from public.\"{table}\" r
+         where r.\"{column}\" = $1 and {} and $3::uuid is not null",
+        crate::actions::data::tenant_exports::visible(table, "$3")
     ))
     .bind(id)
-    .bind(skip).scalar_all()
+    .bind(skip)
+    .bind(viewer)
+    .scalar_all()
     .await
 }

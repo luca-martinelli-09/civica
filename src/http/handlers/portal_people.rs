@@ -25,7 +25,7 @@ pub struct PortalDetail {
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PortalDetail>>> {
     let mut people = vec![];
     for person in family(current.person_id).await? {
-        people.push(detail(person, &current.tenant.default_locale).await?);
+        people.push(detail(&current, person).await?);
     }
     Ok(Json(people))
 }
@@ -38,14 +38,36 @@ pub async fn show(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Json<PortalDetail>> {
     let person = visible(current.person_id, id).await?;
-    Ok(Json(detail(person, &current.tenant.default_locale).await?))
+    Ok(Json(detail(&current, person).await?))
 }
 
-async fn detail(person: PortalPerson, locale: &str) -> laravel::Result<PortalDetail> {
+async fn detail(current: &CurrentAccount, person: PortalPerson) -> laravel::Result<PortalDetail> {
+    let locale = &current.tenant.default_locale;
+    let family: Vec<Uuid> = family(current.person_id)
+        .await?
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    let mut payments = crate::actions::payments::list(person.id).await?;
+    let mine = crate::actions::data::portal_people::installments(&family).await?;
+    for p in &mut payments {
+        // le note e i motivi sono della segreteria
+        p.note = None;
+        p.void_reason = None;
+        // pagato da altri: solo la parte che riguarda la famiglia
+        if !p.payer_party_id.is_some_and(|id| family.contains(&id)) {
+            p.allocations.0.retain(|a| mine.contains(&a.installment_id));
+            p.amount_cents = p.allocations.0.iter().map(|a| a.amount_cents).sum();
+            p.available_cents = 0;
+            p.reversed_cents = 0;
+            p.payer_name = None;
+            p.payer_party_id = None;
+        }
+    }
     Ok(PortalDetail {
         enrollments: crate::actions::data::portal_people::enrollments(person.id, locale).await?,
         charges: crate::actions::charges::list(person.id, locale).await?,
-        payments: crate::actions::payments::list(person.id).await?,
+        payments,
         person,
     })
 }

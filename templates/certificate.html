@@ -14,7 +14,7 @@
 {% if enrollment is defined %}
 <p>Frequenta l'attività <strong>{{ enrollment.offer }}</strong> ({{ enrollment.section }}) dal {{ enrollment.since | date }}.</p>
 {% endif %}
-{% if purpose is defined and purpose %}<p>Il presente attestato si rilascia su richiesta dell'interessato {{ purpose }}.</p>{% endif %}
+{% if purpose is defined and purpose %}<p>Il presente attestato si rilascia su richiesta dell'interessato. Uso dichiarato dal richiedente: «{{ purpose }}».</p>{% endif %}
 <p class="place">{{ today | date }}</p>
 <div class="sign"><!-- testo: firma -->Il Presidente<!-- /testo --></div>
 <footer>{% if verify_qr %}<div class="qr">{{ verify_qr }}</div>{% endif %}<span>Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</span></footer>

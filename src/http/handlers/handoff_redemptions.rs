@@ -18,6 +18,7 @@ use crate::tenancy::Tenant;
 pub async fn store(
     _tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
+    session: laravel::session::Session,
     jar: CookieJar,
     Valid(req): Valid<TokenRequest>,
 ) -> laravel::Result<(CookieJar, StatusCode)> {
@@ -43,6 +44,6 @@ pub async fn store(
         .value(AuthToken::account_id)
         .await?
         .ok_or(AppError::TokenInvalid)?;
-    crate::auth::log_in(&auth, account_id).await?;
+    crate::auth::log_in(&auth, &session, account_id).await?;
     Ok((jar, StatusCode::NO_CONTENT))
 }

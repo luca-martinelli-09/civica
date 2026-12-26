@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::actions::api_keys::{key_levels, valid_ip};
 use crate::actions::oauth::{AREAS, Level, level_map, levels};
-use crate::auth::{CurrentAccount, new_token, token_hash};
+use crate::auth::{CurrentAccount, RecentLogin, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{API_KEY_MANAGE, ROLE_MANAGE};
 use crate::support::time::to_utc;
@@ -75,6 +75,7 @@ pub struct CreatedApiKey {
     responses((status = 201, body = CreatedApiKey), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn store(
     current: CurrentAccount,
+    _recent: RecentLogin,
     Valid(k): Valid<ApiKeyInput>,
 ) -> laravel::Result<Created<CreatedApiKey>> {
     // un livello che non c'è è un 400 come gli altri

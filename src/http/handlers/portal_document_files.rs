@@ -39,6 +39,13 @@ pub async fn update(
     Query(q): Query<FileQuery>,
     body: Bytes,
 ) -> laravel::Result<NoContent> {
+    crate::actions::portal::editable(current.person_id, person).await?;
+    // bloccato: chi lo verifica intanto aspetta, e non approva un file che sta cambiando
+    laravel::db::table("person_document")
+        .filter(laravel::db::col("id").eq(id))
+        .lock_for_update()
+        .value::<Uuid>("id")
+        .await?;
     let doc = family_document(&current, person, id).await?;
     if doc.status == "verified" {
         return Err(invalid("documento già verificato: per cambiarlo registrane uno nuovo").into());
@@ -58,7 +65,7 @@ pub async fn show(
     current: CurrentAccount,
     Params((person, id)): Params<(Uuid, Uuid)>,
 ) -> laravel::Result<Response> {
-    family_document(&current, person, id).await?;
-    let res = load(&current, id, person).await?;
+    let doc = family_document(&current, person, id).await?;
+    let res = load(&current, id, person, doc.special).await?;
     Ok(res)
 }

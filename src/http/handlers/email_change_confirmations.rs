@@ -26,5 +26,10 @@ pub async fn store(_tenant: Tenant, Valid(req): Valid<TokenRequest>) -> laravel:
     if updated == 0 {
         return Err(AppError::TokenInvalid.into());
     }
+    // chi entrava con Google o Microsoft all'email di prima si ricollega con quella nuova
+    crate::actions::data::password_resets::unlink_identities(account_id).await?;
+    // i link mandati alla casella di prima e gli accessi aperti non valgono più
+    crate::actions::data::password_resets::cancel_tokens(account_id).await?;
+    crate::actions::data::password_resets::delete_sessions(account_id).await?;
     Ok(NoContent)
 }

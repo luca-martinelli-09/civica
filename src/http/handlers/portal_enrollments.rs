@@ -49,11 +49,17 @@ pub async fn store(
     let notices = offer_notices(e.offer_id, &current.tenant.default_locale).await?;
     for o in notices.iter().filter(|o| o.required) {
         let n = &o.notice;
-        if !e.consents.iter().any(|c| c.notice_id == n.id && c.granted) {
+        // accettata, e senza una seconda risposta che la nega
+        let mut answers = e.consents.iter().filter(|c| c.notice_id == n.id).peekable();
+        if answers.peek().is_none() || !answers.all(|c| c.granted) {
             return Err(
                 AppError::ChoicesInvalid(format!("serve l'accettazione di «{}»", n.title)).into(),
             );
         }
+    }
+    let mut seen = std::collections::HashSet::new();
+    if !e.consents.iter().all(|c| seen.insert(c.notice_id)) {
+        return Err(AppError::ChoicesInvalid("un'informativa ha due risposte".into()).into());
     }
     let signatures = if ward {
         vec![crate::actions::enrollments::SignatureInput {

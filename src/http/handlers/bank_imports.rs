@@ -21,7 +21,7 @@ pub async fn store(
     body: Bytes,
 ) -> laravel::Result<Json<BankImport>> {
     // il permesso prima di leggere il file: leggerlo costa
-    current.authorize(PaymentPolicy::record, ()).await?;
+    current.authorize(PaymentPolicy::whole, ()).await?;
     Ok(Json(
         bank_statements::import(q.cash_account_id, &body).await?,
     ))

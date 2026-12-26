@@ -24,9 +24,10 @@ aes-gcm = "0.10"
 ammonia = "4"
 argon2 = "0.5"
 axum = "0.8"
+http-body-util = "0.1"
 axum-extra = { version = "0.10", features = ["cookie"] }
 base64 = "0.22"
-calamine = { version = "0.37.0", features = ["chrono"] }
+calamine = { version = "0.39.0", features = ["chrono"] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 csv = "1"
@@ -35,7 +36,7 @@ fluent-bundle = "0.16"
 fluent-syntax = "0.12"
 hickory-resolver = "0.26.2"
 lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder", "hostname", "pool"] }
-minijinja = { version = "2", features = ["fuel"] }
+minijinja = { version = "2", features = ["fuel", "unstable_machinery"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rand = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart"] }
@@ -66,7 +67,7 @@ uuid = { version = "1", features = ["serde"] }
 webauthn-rs = { version = "0.6.2", features = ["conditional-ui", "danger-allow-state-serialisation"] }
 
 [dev-dependencies]
-http-body-util = "0.1"
+http-body = "1"
 webauthn-authenticator-rs = { version = "0.6.2", default-features = false, features = ["softpasskey"] }
 
 # Meno informazioni di debug: bastano file e riga nei backtrace del nostro codice, nessuna per

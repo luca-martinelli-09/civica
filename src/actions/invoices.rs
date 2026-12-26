@@ -202,16 +202,18 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
         recipient["vat_number"]
             .as_str()
             .map_or(String::new(), |v| format!(
-                "<IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>{v}</IdCodice></IdFiscaleIVA>"
+                "<IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>{}</IdCodice></IdFiscaleIVA>",
+                xml_escape(v)
             )),
         recipient["tax_code"]
             .as_str()
             .map_or(String::new(), |c| format!(
-                "<CodiceFiscale>{c}</CodiceFiscale>"
+                "<CodiceFiscale>{}</CodiceFiscale>",
+                xml_escape(c)
             ))
     );
-    let sdi = recipient["sdi_code"].as_str().unwrap_or("0000000");
-    let pec = match (sdi, recipient["pec"].as_str()) {
+    let sdi = xml_escape(recipient["sdi_code"].as_str().unwrap_or("0000000"));
+    let pec = match (sdi.as_str(), recipient["pec"].as_str()) {
         ("0000000", Some(pec)) => format!("<PECDestinatario>{}</PECDestinatario>", xml_escape(pec)),
         _ => String::new(),
     };
@@ -328,8 +330,8 @@ pub(crate) fn check_lines(lines: &[InvoiceLine]) -> Result<(), AppError> {
     let lines_ok = !lines.is_empty()
         && lines.iter().all(|l| {
             !l.description.trim().is_empty()
-                && l.quantity > 0
-                && l.unit_cents > 0
+                && (1..=100_000).contains(&l.quantity)
+                && (1..=1_000_000_000).contains(&l.unit_cents)
                 && l.vat_rate >= zero
                 && l.vat_rate <= Decimal::from(100)
                 && match &l.vat_nature {

@@ -103,6 +103,7 @@ pub async fn store(
         return Err(AppError::GuardianshipSelf.into());
     }
     current.authorize(GuardianshipPolicy::create, ()).await?;
+    reachable(&current, req.guardian_id, req.ward_id).await?;
     let r = &req.rights;
     let valid_from = match r.valid_from {
         Some(day) => past(day).await?,
@@ -149,6 +150,7 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     current.authorize(GuardianshipPolicy::update, ()).await?;
     let mut guardianship = open(guardianship)?;
+    reachable(&current, guardianship.guardian_id, guardianship.ward_id).await?;
     let id = guardianship.id;
     let valid_from = match r.valid_from {
         Some(day) => past(day).await?,
@@ -167,6 +169,24 @@ pub async fn update(
     .await?;
     events::emit("guardianship.updated", "guardianship", id, json!({})).await?;
     Ok(NoContent)
+}
+
+/// Le due persone sono alla portata di chi scrive. La propria tutela dà accesso ai dati del minore
+/// anche dal portale: la scrive solo chi gestisce i ruoli.
+pub(crate) async fn reachable(
+    current: &CurrentAccount,
+    guardian: Uuid,
+    ward: Uuid,
+) -> Result<(), AppError> {
+    for person in [guardian, ward] {
+        crate::models::Person::find(person)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    }
+    if guardian == current.person_id {
+        current.require(crate::permissions::ROLE_MANAGE).await?;
+    }
+    Ok(())
 }
 
 /// Un giorno d'inizio non nel futuro.

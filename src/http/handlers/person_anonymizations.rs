@@ -49,6 +49,7 @@ pub async fn store(
     if normalize(&input.confirm_name) != normalize(&name) {
         return Err(AppError::EraseNotConfirmed.into());
     }
+    crate::actions::data::role_assignments::may_close_accounts(&current, id).await?;
     let report = anonymize(id, Some(current.id)).await?;
     Ok(Json(report))
 }

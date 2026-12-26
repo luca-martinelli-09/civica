@@ -86,7 +86,14 @@ pub async fn index(
         section_id: q.section_id,
         q: q.q.as_deref(),
     };
-    let (rows, total) = data::list(locale, order, &filters, &page).await?;
+    let (mut rows, total) = data::list(locale, order, &filters, &page).await?;
+    if !crate::permissions::has(current.id, crate::permissions::STAFF_MANAGE).await?
+        && !crate::permissions::has(current.id, crate::permissions::PAYOUT_MANAGE).await?
+    {
+        for r in &mut rows {
+            r.rate = None;
+        }
+    }
     let sections = data::sections(locale).await?;
     Ok(Json(EngagementPage {
         items: rows,

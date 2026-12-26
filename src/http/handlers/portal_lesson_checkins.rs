@@ -92,6 +92,9 @@ pub async fn store(
     if c.person_ids.is_empty() {
         return Err(AppError::OccurrenceInvalid("nessuna persona scelta".into()).into());
     }
+    if c.person_ids.len() > 20 {
+        return Err(AppError::OccurrenceInvalid("troppe persone insieme".into()).into());
+    }
     for person in &c.person_ids {
         crate::actions::portal::visible(current.person_id, *person).await?;
         check_in(&o, *person).await?;

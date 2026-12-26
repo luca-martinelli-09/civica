@@ -119,6 +119,21 @@ pub async fn take(person: Uuid) -> laravel::Result<Option<(Vec<u8>, DateTime<Utc
     .await
 }
 
+/// L'ente conosce già la persona: ha dati anagrafici, una tessera, un'iscrizione o una tutela.
+pub async fn known(person: Uuid) -> laravel::Result<bool> {
+    // SQL: `exists` su più tabelle
+    crate::sql::query(
+        "select p.tax_code is not null or p.birth_date is not null
+                or exists (select 1 from membership m where m.person_id = p.id)
+                or exists (select 1 from enrollment e where e.person_id = p.id)
+                or exists (select 1 from guardianship g where p.id in (g.guardian_id, g.ward_id))
+         from person p where p.id = $1",
+    )
+    .bind(person)
+    .scalar_one()
+    .await
+}
+
 pub async fn expire(days: i32) -> laravel::Result<u64> {
     db::table("family_signup_request")
         .filter(db::raw!(

@@ -84,11 +84,18 @@ pub async fn destroy(
               (status = 409, body = ErrorBody, description = "`conduct_code.in_use`")))]
 pub async fn update(
     current: CurrentAccount,
-    mut code: models::ConductCode,
+    code: models::ConductCode,
     Valid(c): Valid<ConductCodeInput>,
 ) -> laravel::Result<NoContent> {
     check(&c)?;
     current.authorize(SafeguardingPolicy::manage, ()).await?;
+    // bloccato: chi lo accetta intanto aspetta, e non firma un testo che sta cambiando
+    let mut code = models::ConductCode::query()
+        .filter(models::ConductCode::id.eq(code.id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     removals::refuse_if_linked(
         "conduct_acceptance",
         "conduct_code_id",

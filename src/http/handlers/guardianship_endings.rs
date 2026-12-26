@@ -32,11 +32,20 @@ pub async fn store(
     current.authorize(GuardianshipPolicy::update, ()).await?;
     let mut guardianship = open(guardianship)?;
     let id = guardianship.id;
+    crate::models::Person::find(guardianship.ward_id)
+        .await?
+        .ok_or(crate::error::AppError::NotFound)?;
     let today = crate::support::time::from_naive(crate::tenancy::today().await?);
     let valid_to = today.max(guardianship.valid_from);
     update!(guardianship {
         valid_to,
         end_reason: req.end_reason,
+        // `valid_to` è oggi compreso: senza questi il tutore entrerebbe fino a mezzanotte
+        can_view: false,
+        can_enroll: false,
+        can_pay: false,
+        can_sign: false,
+        receives_communications: false,
     })
     .await?;
     events::emit(

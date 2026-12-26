@@ -38,7 +38,7 @@ pub async fn store(
     if note.is_some_and(|n| n.chars().count() > 1000) {
         return Err(invalid("nota troppo lunga").into());
     }
-    crate::actions::portal::visible(current.person_id, r.person_id).await?;
+    crate::actions::portal::editable(current.person_id, r.person_id).await?;
     let category = AssetCategory::query()
         .filter(AssetCategory::code.eq(&r.category) & AssetCategory::active.eq(true))
         .value(AssetCategory::id)

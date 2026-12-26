@@ -49,8 +49,8 @@ pub async fn store(
                 on: b.on,
             };
             batch::each(&b.member_ids, |id| {
-                let input = &input;
-                async move { change(id, input).await.map(|_| ()) }
+                let (current, input) = (&current, &input);
+                async move { change(current, id, input).await.map(|_| ()) }
             })
             .await?
         }

@@ -13,7 +13,10 @@ pub async fn find(
         "select d.kind, case d.kind when 'credit_note' then 'Nota di credito n. '
                                     when 'donation_receipt' then 'Ricevuta di erogazione liberale n. '
                                     else 'Ricevuta n. ' end
-                    || document_label(d.series, d.year, d.number), d.issued_on,
+                    || document_label(d.series, d.year, d.number)
+                    || case when exists (select 1 from fiscal_document c where c.tenant_id = d.tenant_id
+                                           and c.kind = 'credit_note' and c.related_document_id = d.id)
+                            then ' (stornata, anche in parte)' else '' end, d.issued_on,
                 coalesce(d.issuer ->> 'name', ''), d.total_cents
          from fiscal_document d where d.verification_code = $1
          union all

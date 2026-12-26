@@ -5,7 +5,7 @@ use laravel::http::Json;
 use laravel::prelude::Params;
 use uuid::Uuid;
 
-use crate::actions::portal::visible;
+use crate::actions::portal::editable;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 
@@ -21,7 +21,7 @@ pub async fn store(
     Params(id): Params<Uuid>,
     Valid(a): Valid<crate::actions::recoveries::AbsenceInput>,
 ) -> laravel::Result<Json<crate::actions::recoveries::AbsenceNoticed>> {
-    visible(current.person_id, id).await?;
+    editable(current.person_id, id).await?;
     let noticed = crate::actions::recoveries::notify(current.id, id, &a).await?;
     Ok(Json(noticed))
 }

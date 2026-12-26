@@ -81,7 +81,8 @@ impl Table {
         let mut out = csv::WriterBuilder::new()
             .delimiter(b';')
             .from_writer(Vec::new());
-        out.write_record(&self.headers).map_err(internal)?;
+        out.write_record(self.headers.iter().map(|h| no_formula(h)))
+            .map_err(internal)?;
         for row in &self.rows {
             out.write_record(row.iter().map(|cell| match cell {
                 Cell::Empty => String::new(),
@@ -114,6 +115,8 @@ impl Table {
                 match cell {
                     Cell::Empty => {}
                     Cell::Text(t) => {
+                        // il massimo di una cella: oltre, la libreria rifiuta tutto il file
+                        let t: String = t.chars().take(32_767).collect();
                         sheet.write_string(r, c, t).map_err(internal)?;
                     }
                     Cell::Date(d) => {
@@ -254,10 +257,32 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, AppError> {
 /// due sole celle in `A1` e `XFD1048576` chiederebbero a calamine 550 GB.
 const MAX_ROWS: usize = 50_000;
 const MAX_COLUMNS: usize = 500;
+/// Celle della griglia, vuote comprese: righe e colonne al massimo insieme sarebbero 25 milioni.
+const MAX_CELLS: usize = 2_000_000;
+/// Byte del file una volta decompresso, e dei testi delle celle (che ripetono le stringhe comuni).
+const MAX_UNPACKED: u64 = 100 << 20;
+
+/// Un XLSX è uno zip: 2 MB possono diventare gigabyte, e calamine li leggerebbe tutti in memoria.
+fn check_unpacked(bytes: &[u8]) -> Result<(), AppError> {
+    use std::io::Read as _;
+    let unreadable = |_| AppError::ImportUnreadable;
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(unreadable)?;
+    let mut left = MAX_UNPACKED;
+    for n in 0..archive.len() {
+        let entry = archive.by_index(n).map_err(unreadable)?;
+        // si contano i byte veri: la misura dichiarata la sceglie chi fa il file
+        let read = std::io::copy(&mut entry.take(left + 1), &mut std::io::sink())
+            .map_err(|_| AppError::ImportUnreadable)?;
+        left = left.checked_sub(read).ok_or(AppError::ImportUnreadable)?;
+    }
+    Ok(())
+}
 
 fn read_xlsx(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, AppError> {
     use calamine::{Data, Reader, Xlsx};
     let unreadable = |_| AppError::ImportUnreadable;
+    check_unpacked(bytes)?;
+    let mut text = 0;
     let mut workbook = Xlsx::new(std::io::Cursor::new(bytes.to_vec())).map_err(unreadable)?;
     let sheet = workbook
         .sheet_names()
@@ -278,7 +303,14 @@ fn read_xlsx(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, AppError> {
         if bottom - top >= MAX_ROWS || right - left >= MAX_COLUMNS {
             return Err(AppError::ImportUnreadable);
         }
-        let value = match Data::from(cell.get_value().clone()) {
+        let value = Data::from(cell.get_value().clone());
+        if let Data::String(s) = &value {
+            text += s.len() as u64;
+        }
+        if text > MAX_UNPACKED || cells.len() >= MAX_CELLS {
+            return Err(AppError::ImportUnreadable);
+        }
+        let value = match value {
             Data::Empty => continue,
             Data::DateTime(d) => d
                 .as_datetime()
@@ -290,6 +322,9 @@ fn read_xlsx(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, AppError> {
     }
     if top == usize::MAX {
         return Ok(vec![]);
+    }
+    if (right - left + 1) * (bottom - top + 1) > MAX_CELLS {
+        return Err(AppError::ImportUnreadable);
     }
     let mut grid = vec![vec![Cell::Empty; right - left + 1]; bottom - top + 1];
     for (row, col, value) in cells {
@@ -436,5 +471,24 @@ mod tests {
         assert_eq!(parse_date("01/01/-5"), None);
         assert_eq!(parse_date("01/01/0000"), None);
         assert!(parse_date("31/12/9999").is_some());
+    }
+
+    /// Uno zip di zeri: pochi KB che diventano `size` byte.
+    fn bomb(size: usize) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("xl/sharedStrings.xml", options).unwrap();
+        for _ in 0..size >> 20 {
+            zip.write_all(&[0; 1 << 20]).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn xlsx_che_si_gonfia_rifiutato() {
+        assert!(check_unpacked(&bomb(10 << 20)).is_ok());
+        assert!(check_unpacked(&bomb(110 << 20)).is_err());
     }
 }

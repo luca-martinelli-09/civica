@@ -132,12 +132,15 @@ pub async fn update(
     Valid(req): Valid<DomainUpdate>,
 ) -> laravel::Result<Json<Domain>> {
     current.authorize(TenantDomainPolicy::manage, ()).await?;
-    let mut domain = own_domain(current.tenant.id, &host).await?;
-    update!(domain {
+    let domain = own_domain(current.tenant.id, &host).await?;
+    // la chiave è host ed ente insieme: un altro ente può avere chiesto lo stesso host
+    update!(TenantDomain::query().filter(
+        TenantDomain::host.eq(domain.host) & TenantDomain::tenant_id.eq(current.tenant.id)
+    ) {
         allow_backoffice: req.allow_backoffice,
     })
     .await?;
-    Ok(Json(Domain::from(domain)))
+    Ok(Json(own_domain(current.tenant.id, &host).await?.into()))
 }
 
 /// Toglie il dominio: torna libero, ma un altro ente dovrà verificarlo di nuovo.

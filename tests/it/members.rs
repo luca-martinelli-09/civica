@@ -1493,7 +1493,7 @@ async fn quote_e_tessere_correggibili(app: laravel::Application) {
         StatusCode::FORBIDDEN
     );
 
-    // con l'incasso no; annullato l'incasso sì, e l'addebito si annulla
+    // con l'incasso no
     let refused = call(&ctx, &c, "DELETE", &period(&p1), None).await;
     assert_eq!(refused.body["error"]["code"], "membership.fee_paid");
     let payment = r1["payment_id"].as_str().unwrap();
@@ -1505,9 +1505,10 @@ async fn quote_e_tessere_correggibili(app: laravel::Application) {
         Some(json!({"reason": "registrata per errore"})),
     )
     .await);
+    // l'anno dato da quell'incasso cade con lui, e la quota torna da pagare
     assert_eq!(
         call(&ctx, &c, "DELETE", &period(&p1), None).await.status,
-        StatusCode::NO_CONTENT
+        StatusCode::NOT_FOUND
     );
     let charges = ok(call(
         &ctx,
@@ -1518,7 +1519,7 @@ async fn quote_e_tessere_correggibili(app: laravel::Application) {
     )
     .await);
     assert_eq!(
-        charges[0]["installments"][0]["cancelled"], true,
+        charges[0]["installments"][0]["cancelled"], false,
         "{charges}"
     );
     ok(call(&ctx, &c, "DELETE", &period(&p2), None).await);

@@ -194,6 +194,8 @@ pub const AREAS: [(&str, &[&str]); 8] = [
             "/parties/*/invoices",
             "/offers/*/prices",
             "/memberships/*/fees",
+            "/memberships/*/periods/*/charge",
+            "/memberships/*/periods/*/charge-candidates",
         ],
     ),
     (
@@ -222,6 +224,8 @@ pub const AREAS: [(&str, &[&str]); 8] = [
             "/import-mappings",
             "/tenant-export",
             "/persons/export",
+            // tutto ciò che c'è su una persona, anche contabilità e documenti
+            "/persons/*/data-export",
             "/persons/import",
             "/persons/labels",
         ],
@@ -327,6 +331,32 @@ pub async fn revoke_grant(grant: Uuid) -> laravel::Result<u64> {
         .await
 }
 
+/// Toglie le app registrate da più di 30 giorni che nessuno ha mai autorizzato: la registrazione è
+/// aperta a tutti, e le righe si accumulerebbero.
+pub async fn forget_unused_clients() -> Result<u64, crate::error::AppError> {
+    let tenants: Vec<Uuid> = db::table("platform.tenant")
+        .filter(db::col("status").eq("active"))
+        .pluck("id")
+        .await?;
+    let mut removed = 0;
+    for tenant in tenants {
+        let one = crate::tenancy::run(tenant, async || {
+            Ok::<_, crate::error::AppError>(
+                db::table("oauth_client")
+                    .filter(db::raw!(
+                        "created_at < (now() at time zone 'utc') - interval '30 days'
+                         and not exists (select 1 from oauth_grant g where g.client_id = oauth_client.id)"
+                    ))
+                    .delete()
+                    .await?,
+            )
+        })
+        .await;
+        removed += crate::tenancy::logged(tenant, "app mai autorizzate", one);
+    }
+    Ok(removed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +368,7 @@ mod tests {
         assert_eq!(name("/persons/1"), "registry");
         assert_eq!(name("/persons/1/charges"), "accounting");
         assert_eq!(name("/persons/export"), "exports");
+        assert_eq!(name("/persons/1/data-export"), "exports");
         assert_eq!(name("/persons-x"), "settings");
         assert_eq!(name("/movements/1"), "accounting");
         assert_eq!(name("/roles"), "settings");

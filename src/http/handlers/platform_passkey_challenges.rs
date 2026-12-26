@@ -20,6 +20,7 @@ pub async fn store(
     operator: Operator,
     headers: HeaderMap,
 ) -> laravel::Result<Json<Ceremony>> {
+    operator.require_recent_login().await?;
     let existing = data::credential_ids(operator.id).await?;
     let (options, registration) = start_registration(
         &webauthn(&headers, &state, ISSUER)?,

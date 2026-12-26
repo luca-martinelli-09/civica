@@ -42,7 +42,8 @@ pub async fn start(
         &nonce,
         &verifier,
         origin(&headers, state.secure_cookies),
-        safe_next(q.next.as_deref()),
+        // troppo lungo non è di una nostra pagina
+        safe_next(q.next.as_deref().filter(|n| n.len() <= 2000)),
     )
     .await?;
     let url = format!(

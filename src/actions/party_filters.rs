@@ -116,6 +116,23 @@ pub async fn conditions(
     f: &PartyFilters,
 ) -> laravel::Result<Vec<Condition>> {
     let mut out: Vec<Condition> = vec![];
+    // una chiave o un assistente filtra solo su ciò che potrebbe leggere
+    if let Some(client) = crate::mcp::current() {
+        let member = f.member.is_some() || f.member_status.is_some() || f.member_category.is_some();
+        for (asked, area) in [
+            (member, "/memberships"),
+            (f.offer.is_some(), "/enrollments"),
+            (f.balance_due.is_some(), "/charges"),
+        ] {
+            if asked
+                && !crate::actions::oauth::allows(&client.levels, &axum::http::Method::GET, area)
+            {
+                return Err(
+                    crate::error::AppError::Forbidden(crate::permissions::PERSON_READ).into(),
+                );
+            }
+        }
+    }
     if let Some(yes) = f.member {
         out.push(within(
             yes,

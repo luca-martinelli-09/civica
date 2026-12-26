@@ -42,12 +42,16 @@ pub async fn store(
     current
         .authorize(StandingGroupMembershipPolicy::update, ())
         .await?;
-    let new = change(id, &c).await?;
+    let new = change(&current, id, &c).await?;
     Ok(Created(Saved { id: new }))
 }
 
 /// Passa il periodo in corso a un altro gruppo o posizione; lo usa anche il passaggio in blocco.
-pub(crate) async fn change(id: Uuid, c: &ChangeInput) -> Result<Uuid, AppError> {
+pub(crate) async fn change(
+    current: &CurrentAccount,
+    id: Uuid,
+    c: &ChangeInput,
+) -> Result<Uuid, AppError> {
     let on = to_naive(c.on);
     let position = c.position.as_deref().filter(|p| !p.is_empty());
     let mut membership = Membership::query()
@@ -58,6 +62,9 @@ pub(crate) async fn change(id: Uuid, c: &ChangeInput) -> Result<Uuid, AppError> 
         .ok_or(AppError::NotFound)?;
     if c.on <= membership.valid_from {
         return Err(AppError::DatesInvalid);
+    }
+    for group in [membership.standing_group_id, c.standing_group_id] {
+        crate::permissions::covers_group(current.id, group).await?;
     }
     check_position(c.standing_group_id, position).await?;
     let valid_to = on

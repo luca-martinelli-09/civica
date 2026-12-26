@@ -21,7 +21,7 @@ pub async fn destroy(
 ) -> laravel::Result<NoContent> {
     let document = Document::find_or_fail(id).await?;
     current
-        .authorize(PersonDocumentPolicy::update, &document)
+        .authorize(PersonDocumentPolicy::decide, &document)
         .await?;
     document.delete().await?;
     Ok(NoContent)
@@ -68,7 +68,12 @@ pub async fn update(
         .await?;
     // Senza health_data.read il link di un documento particolare arriva nullo: rimandarlo indietro
     // lo cancellerebbe, quindi si tiene quello salvato e cambia solo portal_hidden.
-    let blind = !crate::permissions::has(current.id, crate::permissions::HEALTH_DATA_READ).await?
+    let blind = !crate::permissions::has_over(
+        current.id,
+        crate::permissions::HEALTH_DATA_READ,
+        document.person_id,
+    )
+    .await?
         && crate::actions::document_files::document(id).await?.special;
     let link = if blind {
         // un link nuovo da chi non vede i particolari non si ignora in silenzio: è un rifiuto

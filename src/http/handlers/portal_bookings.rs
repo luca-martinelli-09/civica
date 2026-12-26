@@ -67,7 +67,9 @@ pub async fn index(
         tag: None,
     };
     let people = Some(family.iter().map(|p| p.id).collect());
-    let rows = between(&current.tenant.default_locale, &filter, people).await?;
+    let mut rows = between(&current.tenant.default_locale, &filter, people).await?;
+    // le etichette sono della segreteria
+    rows.iter_mut().for_each(|b| b.tags.clear());
     Ok(Json(rows))
 }
 
@@ -80,20 +82,21 @@ pub async fn show(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Json<PortalBooking>> {
     let locale = &current.tenant.default_locale;
-    let booking: Booking = crate::actions::data::portal_bookings::find(locale, id)
+    let mut booking: Booking = crate::actions::data::portal_bookings::find(locale, id)
         .await?
         .ok_or(AppError::NotFound)?;
-    crate::actions::portal::visible(current.person_id, booking.person_id).await?;
+    booking.tags.clear();
+    let person = crate::actions::portal::visible(current.person_id, booking.person_id).await?;
+    // il link firmato cambia e annulla la prenotazione, e vale anche senza accesso
+    let may_manage = person.relation != "ward" || person.can_enroll;
     let space = Space::find_or_fail(booking.space_id).await?;
     let form = serde_json::from_value(space.booking_form).unwrap_or_default();
     let (manage, signature) = match &booking.code {
         Some(code) => (
             Some(managed(id, locale).await?),
-            Some(crate::crypto::sign_link(
-                current.tenant.id,
-                crate::booking_flow::LINK,
-                code,
-            )),
+            may_manage.then(|| {
+                crate::crypto::sign_link(current.tenant.id, crate::booking_flow::LINK, code)
+            }),
         ),
         None => (None, None),
     };

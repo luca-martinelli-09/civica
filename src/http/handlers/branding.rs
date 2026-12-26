@@ -74,6 +74,12 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Branding
     current
         .authorize(models::PersonPolicy::view_any, ())
         .await?;
+    // le firme servono solo a chi le carica: un'immagine di firma si riusa altrove
+    let signatures = current
+        .permits(crate::permissions::STRUCTURE_MANAGE)
+        .await?
+        .allowed();
+    let signed = |sha: Option<String>| sha.filter(|_| signatures);
     let entities = LegalEntity::query()
         .with(LegalEntity::branding)
         .order_by(LegalEntity::name)
@@ -87,10 +93,14 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Branding
         out.push(with_contrast(Branding {
             legal_entity_id: e.id,
             logo: image_url(b.and_then(|b| b.logo_sha256.clone())).await?,
-            president_signature: image_url(b.and_then(|b| b.president_signature_sha256.clone()))
-                .await?,
-            secretary_signature: image_url(b.and_then(|b| b.secretary_signature_sha256.clone()))
-                .await?,
+            president_signature: image_url(signed(
+                b.and_then(|b| b.president_signature_sha256.clone()),
+            ))
+            .await?,
+            secretary_signature: image_url(signed(
+                b.and_then(|b| b.secretary_signature_sha256.clone()),
+            ))
+            .await?,
             primary_color: own.unwrap_or(&tenant_color).to_owned(),
             own_color: own.is_some(),
             tenant_color: tenant_color.clone(),

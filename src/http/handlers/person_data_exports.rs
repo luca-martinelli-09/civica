@@ -40,15 +40,27 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
         },
         None => Value::Null,
     };
+    // dei campi aggiuntivi, quelli che chi esporta può leggere
+    let readable = crate::actions::custom_fields::visible_values(&current, "person").await?;
+    if let Some(custom) = person["custom"].as_object_mut() {
+        custom.retain(|key, _| readable.contains(key));
+    }
+    let hidden = crate::actions::data::tenant_exports::hidden_tables(current.id).await?;
     let mut related = serde_json::Map::new();
     for (table, column) in person_links().await? {
-        if SKIP_TABLES.contains(&table.as_str()) {
+        // una segnalazione al responsabile della tutela non si rivela nemmeno qui
+        if SKIP_TABLES.contains(&table.as_str())
+            || hidden.contains(&table.as_str())
+            || table == "safeguarding_report"
+        {
             continue;
         }
         // tabella e colonna vengono dal catalogo del database, non dalla richiesta
         let cut = crate::actions::data::tenant_exports::excluded_columns(&table, &skip).await?;
-        let rows =
-            crate::actions::data::person_data_exports::related(&table, &column, id, &cut).await?;
+        let rows = crate::actions::data::person_data_exports::related(
+            &table, &column, id, &cut, current.id,
+        )
+        .await?;
         if !rows.is_empty() {
             related.insert(format!("{table}.{column}"), json!(rows));
         }

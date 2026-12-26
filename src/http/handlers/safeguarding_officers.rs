@@ -54,6 +54,15 @@ pub async fn update(
         })
         .await?;
     } else {
+        // chi gestisce le nomine non si nomina al posto di un altro: leggerebbe le sue segnalazioni
+        if o.person_id == current.person_id
+            && Appointed::query()
+                .filter(Appointed::legal_entity_id.eq(entity))
+                .exists()
+                .await?
+        {
+            return Err(AppError::Forbidden(crate::permissions::SAFEGUARDING_MANAGE).into());
+        }
         current_one
             .update_values(
                 values! { valid_to: db::raw!("(now() at time zone 'Europe/Rome')::date") },

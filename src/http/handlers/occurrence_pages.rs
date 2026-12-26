@@ -8,7 +8,7 @@ use crate::actions::register::{OccurrenceRow, with_labels};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::pagination::{FilterChoice, PageQuery};
-use crate::permissions::{OFFER_READ, PERSON_READ, beyond_own};
+use crate::permissions::{OFFER_READ, PERSON_READ, sections};
 
 use crate::actions::data::occurrences::PagedQuery;
 
@@ -36,10 +36,11 @@ pub async fn index(
     Query(q): Query<PagedQuery>,
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<OccurrencePage>> {
-    let all = beyond_own(current.id, &[PERSON_READ, OFFER_READ]).await?;
+    let all = sections(current.id, &[PERSON_READ, OFFER_READ]).await?;
     let locale = &current.tenant.default_locale;
     let (rows, total) =
-        crate::actions::data::occurrences::page(&q, &page, locale, current.person_id, all).await?;
+        crate::actions::data::occurrences::page(&q, &page, locale, current.person_id, all.clone())
+            .await?;
     let (offers, teachers) =
         crate::actions::data::occurrences::filter_choices(&q, locale, current.person_id, all)
             .await?;

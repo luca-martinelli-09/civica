@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde_json::Value;
 
 use crate::auth::CurrentAccount;
-use crate::permissions::{PAYMENT_RECORD, WEBHOOK_MANAGE};
+use crate::permissions::WEBHOOK_MANAGE;
 
 /// Prenotazione di uno spazio.
 // `tags` (jsonb) non c'è: si scrive in SQL.
@@ -170,9 +170,10 @@ pub struct BookingPolicy;
 
 #[policy]
 impl BookingPolicy {
-    /// Conferme, rifiuti, cambi e esportazioni: `payment.record`.
+    /// Conferme, rifiuti, cambi e esportazioni: `payment.record` da un ruolo su tutto l'ente, perché le
+    /// prenotazioni di uno spazio sono di tutti.
     pub async fn manage(account: &CurrentAccount) -> laravel::Result<Access> {
-        account.permits(PAYMENT_RECORD).await
+        crate::models::PaymentPolicy::whole(account).await
     }
 }
 

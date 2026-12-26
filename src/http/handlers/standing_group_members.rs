@@ -3,6 +3,7 @@
 
 use crate::http::Query;
 use crate::http::Valid;
+use crate::permissions::covers_group;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
@@ -88,6 +89,7 @@ pub async fn store(
     current
         .authorize(StandingGroupMembershipPolicy::create, ())
         .await?;
+    covers_group(current.id, group).await?;
     check_position(group, position).await?;
     let from = match j.valid_from {
         Some(from) => to_naive(from),
@@ -129,6 +131,8 @@ pub async fn destroy(
     current
         .authorize(StandingGroupMembershipPolicy::update, ())
         .await?;
+    let membership = Membership::find_or_fail(id).await?;
+    covers_group(current.id, membership.standing_group_id).await?;
     removals::remove("standing_group_membership", id, "in_use").await?;
     Ok(NoContent)
 }
@@ -166,6 +170,7 @@ pub async fn update(
         return Err(AppError::DatesInvalid.into());
     }
     let mut membership = Membership::find_or_fail(id).await?;
+    covers_group(current.id, membership.standing_group_id).await?;
     // una posizione tolta dall'elenco resta a chi l'aveva
     if position != membership.position.as_deref() {
         check_position(membership.standing_group_id, position).await?;

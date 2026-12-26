@@ -51,10 +51,11 @@ pub async fn active_operator(
         .await
 }
 
-/// Sostituisce l'hash della password dell'operatore (ricalcolato con parametri nuovi).
-pub async fn set_password_hash(operator_id: Uuid, hash: String) -> laravel::Result<()> {
+/// Sostituisce l'hash della password dell'operatore (ricalcolato con parametri nuovi), se nel
+/// frattempo la password non è cambiata.
+pub async fn set_password_hash(operator_id: Uuid, old: &str, hash: String) -> laravel::Result<()> {
     db::table("platform.operator")
-        .filter(col("id").eq(operator_id))
+        .filter(col("id").eq(operator_id) & col("password_hash").eq(old))
         .update(values! { password_hash: hash })
         .await?;
     Ok(())

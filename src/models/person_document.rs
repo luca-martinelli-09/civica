@@ -62,4 +62,24 @@ impl PersonDocumentPolicy {
     ) -> laravel::Result<Access> {
         account.permits(PERSON_WRITE).await
     }
+
+    /// Verificarlo o eliminarlo: uno coi dati sanitari vuole anche `health_data.read`.
+    pub async fn decide(
+        account: &CurrentAccount,
+        document: &PersonDocument,
+    ) -> laravel::Result<Access> {
+        let access = account.permits(PERSON_WRITE).await?;
+        if !access.allowed() {
+            return Ok(access);
+        }
+        let special = laravel::db::table("document_type")
+            .filter(laravel::db::col("id").eq(document.document_type_id))
+            .filter(laravel::db::col("privacy_class").eq("special"))
+            .exists()
+            .await?;
+        if special {
+            return account.permits(crate::permissions::HEALTH_DATA_READ).await;
+        }
+        Ok(access)
+    }
 }

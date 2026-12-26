@@ -22,7 +22,9 @@ pub async fn index(
     current
         .authorize(PersonDocumentPolicy::view_any, ())
         .await?;
-    let health = crate::permissions::has(current.id, crate::permissions::HEALTH_DATA_READ).await?;
+    let health =
+        crate::permissions::has_over(current.id, crate::permissions::HEALTH_DATA_READ, person)
+            .await?;
     let rows = list(
         person,
         &current.tenant.default_locale,

@@ -7,6 +7,8 @@
 //! Qui la famiglia di chi accede, le offerte aperte e le informative di un'offerta; gli handler
 //! sono in `portal_*` e `public_offers`, `public_cards`.
 
+use std::collections::HashMap;
+
 use laravel::db::{self, col};
 use serde::Serialize;
 use uuid::Uuid;
@@ -54,6 +56,9 @@ pub async fn family(me: Uuid) -> Result<Vec<PortalPerson>, AppError> {
                           and (o.valid_to is null or o.valid_to >= (now() at time zone 'Europe/Rome')::date)) as other_guardian
          from guardianship g join person w on w.tenant_id = g.tenant_id and w.id = g.ward_id
          where g.guardian_id = $1 and g.can_view and w.deleted_at is null
+           -- la tutela di un genitore finisce ai 18 anni; quella legale o di altro tipo può continuare
+           and (g.kind <> 'parent' or w.birth_date is null
+                or w.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years')
            and g.valid_from <= (now() at time zone 'Europe/Rome')::date and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)",
     )
     .bind(me)
@@ -80,6 +85,22 @@ pub async fn editable(me: Uuid, person: Uuid) -> Result<PortalPerson, AppError> 
         return Err(AppError::PortalNotEditable);
     }
     Ok(p)
+}
+
+/// Un minore non cambia da sé la propria data di nascita: da adulto darebbe i consensi al posto dei
+/// genitori. Lo fanno un tutore o la segreteria.
+pub(crate) async fn keeps_minority(
+    person: Uuid,
+    before: Option<laravel::time::civil::Date>,
+    after: Option<laravel::time::civil::Date>,
+) -> Result<(), AppError> {
+    let minor = crate::actions::consents::age_of(person)
+        .await?
+        .is_some_and(|age| age < 18);
+    if minor && before != after {
+        return Err(AppError::PortalNotEditable);
+    }
+    Ok(())
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -187,15 +208,25 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
 /// Quanto aggiungono almeno le scelte obbligatorie: di ogni opzione le meno care, con quelle che ne
 /// dipendono. Le riduzioni non contano, come negli addebiti.
 fn least_choices(options: &[OfferOption]) -> i64 {
+    let mut known = HashMap::new();
     options
         .iter()
         .filter(|o| o.per_choice_of.is_none())
-        .map(|o| least_of(options, o, None))
+        .map(|o| least_of(options, o, None, &mut known))
         .sum()
 }
 
-/// Il minimo di un'opzione, fra le scelte che valgono con la scelta madre `parent`.
-fn least_of(options: &[OfferOption], option: &OfferOption, parent: Option<&str>) -> i64 {
+/// Il minimo di un'opzione, fra le scelte che valgono con la scelta madre `parent`. `known` tiene i
+/// minimi già calcolati: con più opzioni in catena i percorsi raddoppiano a ogni livello.
+fn least_of<'a>(
+    options: &'a [OfferOption],
+    option: &'a OfferOption,
+    parent: Option<&'a str>,
+    known: &mut HashMap<(&'a str, Option<&'a str>), i64>,
+) -> i64 {
+    if let Some(least) = known.get(&(option.code.as_str(), parent)) {
+        return *least;
+    }
     let mut costs: Vec<i64> = option
         .choices
         .iter()
@@ -204,12 +235,16 @@ fn least_of(options: &[OfferOption], option: &OfferOption, parent: Option<&str>)
             let nested = options
                 .iter()
                 .filter(|o| o.per_choice_of.as_ref() == Some(&option.code));
-            let nested: i64 = nested.map(|o| least_of(options, o, Some(&c.code))).sum();
+            let nested: i64 = nested
+                .map(|o| least_of(options, o, Some(&c.code), known))
+                .sum();
             c.price_cents.max(0) + nested
         })
         .collect();
     costs.sort_unstable();
-    costs.iter().take(option.min_choices.max(0) as usize).sum()
+    let least = costs.iter().take(option.min_choices.max(0) as usize).sum();
+    known.insert((option.code.as_str(), parent), least);
+    least
 }
 
 #[derive(serde::Serialize, utoipa::ToSchema)]
@@ -263,4 +298,25 @@ pub async fn entity_notices(entity: Uuid, locale: &str) -> Result<Vec<OfferNotic
             })
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opzioni_in_catena_in_poco_tempo() {
+        let options: Vec<OfferOption> = (0..60)
+            .map(|n| {
+                serde_json::from_value(serde_json::json!({
+                    "code": format!("o{n}"), "label": "x", "min_choices": 1, "max_choices": 1,
+                    "per_choice_of": (n > 0).then(|| format!("o{}", n - 1)),
+                    "choices": [{"code": "a", "label": "a", "price_cents": 2},
+                                {"code": "b", "label": "b", "price_cents": 3}],
+                }))
+                .unwrap()
+            })
+            .collect();
+        assert_eq!(least_choices(&options), 120);
+    }
 }

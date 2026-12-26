@@ -104,13 +104,14 @@ pub struct CreatedWebhook {
 #[utoipa::path(post, path = "/webhooks", tag = "webhooks", request_body = WebhookInput, security(("session" = [])),
     responses((status = 201, body = CreatedWebhook), (status = 400, body = ErrorBody)))]
 pub async fn store(
+    state: laravel::prelude::Inject<crate::AppState>,
     current: CurrentAccount,
     Valid(w): Valid<WebhookInput>,
 ) -> laravel::Result<Created<CreatedWebhook>> {
+    current.authorize(WebhookPolicy::manage, ()).await?;
     check(&w)?;
     check_target(&w.url).await.map_err(invalid)?;
     let secret = format!("whsec_{}", new_token());
-    current.authorize(WebhookPolicy::manage, ()).await?;
     let id = create!(models::WebhookSubscription {
         name: w.name.trim(),
         event_type: &w.event_type,
@@ -118,7 +119,12 @@ pub async fn store(
         offset_minutes: w.offset_minutes,
         filters: w.filters.clone(),
         url: &w.url,
-        secret: &secret,
+        secret: crate::actions::webhooks::seal_secret(
+            &state.master_key,
+            current.tenant.id,
+            &secret
+        )
+        .await?,
         max_delay_minutes: w.max_delay_minutes,
         active: w.active,
         created_by_account_id: current.id,
@@ -137,9 +143,9 @@ pub async fn update(
     Params(id): Params<Uuid>,
     Valid(w): Valid<WebhookInput>,
 ) -> laravel::Result<NoContent> {
+    current.authorize(WebhookPolicy::manage, ()).await?;
     check(&w)?;
     check_target(&w.url).await.map_err(invalid)?;
-    current.authorize(WebhookPolicy::manage, ()).await?;
     let this = models::WebhookSubscription::query().filter(models::WebhookSubscription::id.eq(id));
     let done = update!(this {
         name: w.name.trim(),

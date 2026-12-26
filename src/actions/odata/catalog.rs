@@ -794,7 +794,7 @@ const ENTITIES: &[Entity] = &[
         label: "Attività",
         root: true,
         table: "offer",
-        keep: "{t}.deleted_at is null",
+        keep: "{t}.deleted_at is null and (coalesce(current_setting('app.offers', true), '') = '' or {t}.id = any(nullif(current_setting('app.offers', true), '')::uuid[]))",
         permission: PERSON_READ,
         fields: &[
             f("code", "Codice", Text, "{t}.code"),

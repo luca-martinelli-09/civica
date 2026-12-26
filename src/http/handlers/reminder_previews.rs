@@ -42,6 +42,10 @@ pub async fn store(
     if let Some(policy) = &p.policy {
         crate::actions::dunning::check(policy).map_err(AppError::PriceInvalid)?;
     }
+    let days = p.reminder_days.as_deref().unwrap_or_default();
+    if days.len() > 50 || days.iter().any(|d| !(-365..=365).contains(d)) {
+        return Err(AppError::DocumentTypeInvalid.into());
+    }
     let draft = Draft {
         policy: p.legal_entity_id.zip(p.policy),
         document: p.document_type_id.zip(p.reminder_days),

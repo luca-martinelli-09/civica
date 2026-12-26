@@ -86,9 +86,20 @@ pub struct InventoryPolicy;
 
 #[policy]
 impl InventoryPolicy {
-    /// Beni, consegne, giri e file: li vede chi vede le persone.
+    /// Beni, consegne, giri e file: chi vede tutte le persone o lavora coi beni. Non si dividono
+    /// per sezione, quindi un ruolo limitato non basta.
     pub async fn view_any(account: &CurrentAccount) -> laravel::Result<Access> {
-        account.permits(PERSON_READ).await
+        if crate::permissions::everywhere(account.id, PERSON_READ).await? {
+            return Ok(Access::allow());
+        }
+        if account
+            .permits_any(&[INVENTORY_MANAGE, LOAN_MANAGE])
+            .await?
+            .allowed()
+        {
+            return Ok(Access::allow());
+        }
+        Ok(Access::deny("auth.forbidden"))
     }
 
     /// Categorie, beni, articoli, manutenzioni, giri e file.

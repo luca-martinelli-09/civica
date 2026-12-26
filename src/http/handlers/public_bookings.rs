@@ -99,7 +99,7 @@ pub async fn store(
     open_to_all(p.space_id).await?;
     let sp = space_of(p.space_id, &tenant.default_locale).await?;
     let who = crate::actions::families::adult(p.first_name, p.last_name, p.email)?;
-    let person = crate::actions::families::person_for(&who).await?;
+    let person = crate::actions::families::contact_for(&who).await?;
     let input = BookingInput {
         space_id: p.space_id,
         person_id: person,
@@ -120,6 +120,7 @@ pub async fn store(
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let via = crate::booking_flow::Via {
         account: None,
+        family: &[],
         office: false,
         origin: &origin,
         awaiting_signature: false,
@@ -239,7 +240,8 @@ pub(crate) async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBookin
         .map_or(1, |n| n as i32);
     let (party_size, checked_in_at) = (b.party_size, b.checked_in_at.map(to_utc));
     let rules = rules_of(space).await?;
-    let cancel_until = starts_at - chrono::Duration::hours(rules.cancel_hours);
+    let cancel_until =
+        crate::booking_flow::first_start(&b) - chrono::Duration::hours(rules.cancel_hours);
     let open = ["held", "pending", "confirmed", "waitlist"].contains(&status.as_str());
     let reschedule_until = rules
         .reschedule_hours
@@ -374,6 +376,7 @@ pub async fn reschedule(
     if !now.can_reschedule {
         return Err(invalid("la data non si cambia più").into());
     }
+    crate::guard::at_most(&format!("reschedule|{booking}"), 86_400, 10).await?;
     let b = Booking::find_or_fail(booking).await?;
     let (space, party, answers) = (b.space_id, b.party_size, b.answers);
     let attendees: Vec<Attendee> =

@@ -39,6 +39,10 @@ pub async fn store(
 ) -> laravel::Result<Json<Vec<RulePreview>>> {
     let locale = &current.tenant.default_locale;
     current.authorize(PricePolicy::manage, ()).await?;
+    current.require(crate::permissions::PERSON_READ).await?;
+    if r.effect.get("formula").is_some() {
+        current.require(crate::permissions::RATE_FORMULA).await?;
+    }
     validate(locale, &r).await?;
     let rows = crate::actions::data::price_rules::recent_enrollments(locale).await?;
     let mut out = vec![];

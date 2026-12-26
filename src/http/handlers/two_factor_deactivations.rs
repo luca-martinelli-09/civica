@@ -5,7 +5,7 @@ use laravel::http::NoContent;
 use laravel::prelude::Inject;
 
 use crate::AppState;
-use crate::actions::two_factor::{check_code, is_mandatory};
+use crate::actions::two_factor::{check_own_code, is_mandatory};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::two_factor::CodeRequest;
@@ -23,7 +23,7 @@ pub async fn store(
     if is_mandatory(&current).await? {
         return Err(AppError::TwoFactorMandatory.into());
     }
-    if !check_code(&state, &current.tenant, current.id, &req.code).await? {
+    if !check_own_code(&state, &current, &req.code).await? {
         return Err(AppError::InvalidCode.into());
     }
     crate::actions::data::two_factor::disable(current.id).await?;

@@ -148,7 +148,12 @@ pub async fn destroy(
     if paid > 0 {
         return Err(AppError::MembershipFeePaid.into());
     }
-    if let Some(charge) = row.charge_id {
+    // un altro addebito, solo collegato al periodo, si slega e resta da pagare: annullarlo è di chi
+    // registra gli incassi
+    if let Some(charge) = row.charge_id
+        && (crate::actions::data::membership_period_charges::is_fee(charge).await?
+            || crate::permissions::has(current.id, crate::permissions::PAYMENT_RECORD).await?)
+    {
         crate::actions::credit::cancel_charge(charge, "cancellation", "quota eliminata").await?;
     }
     MembershipPeriod::query()

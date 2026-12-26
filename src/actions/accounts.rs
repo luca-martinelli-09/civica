@@ -221,6 +221,9 @@ pub async fn consume(token: &str, purpose: Purpose) -> Result<Uuid, AppError> {
     .ok_or(AppError::TokenInvalid)
 }
 
+/// Più di quanto serve a preparare un'email.
+const ANSWER_AFTER: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// Richiesta di un'email (reimpostazione o link di accesso) per un account attivo. Risponde sempre
 /// 204: la risposta non rivela quali email hanno un account.
 pub async fn request_email(
@@ -230,6 +233,8 @@ pub async fn request_email(
     email: &str,
     purpose: Purpose,
 ) -> Result<(), AppError> {
+    // la risposta arriva sempre dopo lo stesso tempo, o la sua durata direbbe chi ha un account
+    let answer_at = tokio::time::Instant::now() + ANSWER_AFTER;
     let email = email.trim();
     let account: Option<Uuid> = db::table("account")
         .filter(db::raw!("lower(email) = lower({email})") & col("status").eq("active"))
@@ -244,6 +249,7 @@ pub async fn request_email(
         )
         .await?;
     }
+    tokio::time::sleep_until(answer_at).await;
     Ok(())
 }
 
@@ -260,7 +266,7 @@ pub async fn invite_person(
         Some(account) => account.id,
         None => invited(person_id, email).await?,
     };
-    forget_invites(account_id).await?;
+    // `issue` chiude l'invito di prima e conta le email mandate da poco: qui si arriva anche senza accesso
     issue(tenant, account_id, Purpose::Invite, origin).await?;
     Ok(account_id)
 }

@@ -37,6 +37,11 @@ pub async fn update(
     if known as usize != g.roles.len() {
         return Err(AppError::GovernanceInvalid("ruoli sconosciuti".into()).into());
     }
+    let ids = models::Role::query()
+        .filter(models::Role::key.is_in(g.roles.clone()))
+        .pluck(models::Role::id)
+        .await?;
+    crate::permissions::may_give_roles(current.id, &ids).await?;
     let done = crate::actions::data::office_role_grants::set_grants(&code, &g.roles).await?;
     if done == 0 {
         return Err(AppError::NotFound.into());

@@ -191,6 +191,7 @@ async fn credit() -> laravel::Result<()> {
 
 async fn trash() -> laravel::Result<()> {
     done(crate::actions::trash::purge().await)?;
+    done(crate::actions::oauth::forget_unused_clients().await)?;
     // con il cestino: anche questi dati si tengono 30 giorni
     done(crate::actions::family_signups::expire().await)
 }

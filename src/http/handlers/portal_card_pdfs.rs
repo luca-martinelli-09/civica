@@ -23,6 +23,7 @@ pub async fn show(
     Params((id, code)): Params<(Uuid, String)>,
 ) -> laravel::Result<Response> {
     visible(current.person_id, id).await?;
+    crate::guard::at_most(&format!("card-pdf|{}", current.id), 600, 20).await?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let (number, page, paper) =
         crate::actions::membership_cards::page(&current.tenant, id, &code, &origin)

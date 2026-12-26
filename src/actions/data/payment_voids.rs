@@ -19,7 +19,12 @@ pub type VoidRow = (
 
 /// L'incasso concluso, bloccato, col rimborsato.
 pub async fn lock(id: Uuid) -> laravel::Result<Option<VoidRow>> {
-    // SQL: lucchetto sull'incasso insieme al rimborsato, in una sola lettura
+    // SQL: prima il lucchetto, poi la lettura: in una sola istruzione un rimborso salvato mentre si
+    // aspetta il lucchetto non si vedrebbe
+    crate::sql::query("select 1 from payment where id = $1 for update")
+        .bind(id)
+        .exec()
+        .await?;
     crate::sql::query(
         "select legal_entity_id, payer_person_id, method, amount_cents, provider, cash_closing_id,
                     recorded_by_account_id,

@@ -22,10 +22,11 @@ pub async fn record_failed_login(email: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Sostituisce l'hash della password dell'account (ricalcolato con parametri nuovi).
-pub async fn set_password_hash(account: Uuid, hash: String) -> laravel::Result<()> {
+/// Sostituisce l'hash della password dell'account (ricalcolato con parametri nuovi), se è ancora
+/// quello appena verificato: un cambio fatto nel frattempo resta.
+pub async fn set_password_hash(account: Uuid, old: &str, hash: String) -> laravel::Result<()> {
     db::table("account")
-        .filter(col("id").eq(account))
+        .filter(col("id").eq(account) & col("password_hash").eq(old))
         .update(values! { password_hash: hash })
         .await?;
     Ok(())

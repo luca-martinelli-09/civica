@@ -51,6 +51,27 @@ fn check(o: &OfficeInput) -> Result<Date, AppError> {
     Ok(starts)
 }
 
+/// Una carica che dà ruoli del gestionale la assegna solo chi può darli (`role.manage`).
+async fn may_grant(current: &CurrentAccount, office_role: &str) -> Result<(), AppError> {
+    let roles = crate::actions::data::offices::granted(office_role).await?;
+    if !roles.is_empty() {
+        current.require(crate::permissions::ROLE_MANAGE).await?;
+        crate::permissions::may_give_roles(current.id, &roles).await?;
+    }
+    Ok(())
+}
+
+/// Togliere i ruoli dati da una carica vuole `role.manage`, e non toglie l'ultimo amministratore.
+pub(crate) async fn may_revoke(current: &CurrentAccount, office: Uuid) -> Result<(), AppError> {
+    for assignment in crate::actions::data::offices::given(office).await? {
+        current.require(crate::permissions::ROLE_MANAGE).await?;
+        if crate::actions::data::role_assignments::is_last_admin(assignment).await? {
+            return Err(AppError::LastAdmin);
+        }
+    }
+    Ok(())
+}
+
 /// Nomina in una carica. Permesso `governance.manage`.
 #[utoipa::path(post, path = "/offices", tag = "governance", request_body = OfficeInput, security(("session" = [])),
     responses((status = 201, body = Saved), (status = 400, body = ErrorBody)))]
@@ -64,6 +85,7 @@ pub async fn store(
     if !crate::actions::inventory::in_list("office_roles", &o.role).await? {
         return Err(AppError::GovernanceInvalid("carica fuori dall'elenco".into()).into());
     }
+    may_grant(&current, &o.role).await?;
     let id = create!(models::Office {
         body_id: o.body_id,
         person_id: o.person_id,
@@ -105,6 +127,10 @@ pub async fn update(
         return Err(AppError::GovernanceInvalid("carica fuori dall'elenco".into()).into());
     }
     let moved = o.role != office.role || o.person_id != office.person_id;
+    if moved || o.term_ends_on != office.term_ends_on || starts != office.starts_on {
+        may_grant(&current, &o.role).await?;
+        may_revoke(&current, office.id).await?;
+    }
     let was_until = office.ended_on.or(office.term_ends_on);
     save!(office {
         body_id: o.body_id,
@@ -140,6 +166,7 @@ pub async fn destroy(
     office: models::Office,
 ) -> laravel::Result<NoContent> {
     current.authorize(GovernancePolicy::manage, ()).await?;
+    may_revoke(&current, office.id).await?;
     removals::refuse_if(office.runts_notified_on.is_some(), "office.in_use")?;
     crate::actions::data::offices::revoke_roles(office.id).await?;
     removals::remove("office", office.id, "office.in_use").await?;

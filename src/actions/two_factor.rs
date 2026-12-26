@@ -106,10 +106,23 @@ pub async fn check_code(
         )
         .limit(1);
     let used = db::table("recovery_code")
-        .filter(col("id").eq(unused))
+        .filter(col("id").eq(unused) & col("used_at").is_null())
         .update(values! { used_at: db::raw!("now()") })
         .await?;
     Ok(used == 1)
+}
+
+/// Come `check_code`, per chi è già entrato: al massimo dieci prove in 15 minuti, se no con una
+/// sessione rubata si provano tutti i codici.
+pub async fn check_own_code(
+    state: &AppState,
+    current: &CurrentAccount,
+    code: &str,
+) -> Result<bool, AppError> {
+    if crate::guard::hit(&format!("two-factor|{}", current.id), 900).await? > 10 {
+        return Err(AppError::TooManyAttempts);
+    }
+    check_code(state, &current.tenant, current.id, code).await
 }
 
 /// Dopo la password giusta: token di 5 minuti per il secondo passaggio.
@@ -174,7 +187,7 @@ pub async fn step_up(
         return Err(AppError::TwoFactorSetupRequired);
     }
     let code = code.ok_or(AppError::InvalidCode)?;
-    if check_code(state, &current.tenant, current.id, code).await? {
+    if check_own_code(state, current, code).await? {
         Ok(())
     } else {
         Err(AppError::InvalidCode)

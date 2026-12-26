@@ -101,7 +101,10 @@
 		(confirmation = {
 			title: m.docs_verify({ name: d.type_name }),
 			action: m.confirm_yes(),
-			run: () => api(`/documents/${d.id}/verification`, { method: 'POST' })
+			run: () =>
+				api(`/documents/${d.id}/verification${d.file_id ? `?file=${d.file_id}` : ''}`, {
+					method: 'POST'
+				})
 		});
 
 	type D = Schemas['PersonDocument'];

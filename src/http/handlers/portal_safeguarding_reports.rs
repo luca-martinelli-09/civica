@@ -39,6 +39,9 @@ pub async fn store(
     if r.body.trim().is_empty() {
         return Err(AppError::SafeguardingInvalid("testo".into()).into());
     }
+    if r.body.chars().count() > 20_000 {
+        return Err(AppError::SafeguardingInvalid("testo troppo lungo".into()).into());
+    }
     let Some(officer) = officer_of(r.legal_entity_id).await? else {
         return Err(AppError::SafeguardingInvalid("l'entità non ha un responsabile".into()).into());
     };

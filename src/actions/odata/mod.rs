@@ -64,6 +64,30 @@ async fn allowed(permissions: &[&'static str], account: Uuid) -> Result<(), AppE
     }
 }
 
+/// Come `OfferPolicy::view`: con un ruolo che arriva solo a chi segue, l'insieme `offers` ha le sole
+/// attività in cui insegna (`app.offers`, che il catalogo legge; vuoto = tutte).
+async fn limit_offers(account: Uuid) -> Result<(), AppError> {
+    use crate::permissions::{OFFER_READ, PERSON_READ, beyond_own};
+    let ids = if beyond_own(account, &[PERSON_READ, OFFER_READ]).await? {
+        String::new()
+    } else {
+        let person: Uuid = laravel::db::table("account")
+            .filter(laravel::db::col("id").eq(account))
+            .value("person_id")
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let taught = crate::actions::data::teaching::offers(person).await?;
+        let ids: Vec<String> = taught.iter().map(Uuid::to_string).collect();
+        format!("{{{}}}", ids.join(","))
+    };
+    // SQL: impostazione della transazione
+    crate::sql::query("select set_config('app.offers', $1, true)")
+        .bind(ids)
+        .select()
+        .await?;
+    Ok(())
+}
+
 fn cell(text: Option<String>, kind: Kind) -> Cell {
     let Some(t) = text else { return Cell::Empty };
     match kind {
@@ -86,6 +110,7 @@ pub async fn run(text: &str, account: Uuid, limit: u32, offset: u32) -> Result<O
     let query = parse(text)?;
     let c = compile::compile(&query, &fields(text, account).await?, limit, offset)?;
     allowed(&c.permissions, account).await?;
+    limit_offers(account).await?;
     // un tetto al tempo: le sottoquery su enti grandi non devono tenere la connessione
     // SQL: impostazioni di sessione: `current_setting`/`set_config` locali alla transazione
     let previous: String = crate::sql::query("select current_setting('statement_timeout')")

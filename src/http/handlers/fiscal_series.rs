@@ -31,7 +31,7 @@ pub async fn index(
     current: CurrentAccount,
     Query(q): Query<FiscalSeriesQuery>,
 ) -> laravel::Result<Json<Vec<FiscalSeries>>> {
-    current.authorize(PaymentPolicy::record, ()).await?;
+    current.authorize(PaymentPolicy::whole, ()).await?;
     Ok(Json(
         series(q.legal_entity_id, to_naive(q.from), to_naive(q.to)).await?,
     ))

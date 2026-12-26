@@ -233,6 +233,15 @@ pub(crate) async fn fits(
     capacity: Option<i32>,
     choices: &[Uuid],
 ) -> Result<bool, AppError> {
+    // i posti presi si contano tutti, anche quelli di chi un ruolo limitato non vede
+    crate::tenancy::unlimited(async || places_left(offer, capacity, choices).await).await
+}
+
+async fn places_left(
+    offer: Uuid,
+    capacity: Option<i32>,
+    choices: &[Uuid],
+) -> Result<bool, AppError> {
     if let Some(cap) = capacity {
         let taken = models::Enrollment::query()
             .filter(models::Enrollment::offer_id.eq(offer) & models::Enrollment::takes_place())
@@ -337,7 +346,11 @@ pub async fn enroll(
         .as_deref()
         .filter(|c| !c.is_empty());
     // i controlli di coerenza dell'ente: il loro testo è per chi lavora, online non si mostra
-    let findings = checks::enforce(input.person_id, "enrollment").await?;
+    let findings = if live {
+        checks::enforce_anonymous(input.person_id, "enrollment").await?
+    } else {
+        checks::enforce(input.person_id, "enrollment").await?
+    };
     let mut warnings: Vec<String> = findings
         .into_iter()
         .filter(|f| !live && f.severity != "approval")
@@ -505,11 +518,11 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
 async fn settle_with(current: &CurrentAccount, id: Uuid, notify: bool) -> Result<String, AppError> {
     let locale = &current.tenant.default_locale;
     // SQL: regola delle firme dell'offerta o del suo tipo (join e `coalesce`), nome nella lingua
-    let (person, offer, category, rule, requires_approval, offer_name): (Uuid, Uuid, Option<String>, Option<String>, bool, String) =
+    let (person, offer, category, rule, requires_approval, offer_name, online): (Uuid, Uuid, Option<String>, Option<String>, bool, String, bool) =
         crate::sql::query(
             "select e.person_id, e.offer_id, e.participant_category,
                     coalesce(o.guardian_signature_rule, t.guardian_signature_rule), o.requires_approval,
-                    coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it')
+                    coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it'), e.channel = 'online'
              from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
              left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
              where e.id = $1",
@@ -546,8 +559,20 @@ async fn settle_with(current: &CurrentAccount, id: Uuid, notify: bool) -> Result
     }
     let findings = checks::person_findings(locale, person, Some("enrollment")).await?;
     let needs_approval = requires_approval || checks::needs_approval(&findings) || {
-        let mut approval = false;
-        for r in requirements_of(locale, offer).await? {
+        let requirements = requirements_of(locale, offer).await?;
+        // online la categoria non si chiede: i requisiti e i prezzi di una categoria li guarda la segreteria
+        // né si sa se servono le firme dei tutori, senza la data di nascita
+        let ageless = rule.is_some() && crate::actions::consents::age_of(person).await?.is_none();
+        let mut approval = online && ageless
+            || online
+                && category.is_none()
+                && (requirements.iter().any(|r| r.category.is_some())
+                    || db::table("offer_price")
+                        .filter(col("offer_id").eq(offer) & col("mandatory").eq(true))
+                        .filter(col("participant_category").is_not_null())
+                        .exists()
+                        .await?);
+        for r in requirements {
             let applies = r
                 .category
                 .as_deref()

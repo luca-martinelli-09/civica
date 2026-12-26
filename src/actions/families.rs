@@ -52,6 +52,43 @@ fn same_tax_code(card: &Person, sent: &PersonInput) -> Option<bool> {
     (same || card.tax_code_status == "valid").then_some(same)
 }
 
+/// Come `person_for`, per chi scrive nome ed email senza accedere: la scheda di un socio, di chi ha
+/// un accesso o un'iscrizione non si ritrova, perché chiunque potrebbe prenotare e addebitare a nome
+/// suo. Nasce una scheda nuova, che la segreteria può unire.
+pub(crate) async fn contact_for(sent: &PersonInput) -> Result<Uuid, AppError> {
+    use crate::sql::Fetch as _;
+    let found = person_for(sent).await?;
+    // SQL: `exists` su tre tabelle
+    let known: bool = crate::sql::query(
+        "select exists (select 1 from account where person_id = $1)
+             or exists (select 1 from membership where person_id = $1)
+             or exists (select 1 from enrollment where person_id = $1)",
+    )
+    .bind(found)
+    .scalar_one()
+    .await?;
+    if !known {
+        return Ok(found);
+    }
+    // una scheda nata da una prenotazione precedente si riusa, invece di crearne una ogni volta
+    let email = sent.email.as_deref();
+    let cards = Person::query()
+        .filter(db::raw!("lower(email) = lower({email})"))
+        .filter(Person::deleted_at.is_null() & Person::merged_into_person_id.is_null())
+        .filter(db::raw!(
+            "not exists (select 1 from account a where a.person_id = person.id)
+             and not exists (select 1 from membership m where m.person_id = person.id)
+             and not exists (select 1 from enrollment e where e.person_id = person.id)"
+        ))
+        .order_by(Person::created_at)
+        .get()
+        .await?;
+    match cards.iter().find(|c| is_same_person(c, sent)) {
+        Some(card) => Ok(card.id),
+        None => new_card(sent).await,
+    }
+}
+
 /// La scheda con questa email che è di questa persona (`is_same_person`); se manca nasce. Così chi la
 /// segreteria ha già in anagrafica ritrova la sua scheda, e un'email di famiglia condivisa non confonde
 /// le persone.
@@ -74,6 +111,10 @@ pub(crate) async fn person_for(sent: &PersonInput) -> Result<Uuid, AppError> {
     if let Some(card) = found {
         return Ok(card.id);
     }
+    new_card(sent).await
+}
+
+async fn new_card(sent: &PersonInput) -> Result<Uuid, AppError> {
     let id = crate::actions::persons::insert(PersonInput {
         first_name: sent.first_name.clone(),
         last_name: sent.last_name.clone(),

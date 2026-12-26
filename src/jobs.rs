@@ -1,6 +1,7 @@
 //! I lavori in coda (code di Laravel, driver `database`): ognuno porta con sé il suo ente e gira
 //! nella transazione di quell'ente (`in_tenant`), come le richieste.
 
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use laravel::queue::{IntoMiddleware, Next, Queueable, job, middleware};
 use uuid::Uuid;
 
@@ -83,10 +84,51 @@ pub struct SendPlatformEmail {
     pub payload: serde_json::Value,
 }
 
+impl SendPlatformEmail {
+    const CONTEXT: &str = "platform_email";
+
+    /// L'email coi dati cifrati: il link segreto non resta leggibile nella coda.
+    pub fn sealed(
+        master: &crate::crypto::MasterKey,
+        recipient: String,
+        template: &str,
+        locale: &str,
+        payload: &serde_json::Value,
+    ) -> Self {
+        let id = Uuid::new_v4();
+        let bytes = payload.to_string();
+        let sealed = crate::crypto::encrypt_platform(master, Self::CONTEXT, id, bytes.as_bytes());
+        Self {
+            recipient,
+            template: template.into(),
+            locale: locale.into(),
+            payload: serde_json::json!({ "id": id, "sealed": BASE64.encode(sealed) }),
+        }
+    }
+
+    async fn open(&self) -> laravel::Result<serde_json::Value> {
+        // un'email accodata prima della cifratura
+        let Some(sealed) = self.payload["sealed"].as_str() else {
+            return Ok(self.payload.clone());
+        };
+        let id: Uuid = serde_json::from_value(self.payload["id"].clone())?;
+        let bytes = BASE64
+            .decode(sealed)
+            .map_err(|e| laravel::Error::msg(e.to_string()))?;
+        let master = laravel::resolve::<crate::AppState>()
+            .await?
+            .master_key
+            .clone();
+        let plain = crate::crypto::decrypt_platform(&master, Self::CONTEXT, id, &bytes)?;
+        Ok(serde_json::from_slice(&plain)?)
+    }
+}
+
 #[job(name = "platform.email", tries = 5, backoff = [1.minutes(), 4.minutes(), 9.minutes(), 16.minutes()])]
 impl SendPlatformEmail {
     async fn handle(self) -> laravel::Result<()> {
-        let (subject, text) = crate::messages::render(&self.template, &self.locale, &self.payload);
+        let payload = self.open().await?;
+        let (subject, text) = crate::messages::render(&self.template, &self.locale, &payload);
         laravel::mail::to(self.recipient.as_str())
             .send(crate::delivery::TenantEmail {
                 subject,

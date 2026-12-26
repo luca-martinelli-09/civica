@@ -32,6 +32,7 @@ pub async fn store(
     state: Inject<AppState>,
     tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
+    session: laravel::session::Session,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Valid(req): Valid<VerifyRequest>,
@@ -40,6 +41,7 @@ pub async fn store(
         crate::actions::data::two_factor::challenge(token_hash(&req.challenge))
             .await?
             .ok_or(AppError::TokenInvalid)?;
+    crate::auth::one_login_at_a_time(&email).await?;
     if crate::auth::login_locked(&email).await? {
         return Err(AppError::TooManyAttempts.into());
     }
@@ -57,6 +59,6 @@ pub async fn store(
         return Err(AppError::TokenInvalid.into());
     }
     crate::auth::clear_login_failures(&email).await?;
-    crate::auth::log_in(&auth, account_id).await?;
+    crate::auth::log_in(&auth, &session, account_id).await?;
     Ok((jar, StatusCode::NO_CONTENT))
 }

@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::actions::conditions::{CatalogField, Facts, Kind};
 use crate::actions::offers::OfferOption;
+use crate::sandbox::Sandbox;
 
 const FUEL: u64 = 20_000;
 
@@ -68,9 +69,9 @@ fn same(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
-fn env(choices: Arc<Vec<Picked>>, enrolled: Arc<Vec<String>>) -> minijinja::Environment<'static> {
-    let mut env = minijinja::Environment::new();
-    env.set_fuel(Some(FUEL));
+fn sandbox(choices: Arc<Vec<Picked>>, enrolled: Arc<Vec<String>>) -> Sandbox {
+    let mut sandbox = Sandbox::new(FUEL);
+    let env = &mut sandbox.env;
     let c = choices.clone();
     env.add_function("chosen", move |option: String| -> Vec<String> {
         c.iter()
@@ -114,7 +115,7 @@ fn env(choices: Arc<Vec<Picked>>, enrolled: Arc<Vec<String>>) -> minijinja::Envi
     env.add_function("enrolled_in", move |code: String| -> bool {
         enrolled.iter().any(|e| e == &code)
     });
-    env
+    sandbox
 }
 
 /// Variabili della regola: i fatti come oggetti annidati e le scelte.
@@ -130,9 +131,8 @@ pub fn passes(script: &str, facts: &Facts, choices: &[Picked]) -> Result<bool, S
         .get("person.enrolled_offers")
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
-    let env = env(Arc::new(choices.to_vec()), Arc::new(enrolled));
-    env.compile_expression(script)
-        .and_then(|e| e.eval(crate::templates::jinja(&context(facts, choices))))
+    sandbox(Arc::new(choices.to_vec()), Arc::new(enrolled))
+        .eval(script, crate::templates::jinja(&context(facts, choices)))
         .map(|v| v.is_true())
         .map_err(|e| e.to_string())
 }
@@ -143,16 +143,14 @@ pub fn check(script: &str, catalog: &[CatalogField]) -> Result<(), String> {
     if script.trim().is_empty() || script.len() > 2000 {
         return Err("regola vuota o troppo lunga".into());
     }
-    let env = env(Arc::new(vec![]), Arc::new(vec![]));
-    let expr = env
-        .compile_expression(script)
-        .map_err(|e| format!("regola: {e}"))?;
+    let env = sandbox(Arc::new(vec![]), Arc::new(vec![]));
+    let expr = env.compile(script).map_err(|e| format!("regola: {e}"))?;
     let unknown: Vec<String> = expr
         .undeclared_variables(true)
         .into_iter()
         .filter(|v| v != "choices" && !v.starts_with("choices."))
         .filter(|v| !catalog.iter().any(|f| &f.field == v))
-        .filter(|v| !env.globals().any(|(name, _)| name == v))
+        .filter(|v| !env.env.globals().any(|(name, _)| name == v))
         .collect();
     if !unknown.is_empty() {
         return Err(format!("regola: campi sconosciuti {}", unknown.join(", ")));

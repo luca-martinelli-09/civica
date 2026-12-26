@@ -94,6 +94,15 @@ pub async fn store(
     if !fits || kind.source != RelationTarget::Person || r.related_person_id == Some(r.person_id) {
         return Err(AppError::RelationTargetMismatch.into());
     }
+    // solo persone che chi scrive vede: la chiave esterna accetterebbe anche le altre
+    for person in [Some(r.person_id), r.related_person_id]
+        .into_iter()
+        .flatten()
+    {
+        models::Person::find(person)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    }
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
     let id = create!(models::PersonRelation {
         relation_type_id: r.relation_type_id,

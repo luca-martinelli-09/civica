@@ -63,7 +63,6 @@ const REACH: &[(&str, &str)] = &[
     ("asset_loan", "person_id"),
     ("attendance", "person_id"),
     ("card", "person_id"),
-    ("charge", "person_id"),
     ("compensation_declaration", "person_id"),
     ("conduct_acceptance", "person_id"),
     ("consent", "person_id"),
@@ -82,7 +81,6 @@ const REACH: &[(&str, &str)] = &[
     ("membership_application", "person_id"),
     ("message", "person_id"),
     ("pass", "person_id"),
-    ("payment", "payer_person_id"),
     ("payee_bank_account", "person_id"),
     ("person", "id"),
     ("person_document", "person_id"),
@@ -161,6 +159,16 @@ async fn le_tabelle_dei_ruoli_limitati_hanno_la_policy_reach(app: laravel::Appli
         .map(|(t, c)| (*t, format!("app_visible({c})")))
         .collect();
     cases.push(("contact_log", "contact_log_reachable(id)".into()));
+    // 0147: con condizioni loro, qui basta che la policy ci sia
+    let own = names(
+        &pool,
+        "select t from unnest(array['charge', 'installment', 'payment', 'fiscal_document', 'invoice_draft',
+             'estimate', 'document_email', 'guardianship', 'bulk_change']) t
+         where not exists (select 1 from pg_policy where polrelid = ('public.' || t)::regclass
+                           and polname = 'reach' and not polpermissive)",
+    )
+    .await;
+    assert!(own.is_empty(), "tabelle senza la policy reach: {own:?}");
     for (table, expr) in cases {
         // restrictive (polpermissive falso) e con la colonna giusta
         let ok: bool = sqlx::query_scalar(

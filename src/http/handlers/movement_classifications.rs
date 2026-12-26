@@ -77,6 +77,9 @@ pub async fn store(
     let ids: Vec<Uuid> = c.movements.iter().map(|m| m.source_id).collect();
     current.authorize(LedgerPolicy::manage, ()).await?;
     if let Some(account) = c.cash_account_id {
+        current
+            .authorize(crate::models::PaymentPolicy::whole, ())
+            .await?;
         for m in &c.movements {
             assign_account(m, account).await?;
         }

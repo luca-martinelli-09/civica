@@ -260,7 +260,11 @@ async fn people(
     };
     let (new_a, new_p, new_o) = (fresh(&a, &have_a), fresh(&p, &have_p), fresh(&o, &have_o));
     if !free
-        && (new_a.iter().any(|i| *i != current.person_id) || !new_p.is_empty() || !new_o.is_empty())
+        && (new_a
+            .iter()
+            .any(|i| *i != current.person_id || !have_p.is_empty() || !have_o.is_empty())
+            || !new_p.is_empty()
+            || !new_o.is_empty())
     {
         return Err(AppError::Forbidden(PERSON_READ).into());
     }

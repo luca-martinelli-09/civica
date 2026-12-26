@@ -34,3 +34,15 @@ pub async fn enrollments(person: Uuid, locale: &str) -> laravel::Result<Vec<Port
     .all()
     .await
 }
+
+/// Le rate degli addebiti di queste persone.
+pub async fn installments(people: &[Uuid]) -> laravel::Result<Vec<Uuid>> {
+    // SQL: join sull'addebito
+    crate::sql::query(
+        "select i.id from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
+         where c.person_id = any($1)",
+    )
+    .bind(people)
+    .scalar_all()
+    .await
+}

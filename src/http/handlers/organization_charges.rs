@@ -17,7 +17,7 @@ pub async fn index(
     current: CurrentAccount,
     organization: crate::models::Organization,
 ) -> laravel::Result<Json<Vec<Charge>>> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
+    current.authorize(PaymentPolicy::view_whole, ()).await?;
     let rows = list(organization.id, &current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
@@ -37,5 +37,6 @@ pub async fn store(
     if organization.deleted_at.is_some() {
         return Err(crate::error::AppError::NotFound.into());
     }
+    current.authorize(PaymentPolicy::whole, ()).await?;
     manual(current, None, Some(organization.id), c).await
 }

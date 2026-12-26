@@ -93,7 +93,9 @@ const loaders = {
 			? null
 			: await Promise.all([
 					allPages<Schemas['Engagement']>(`/engagements?person_id=${id}`, { fetch }),
-					api<Schemas['Compensation'][]>(`/compensations?person_id=${id}`, { fetch }),
+					api<Schemas['Compensation'][]>(`/compensations?person_id=${id}`, { fetch }).catch(
+						unlessForbidden<Schemas['Compensation'][]>([])
+					),
 					api<Schemas['ExpenseClaim'][]>(`/expense-claims?person_id=${id}`, { fetch })
 				])
 					.then(([engagements, compensations, claims]) => ({ engagements, compensations, claims }))

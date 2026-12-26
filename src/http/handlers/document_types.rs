@@ -36,6 +36,7 @@ fn check_type(t: &DocumentTypeInput) -> Result<(String, String), AppError> {
     }
     let name = t.name.trim();
     if !matches!(t.privacy_class.as_str(), "common" | "special")
+        || t.reminder_days.len() > 50
         || t.reminder_days.iter().any(|d| !(-365..=365).contains(d))
     {
         return Err(AppError::DocumentTypeInvalid);
@@ -76,6 +77,16 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     let (code, name) = check_type(&t)?;
     current.require(STRUCTURE_MANAGE).await?;
+    // da particolare a comune i certificati già caricati li leggerebbero tutti
+    let was: Option<String> = laravel::db::table("document_type")
+        .filter(laravel::db::col("id").eq(id))
+        .value("privacy_class")
+        .await?;
+    if was.as_deref() == Some("special") && t.privacy_class != "special" {
+        current
+            .require(crate::permissions::HEALTH_DATA_READ)
+            .await?;
+    }
     let locale = &current.tenant.default_locale;
     let updated = crate::actions::data::document_types::update(id, &t, code, locale, name)
         .await

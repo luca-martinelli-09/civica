@@ -94,6 +94,18 @@ pub async fn group_of(id: Uuid) -> laravel::Result<Option<Uuid>> {
         .await
 }
 
+/// La classe di riservatezza di un campo e i ruoli che lo leggono.
+pub async fn privacy_of(id: Uuid) -> laravel::Result<Option<(PrivacyClass, Vec<String>)>> {
+    // SQL: tipi del contratto e array jsonb
+    let row: Option<(PrivacyClass, sqlx::types::Json<Vec<String>>)> = crate::sql::query(
+        "select privacy_class, coalesce(read_roles, '[]') from custom_field_def where id = $1",
+    )
+    .bind(id)
+    .optional()
+    .await?;
+    Ok(row.map(|(class, roles)| (class, roles.0)))
+}
+
 /// Modifica etichetta, aiuto e regole di un campo; dice quante righe ha toccato.
 pub async fn update(
     id: Uuid,

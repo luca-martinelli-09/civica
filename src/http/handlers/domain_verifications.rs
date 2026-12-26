@@ -9,7 +9,7 @@ use crate::actions::data::domains::Domain;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::domains::own_domain;
-use crate::models::TenantDomainPolicy;
+use crate::models::{TenantDomain, TenantDomainPolicy};
 
 /// Nome del record TXT di verifica: `_verification.<host>`.
 const TXT_PREFIX: &str = "_verification.";
@@ -30,7 +30,7 @@ pub async fn store(
     Params(host): Params<String>,
 ) -> laravel::Result<Json<Domain>> {
     current.authorize(TenantDomainPolicy::manage, ()).await?;
-    let mut domain = own_domain(current.tenant.id, &host).await?;
+    let domain = own_domain(current.tenant.id, &host).await?;
     let mut found = false;
     for prefix in [TXT_PREFIX, OLD_TXT_PREFIX] {
         let records = state
@@ -45,25 +45,30 @@ pub async fn store(
             break;
         }
     }
+    if found && crate::actions::data::domains::active_elsewhere(&domain.host).await? {
+        return Err(AppError::DomainTaken.into());
+    }
     // il primo dominio attivo diventa il principale, nella stessa istruzione che lo segna
-    let (tenant, host) = (current.tenant.id, domain.host.clone());
+    let (tenant, host) = (current.tenant.id, domain.host);
+    let name = host.clone();
     let verified_at = if found {
         db::raw!("now()")
     } else {
         db::raw!("verified_at")
     };
-    domain
+    TenantDomain::query()
+        .filter(TenantDomain::host.eq(host.clone()) & TenantDomain::tenant_id.eq(tenant))
         .update_values(values! {
             last_checked_at: db::raw!("now()"),
             status: if found { "active" } else { "failed" },
             verified_at: verified_at,
             is_primary: db::raw!(
                 "{found} and not exists (select 1 from platform.tenant_domain p
-                                         where p.tenant_id = {tenant} and p.is_primary and p.host <> {host})"
+                                         where p.tenant_id = {tenant} and p.is_primary and p.host <> {name})"
             ),
         })
         .await?;
-    let domain = Domain::from(domain);
+    let domain = Domain::from(own_domain(tenant, &host).await?);
     if found {
         Ok(Json(domain))
     } else {

@@ -72,16 +72,17 @@ pub(crate) async fn send_invite(
     crate::actions::data::platform_operators::replace_invite(id, token_hash(&token), INVITE_HOURS)
         .await?;
     let origin = crate::tenancy::origin(headers, state.secure_cookies);
-    crate::jobs::SendPlatformEmail {
-        recipient: email.to_owned(),
-        template: "operator-invite".into(),
-        locale: ui_locale(headers).into(),
-        payload: json!({
+    crate::jobs::SendPlatformEmail::sealed(
+        &state.master_key,
+        email.to_owned(),
+        "operator-invite",
+        ui_locale(headers),
+        &json!({
             "name": name,
             "hours": INVITE_HOURS,
             "secret_link": format!("{origin}/console/invito?token={token}"),
         }),
-    }
+    )
     .dispatch()
     .await?;
     Ok(())
@@ -148,12 +149,23 @@ pub async fn store(
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
               (status = 409, body = ErrorBody, description = "`console.email_taken`")))]
 pub async fn update(
+    state: Inject<AppState>,
     operator: Operator,
+    headers: HeaderMap,
     Params(id): Params<Uuid>,
     Valid(o): Valid<OperatorInput>,
 ) -> laravel::Result<NoContent> {
     let (name, email) = checked(&o, Some(id)).await?;
-    change(&operator, id, &name, &email, "operator.update").await?;
+    let before = crate::actions::data::platform_operators::invite_target(id).await?;
+    crate::sql::savepoint(async || -> Result<(), AppError> {
+        change(&operator, id, &name, &email, "operator.update").await?;
+        // l'invito era all'email di prima: chi l'ha ricevuto per sbaglio non deve poterlo usare
+        if before.is_some_and(|(_, old, pending)| pending && old != email) {
+            send_invite(&state, &headers, id, &name, &email).await?;
+        }
+        Ok(())
+    })
+    .await?;
     Ok(NoContent)
 }
 

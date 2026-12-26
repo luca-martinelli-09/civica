@@ -78,13 +78,26 @@ pub struct ContactLogInput {
 /// indicata (`false`: allora le parti restano quelle della cosa da fare, vedi `within_task`).
 async fn authorize_write(current: &CurrentAccount, task_id: Option<Uuid>) -> laravel::Result<bool> {
     if let Some(t) = task_id
-        && tasks::can_work_on(current, t).await?
+        && (tasks::is_assignee(current, t).await? || tasks::can_manage(current).await?)
         && !tasks::holds(current, crate::permissions::PERSON_WRITE).await?
     {
         return Ok(false);
     }
     current.authorize(ContactPolicy::write, ()).await?;
     Ok(true)
+}
+
+/// Senza `person.write` si cambiano e si tolgono solo i contatti scritti da sé.
+fn only_own(
+    current: &CurrentAccount,
+    full: bool,
+    log: &models::ContactLog,
+) -> Result<(), AppError> {
+    if full || log.created_by_account_id == Some(current.id) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(crate::permissions::PERSON_WRITE))
+    }
 }
 
 /// Senza `person.write` il contatto riguarda solo chi è citato o assegnato nella cosa da fare
@@ -214,6 +227,7 @@ pub async fn update(
     Valid(c): Valid<ContactLogInput>,
 ) -> laravel::Result<NoContent> {
     let old = authorize_write(&current, contact_log.task_id).await?;
+    only_own(&current, old, &contact_log)?;
     let full = authorize_write(&current, c.task_id).await?;
     for t in contact_log.task_id.iter().chain(c.task_id.iter()) {
         tasks::ensure_writable(*t).await?;
@@ -247,7 +261,8 @@ pub async fn destroy(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     let log = models::ContactLog::find_or_fail(id).await?;
-    authorize_write(&current, log.task_id).await?;
+    let full = authorize_write(&current, log.task_id).await?;
+    only_own(&current, full, &log)?;
     if let Some(t) = log.task_id {
         tasks::ensure_writable(t).await?;
     }

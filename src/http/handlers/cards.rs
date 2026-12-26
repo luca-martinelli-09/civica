@@ -150,7 +150,7 @@ pub async fn store(
         created: 0,
         skipped: vec![],
     };
-    for person in &c.person_ids {
+    for person in &crate::actions::batch::ids(&c.person_ids)? {
         let overlap = models::Card::query()
             .filter(models::Card::person_id.eq(person))
             .filter(models::Card::affiliation_body_id.eq(c.affiliation_body_id))

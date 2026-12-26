@@ -51,6 +51,7 @@ pub async fn update(
     check_password(&p.password)?;
 
     auth.update_password(&Password::from(p.password)).await?;
+    crate::actions::data::password_resets::cancel_tokens(current.id).await?;
     notify(current.id, "account-password-changed", json!({})).await?;
     Ok(NoContent)
 }

@@ -28,6 +28,32 @@ pub async fn grant_roles(office: Uuid) -> Result<(), AppError> {
     Ok(())
 }
 
+/// I ruoli che una carica dell'elenco `office_roles` concede.
+pub async fn granted(office_role: &str) -> laravel::Result<Vec<Uuid>> {
+    // SQL: come `grant_roles`, le chiavi dall'array jsonb
+    crate::sql::query(
+        "select r.id from option_list l
+         join option_item i on i.tenant_id = l.tenant_id and i.option_list_id = l.id
+         cross join lateral jsonb_array_elements_text(coalesce(i.attrs -> 'grants_roles', '[]')) g(key)
+         join role r on r.tenant_id = l.tenant_id and r.key = g.key
+         where l.code = 'office_roles' and i.code = $1",
+    )
+    .bind(office_role)
+    .scalar_all()
+    .await
+}
+
+/// Le assegnazioni in corso che la carica ha dato.
+pub async fn given(office: Uuid) -> laravel::Result<Vec<Uuid>> {
+    db::table("role_assignment")
+        .filter(col("office_id").eq(office))
+        .filter(db::raw!(
+            "valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date"
+        ))
+        .pluck("id")
+        .await
+}
+
 /// Toglie i ruoli che la carica ha dato.
 pub async fn revoke_roles(office: Uuid) -> laravel::Result<()> {
     db::table("role_assignment")

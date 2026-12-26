@@ -82,6 +82,8 @@ pub enum FieldType {
     Copy,
     PartialEq,
     Eq,
+    PartialOrd,
+    Ord,
     Serialize,
     Deserialize,
     laravel::prelude::Enum,

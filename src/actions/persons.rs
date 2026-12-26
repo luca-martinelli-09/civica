@@ -49,6 +49,8 @@ pub struct PersonInput {
 
 /// Caratteri al massimo di un tag.
 pub const MAX_TAG: usize = 40;
+/// Tag al massimo di una persona.
+pub const MAX_TAGS: usize = 50;
 
 /// Un tag pulito: spazi ripetuti tolti, da 1 a `MAX_TAG` caratteri.
 pub fn clean_tag(tag: &str) -> Result<String, AppError> {
@@ -62,7 +64,10 @@ pub fn clean_tag(tag: &str) -> Result<String, AppError> {
 /// I tag puliti, senza doppioni (senza badare alle maiuscole: resta il primo), in ordine.
 pub fn clean_tags<'a>(tags: impl IntoIterator<Item = &'a str>) -> Result<Vec<String>, AppError> {
     let mut out: Vec<String> = vec![];
-    for t in tags {
+    for (n, t) in tags.into_iter().enumerate() {
+        if n >= MAX_TAGS {
+            return Err(AppError::PersonTagInvalid);
+        }
         let t = clean_tag(t)?;
         if !out.iter().any(|o| o.to_lowercase() == t.to_lowercase()) {
             out.push(t);
@@ -154,12 +159,35 @@ pub(crate) fn country(value: Option<String>) -> Result<Option<String>, AppError>
     }
 }
 
+/// Il più lungo dei testi della scheda.
+const MAX_TEXT: usize = 254;
+
 /// Controlli e normalizzazione prima di salvare: è il confine con l'esterno.
 pub(crate) fn validate(mut input: PersonInput, today: NaiveDate) -> Result<PersonInput, AppError> {
     input.first_name = input.first_name.trim().to_owned();
     input.last_name = input.last_name.trim().to_owned();
     if input.first_name.is_empty() || input.last_name.is_empty() {
         return Err(AppError::PersonNameRequired);
+    }
+    let texts = [
+        Some(&input.first_name),
+        Some(&input.last_name),
+        input.email.as_ref(),
+        input.birth_place.as_ref(),
+        input.street.as_ref(),
+        input.postal_code.as_ref(),
+        input.city.as_ref(),
+        input.province.as_ref(),
+        input.preferred_locale.as_ref(),
+    ];
+    if texts
+        .into_iter()
+        .flatten()
+        .any(|t| t.chars().count() > MAX_TEXT)
+    {
+        return Err(AppError::RequestInvalid(format!(
+            "un dato supera i {MAX_TEXT} caratteri"
+        )));
     }
     input.tax_code = clean(input.tax_code).map(|c| tax_code::normalize(&c));
     if let Some(code) = &input.tax_code {

@@ -70,6 +70,7 @@ pub async fn store(
     Valid(p): Valid<PortalPay>,
 ) -> laravel::Result<Created<crate::actions::providers::Checkout>> {
     check_payable(&current, &p.installment_ids).await?;
+    crate::guard::at_most(&format!("pay|{}", current.id), 600, 10).await?;
     let method = online_method(&p.installment_ids, p.method.as_deref()).await?;
     let back = crate::actions::providers::back_path(p.return_to.as_deref())?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);

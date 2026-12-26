@@ -43,7 +43,7 @@ pub async fn index(
 
 /// Il primo inizio, con durata e regola controllate.
 fn check(c: &ScheduleInput) -> Result<chrono::NaiveDateTime, AppError> {
-    if c.duration_minutes <= 0 {
+    if !(5..=600).contains(&c.duration_minutes) {
         return Err(AppError::OccurrenceInvalid("durata".into()));
     }
     let dtstart = to_naive_datetime(c.dtstart);
@@ -72,8 +72,8 @@ pub async fn store(
     Params(offer): Params<Uuid>,
     Valid(c): Valid<ScheduleInput>,
 ) -> laravel::Result<Created<Saved>> {
-    let dtstart = check(&c)?;
     crate::actions::register::require_course(&current, offer, c.staff_person_id).await?;
+    let dtstart = check(&c)?;
     let id: Uuid = crate::actions::data::offer_schedules::insert(
         offer,
         dtstart,
@@ -103,8 +103,8 @@ pub async fn update(
     Params(id): Params<Uuid>,
     Valid(c): Valid<ScheduleInput>,
 ) -> laravel::Result<Json<Generated>> {
-    let dtstart = check(&c)?;
     current.authorize(OfferPolicy::schedule, ()).await?;
+    let dtstart = check(&c)?;
     let offer = crate::actions::data::offer_schedules::update(
         id,
         dtstart,

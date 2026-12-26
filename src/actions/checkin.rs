@@ -23,6 +23,13 @@ pub(crate) const HOLDER: &str =
     "(select p.first_name || coalesce(' ' || left(p.last_name, 1) || '.', '')
                        from person p where p.id = b.person_id)";
 
+/// Come `HOLDER`, per il biglietto di una sola persona (`x`): del nome scritto nel modulo restano la
+/// prima parola e l'iniziale dell'ultima.
+pub(crate) const PASS_HOLDER: &str =
+    "(split_part(x.holder, ' ', 1) || case when x.holder ~ ' ' and x.holder !~ '^Persona [0-9]+$'
+        then ' ' || left(split_part(x.holder, ' ', -1), 1) || '.'
+        when x.holder ~ ' ' then ' ' || split_part(x.holder, ' ', -1) else '' end)";
+
 /// Le tariffe scelte, come «2 × Intero, 1 × Ridotto» (vuoto senza tariffario).
 pub(crate) const DETAIL: &str =
     "coalesce((select string_agg((l ->> 'quantity') || ' × ' || (l ->> 'label'), ', ')
@@ -96,7 +103,7 @@ pub(crate) async fn find(
          )
          select b.id, x.id, b.status,
                 ((b.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date = (coalesce($3::timestamptz,now()) at time zone 'Europe/Rome')::date,
-                coalesce(x.holder, {HOLDER}), case when x.id is null then b.party_size else 1 end, {DETAIL},
+                coalesce({PASS_HOLDER}, {HOLDER}), case when x.id is null then b.party_size else 1 end, {DETAIL},
                 b.space_id = l.space_id
          from hit h join booking b on b.id = h.booking
          left join booking_pass x on x.id = h.pass

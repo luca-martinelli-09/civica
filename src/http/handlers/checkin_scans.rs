@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::actions::checkin::{ScanResult, scan};
 use crate::auth::CurrentAccount;
-use crate::permissions::{PAYMENT_RECORD, TICKET_SELL, has};
+use crate::permissions::TICKET_SELL;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -25,7 +25,7 @@ pub async fn store(
     Params(list): Params<Uuid>,
     Valid(s): Valid<ScanInput>,
 ) -> laravel::Result<Json<ScanResult>> {
-    if !has(current.id, PAYMENT_RECORD).await? {
+    if !crate::http::handlers::bookings::office(&current).await? {
         current.require(TICKET_SELL).await?;
     }
     let out = scan(list, &s.code, Some(current.id), None).await?;

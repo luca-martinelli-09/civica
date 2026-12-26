@@ -1,6 +1,7 @@
 //! Webhook: le luci si accendono 5 minuti prima di una prenotazione, la consegna si riprogramma se
 //! l'orario cambia (il job vecchio non parte), la cancellazione la ferma; ogni chiamata è firmata.
 
+use app::sql::Fetch as _;
 use std::sync::{Arc, Mutex};
 
 use crate::common::{login, setup};
@@ -94,6 +95,17 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     .await);
 
     let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    // salvato in chiaro prima della cifratura: firma lo stesso, e alla prima consegna si cifra
+    app::tenancy::run(tenant, async || {
+        app::sql::query(
+            "update webhook_subscription set secret = $1 where event_type = 'booking.time'",
+        )
+        .bind(&secret)
+        .exec()
+        .await
+    })
+    .await
+    .unwrap();
     let book = |minutes: i64| {
         let (space, who) = (space.clone(), who.clone());
         async move {
@@ -146,6 +158,14 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     let at: i64 = sig[2..sig.find(',').unwrap()].parse().unwrap();
     assert!((chrono::Utc::now().timestamp() - at).abs() < 300);
     assert_eq!(sig, app::actions::webhooks::sign(&secret, at, &body));
+    let kept: String = app::tenancy::run(tenant, async || {
+        app::sql::query("select secret from webhook_subscription where event_type = 'booking.time'")
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap();
+    assert!(kept.starts_with("enc:"), "{kept}");
 
     // la prenotazione di più tardi si sposta fra 4 minuti: consegna riprogrammata, parte subito
     tenancy::run(tenant, async || {

@@ -58,7 +58,10 @@ pub async fn attachment_source(
     crate::sql::query_built(&format!(
         "select m.source_type, m.source_id from message m
          where {filter} and m.id = $2 and m.template = 'document-email'
-           and m.source_type in ('fiscal_document', 'estimate') and m.source_id is not null"
+           and m.source_type in ('fiscal_document', 'estimate') and m.source_id is not null
+           -- un preventivo passato a un'altra persona non è più di chi l'aveva ricevuto
+           and (m.source_type <> 'estimate'
+                or exists (select 1 from estimate s where s.id = m.source_id and s.person_id = $1))"
     ))
     .bind(person_id)
     .bind(message_id)

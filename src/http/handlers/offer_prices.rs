@@ -17,6 +17,9 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<OfferPrice>>> {
     let offer = offer.id;
     current.authorize(PricePolicy::view_any, ()).await?;
+    current
+        .authorize(crate::models::OfferPolicy::view, &offer)
+        .await?;
     let rows = prices_of(&current.tenant.default_locale, offer).await?;
     Ok(Json(rows))
 }
@@ -35,6 +38,9 @@ pub async fn update(
     // il corpo è un elenco: niente `Valid`
     let prices: Vec<OfferPrice> = crate::http::json_list(&request)?;
     current.authorize(PricePolicy::manage, ()).await?;
+    current
+        .authorize(crate::models::OfferPolicy::view, &offer)
+        .await?;
     save_prices(&current.tenant.default_locale, offer, &prices).await?;
     Ok(NoContent)
 }

@@ -158,7 +158,11 @@ pub async fn update(
     Params(id): Params<Uuid>,
     Valid(i): Valid<PortalProfileInput>,
 ) -> laravel::Result<NoContent> {
-    editable(current.person_id, id).await?;
+    let who = editable(current.person_id, id).await?;
+    if matches!(i.tax_code, Sometimes::Present(Some(_))) {
+        // la risposta dice se un codice è già di qualcuno: non lo si prova a tappeto
+        crate::guard::at_most(&format!("portal-tax-code|{}", current.id), 3600, 30).await?;
+    }
     let email = trim(i.email)
         .map(|e| clean_value("email", &e).map_err(|_| AppError::EmailInvalid))
         .transpose()?;
@@ -166,6 +170,13 @@ pub async fn update(
         .map(|p| clean_value("phone", &p).map_err(|_| AppError::PhoneInvalid))
         .transpose()?;
     let country = crate::actions::persons::country(i.country)?.unwrap_or_else(|| "IT".into());
+    let long = |t: &Option<String>| t.as_ref().is_some_and(|t| t.chars().count() > 254);
+    if [&i.street, &i.postal_code, &i.city, &i.province]
+        .into_iter()
+        .any(long)
+    {
+        return Err(AppError::RequestInvalid("indirizzo troppo lungo".into()).into());
+    }
     let mut person = models::Person::find_or_fail(id).await?;
     // Un codice importato da verificare non blocca le altre modifiche finché non lo si tocca.
     let keep_code = i.tax_code.is_missing() && person.tax_code_status != "valid";
@@ -197,6 +208,9 @@ pub async fn update(
         },
         crate::tenancy::today_offline(),
     )?;
+    if who.relation == "self" {
+        crate::actions::portal::keeps_minority(id, person.birth_date, p.birth_date).await?;
+    }
     let (tax_code, tax_code_status) = if keep_code {
         (person.tax_code.clone(), person.tax_code_status.clone())
     } else {

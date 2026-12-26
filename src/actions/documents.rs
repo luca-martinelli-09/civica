@@ -24,6 +24,11 @@ pub(crate) const LIGHT: &str = "case when d.expires_on is null then 'ok'
          when d.expires_on <= (now() at time zone 'Europe/Rome')::date + coalesce((select max(x::int) from jsonb_array_elements_text(t.reminder_days) x where x::int >= 0), 30) then 'expiring'
          else 'ok' end";
 
+/// Il documento conta per il semaforo e gli avvisi: non rifiutato e, se il tipo lo chiede, verificato.
+/// Le date le può scrivere anche la famiglia. `d` è il documento, `t` il suo tipo.
+const TRUSTED: &str =
+    "(d.status <> 'rejected' and (not t.needs_verification or d.status = 'verified'))";
+
 /// Il semaforo dei documenti di una persona (la colonna `person`): il peggiore fra l'ultimo
 /// documento di ogni tipo attivo, `expired`, `expiring` o `ok`; null senza documenti.
 pub(crate) fn light_of(person: &str) -> String {
@@ -33,7 +38,7 @@ pub(crate) fn light_of(person: &str) -> String {
           from (select distinct on (d.document_type_id) {LIGHT} as l
                 from person_document d join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
                 where d.person_id = {person} and t.active
-                order by d.document_type_id, d.expires_on desc nulls last, d.created_at desc) x)"
+                order by d.document_type_id, {TRUSTED} desc, d.expires_on desc nulls last, d.created_at desc) x)"
     )
 }
 
@@ -57,6 +62,8 @@ pub struct PersonDocument {
     pub current: bool,
     /// Nome del file caricato, se c'è.
     pub file_name: Option<String>,
+    /// Il file caricato: si rimanda verificando il documento, che nel frattempo può averne un altro.
+    pub file_id: Option<Uuid>,
     /// Indirizzo https al posto del file; nullo per un documento particolare a chi non ha `health_data.read`.
     pub link_url: Option<String>,
     /// Nascosto alla famiglia nel portale.
@@ -90,8 +97,10 @@ pub(crate) async fn list(
                 coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
                 d.issued_on, d.expires_on, d.status, {LIGHT} as light,
                 row_number() over (partition by d.document_type_id
-                                   order by d.expires_on desc nulls last, d.created_at desc) = 1 as current,
-                d.attrs, (select m.file_name from media m where m.model_type = $3 and m.model_id = d.id and m.collection = $4 order by m.created_at desc limit 1) as file_name,
+                                   order by {TRUSTED} desc, d.expires_on desc nulls last, d.created_at desc) = 1 as current,
+                case when t.privacy_class = 'special' and not $5 then jsonb_build_object() else d.attrs end as attrs,
+                case when t.privacy_class = 'special' and not $5 then null else (select m.file_name from media m where m.model_type = $3 and m.model_id = d.id and m.collection = $4 order by m.created_at desc limit 1) end as file_name,
+                (select m.id from media m where m.model_type = $3 and m.model_id = d.id and m.collection = $4 order by m.created_at desc limit 1) as file_id,
                 case when t.privacy_class = 'special' and not $5 then null else d.link_url end as link_url,
                 d.portal_hidden, d.created_at
          from person_document d join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
@@ -140,9 +149,11 @@ async fn check_document(d: &DocumentInput) -> Result<Value, AppError> {
     match &d.attrs {
         Value::Null => Ok(json!({})),
         Value::Object(map)
-            if map
-                .values()
-                .all(|v| v.as_str().is_some_and(|s| s.chars().count() <= 200)) =>
+            if map.len() <= 20
+                && map.iter().all(|(key, v)| {
+                    key.chars().count() <= 40
+                        && v.as_str().is_some_and(|s| s.chars().count() <= 200)
+                }) =>
         {
             Ok(d.attrs.clone())
         }
@@ -228,7 +239,8 @@ pub(crate) async fn expiring(locale: &str) -> laravel::Result<Vec<Expiring>> {
            and p.deleted_at is null and p.merged_into_person_id is null and p.deceased_on is null
            and not exists (select 1 from person_document n where n.tenant_id = d.tenant_id
                            and n.person_id = d.person_id and n.document_type_id = d.document_type_id
-                           and n.expires_on > d.expires_on)
+                           and n.expires_on > d.expires_on and n.status <> 'rejected'
+                           and (not t.needs_verification or n.status = 'verified'))
          order by d.expires_on, person_name",
     )
     .bind(locale)

@@ -40,6 +40,10 @@ pub async fn store(
         .await?
         .ok_or(AppError::NotFound)?;
     crate::tenancy::run_by(tenant_id, None, Some(operator.id), async || {
+        // per prima: un'opposizione arrivata adesso ferma tutto, una che arriva dopo trova la pratica chiusa
+        if !crate::actions::data::access_recoveries::mark_completed(id, operator.id).await? {
+            return Err(AppError::RecoveryObjected.into());
+        }
         let known = crate::actions::data::access_recoveries::person_of_email(&email).await?;
         let person = match known {
             Some(p) => p,
@@ -61,7 +65,6 @@ pub async fn store(
         )
         .await?;
         crate::actions::data::access_recoveries::grant_admin(account).await?;
-        crate::actions::data::access_recoveries::mark_completed(id, operator.id).await?;
         crate::actions::console::record(
             &operator,
             "access_recovery.complete",

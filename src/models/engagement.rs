@@ -130,6 +130,11 @@ impl StaffPolicy {
         account.permits(STAFF_MANAGE).await
     }
 
+    /// Tariffe e compensi: chi gestisce lo staff o lo paga.
+    pub async fn view_pay(account: &CurrentAccount) -> laravel::Result<Access> {
+        account.permits_any(&[STAFF_MANAGE, PAYOUT_MANAGE]).await
+    }
+
     /// Distinte, verifica degli IBAN, decisione sui rimborsi.
     pub async fn pay(account: &CurrentAccount) -> laravel::Result<Access> {
         account.permits(PAYOUT_MANAGE).await

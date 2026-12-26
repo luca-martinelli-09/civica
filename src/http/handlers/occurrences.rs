@@ -15,7 +15,7 @@ use crate::actions::register::{
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Occurrence, OccurrencePolicy, RecoveryCredit};
-use crate::permissions::{OFFER_READ, PERSON_READ, beyond_own, has};
+use crate::permissions::{OFFER_READ, PERSON_READ, has, sections};
 use crate::support::time::to_utc;
 
 #[laravel::query]
@@ -41,7 +41,7 @@ pub async fn index(
     current: CurrentAccount,
     Query(q): Query<ListQuery>,
 ) -> laravel::Result<Json<Vec<OccurrenceRow>>> {
-    let all = beyond_own(current.id, &[PERSON_READ, OFFER_READ]).await?;
+    let all = sections(current.id, &[PERSON_READ, OFFER_READ]).await?;
     let rows = crate::actions::data::occurrences::list(
         &current.tenant.default_locale,
         to_utc(q.from),

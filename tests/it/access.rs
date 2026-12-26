@@ -532,6 +532,8 @@ async fn una_password_di_prima_vale_e_diventa_bcrypt(app: laravel::Application) 
     .await
     .unwrap();
 
+    let wrong = login(&ctx.app, &ctx.a, "anna@example.org", "sbagliata").await;
+    assert_eq!(wrong.status, StatusCode::UNAUTHORIZED);
     let res = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
     let now: String = tenancy::run(tenant, async || {
@@ -567,6 +569,20 @@ async fn le_rotte_pubbliche_non_aprono_sessioni(app: laravel::Application) {
         .unwrap();
     assert_eq!(offers.status(), StatusCode::OK);
     assert!(offers.headers().get("set-cookie").is_none());
+    // e nemmeno una richiesta anonima a una rotta con l'accesso
+    let anonymous = ctx
+        .app
+        .clone()
+        .oneshot(
+            axum::http::Request::get("/api/me")
+                .header("host", format!("{}.localhost:5173", ctx.a))
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    assert!(anonymous.headers().get("set-cookie").is_none());
     // la sessione invece parte per l'accesso
     let login = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
     assert!(login.session_cookie.is_some());

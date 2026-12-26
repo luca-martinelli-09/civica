@@ -35,6 +35,14 @@ pub async fn store(
     }
     current.authorize(StaffPolicy::pay, ()).await?;
     use models::ExpenseClaim as Claim;
+    // il proprio rimborso lo decide un altro; l'amministratore può, un'associazione ne ha spesso uno
+    let own = Claim::query()
+        .filter(Claim::id.eq(id) & Claim::person_id.eq(current.person_id))
+        .exists()
+        .await?;
+    if own && !crate::permissions::is_admin(current.id).await? {
+        return Err(AppError::Forbidden(crate::permissions::PAYOUT_MANAGE).into());
+    }
     let done = update!(Claim::query().filter(Claim::id.eq(id) & Claim::status.eq("submitted")) {
         status: if d.approve { "approved" } else { "rejected" },
         rejection_reason: reason,

@@ -31,11 +31,13 @@ pub struct LoginRequest {
 pub async fn store(
     tenant: Tenant,
     auth: Auth<crate::models::Account>,
+    session: laravel::session::Session,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Valid(req): Valid<LoginRequest>,
 ) -> laravel::Result<LoginOutcome> {
     let email = req.email.trim().to_lowercase();
+    crate::auth::one_login_at_a_time(&email).await?;
     if crate::auth::login_locked(&email).await? {
         return Err(AppError::TooManyAttempts.into());
     }
@@ -45,6 +47,7 @@ pub async fn store(
     let hash = account.as_ref().and_then(|(_, hash, _)| hash.as_deref());
     let checked = check_password(&req.password, hash).await;
 
+    let old_hash = hash.map(str::to_owned).unwrap_or_default();
     let account_id = match account {
         Some((id, Some(_), status)) if checked != Checked::Wrong && status == "active" => id,
         _ => {
@@ -59,6 +62,7 @@ pub async fn store(
     if checked == Checked::Rehash {
         crate::actions::data::sessions::set_password_hash(
             account_id,
+            &old_hash,
             hash_password(&req.password).await?,
         )
         .await?;
@@ -73,7 +77,7 @@ pub async fn store(
         return Ok(LoginOutcome::SecondStep(SecondStep { challenge }));
     }
     crate::auth::clear_login_failures(&email).await?;
-    crate::auth::log_in(&auth, account_id).await?;
+    crate::auth::log_in(&auth, &session, account_id).await?;
     Ok(LoginOutcome::Session(jar))
 }
 

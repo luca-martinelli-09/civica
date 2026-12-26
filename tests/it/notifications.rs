@@ -115,14 +115,27 @@ async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application
     )
     .await;
     assert_eq!(hook.body["suppressed"], true, "{}", hook.body);
-    let card = ok(call(&ctx, &c, "GET", &format!("/api/persons/{coach}"), None).await);
-    assert_eq!(
+    let flagged = || async {
+        let card = ok(call(&ctx, &c, "GET", &format!("/api/persons/{coach}"), None).await);
         card["person"]["email_suppressed"]
             .as_bool()
-            .or(card["email_suppressed"].as_bool()),
-        Some(true),
-        "{card}"
-    );
+            .or(card["email_suppressed"].as_bool())
+    };
+    // il rimbalzo è di tutta la piattaforma: lo vede solo l'ente che ha già scritto a quell'indirizzo
+    assert_eq!(flagged().await, Some(false));
+    app::tenancy::run(tenant, async || {
+        app::sql::query(
+            "insert into message (person_id, recipient, template, locale, status)
+             values ($1::uuid, $2, 'auth-magic-link', 'it', 'sent')",
+        )
+        .bind(&coach)
+        .bind(&coach_email)
+        .exec()
+        .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(flagged().await, Some(true));
     // tre rimbalzi temporanei sospendono, due no
     for (i, expect) in [(1, false), (2, false), (3, true)] {
         let r = send_hook(

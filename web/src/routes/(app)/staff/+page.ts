@@ -8,7 +8,10 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const [engagements, unpaid, structure, roles, batches, thresholds, claims, policies, coverage] =
 		await Promise.all([
 			api<Schemas['EngagementPage']>(`${engagementsQuery(url)}${pageParams(url)}`, { fetch }),
-			api<Schemas['Compensation'][]>('/compensations?unpaid=true', { fetch }),
+			// i compensi li vede solo chi gestisce collaboratori o pagamenti
+			api<Schemas['Compensation'][]>('/compensations?unpaid=true', { fetch }).catch(
+				unlessForbidden<Schemas['Compensation'][]>([])
+			),
 			api<Schemas['Structure']>('/structure', { fetch }),
 			api<Schemas['StaffRole'][]>('/staff-roles', { fetch }),
 			// le distinte le vede solo il tesoriere

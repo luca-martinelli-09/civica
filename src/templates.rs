@@ -3,7 +3,9 @@
 //! documenti, email dell'ente e formule di prezzo.
 
 use chrono::NaiveDate;
-use minijinja::{AutoEscape, Environment, Error, ErrorKind, Value};
+use minijinja::{AutoEscape, Error, ErrorKind, Value};
+
+use crate::sandbox::Sandbox;
 
 /// Passi di calcolo concessi a un modello: abbastanza per una ricevuta con centinaia di righe,
 /// troppo pochi per un ciclo infinito.
@@ -35,16 +37,10 @@ fn money(cents: i64) -> Value {
     Value::from_safe_string(format!("{sign}{grouped},{:02} €", abs % 100))
 }
 
-fn environment() -> Environment<'static> {
-    environment_with(AutoEscape::Html)
-}
-
-fn environment_with(escape: AutoEscape) -> Environment<'static> {
-    let mut env = Environment::new();
-    env.set_fuel(Some(FUEL));
-    env.set_auto_escape_callback(move |_| escape);
+fn sandbox() -> Sandbox {
+    let mut sandbox = Sandbox::new(FUEL);
     // un dato mancante non stampa "none": resta vuoto
-    env.set_formatter(|out, state, value| {
+    sandbox.formatter(|out, state, value| {
         if value.is_none() {
             Ok(())
         } else {
@@ -52,9 +48,9 @@ fn environment_with(escape: AutoEscape) -> Environment<'static> {
         }
     });
     // nessun loader: `include`, `import` ed `extends` non trovano nulla
-    env.add_filter("date", date);
-    env.add_filter("money", money);
-    env
+    sandbox.env.add_filter("date", date);
+    sandbox.env.add_filter("money", money);
+    sandbox
 }
 
 /// I dati JSON come valori di MiniJinja. Laravel accende in serde_json `arbitrary_precision`, con
@@ -87,9 +83,9 @@ pub fn render(source: &str, data: &serde_json::Value) -> Result<String, String> 
 
 /// Testo semplice, senza escape HTML: l'oggetto di un'email.
 pub fn render_text(source: &str, data: &serde_json::Value) -> Result<String, String> {
-    let env = environment_with(AutoEscape::None);
-    let template = env.template_from_str(source).map_err(|e| describe(&e))?;
-    template.render(jinja(data)).map_err(|e| describe(&e))
+    sandbox()
+        .render(source, jinja(data), AutoEscape::None)
+        .map_err(|e| describe(&e))
 }
 
 /// Come `render`, con in più blocchi HTML già composti dalla piattaforma (la carta intestata),
@@ -99,8 +95,6 @@ pub fn render_with(
     data: &serde_json::Value,
     blocks: &[(&str, String)],
 ) -> Result<String, String> {
-    let env = environment();
-    let template = env.template_from_str(source).map_err(|e| describe(&e))?;
     let mut ctx: std::collections::BTreeMap<String, Value> = match data {
         serde_json::Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), jinja(v))).collect(),
         _ => Default::default(),
@@ -108,7 +102,9 @@ pub fn render_with(
     for (name, html) in blocks {
         ctx.insert((*name).to_owned(), Value::from_safe_string(html.clone()));
     }
-    template.render(Value::from(ctx)).map_err(|e| describe(&e))
+    sandbox()
+        .render(source, Value::from(ctx), AutoEscape::Html)
+        .map_err(|e| describe(&e))
 }
 
 fn describe(e: &Error) -> String {

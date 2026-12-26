@@ -47,7 +47,7 @@ x-app: &app
     PDF_SERVICE_URL: http://pdf:3000
     # l'IP del client (X-Forwarded-For) lo dichiara Caddy, da un indirizzo privato di Docker: l'API non
     # espone porte, quindi la raggiungono solo gli altri container
-    TRUST_PROXY: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    TRUST_PROXY: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fd4c:6976:6963::/64
   depends_on:
     db:
       condition: service_healthy
@@ -169,6 +169,8 @@ services:
     <<: *app
     command:
       - queue:work
+      # un server lento (webhook, posta) di un ente non ferma i lavori degli altri
+      - --concurrency=4
     healthcheck:
       disable: true
 
@@ -214,3 +216,9 @@ services:
 networks:
   civica:
     name: civica
+    # senza, chi arriva in IPv6 ha per tutti l'indirizzo del gateway di Docker, e i limiti per IP
+    # diventano uno solo
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: fd4c:6976:6963::/64

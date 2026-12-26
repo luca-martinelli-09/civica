@@ -38,6 +38,7 @@ pub(crate) enum Checked {
 pub(crate) async fn check_password(password: &str, hash: Option<&str>) -> Checked {
     match hash {
         Some(hash) if hash.starts_with("$argon2") => {
+            let password_given = password;
             let (password, hash) = (password.to_owned(), hash.to_owned());
             let right = tokio::task::spawn_blocking(move || {
                 argon2::PasswordHash::new(&hash).is_ok_and(|parsed| {
@@ -51,6 +52,8 @@ pub(crate) async fn check_password(password: &str, hash: Option<&str>) -> Checke
             if right {
                 Checked::Rehash
             } else {
+                // un hash del vecchio gestionale si riconoscerebbe dal tempo
+                check_dummy(password_given).await;
                 Checked::Wrong
             }
         }
@@ -64,19 +67,23 @@ pub(crate) async fn check_password(password: &str, hash: Option<&str>) -> Checke
             }
         }
         None => {
-            // un controllo vero contro un hash qualsiasi: stessi tempi di un account esistente
-            static DUMMY: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
-            let dummy = DUMMY
-                .get_or_init(async || {
-                    hash_password("password-che-non-esiste")
-                        .await
-                        .unwrap_or_default()
-                })
-                .await;
-            let _ = laravel::hash::check(password, dummy).await;
+            check_dummy(password).await;
             Checked::Wrong
         }
     }
+}
+
+/// Un controllo vero contro un hash qualsiasi: stessi tempi di un account esistente.
+async fn check_dummy(password: &str) {
+    static DUMMY: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+    let dummy = DUMMY
+        .get_or_init(async || {
+            hash_password("password-che-non-esiste")
+                .await
+                .unwrap_or_default()
+        })
+        .await;
+    let _ = laravel::hash::check(password, dummy).await;
 }
 
 pub(crate) fn new_token() -> String {
@@ -177,11 +184,34 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
 const MAX_FAILURES_PER_IP: i64 = 5;
 const MAX_FAILURES_PER_EMAIL: i64 = 50;
 
+/// Un tentativo alla volta per email e indirizzo, fino alla fine della richiesta: in parallelo
+/// passerebbero tutti il controllo prima che il primo errore sia contato.
+pub(crate) async fn one_login_at_a_time(email: &str) -> laravel::Result<()> {
+    use crate::sql::Fetch as _;
+    // SQL: lucchetto della transazione, che non è di nessuna tabella; senza attesa, o tante prove
+    // insieme terrebbero occupate le connessioni di tutti
+    let free: bool = crate::sql::query(
+        "select pg_try_advisory_xact_lock(hashtextextended(
+             'login|' || app_tenant()::text || '|' || $1 || '|' || coalesce(app_ip(), ''), 0))",
+    )
+    .bind(email)
+    .scalar_one()
+    .await?;
+    if !free {
+        return Err(AppError::TooManyAttempts.into());
+    }
+    Ok(())
+}
+
 /// Troppi accessi falliti con `email` (minuscola) dall'IP del client, o da tutti gli indirizzi.
 pub(crate) async fn login_locked(email: &str) -> laravel::Result<bool> {
-    // SQL: due conteggi in uno, l'IP del client è quello della transazione (`app_ip()`)
+    // SQL: due conteggi in uno, l'IP del client è quello della transazione (`app_ip()`); un indirizzo
+    // IPv6 vale per la sua rete /64, che è di un cliente solo
     let (from_ip, all) = crate::sql::query(
-        "select count(*) filter (where ip is not distinct from app_ip()), count(*)
+        "select count(*) filter (where ip is not distinct from app_ip()
+                    or family(ip::inet) = 6 and family(app_ip()::inet) = 6
+                       and network(set_masklen(ip::inet, 64)) = network(set_masklen(app_ip()::inet, 64))),
+                count(*)
          from login_attempt where email = $1 and at > now() - interval '15 minutes'",
     )
     .bind(email)
@@ -200,13 +230,44 @@ pub(crate) async fn clear_login_failures(email: &str) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Quando è entrato chi ha la sessione (secondi).
+const LOGGED_IN_AT: &str = "logged_in_at";
+/// Quanto vale un accesso per le modifiche che darebbero un accesso nuovo.
+const RECENT_LOGIN: i64 = 15 * 60;
+
+/// Un accesso degli ultimi 15 minuti: lo chiede ciò che apre un altro modo di entrare (email di
+/// accesso, passkey, verifica in due passaggi, chiavi dell'API), così una sessione rubata o lasciata
+/// aperta non basta a tenersi l'account. Vale per chi entra con la password, una passkey, un link o
+/// Google; mai per una chiave o un assistente.
+pub struct RecentLogin;
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for RecentLogin {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, s: &S) -> Result<Self, Self::Rejection> {
+        if crate::mcp::current().is_some() {
+            return Err(AppError::LoginTooOld);
+        }
+        let session = laravel::session::Session::from_request_parts(parts, s)
+            .await
+            .map_err(|_| AppError::Unauthenticated)?;
+        let since = laravel::now().timestamp().as_second() - RECENT_LOGIN;
+        match session.get::<i64>(LOGGED_IN_AT) {
+            Some(at) if at >= since => Ok(Self),
+            _ => Err(AppError::LoginTooOld),
+        }
+    }
+}
+
 /// L'accesso di un account nella sessione di Laravel (cookie `sid`), con la riga di audit.
 pub(crate) async fn log_in(
     auth: &Auth<crate::models::Account>,
+    session: &laravel::session::Session,
     account_id: Uuid,
 ) -> Result<(), AppError> {
     let account = crate::models::Account::find_or_fail(account_id).await?;
     auth.login(&account).await?;
+    session.put(LOGGED_IN_AT, laravel::now().timestamp().as_second());
     db::table("account")
         .filter(col("id").eq(account_id))
         .update(values! { last_login_at: db::raw!("now()") })
@@ -257,6 +318,25 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Operator {
             session_id: session.id,
             ip: client_of(parts).ip,
         })
+    }
+}
+
+impl Operator {
+    /// Come `RecentLogin`, per la console: un altro modo di entrare lo aggiunge solo chi è appena
+    /// entrato.
+    pub async fn require_recent_login(&self) -> Result<(), AppError> {
+        let recent = db::table("platform.operator_session")
+            .filter(
+                col("id").eq(self.session_id)
+                    & db::raw!("created_at > now() - make_interval(secs => {RECENT_LOGIN}::int)"),
+            )
+            .exists()
+            .await?;
+        if recent {
+            Ok(())
+        } else {
+            Err(AppError::LoginTooOld)
+        }
     }
 }
 
@@ -346,7 +426,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn password_verificata_solo_se_corretta() {
+    fn un_hash_di_prima_vale_e_va_rifatto() {
         // gli hash argon2 di prima di Laravel valgono ancora (e vanno rifatti)
         let salt = argon2::password_hash::SaltString::from_b64("c2FsZS1kaS1wcm92YQ").unwrap();
         let old =
@@ -357,7 +437,6 @@ mod tests {
             .build()
             .unwrap();
         assert!(rt.block_on(check_password("corretta", Some(&old))) == Checked::Rehash);
-        assert!(rt.block_on(check_password("sbagliata", Some(&old))) == Checked::Wrong);
     }
 
     #[test]

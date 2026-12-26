@@ -26,13 +26,16 @@ pub async fn entries(booking: Uuid, limit: i64) -> laravel::Result<Vec<Row>> {
     // SQL: le righe collegate portano `booking_id` nella copia dell'audit; gli addebiti sono quelli
     // della prenotazione e delle quote dei partecipanti (`charge_id`, `share_charge_id`, anche
     // passati); shortcut: jsonb letti senza indice, come in `party_activity`
+    // e solo quelli che chi guarda può leggere
     crate::sql::query(
         "with charges as (
+           select v.id from (
            select coalesce(x.after ->> 'charge_id', x.before ->> 'charge_id') as id from audit_log x
            where x.entity = 'booking' and x.entity_id = $1
            union
            select coalesce(x.after ->> 'share_charge_id', x.before ->> 'share_charge_id') from audit_log x
-           where x.entity = 'booking_participant' and $1::text in (x.after ->> 'booking_id', x.before ->> 'booking_id'))
+           where x.entity = 'booking_participant' and $1::text in (x.after ->> 'booking_id', x.before ->> 'booking_id')) v
+           where exists (select 1 from charge c where c.id::text = v.id))
          select l.id, l.at,
                 (select p.first_name || ' ' || p.last_name from account a
                  join person p on p.tenant_id = a.tenant_id and p.id = a.person_id where a.id = l.account_id) as author,

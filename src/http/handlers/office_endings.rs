@@ -29,6 +29,7 @@ pub async fn store(
     Valid(e): Valid<OfficeEnd>,
 ) -> laravel::Result<NoContent> {
     current.authorize(GovernancePolicy::manage, ()).await?;
+    super::offices::may_revoke(&current, id).await?;
     use models::Office;
     let ended = e.ended_on;
     let done = update!(Office::query()
@@ -40,11 +41,24 @@ pub async fn store(
     if done == 0 {
         return Err(AppError::NotFound.into());
     }
-    // i ruoli concessi dalla carica finiscono con lei
-    models::RoleAssignment::query()
-        .filter(models::RoleAssignment::office_id.eq(id))
+    // i ruoli concessi dalla carica finiscono con lei: chiusa oggi, da subito e non da domani
+    let today = crate::support::time::from_naive(crate::tenancy::today().await?);
+    let last = if ended == today {
+        ended
+            .yesterday()
+            .map_err(|e| AppError::Internal(e.to_string()))?
+    } else {
+        ended
+    };
+    let given = models::RoleAssignment::query().filter(models::RoleAssignment::office_id.eq(id));
+    given
+        .clone()
+        .filter(models::RoleAssignment::valid_from.gt(last))
+        .delete()
+        .await?;
+    given
         .update_values(values! {
-            valid_to: db::raw!("greatest(valid_from, least(coalesce(valid_to, {ended}), {ended}))"),
+            valid_to: db::raw!("least(coalesce(valid_to, {last}), {last})"),
         })
         .await?;
     Ok(NoContent)

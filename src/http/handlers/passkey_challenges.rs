@@ -6,7 +6,7 @@ use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::passkeys::{save_challenge, start_registration, webauthn};
-use crate::auth::CurrentAccount;
+use crate::auth::{CurrentAccount, RecentLogin};
 use crate::error::ErrorBody;
 use crate::http::handlers::passkeys::Ceremony;
 
@@ -17,6 +17,7 @@ use crate::http::handlers::passkeys::Ceremony;
 pub async fn store(
     state: Inject<AppState>,
     account: CurrentAccount,
+    _recent: RecentLogin,
     headers: HeaderMap,
 ) -> laravel::Result<Json<Ceremony>> {
     let email = crate::models::Account::find_or_fail(account.id)

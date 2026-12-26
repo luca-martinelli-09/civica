@@ -120,7 +120,7 @@ pub async fn store(
     };
     match a.kind.as_str() {
         "charge" | "membership" => {
-            current.authorize(PaymentPolicy::record, ()).await?;
+            current.authorize(PaymentPolicy::whole, ()).await?;
             if amount <= 0 {
                 return Err(
                     AppError::PaymentInvalid("una quota si paga con un'entrata".into()).into(),

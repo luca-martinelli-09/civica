@@ -57,8 +57,10 @@ const MAX_TEXT: usize = 100_000;
 const PROTOCOLS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 /// Percorsi mai raggiungibili via MCP: accesso e sicurezza dell'account, l'MCP stesso, pagine
 /// pubbliche, API a chiave e segnalazioni di tutela.
-const BLOCKED: [&str; 9] = [
+const BLOCKED: [&str; 10] = [
     "/auth",
+    // una chiave creata da qui varrebbe più del consenso dato, anche dopo la sua revoca
+    "/api-keys",
     "/oauth",
     "/mcp",
     "/.well-known",
@@ -76,7 +78,8 @@ pub(crate) async fn no_stream() -> StatusCode {
 
 pub(crate) fn blocked(method: &Method, path: &str) -> bool {
     let under = |p: &str| path == p || path.starts_with(&format!("{p}/"));
-    BLOCKED.iter().any(|p| under(p)) || (under("/me") && method != Method::GET)
+    BLOCKED.iter().any(|p| under(p))
+        || ((under("/me") || under("/webhooks")) && method != Method::GET)
 }
 
 /// 401 o 403 con il puntatore ai metadati: i client MCP rifanno l'autorizzazione da soli.
@@ -391,6 +394,8 @@ struct Ctx<'a> {
     tenant: Uuid,
 }
 
+/// Righe di `write_operations` di un ente in dieci minuti.
+const MAX_WRITES: i32 = 3000;
 /// Scritture al massimo in una chiamata di `write_operations`.
 const MAX_BATCH: usize = 100;
 
@@ -560,13 +565,18 @@ impl Ctx<'_> {
         crate::tenancy::run(self.tenant, async || {
             match done {
                 Some((status, value)) => {
+                    // un segreto si mostra una volta: la risposta ripetuta non lo ha
+                    let mut value = value.clone();
+                    if let Some(map) = value.as_object_mut() {
+                        map.retain(|k, _| k != "secret" && k != "token");
+                    }
                     crate::sql::query(
                         "update mcp_call_key set status = $3, response = $4 where account_id = $1 and key = $2",
                     )
                     .bind(account)
                     .bind(key)
                     .bind(i32::from(status))
-                    .bind(crate::sql::Jsonb(value))
+                    .bind(crate::sql::Jsonb(&value))
                     .exec()
                     .await?
                 }
@@ -717,6 +727,15 @@ impl Ctx<'_> {
                 let mut results = Vec::with_capacity(calls.len());
                 let (mut ok, mut failed) = (0, 0);
                 for (index, call) in calls.iter().enumerate() {
+                    // ogni riga pesa come una chiamata
+                    let spent = crate::guard::hit(&format!("mcp-write|{}", self.tenant), 600)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if spent > MAX_WRITES {
+                        return Err(format!(
+                            "troppe scritture insieme: fatte {index}, riprova fra dieci minuti"
+                        ));
+                    }
                     let mut row = self.batch_row(call).await.map_err(|e| e.to_string())?;
                     row["index"] = json!(index);
                     if row["ok"] == true {

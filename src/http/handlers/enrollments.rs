@@ -39,7 +39,13 @@ pub async fn show(
     enrollment: crate::models::Enrollment,
 ) -> laravel::Result<Json<EnrollmentDetail>> {
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
-    Ok(Json(
-        enrollment_views::detail(&current.tenant.default_locale, &enrollment).await?,
-    ))
+    let mut detail = enrollment_views::detail(&current.tenant.default_locale, &enrollment).await?;
+    // il motivo di una sospensione è spesso di salute (infortunio, malattia, gravidanza)
+    let health = crate::permissions::HEALTH_DATA_READ;
+    if !crate::permissions::has_over(current.id, health, enrollment.person_id).await? {
+        for suspension in &mut detail.suspensions {
+            suspension.reason.clear();
+        }
+    }
+    Ok(Json(detail))
 }

@@ -19,6 +19,8 @@ pub(crate) const SKIP_TABLES: &[&str] = &[
     "account_passkey",
     "webauthn_challenge",
     "oauth_token",
+    // le risposte tenute per ripetere una chiamata: possono portare un segreto mostrato una volta
+    "mcp_call_key",
 ];
 
 /// I messaggi possono contenere credenziali ancora valide, allegati o errori dei fornitori.
@@ -126,6 +128,34 @@ pub(crate) async fn anonymize(
     id: uuid::Uuid,
     by: Option<uuid::Uuid>,
 ) -> Result<AnonymizeReport, AppError> {
+    let mut report = anonymize_card(id, by).await?;
+    // SQL: CTE ricorsiva sulle schede doppie unite a questa, che tengono ancora i suoi dati
+    let merged: Vec<uuid::Uuid> = crate::sql::query(
+        "with recursive m as (
+             select id from person where merged_into_person_id = $1
+             union select p.id from person p join m on p.merged_into_person_id = m.id)
+         select id from m",
+    )
+    .bind(id)
+    .scalar_all()
+    .await?;
+    for card in merged {
+        let AnonymizeReport { deleted, retained } = anonymize_card(card, by).await?;
+        for (table, n) in deleted {
+            *report.deleted.entry(table).or_insert(0) += n;
+        }
+        for (table, n) in retained {
+            *report.retained.entry(table).or_insert(0) += n;
+        }
+    }
+    Ok(report)
+}
+
+/// Una sola scheda: quella della persona o una doppia unita.
+async fn anonymize_card(
+    id: uuid::Uuid,
+    by: Option<uuid::Uuid>,
+) -> Result<AnonymizeReport, AppError> {
     // i file dei suoi documenti escono anche dal disco, a transazione confermata
     let documents: Vec<uuid::Uuid> = PersonDocument::query()
         .filter(PersonDocument::person_id.eq(id))
@@ -201,6 +231,28 @@ pub(crate) async fn anonymize(
         *deleted.entry("contact_log".to_owned()).or_insert(0) += orphans.len() as u64;
     }
     rewritten.extend(orphans);
+    // SQL: `jsonb_agg` delle righe delle modifiche in massa che non sono sue (persona o tessera)
+    let bulk: Vec<uuid::Uuid> = crate::sql::query(
+        "with mine as (select $1::text as id union select m.id::text from membership m where m.person_id = $1)
+         update bulk_change b
+         set items = coalesce((select jsonb_agg(i.item order by i.n)
+                               from jsonb_array_elements(b.items) with ordinality i(item, n)
+                               where i.item ->> 'id' not in (select id from mine)), '[]')
+         where exists (select 1 from jsonb_array_elements(b.items) i where i ->> 'id' in (select id from mine))
+         returning b.id",
+    )
+    .bind(id)
+    .all::<(uuid::Uuid,)>()
+    .await?
+    .into_iter()
+    .map(|(b,)| b)
+    .collect();
+    rewritten.extend(bulk);
+    // le risposte e i nomi dei partecipanti delle sue prenotazioni
+    db::table("booking")
+        .filter(col("person_id").eq(id))
+        .update(laravel::db::values! { answers: json!({}), attendees: json!([]) })
+        .await?;
     rewritten.extend(injuries);
     update!(Person::query().filter(Person::id.eq(id)) {
         first_name: "Persona",

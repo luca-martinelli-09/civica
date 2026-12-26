@@ -28,7 +28,7 @@ pub async fn show(
     current: CurrentAccount,
     Params(offer): Params<Uuid>,
 ) -> laravel::Result<Json<LoanKit>> {
-    current.authorize(OfferPolicy::view_any, ()).await?;
+    current.authorize(OfferPolicy::view, &offer).await?;
     let offer = Offer::find(offer).await?.ok_or(AppError::NotFound)?;
     Ok(Json(LoanKit {
         categories: serde_json::from_value(offer.loan_kit)
@@ -49,6 +49,7 @@ pub async fn update(
     codes.sort();
     codes.dedup();
     current.authorize(OfferPolicy::manage, ()).await?;
+    current.authorize(OfferPolicy::view, &offer).await?;
     let known = AssetCategory::query()
         .filter(AssetCategory::code.is_in(codes.clone()))
         .count()

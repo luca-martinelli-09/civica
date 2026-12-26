@@ -36,6 +36,9 @@ pub async fn update(
     Valid(o): Valid<OperatorInput>,
 ) -> laravel::Result<NoContent> {
     let (name, email) = checked(&o, Some(operator.id)).await?;
+    if email != operator.email {
+        operator.require_recent_login().await?;
+    }
     change(&operator, operator.id, &name, &email, "profile.update").await?;
     Ok(NoContent)
 }

@@ -26,7 +26,7 @@ pub async fn index(
     Query(q): Query<ListQuery>,
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<BankTransactionPage>> {
-    current.authorize(PaymentPolicy::record, ()).await?;
+    current.authorize(PaymentPolicy::whole, ()).await?;
     Ok(Json(bank_statements::page(&q, &page).await?))
 }
 
@@ -39,6 +39,6 @@ pub async fn show(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Json<BankTransaction>> {
-    current.authorize(PaymentPolicy::record, ()).await?;
+    current.authorize(PaymentPolicy::whole, ()).await?;
     Ok(Json(bank_statements::transaction(id).await?))
 }

@@ -18,6 +18,7 @@ use crate::tenancy::Tenant;
 pub async fn store(
     _tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
+    session: laravel::session::Session,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Valid(req): Valid<TokenRequest>,
@@ -36,6 +37,6 @@ pub async fn store(
         let challenge = crate::actions::two_factor::start_challenge(account_id).await?;
         return Ok(LoginOutcome::SecondStep(SecondStep { challenge }));
     }
-    crate::auth::log_in(&auth, account_id).await?;
+    crate::auth::log_in(&auth, &session, account_id).await?;
     Ok(LoginOutcome::Session(jar))
 }

@@ -22,7 +22,7 @@ pub struct BankAccount {
 #[utoipa::path(get, path = "/bank/accounts", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<BankAccount>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<BankAccount>>> {
-    current.authorize(PaymentPolicy::record, ()).await?;
+    current.authorize(PaymentPolicy::whole, ()).await?;
     let rows = crate::actions::data::bank_accounts::active().await?;
     Ok(Json(
         rows.into_iter()

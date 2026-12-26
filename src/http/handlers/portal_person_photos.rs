@@ -8,7 +8,7 @@ use laravel::prelude::Params;
 use uuid::Uuid;
 
 use crate::actions::media::{self, Collection};
-use crate::actions::portal::visible;
+use crate::actions::portal::{editable, visible};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 
@@ -23,7 +23,7 @@ pub async fn update(
     Params(person): Params<Uuid>,
     body: Bytes,
 ) -> laravel::Result<NoContent> {
-    visible(current.person_id, person).await?;
+    editable(current.person_id, person).await?;
     media::add(
         Collection::PartyPhoto,
         person,
@@ -44,7 +44,7 @@ pub async fn destroy(
     current: CurrentAccount,
     Params(person): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
-    visible(current.person_id, person).await?;
+    editable(current.person_id, person).await?;
     media::clear(Collection::PartyPhoto, person).await?;
     Ok(NoContent)
 }

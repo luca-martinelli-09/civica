@@ -250,6 +250,15 @@ impl laravel::http::Middleware for PageSession {
         {
             return Ok(next.run(request).await);
         }
+        // senza cookie non c'è nessuno da riconoscere: la sessione la apre solo chi sta entrando
+        // (`/auth/…`), o ogni richiesta anonima ne lascerebbe una riga
+        let entering = request
+            .path()
+            .trim_start_matches('/')
+            .starts_with("api/auth/");
+        if !entering && request.header("cookie").is_none() {
+            return Ok(next.run(request).await);
+        }
         laravel::session::StartSession.handle(request, next).await
     }
 }

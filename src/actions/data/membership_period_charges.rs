@@ -68,6 +68,20 @@ pub async fn lock_free(charge: Uuid, membership: Uuid) -> laravel::Result<Option
     .await
 }
 
+/// L'addebito è una quota associativa, messa a mano o importata.
+pub async fn is_fee(charge: Uuid) -> laravel::Result<bool> {
+    // SQL: la natura è della categoria, se c'è, o dell'addebito
+    crate::sql::query(
+        "select exists (select 1 from charge c
+             left join revenue_category rc on rc.tenant_id = c.tenant_id and rc.id = c.revenue_category_id
+             where c.id = $1 and c.source in ('manual', 'import')
+               and coalesce(rc.revenue_nature_code, c.revenue_nature_code) = 'membership_fee')",
+    )
+    .bind(charge)
+    .scalar_one()
+    .await
+}
+
 /// Persona, organizzazione ed entità del tesseramento.
 pub async fn holder(membership: Uuid) -> laravel::Result<(Option<Uuid>, Option<Uuid>, Uuid)> {
     // SQL: tre colonne del tesseramento senza caricare il modello

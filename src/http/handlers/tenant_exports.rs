@@ -21,6 +21,9 @@ use crate::permissions::DATA_EXPORT;
     responses((status = 200, description = "ZIP", content_type = "application/zip")))]
 pub async fn show(current: CurrentAccount) -> laravel::Result<Response> {
     current.require(DATA_EXPORT).await?;
+    // tutto l'ente in memoria: poche volte all'ora, e poche insieme in tutto il server
+    crate::guard::at_most(&format!("tenant-export|{}", current.tenant.id), 3600, 10).await?;
+    let _turn = crate::guard::slow_turn()?;
     let tables = data::tenant_tables().await?;
     let skip: Vec<String> = SKIP_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
     let internal = |e: std::io::Error| AppError::Internal(e.to_string());
@@ -30,10 +33,20 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Response> {
         .compression_method(zip::CompressionMethod::Deflated);
     let mut counts = serde_json::Map::new();
     let mut excluded = serde_json::Map::new();
-    for table in tables.iter().filter(|t| !SKIP_TABLES.contains(&t.as_str())) {
-        let cut = data::excluded_columns(table, &skip).await?;
+    let hidden = data::hidden_tables(current.id).await?;
+    // nell'audit le note e le segnalazioni restano senza testo: la visibilità è della riga, non dell'audit
+    let silent = [hidden.as_slice(), &["person_note", "safeguarding_report"]].concat();
+    for table in tables
+        .iter()
+        .filter(|t| !SKIP_TABLES.contains(&t.as_str()) && !hidden.contains(&t.as_str()))
+    {
+        let mut cut = data::excluded_columns(table, &skip).await?;
+        if table == "safeguarding_report" {
+            // chi ha segnalato lo sa solo il responsabile della tutela
+            cut.push("reporter_person_id".into());
+        }
         // il nome viene dal catalogo del database, non dalla richiesta
-        let rows = data::table_rows(table, &cut).await?;
+        let rows = data::table_rows(table, &cut, current.id, &silent).await?;
         zip.start_file(format!("{table}.jsonl"), options)
             .map_err(zipped)?;
         for row in &rows {
@@ -66,7 +79,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Response> {
             "description": "JSON Lines, un file per tabella; istanti ISO 8601 in UTC, importi in centesimi",
             "rows": counts,
             "excluded_columns": excluded,
-            "excluded_tables": SKIP_TABLES,
+            "excluded_tables": ([SKIP_TABLES, hidden.as_slice()].concat()),
         }),
     )
     .map_err(|e| AppError::Internal(e.to_string()))?;

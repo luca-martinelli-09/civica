@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::actions::data::portal_person_documents as data;
 use crate::actions::data::portal_person_documents::PortalDocumentType;
-use crate::actions::portal::visible;
+use crate::actions::portal::{editable, visible};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 
@@ -47,7 +47,8 @@ pub async fn store(
     Params(id): Params<Uuid>,
     Valid(d): Valid<crate::actions::documents::DocumentInput>,
 ) -> laravel::Result<Created<crate::actions::documents::DocumentSaved>> {
-    visible(current.person_id, id).await?;
+    editable(current.person_id, id).await?;
+    crate::guard::at_most(&format!("portal-document|{}", current.id), 3600, 30).await?;
     let saved = crate::actions::documents::insert(id, &d, current.id).await?;
     Ok(Created(crate::actions::documents::DocumentSaved {
         id: saved,

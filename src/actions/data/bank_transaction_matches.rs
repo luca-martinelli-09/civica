@@ -21,6 +21,18 @@ pub async fn open_installments(ids: &[Uuid], entity: Uuid) -> laravel::Result<Ve
     .await
 }
 
+/// La riga è abbinata a una spesa, a un movimento a mano o a un giroconto.
+pub async fn on_ledger(id: Uuid) -> laravel::Result<bool> {
+    // SQL: `num_nonnulls`
+    crate::sql::query(
+        "select exists (select 1 from bank_transaction where id = $1
+                        and num_nonnulls(expense_id, cash_entry_id, cash_transfer_id) > 0)",
+    )
+    .bind(id)
+    .scalar_one()
+    .await
+}
+
 /// Scollega la riga dal suo movimento; dà se era abbinata, `None` se la riga non c'è.
 pub async fn unmatch(id: Uuid) -> laravel::Result<Option<bool>> {
     // SQL: le quattro colonne dell'abbinamento insieme, con lo stato di prima

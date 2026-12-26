@@ -43,7 +43,7 @@ pub async fn store(
         renewed: 0,
         skipped: vec![],
     };
-    for id in &r.membership_ids {
+    for id in &crate::actions::batch::ids(&r.membership_ids)? {
         let row =
             crate::actions::data::membership_renewals::renewal(*id, to_naive(r.paid_on)).await?;
         let Some((type_id, kind, months, days, fixed_start, rollover, covered)) = row else {

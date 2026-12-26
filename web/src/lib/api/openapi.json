@@ -7072,7 +7072,7 @@
         "tags": [
           "staff"
         ],
-        "summary": "I compensi registrati. Permesso `person.read`.",
+        "summary": "I compensi registrati. Permesso `staff.manage` o `payout.manage`.",
         "operationId": "compensations.index",
         "parameters": [
           {
@@ -10063,6 +10063,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "description": "Il file guardato (`file_id` dell'elenco): se intanto è cambiato il documento non si verifica.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -10071,6 +10081,16 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`document.file_changed`: il file non è più quello guardato",
             "content": {
               "application/json": {
                 "schema": {
@@ -40626,7 +40646,7 @@
         "tags": [
           "bookings"
         ],
-        "summary": "I tariffari dell'ente. Basta l'accesso: servono anche allo sportello.",
+        "summary": "I tariffari dell'ente. Permesso `offer.read`, `offer.manage`, `person.read`, `payment.record` o\n`ticket.sell`: servono anche allo sportello.",
         "operationId": "price_lists.index",
         "responses": {
           "200": {
@@ -71504,6 +71524,14 @@
               "null"
             ],
             "format": "date"
+          },
+          "file_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il file caricato: si rimanda verificando il documento, che nel frattempo può averne un altro."
           },
           "file_name": {
             "type": [
