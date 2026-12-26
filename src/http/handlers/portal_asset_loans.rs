@@ -15,8 +15,13 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Loan>>> 
         .into_iter()
         .map(|p| p.id)
         .collect();
-    let rows =
+    let mut rows =
         crate::actions::data::portal_asset_loans::open_of(&current.tenant.default_locale, &family)
             .await?;
+    // appunti e avvisi sono della segreteria
+    for loan in &mut rows {
+        loan.note = None;
+        loan.alerts = Default::default();
+    }
     Ok(Json(rows))
 }

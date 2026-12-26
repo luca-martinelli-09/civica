@@ -204,17 +204,30 @@ struct P<'a> {
     toks: Vec<(Tok, usize)>,
     at: usize,
     end: usize,
+    depth: usize,
 }
+
+/// Espressioni una dentro l'altra, operatori in fila e colonne al massimo: ognuno è una chiamata
+/// ricorsiva o una colonna di tutte le righe, e un testo senza tetto fermerebbe il server.
+const MAX_NESTING: usize = 30;
+const MAX_OPERATORS: usize = 300;
+const MAX_COLUMNS: usize = 150;
 
 const COMPARE: [&str; 6] = ["eq", "ne", "gt", "ge", "lt", "le"];
 
 impl P<'_> {
     fn new<'a>(option: &'a str, s: &str) -> Result<P<'a>, AppError> {
+        let toks = tokens(option, s)?;
+        let operator = |t: &Tok| matches!(t, Tok::Ident(w) if ["and", "or", "add", "sub"].contains(&w.as_str()));
+        if let Some((_, at)) = toks.iter().filter(|t| operator(&t.0)).nth(MAX_OPERATORS) {
+            return Err(err(option, *at, "troppe condizioni"));
+        }
         Ok(P {
             option,
-            toks: tokens(option, s)?,
+            toks,
             at: 0,
             end: s.chars().count(),
+            depth: 0,
         })
     }
     fn pos(&self) -> usize {
@@ -273,7 +286,21 @@ impl P<'_> {
         }
     }
 
+    /// Un'espressione dentro un'altra (parentesi, argomenti, lambda, `not`): si contano, perché
+    /// ognuna occupa lo stack qui e nella compilazione.
     fn or(&mut self) -> Result<Expr, AppError> {
+        self.nested(Self::or_list)
+    }
+    fn nested(&mut self, part: fn(&mut Self) -> Result<Expr, AppError>) -> Result<Expr, AppError> {
+        if self.depth >= MAX_NESTING {
+            return self.fail("troppe espressioni una dentro l'altra");
+        }
+        self.depth += 1;
+        let out = part(self);
+        self.depth -= 1;
+        out
+    }
+    fn or_list(&mut self) -> Result<Expr, AppError> {
         let mut left = self.and()?;
         while self.eat_word("or") {
             let right = self.and()?;
@@ -292,7 +319,7 @@ impl P<'_> {
     fn unary(&mut self) -> Result<Expr, AppError> {
         if self.eat_word("not") {
             return Ok(Expr::Not {
-                expr: Box::new(self.unary()?),
+                expr: Box::new(self.nested(Self::unary)?),
             });
         }
         self.compare()
@@ -616,6 +643,11 @@ pub fn parse(text: &str) -> Result<Query, AppError> {
         }
         p.done()?;
     }
+    if q.select.len() + q.compute.len() > MAX_COLUMNS {
+        return Err(AppError::ExportInvalid(format!(
+            "al massimo {MAX_COLUMNS} colonne"
+        )));
+    }
     Ok(q)
 }
 
@@ -648,6 +680,24 @@ mod tests {
             panic!()
         };
         assert_eq!(op, "and");
+    }
+
+    #[test]
+    fn richieste_senza_fine_rifiutate() {
+        let filter = |f: String| parse(&format!("persons?$filter={f}"));
+        for f in [
+            "(".repeat(50_000),
+            "not ".repeat(50_000) + "active",
+            "f(".repeat(50_000),
+            "a/any(x: ".repeat(50_000),
+            "a/$filter(".repeat(50_000),
+            vec!["age lt 1"; 50_000].join(" or "),
+        ] {
+            assert!(filter(f).is_err());
+        }
+        assert!(filter(format!("{}age lt 1{}", "(".repeat(20), ")".repeat(20))).is_ok());
+        assert!(filter(vec!["age lt 1"; 200].join(" or ")).is_ok());
+        assert!(parse(&format!("persons?$select={}", vec!["id"; 1000].join(","))).is_err());
     }
 
     #[test]

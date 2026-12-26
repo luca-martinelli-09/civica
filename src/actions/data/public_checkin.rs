@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::checkin::{DETAIL, HOLDER, VALID, access_hash};
+use crate::actions::checkin::{DETAIL, HOLDER, PASS_HOLDER, VALID, access_hash};
 use crate::sql::Fetch as _;
 
 #[derive(db::FromRow)]
@@ -78,7 +78,7 @@ pub async fn offline_bookings(list: Uuid) -> laravel::Result<Vec<OfflineBooking>
          from checkin_list l join booking b on b.tenant_id = l.tenant_id and b.space_id = l.space_id
          where l.id = $1 and b.code is not null and {VALID}
          union all
-         select x.code, x.holder, 1, {DETAIL},
+         select x.code, {PASS_HOLDER}, 1, {DETAIL},
                 exists (select 1 from checkin c where c.checkin_list_id = l.id and c.booking_pass_id = x.id
                         and c.conflict is null)
          from checkin_list l join booking b on b.tenant_id = l.tenant_id and b.space_id = l.space_id

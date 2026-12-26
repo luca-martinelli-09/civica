@@ -502,11 +502,11 @@ async fn candidates(
              select o.installment_id, o.person_id, o.person_name, o.description, o.due_date, o.left_cents,
                     coalesce((select g.guardian_id from guardians g
                               where g.ward_id = o.person_id and g.can_pay
-                                and t.text ilike '%' || g.last_name || '%' limit 1), o.person_id) as payer_person_id
+                                and position(lower(g.last_name) in lower(t.text)) > 0 limit 1), o.person_id) as payer_person_id
              from open o
-             where t.text ilike '%' || o.last_name || '%'
+             where position(lower(o.last_name) in lower(t.text)) > 0
                 or exists (select 1 from guardians g
-                           where g.ward_id = o.person_id and t.text ilike '%' || g.last_name || '%')
+                           where g.ward_id = o.person_id and position(lower(g.last_name) in lower(t.text)) > 0)
              order by o.due_date, o.person_name limit 30) o
          order by t.line, o.due_date, o.person_name",
     )

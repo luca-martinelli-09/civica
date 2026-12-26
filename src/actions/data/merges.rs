@@ -74,6 +74,26 @@ pub async fn undo_operation(operation: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Una tutela riaperta dall'annullamento, che dopo la fusione la segreteria ha chiuso sulla scheda
+/// rimasta, si chiude anche qui: chi ha perso la tutela non la riprende.
+pub async fn end_reopened_guardianships(merge: Uuid) -> laravel::Result<()> {
+    // SQL: update con join sulla stessa tabella
+    crate::sql::query(
+        "update guardianship g set valid_to = greatest(k.valid_to, g.valid_from), end_reason = k.end_reason
+         from guardianship k, person_merge m
+         where m.id = $1 and g.valid_to is null and k.valid_to is not null
+           and k.valid_to >= ((m.merged_at at time zone 'UTC') at time zone 'Europe/Rome')::date
+           and ((g.guardian_id = m.merged_person_id and k.guardian_id = m.kept_person_id and k.ward_id = g.ward_id)
+             or (g.ward_id = m.merged_person_id and k.ward_id = m.kept_person_id and k.guardian_id = g.guardian_id))
+           and not exists (select 1 from guardianship o where o.valid_to is null
+                             and o.guardian_id = k.guardian_id and o.ward_id = k.ward_id)",
+    )
+    .bind(merge)
+    .exec()
+    .await?;
+    Ok(())
+}
+
 /// Le copie delle foto fatte dalla fusione.
 pub async fn photo_copies(merge: Uuid) -> laravel::Result<Vec<Uuid>> {
     // SQL: le copie segnate con l'id della fusione

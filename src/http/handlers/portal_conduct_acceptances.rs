@@ -22,7 +22,15 @@ pub async fn store(
     current: CurrentAccount,
     Valid(a): Valid<PortalAcceptInput>,
 ) -> laravel::Result<NoContent> {
-    crate::actions::portal::visible(current.person_id, a.person_id).await?;
+    let person = crate::actions::portal::visible(current.person_id, a.person_id).await?;
+    // per un minore accetta chi può firmare per lui
+    if person.relation == "ward"
+        && !crate::actions::signatures::signing_guardians(a.person_id)
+            .await?
+            .contains(&current.person_id)
+    {
+        return Err(crate::error::AppError::Forbidden("guardianship.limited").into());
+    }
     crate::actions::safeguarding::accept(a.conduct_code_id, a.person_id, "portal", current.id)
         .await?;
     Ok(NoContent)

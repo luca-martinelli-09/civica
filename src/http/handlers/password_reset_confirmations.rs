@@ -29,8 +29,9 @@ pub async fn store(
     Valid(req): Valid<NewPasswordRequest>,
 ) -> laravel::Result<NoContent> {
     check_password(&req.password)?;
-    let hash = hash_password_blocking(req.password).await?;
+    // prima il token: l'hash costa, e senza un token buono non si calcola
     let account_id = consume(&req.token, Purpose::PasswordReset).await?;
+    let hash = hash_password_blocking(req.password).await?;
     crate::actions::data::password_resets::set_audit_author(account_id).await?;
     let updated = crate::actions::data::password_resets::set_password(account_id, hash).await?;
     if !updated {
@@ -44,6 +45,8 @@ pub async fn store(
         .delete()
         .await?;
     crate::actions::data::password_resets::revoke_grants(account_id).await?;
+    crate::actions::data::password_resets::cancel_tokens(account_id).await?;
+    crate::actions::data::password_resets::unlink_identities(account_id).await?;
     crate::actions::data::password_resets::clear_login_attempts(account_id).await?;
     Ok(NoContent)
 }

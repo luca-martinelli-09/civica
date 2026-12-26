@@ -266,6 +266,12 @@ async fn email_di_accesso_con_conferma(app: laravel::Application) {
             .status,
         401
     );
+    // le sessioni aperte si chiudono: chi ha chiesto il cambio rientra con la nuova email
+    assert_eq!(call(&ctx, &m, "GET", "/api/me", None).await.status, 401);
+    let m = login(&ctx.app, &ctx.a, new, "password-della-persona")
+        .await
+        .session_cookie
+        .unwrap();
     let me = ok(call(&ctx, &m, "GET", "/api/me", None).await);
     assert_eq!(
         (me["email"].as_str(), me["pending_email"].as_str()),
@@ -288,6 +294,10 @@ async fn email_di_accesso_con_conferma(app: laravel::Application) {
     );
 
     // un link scaduto non vale
+    let ask = |email: &str| {
+        let (ctx, m, body) = (&ctx, m.clone(), json!({"email": email}));
+        async move { call(ctx, &m, "POST", "/api/me/email-change", Some(body)).await }
+    };
     assert_eq!(ask("marta.terza@example.org").await.status, 204);
     let (_, payload) = last_message(&ctx, &ctx.a, "marta.terza@example.org")
         .await

@@ -58,7 +58,10 @@ pub(crate) async fn manual(
     c: ManualCharge,
 ) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
     let description = c.description.trim();
-    if description.is_empty() || description.chars().count() > 200 || c.amount_cents <= 0 {
+    if description.is_empty()
+        || description.chars().count() > 200
+        || !(1..=1_000_000_000).contains(&c.amount_cents)
+    {
         return Err(AppError::PaymentInvalid("descrizione e importo".into()).into());
     }
     if c.revenue_category.is_some() == c.revenue_nature.is_some() {

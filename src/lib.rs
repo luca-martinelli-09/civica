@@ -33,6 +33,7 @@ pub mod pdf;
 pub mod permissions;
 pub mod rich_text;
 pub mod routes;
+mod sandbox;
 mod schedule;
 pub mod seed;
 #[path = "../database/seeders/mod.rs"]

@@ -4,6 +4,8 @@
 //! tentativi della coda e il registro di ogni consegna. Gli indirizzi privati o locali non si
 //! chiamano (SSRF), salvo `WEBHOOK_ALLOW_PRIVATE=1` in sviluppo.
 use crate::sql::Fetch as _;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as B64;
 use std::net::IpAddr;
 use std::time::Instant;
 
@@ -28,7 +30,6 @@ pub const CATALOG: &[&str] = &[
     "person.created",
 ];
 
-/// Un indirizzo che un webhook può chiamare: niente rete locale, privata o di servizio.
 /// L'IPv4 dentro un IPv6 di traduzione: NAT64 (`64:ff9b::/96`) e 6to4 (`2002::/16`).
 fn embedded_v4(v6: std::net::Ipv6Addr) -> Option<std::net::Ipv4Addr> {
     let s = v6.segments();
@@ -40,9 +41,11 @@ fn embedded_v4(v6: std::net::Ipv6Addr) -> Option<std::net::Ipv4Addr> {
     }
 }
 
+/// Un indirizzo che un webhook può chiamare: niente rete locale, privata o di servizio.
 fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
+            let [a, b, c, _] = v4.octets();
             !(v4.is_loopback()
                 || v4.is_private()
                 || v4.is_link_local()
@@ -50,8 +53,11 @@ fn is_public(ip: IpAddr) -> bool {
                 || v4.is_broadcast()
                 || v4.is_multicast()
                 || v4.is_documentation()
-                || v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1])
-                || v4.octets()[0] == 0)
+                || a == 100 && (64..128).contains(&b)
+                || (a, b, c) == (192, 0, 0)
+                || a == 198 && (18..20).contains(&b)
+                || a >= 240
+                || a == 0)
         }
         IpAddr::V6(v6) => {
             !(v6.is_loopback()
@@ -59,6 +65,8 @@ fn is_public(ip: IpAddr) -> bool {
                 || v6.is_multicast()
                 || (v6.segments()[0] & 0xfe00) == 0xfc00
                 || (v6.segments()[0] & 0xffc0) == 0xfe80
+                || (v6.segments()[0] & 0xffc0) == 0xfec0
+                || v6.segments()[..3] == [0x64, 0xff9b, 1]
                 || v6
                     .to_ipv4_mapped()
                     .is_some_and(|v4| !is_public(IpAddr::V4(v4)))
@@ -86,6 +94,13 @@ async fn resolve_public(url: &str) -> Result<(String, Vec<std::net::SocketAddr>)
     Ok((host, addrs))
 }
 
+/// Quanto si aspetta il DNS di un host scritto dall'ente.
+const LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Consegne di un ente in coda insieme: un ente col server lento non ferma email ed esportazioni
+/// degli altri. Quelle che avanzano si accodano ai giri dopo.
+const IN_FLIGHT: i64 = 20;
+
 /// Gli IP di un host scritto dall'ente (webhook, server di posta), tutti pubblici; vuoto se gli
 /// indirizzi privati sono ammessi.
 pub(crate) async fn public_addrs(
@@ -98,12 +113,19 @@ pub(crate) async fn public_addrs(
     {
         return Ok(vec![]);
     }
-    let addrs: Vec<_> = tokio::net::lookup_host((host, port))
+    // un solo messaggio: con due si scoprirebbe quali nomi interni esistono
+    let refused = || "indirizzo irraggiungibile, privato o locale".to_owned();
+    let lookup = tokio::net::lookup_host((host, port));
+    let addrs: Vec<_> = tokio::time::timeout(LOOKUP_TIMEOUT, lookup)
         .await
-        .map_err(|e| format!("host irraggiungibile: {e}"))?
+        .map_err(|_| refused())?
+        .map_err(|e| {
+            tracing::warn!(host, error = %e, "host non risolto");
+            refused()
+        })?
         .collect();
     if addrs.is_empty() || addrs.iter().any(|a| !is_public(a.ip())) {
-        return Err("indirizzo privato o locale: non si chiama".into());
+        return Err(refused());
     }
     Ok(addrs)
 }
@@ -122,8 +144,11 @@ pub fn sign(secret: &str, at: i64, body: &[u8]) -> String {
 /// Accoda come job di Laravel le consegne arrivate al loro orario (task ogni 5 secondi). Le crea
 /// il database (eventi di dominio, prenotazioni a tempo) e segna l'ente in `platform.webhook_pending`.
 pub async fn dispatch_due() -> laravel::Result<usize> {
-    let tenants: Vec<Uuid> = db::table("platform.webhook_pending")
-        .pluck("tenant_id")
+    // un ente sospeso non manda niente
+    let tenants: Vec<Uuid> = db::table("platform.webhook_pending as p")
+        .join("platform.tenant as t", col("t.id").eq(col("p.tenant_id")))
+        .filter(col("t.status").eq("active"))
+        .pluck("p.tenant_id")
         .await?;
     let mut queued = 0;
     for tenant in tenants {
@@ -131,9 +156,16 @@ pub async fn dispatch_due() -> laravel::Result<usize> {
             // SQL: `update … returning`: ogni consegna si accoda una volta sola, anche con due giri insieme
             let due: Vec<(Uuid, DateTime<Utc>)> = crate::sql::query(
                 "update webhook_delivery set queued_at = now()
-                 where status = 'pending' and queued_at is null and scheduled_at <= now() + interval '1 minute'
+                 where id in (
+                     select id from webhook_delivery
+                     where status = 'pending' and queued_at is null and scheduled_at <= now() + interval '1 minute'
+                     order by scheduled_at
+                     limit greatest($1 - (select count(*) from webhook_delivery
+                                          where status = 'pending' and queued_at > now() - interval '1 hour'), 0)
+                     for update skip locked)
                  returning id, scheduled_at at time zone 'UTC'",
             )
+            .bind(IN_FLIGHT)
             .all()
             .await?;
             for (delivery_id, scheduled_at) in &due {
@@ -164,6 +196,39 @@ pub async fn dispatch_due() -> laravel::Result<usize> {
     Ok(queued)
 }
 
+const SECRET_CONTEXT: &str = "webhook.secret";
+const SEALED: &str = "enc:";
+
+/// Il segreto di firma com'è nel database: cifrato con la chiave dell'ente.
+pub(crate) async fn seal_secret(
+    master: &crate::crypto::MasterKey,
+    tenant: Uuid,
+    secret: &str,
+) -> Result<String, crate::error::AppError> {
+    let sealed = crate::crypto::encrypt(master, tenant, SECRET_CONTEXT, secret.as_bytes()).await?;
+    Ok(format!("{SEALED}{}", B64.encode(sealed)))
+}
+
+/// Il segreto in chiaro; quelli salvati prima della cifratura lo sono già, e qui si cifrano.
+async fn open_secret(tenant: Uuid, stored: String) -> Result<String, crate::error::AppError> {
+    let master = laravel::resolve::<crate::AppState>()
+        .await?
+        .master_key
+        .clone();
+    let Some(sealed) = stored.strip_prefix(SEALED) else {
+        let sealed = seal_secret(&master, tenant, &stored).await?;
+        models::WebhookSubscription::query()
+            .filter(models::WebhookSubscription::secret.eq(stored.as_str()))
+            .update_values(laravel::db::values! { secret: sealed })
+            .await?;
+        return Ok(stored);
+    };
+    let broken = || crate::error::AppError::Internal("segreto del webhook non leggibile".into());
+    let sealed = B64.decode(sealed).map_err(|_| broken())?;
+    let secret = crate::crypto::decrypt(&master, tenant, SECRET_CONTEXT, &sealed).await?;
+    String::from_utf8(secret).map_err(|_| broken())
+}
+
 /// Il job `DeliverWebhook`: invia una consegna se è ancora quella in programma.
 pub async fn deliver(
     tenant: Uuid,
@@ -187,13 +252,15 @@ pub async fn deliver(
         let row: Option<Row> = crate::sql::query(
             "select d.status, d.scheduled_at at time zone 'UTC', d.payload, d.event_type, s.url, s.secret, s.max_delay_minutes, d.event_key
              from webhook_delivery d join webhook_subscription s on s.tenant_id = d.tenant_id and s.id = d.subscription_id
-             where d.id = $1 and s.active",
+             where d.id = $1 and s.active
+               and exists (select 1 from platform.tenant t where t.id = d.tenant_id and t.status = 'active')",
         )
         .bind(delivery)
         .optional()
         .await?;
-        // webhook disattivato o tolto
-        let Some(row) = row else { return Ok(None) };
+        // webhook disattivato o tolto, o ente sospeso
+        let Some(mut row) = row else { return Ok(None) };
+        row.5 = open_secret(tenant, row.5).await?;
         // riprogrammata: questo job è di un orario vecchio
         if row.0 != "pending" || row.1 != planned {
             return Ok(None);
@@ -223,8 +290,8 @@ pub async fn deliver(
         // ci si collega agli IP appena controllati, senza proxy di sistema: per questo un client
         // per consegna (gli indirizzi sono fissati nel client) e non quello condiviso di Laravel
         reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(5))
+            .connect_timeout(std::time::Duration::from_secs(3))
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .resolve_to_addrs(&host, &addrs)
@@ -264,7 +331,10 @@ pub async fn deliver(
     crate::tenancy::run(tenant, async || {
         // i tentativi si contano nella stessa istruzione; l'ora della consegna è del database
         models::WebhookDelivery::query()
+            // tolta o riprogrammata durante la chiamata, resta com'è
             .filter(models::WebhookDelivery::id.eq(delivery))
+            .filter(col("status").eq("pending"))
+            .filter(col("scheduled_at").eq(crate::support::time::from_utc(planned)))
             .update_values(values! {
                 status: status,
                 attempts: col("attempts") + 1,
@@ -293,6 +363,11 @@ mod tests {
             "172.16.0.1",
             "169.254.169.254",
             "100.64.0.1",
+            "192.0.0.8",
+            "198.18.0.1",
+            "240.0.0.1",
+            "fec0::1",
+            "64:ff9b:1::a00:1",
             "::1",
             "fd00::1",
             "fe80::1",

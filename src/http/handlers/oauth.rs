@@ -117,21 +117,22 @@ fn redirect_allowed(uri: &str) -> bool {
     {
         return false;
     }
-    let host_of = |rest: &str| rest.split(['/', '?']).next().unwrap_or_default().to_owned();
-    if let Some(rest) = uri.strip_prefix("https://") {
-        let host = host_of(rest);
-        return !host.is_empty() && !host.contains('@');
+    // l'host letto come lo legge il browser, che prende `\` per `/`: né barre rovesciate né utenti
+    let Some((_, rest)) = uri.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?']).next().unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') || uri.contains('\\') {
+        return false;
     }
-    if let Some(rest) = uri.strip_prefix("http://") {
-        let host = host_of(rest);
-        let name = if host.starts_with('[') {
-            host.split_inclusive(']').next().unwrap_or_default()
-        } else {
-            host.split(':').next().unwrap_or_default()
-        };
-        return matches!(name, "localhost" | "127.0.0.1" | "[::1]");
+    let Ok(url) = reqwest::Url::parse(uri) else {
+        return false;
+    };
+    match url.scheme() {
+        "https" => url.host_str().is_some(),
+        "http" => matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")),
+        _ => false,
     }
-    false
 }
 
 #[derive(Deserialize)]

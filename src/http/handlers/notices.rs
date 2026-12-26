@@ -67,6 +67,20 @@ pub async fn store(
     Ok(Json(NoticeSaved { id }))
 }
 
+/// La bozza, bloccata: chi la pubblica intanto aspetta, e un testo pubblicato non cambia.
+async fn draft(id: Uuid) -> Result<models::Notice, AppError> {
+    let notice = models::Notice::query()
+        .filter(models::Notice::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if notice.published_at.is_some() {
+        return Err(AppError::NoticePublished);
+    }
+    Ok(notice)
+}
+
 /// Modifica di un'informativa ancora in bozza: una pubblicata non cambia più, se ne fa una nuova
 /// versione. Permesso `structure.manage`.
 #[utoipa::path(put, path = "/notices/{notice}", tag = "persons", request_body = NoticeInput,
@@ -75,15 +89,13 @@ pub async fn store(
               (status = 409, body = ErrorBody, description = "`notice.published`, `notice.version_taken`")))]
 pub async fn update(
     current: CurrentAccount,
-    mut notice: models::Notice,
+    notice: models::Notice,
     Valid(n): Valid<NoticeInput>,
 ) -> laravel::Result<NoContent> {
     check_notice(&n, false).await?;
     let id = notice.id;
     current.authorize(NoticePolicy::update, &notice).await?;
-    if notice.published_at.is_some() {
-        return Err(AppError::NoticePublished.into());
-    }
+    let mut notice = draft(id).await?;
     let taken = models::Notice::query()
         .filter(models::Notice::id.ne(id))
         .filter(same_version(
@@ -123,10 +135,7 @@ pub async fn destroy(
     notice: models::Notice,
 ) -> laravel::Result<NoContent> {
     current.authorize(NoticePolicy::update, &notice).await?;
-    if notice.published_at.is_some() {
-        return Err(AppError::NoticePublished.into());
-    }
-    notice.delete().await?;
+    draft(notice.id).await?.delete().await?;
     Ok(NoContent)
 }
 
@@ -158,13 +167,11 @@ pub struct NoticePatchInput {
               (status = 409, body = ErrorBody, description = "`notice.published`")))]
 pub async fn amend(
     current: CurrentAccount,
-    mut notice: models::Notice,
+    notice: models::Notice,
     Valid(p): Valid<NoticePatchInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(NoticePolicy::update, &notice).await?;
-    if notice.published_at.is_some() {
-        return Err(AppError::NoticePublished.into());
-    }
+    let mut notice = draft(notice.id).await?;
     let pairs: Vec<(String, String)> = p.replacements.into_iter().map(|r| (r.old, r.new)).collect();
     let body = crate::rich_text::html(&crate::actions::notice_drafts::replace(
         &notice.body,

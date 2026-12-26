@@ -38,7 +38,8 @@ pub async fn offers(person_id: Uuid) -> laravel::Result<Vec<Uuid>> {
         "select offer_id from offer_staff where person_id = $1
          union select offer_id from offer_teacher where person_id = $1
          union select offer_id from offer_schedule where staff_person_id = $1
-         union select offer_id from occurrence where staff_person_id = $1
+         union select offer_id from occurrence where staff_person_id = $1 and active
+                 and ends_at >= (now() at time zone 'utc') - interval '60 days'
          union select e.offer_id from assignment a join enrollment e on e.tenant_id = a.tenant_id and e.id = a.enrollment_id
          where a.staff_person_id = $1
            and (a.valid_to is null or a.valid_to >= (now() at time zone 'Europe/Rome')::date)",
@@ -58,6 +59,19 @@ pub async fn leads_group(offer: Uuid, person_id: Uuid) -> laravel::Result<bool> 
                         where t.offer_id = $1 and t.person_id = $2 and k.delivery is distinct from 'individual')",
     )
     .bind(offer)
+    .bind(person_id)
+    .scalar_one()
+    .await
+}
+
+/// Ha avuto incarichi e sono tutti finiti: le lezioni che gli erano rimaste non sono più sue. Chi non
+/// ne ha mai avuti insegna perché assegnato a un corso.
+pub async fn left(person_id: Uuid) -> laravel::Result<bool> {
+    // SQL: aggregato col giorno italiano
+    crate::sql::query(
+        "select coalesce(bool_and(valid_to < (now() at time zone 'Europe/Rome')::date), false)
+         from engagement where person_id = $1",
+    )
     .bind(person_id)
     .scalar_one()
     .await

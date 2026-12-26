@@ -3,6 +3,7 @@
 //! scollegata da sé.
 
 use crate::http::Valid;
+use laravel::db::{self, col};
 use laravel::http::Json;
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
@@ -14,10 +15,26 @@ use crate::models::{LedgerPolicy, PaymentPolicy};
 
 /// Oltre a `ledger.manage`: incassi e commissioni chiedono `payment.record` per la modifica e
 /// `payment.void` per toglierli, i rimborsi `refund.approve`.
-async fn authorize(current: &CurrentAccount, source: &str, removing: bool) -> laravel::Result<()> {
+async fn authorize(
+    current: &CurrentAccount,
+    source: &str,
+    id: Uuid,
+    removing: bool,
+) -> laravel::Result<()> {
     current.authorize(LedgerPolicy::manage, ()).await?;
     match source {
-        "payment" | "payment_fee" if removing => current.authorize(PaymentPolicy::void, ()).await?,
+        "payment" | "payment_fee" if removing => {
+            current.authorize(PaymentPolicy::void, ()).await?;
+            // con l'incasso spariscono i suoi rimborsi
+            if source == "payment"
+                && db::table("refund")
+                    .filter(col("payment_id").eq(id))
+                    .exists()
+                    .await?
+            {
+                current.authorize(PaymentPolicy::refund, ()).await?;
+            }
+        }
         "payment" | "payment_fee" => current.authorize(PaymentPolicy::record, ()).await?,
         "refund" => current.authorize(PaymentPolicy::refund, ()).await?,
         _ => {}
@@ -39,7 +56,7 @@ pub async fn update(
     Params((source, id)): Params<(String, Uuid)>,
     Valid(e): Valid<MovementEdit>,
 ) -> laravel::Result<Json<MovementImpact>> {
-    authorize(&current, &source, false).await?;
+    authorize(&current, &source, id, false).await?;
     Ok(Json(movement_edits::edit(&source, id, &e).await?))
 }
 
@@ -54,6 +71,6 @@ pub async fn destroy(
     current: CurrentAccount,
     Params((source, id)): Params<(String, Uuid)>,
 ) -> laravel::Result<Json<MovementImpact>> {
-    authorize(&current, &source, true).await?;
+    authorize(&current, &source, id, true).await?;
     Ok(Json(movement_edits::remove(&source, id, current.id).await?))
 }

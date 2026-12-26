@@ -111,6 +111,17 @@ pub async fn authorize(
         if !permissions::has(account, API_KEY_MANAGE).await? {
             return Err(AppError::Unauthenticated);
         }
+        // SQL: come per l'accesso, dove l'ente chiede la verifica in due passaggi a chi ha un ruolo
+        let missing: bool = crate::sql::query(
+            "select t.require_staff_2fa and a.totp_enabled_at is null
+             from account a join platform.tenant t on t.id = a.tenant_id where a.id = $1",
+        )
+        .bind(account)
+        .scalar_one()
+        .await?;
+        if missing {
+            return Err(AppError::TwoFactorSetupRequired);
+        }
         crate::tenancy::act_as(account, None).await?;
         let required = if scope == "offers.read" {
             &[PERSON_READ, OFFER_READ][..]

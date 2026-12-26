@@ -11,7 +11,7 @@ use crate::AppState;
 use crate::actions::accounts::{Purpose, issue_to, notify};
 use crate::actions::contacts::clean_value;
 use crate::actions::data::account_email_changes as data;
-use crate::auth::CurrentAccount;
+use crate::auth::{CurrentAccount, RecentLogin};
 use crate::error::{AppError, ErrorBody};
 use crate::http::Valid;
 
@@ -33,6 +33,7 @@ pub struct EmailChangeRequest {
 pub async fn store(
     state: Inject<AppState>,
     current: CurrentAccount,
+    _recent: RecentLogin,
     headers: HeaderMap,
     Valid(req): Valid<EmailChangeRequest>,
 ) -> laravel::Result<NoContent> {
@@ -42,6 +43,10 @@ pub async fn store(
         .ok_or(AppError::Unauthenticated)?;
     if mine.eq_ignore_ascii_case(&email) {
         return Err(AppError::EmailUnchanged.into());
+    }
+    // la risposta dice se l'indirizzo ha un account: non se ne provano tanti
+    if crate::guard::hit(&format!("email-change|{}", current.id), 3600).await? > 10 {
+        return Err(AppError::TooManyAttempts.into());
     }
     if data::taken(&email, current.id).await? {
         return Err(AppError::EmailTaken.into());

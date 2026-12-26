@@ -150,11 +150,12 @@ pub(crate) async fn load(
     current: &CurrentAccount,
     id: Uuid,
     person: Uuid,
+    special: bool,
 ) -> Result<Response, AppError> {
     let m = media::first(Collection::DocumentFile, id)
         .await?
         .ok_or(AppError::NotFound)?;
-    if m.encrypted {
+    if special || m.encrypted {
         db::table("audit_log")
             .insert(values! {
                 account_id: current.id,

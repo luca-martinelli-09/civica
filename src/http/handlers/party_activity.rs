@@ -76,6 +76,7 @@ const MASKED: &[&str] = &[
     "tax_code",
     "iban",
     "attrs",
+    "link_url",
     "file_key",
     "provider_ref",
     "custom_special_enc",
@@ -256,20 +257,28 @@ fn hide_private_note(
     if r.entity != "person_note" {
         return changes;
     }
-    let field = |key: &str| {
-        [&r.after, &r.before]
-            .into_iter()
-            .flatten()
-            .find_map(|m| m.0.get(key).and_then(Value::as_str).map(str::to_owned))
+    let field = |m: &Option<sqlx::types::Json<Map<String, Value>>>, key: &str| {
+        m.as_ref()
+            .and_then(|m| m.0.get(key))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
     };
-    let shared = field("visibility").as_deref() == Some("staff");
-    let mine = field("author_account_id") == Some(account.to_string());
-    if !shared && !mine {
-        for c in changes.iter_mut().filter(|c| c.field == "body") {
+    let mine = [&r.after, &r.before]
+        .into_iter()
+        .any(|m| field(m, "author_account_id") == Some(account.to_string()));
+    // ognuno dei due testi con la visibilità che aveva: una nota condivisa dopo non apre quello di prima
+    let hidden = |m: &Option<sqlx::types::Json<Map<String, Value>>>| {
+        m.is_some() && !mine && field(m, "visibility").as_deref() != Some("staff")
+    };
+    let (before, after) = (hidden(&r.before), hidden(&r.after));
+    for c in changes.iter_mut().filter(|c| c.field == "body") {
+        if before {
             c.before = None;
-            c.after = None;
-            c.masked = true;
         }
+        if after {
+            c.after = None;
+        }
+        c.masked = before || after;
     }
     changes
 }
@@ -385,7 +394,8 @@ fn custom_changes(
         .filter(|k| b.get(*k) != a.get(*k))
         .map(|k| {
             let def = labels.iter().find(|l| &l.key == k);
-            let masked = labels.iter().any(|l| &l.key == k && l.masked);
+            // di un campo eliminato non si sa se era riservato
+            let masked = def.is_none_or(|l| l.masked);
             ActivityChange {
                 field: format!("custom.{k}"),
                 label: Some(def.map_or_else(|| k.clone(), |d| d.label.clone())),

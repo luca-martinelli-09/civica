@@ -126,7 +126,6 @@ pub async fn store(
         to_naive(s.starts_on),
         s.ends_on.map(to_naive),
         &effect,
-        s.reason.trim(),
     )
     .await?;
     Ok(Json(Suspended {
@@ -142,7 +141,6 @@ async fn apply(
     starts_on: NaiveDate,
     ends_on: Option<NaiveDate>,
     effect: &str,
-    reason: &str,
 ) -> Result<usize, AppError> {
     if effect == "due" {
         return Ok(0);
@@ -155,8 +153,7 @@ async fn apply(
         .map(|e| e - starts_on + Duration::days(1))
         .unwrap_or_default();
     for (id, charge, due, amount) in &unpaid {
-        crate::actions::transfers::cancel_installment(*id, &format!("Sospensione: {reason}"))
-            .await?;
+        crate::actions::transfers::cancel_installment(*id, "Sospensione").await?;
         if effect == "shift" {
             let next = crate::actions::transfers::next_seq(*charge).await?;
             crate::actions::data::enrollment_suspensions::add_installment(
@@ -181,7 +178,7 @@ async fn apply(
             crate::actions::data::enrollment_suspensions::add_adjustment(
                 charge,
                 -total,
-                format!("Sospensione: {reason}"),
+                "Sospensione".to_owned(),
                 current.id,
             )
             .await?;
@@ -198,6 +195,8 @@ pub async fn destroy(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.authorize(EnrollmentPolicy::write, ()).await?;
+    // fuori dalla portata non esiste
+    Enrollment::find(id).await?.ok_or(AppError::NotFound)?;
     if !resume_in(id).await? {
         return Err(AppError::NotFound.into());
     }

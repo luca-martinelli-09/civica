@@ -34,6 +34,7 @@ pub async fn store(
     tenant: Tenant,
     headers: HeaderMap,
     auth: laravel::auth::Auth<crate::models::Account>,
+    session: laravel::session::Session,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Valid(req): Valid<LoginFinish>,
@@ -59,6 +60,6 @@ pub async fn store(
             last_used_at: db::raw!("now()"),
         })
         .await?;
-    crate::auth::log_in(&auth, account_id).await?;
+    crate::auth::log_in(&auth, &session, account_id).await?;
     Ok((jar, StatusCode::NO_CONTENT))
 }

@@ -26,14 +26,14 @@ pub struct CompensationQuery {
     pub person_id: Option<Uuid>,
 }
 
-/// I compensi registrati. Permesso `person.read`.
+/// I compensi registrati. Permesso `staff.manage` o `payout.manage`.
 #[utoipa::path(get, path = "/compensations", tag = "staff", params(CompensationQuery), security(("session" = [])),
     responses((status = 200, body = Vec<Compensation>)))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<CompensationQuery>,
 ) -> laravel::Result<Json<Vec<Compensation>>> {
-    current.authorize(StaffPolicy::view_any, ()).await?;
+    current.authorize(StaffPolicy::view_pay, ()).await?;
     let rows = crate::actions::data::compensations::list(q.unpaid, q.person_id).await?;
     Ok(Json(rows))
 }

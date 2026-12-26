@@ -5,7 +5,7 @@ use laravel::http::NoContent;
 use laravel::prelude::Params;
 use uuid::Uuid;
 
-use crate::actions::consents::{ConsentInput, record_act};
+use crate::actions::consents::{ConsentInput, age_of, decides, record_act};
 use crate::actions::portal::visible;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -43,6 +43,13 @@ pub async fn store(
         .ok_or(AppError::NotFound)?;
     if notice.published_at.is_none() || notice.retired_at.is_some() {
         return Err(AppError::NoticeNotPublished.into());
+    }
+    // un minore che per questa informativa decide da sé: né dà né revoca il genitore
+    if p.relation == "ward"
+        && let Some(age) = age_of(person).await?.filter(|a| *a < 18)
+        && decides(Some(age), notice.self_consent_age)
+    {
+        return Err(AppError::SignatureNotAllowed.into());
     }
     if !c.granted {
         let required = crate::actions::consent_kinds::all(&current.tenant.default_locale)

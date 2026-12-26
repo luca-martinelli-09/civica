@@ -17,7 +17,7 @@ pub async fn show(
     current: CurrentAccount,
     Params(offer): Params<Uuid>,
 ) -> laravel::Result<Json<Option<PassRule>>> {
-    current.authorize(OfferPolicy::view_any, ()).await?;
+    current.authorize(OfferPolicy::view, &offer).await?;
     let rule = models::Offer::find(offer)
         .await?
         .ok_or(AppError::NotFound)?
@@ -45,6 +45,7 @@ pub async fn update(
         return Err(AppError::SpaceInvalid("ingressi e giorni di validità".into()).into());
     }
     current.authorize(OfferPolicy::manage, ()).await?;
+    current.authorize(OfferPolicy::view, &offer).await?;
     let done = update!(models::Offer::query().filter(models::Offer::id.eq(offer)) {
         pass_rule: rule.map(|r| serde_json::to_value(r).expect("json")),
     })

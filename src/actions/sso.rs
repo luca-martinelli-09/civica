@@ -170,6 +170,13 @@ fn check_claims(p: &Provider, claims: &Value, nonce: &str, now: i64) -> Result<I
     let nonce_ok = claims["nonce"].as_str() == Some(nonce);
     let exp_ok = claims["exp"].as_i64().is_some_and(|e| e > now);
     let subject = claims["sub"].as_str().filter(|s| !s.is_empty());
+    // Google dà per verificata anche l'email di un altro dominio, che può aver cambiato mano: vale
+    // solo dove la casella è sua (Gmail, o un dominio Workspace, che manda `hd`)
+    let theirs = p.id != "google"
+        || claims["hd"].as_str().is_some_and(|d| !d.is_empty())
+        || claims["email"]
+            .as_str()
+            .is_some_and(|e| e.to_lowercase().ends_with("@gmail.com"));
     match (iss_ok && aud_ok && nonce_ok && exp_ok, subject) {
         (true, Some(sub)) => Ok(Identity {
             subject: sub.to_owned(),
@@ -177,7 +184,7 @@ fn check_claims(p: &Provider, claims: &Value, nonce: &str, now: i64) -> Result<I
             // Microsoft non manda email_verified e accetta account di qualsiasi tenant Entra, dove
             // l'email la sceglie l'amministratore: vale solo con `xms_edov` (dominio dell'email
             // verificato dal tenant), un claim facoltativo da attivare nella registrazione dell'app
-            email_verified: claims["email_verified"].as_bool().unwrap_or(false)
+            email_verified: (theirs && claims["email_verified"].as_bool().unwrap_or(false))
                 || (p.id == "microsoft" && claims["xms_edov"].as_bool() == Some(true)),
         }),
         _ => Err(AppError::SsoFailed),
@@ -325,12 +332,17 @@ mod tests {
     #[test]
     fn affermazioni_controllate() {
         let ok = serde_json::json!({"iss": "https://accounts.google.com", "aud": "app", "sub": "123",
-            "email": "Anna@Esempio.it", "email_verified": true, "nonce": "n", "exp": 2000});
+            "email": "Anna@Esempio.it", "email_verified": true, "hd": "esempio.it", "nonce": "n", "exp": 2000});
         let id = check_claims(&google(), &ok, "n", 1000).unwrap();
         assert_eq!(
             (id.subject.as_str(), id.email.as_deref(), id.email_verified),
             ("123", Some("anna@esempio.it"), true)
         );
+        // un dominio che non è di Google: la casella può aver cambiato mano
+        let mut other = ok.clone();
+        other["hd"] = Value::Null;
+        let id = check_claims(&google(), &other, "n", 1000).unwrap();
+        assert!(!id.email_verified);
         for (field, value) in [
             ("aud", "altra-app"),
             ("iss", "https://evil.example"),

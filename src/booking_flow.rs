@@ -31,6 +31,8 @@ pub(crate) const ACTIVE: &str = "('held', 'pending', 'confirmed')";
 /// cui arriva, per i link nelle email.
 pub(crate) struct Via<'a> {
     pub account: Option<Uuid>,
+    /// La famiglia di chi prenota: gli altri partecipanti non hanno accettato niente.
+    pub family: &'a [Uuid],
     pub office: bool,
     pub origin: &'a str,
     /// Manca la firma di un altro tutore di un minore: la prenotazione aspetta la segreteria.
@@ -89,7 +91,8 @@ pub(crate) async fn create(
 ) -> Result<Uuid, AppError> {
     let mut check_approval = false;
     for person in std::iter::once(&b.person_id).chain(others) {
-        let findings = if via.office || via.account.is_some() {
+        // il motivo di un blocco è di quella persona: lo legge solo la segreteria o la famiglia
+        let findings = if via.office || via.family.contains(person) {
             checks::enforce(*person, "booking").await?
         } else {
             checks::enforce_anonymous(*person, "booking").await?
@@ -158,23 +161,7 @@ pub(crate) async fn create(
         .map_err(invalid)?;
     let now = crate::support::time::now_utc();
     if let (Some(max), false) = (rules.max_per_person, via.office) {
-        // due richieste insieme della stessa persona contano una dopo l'altra
-        models::Person::query()
-            .filter(models::Person::id.eq(b.person_id))
-            .lock_for_update()
-            .first()
-            .await?;
-        let open = Booking::query()
-            .filter(Booking::space_id.eq(b.space_id) & Booking::person_id.eq(b.person_id))
-            .filter(Booking::status.is_in(Booking::ACTIVE))
-            .filter(db::raw!("ends_at > now()"))
-            .count()
-            .await?;
-        if open as i64 >= max {
-            return Err(invalid(format!(
-                "al massimo {max} prenotazioni aperte per persona"
-            )));
-        }
+        under_limit(b.space_id, b.person_id, max).await?;
     }
     let day = day_of(asked);
     let all = day_slots(b.space_id, day, rules.slot_minutes).await?;
@@ -193,6 +180,7 @@ pub(crate) async fn create(
         Some((_, lines)) => (None, list_price(run, lines, &rules, party_size, member)),
         None => run_price(run, &rates, &rules, party_size, member),
     };
+    let full = full.ok_or_else(|| invalid(NO_PRICE))?;
     // col carnet o l'abbonamento non c'è niente da pagare
     let amount = if b.pass_id.is_some() { 0 } else { full };
     if amount > 0 && !via.office {
@@ -209,6 +197,18 @@ pub(crate) async fn create(
         }
     }
     let split = b.split && !others.is_empty();
+    // online la quota di chi non paga cade con la prenotazione; sul posto resterebbe un debito a
+    // nome di chi non ha accettato niente
+    if split
+        && amount > 0
+        && method != "online"
+        && !via.office
+        && others.iter().any(|p| !via.family.contains(p))
+    {
+        return Err(invalid(
+            "le quote con chi non è della famiglia si dividono solo pagando online",
+        ));
+    }
     let needs_approval = (!via.office && (rules.default_status == "pending" || check_approval))
         || via.awaiting_signature;
     let status = if waitlist {
@@ -240,6 +240,7 @@ pub(crate) async fn create(
         }
         (None, None) => None,
     };
+    let units = pass_units(n, party_size, per_person(applied.as_ref()));
     let booking = create!(Booking {
         space_id: b.space_id,
         person_id: b.person_id,
@@ -264,7 +265,7 @@ pub(crate) async fn create(
         place(booking).await?;
     }
     if let Some(pass) = b.pass_id {
-        crate::actions::passes::spend(pass, b.person_id, b.space_id, day, booking, n).await?;
+        crate::actions::passes::spend(pass, b.person_id, b.space_id, day, booking, units).await?;
     }
     if !waitlist && amount > 0 {
         let quotas = if split {
@@ -367,7 +368,7 @@ fn list_price(
     rules: &crate::actions::bookings::BookingRules,
     party: i32,
     member: bool,
-) -> i64 {
+) -> Option<i64> {
     let per_slot: i64 = lines
         .iter()
         .map(|l| l.amount_cents * i64::from(l.quantity))
@@ -375,15 +376,19 @@ fn list_price(
     let n = run.len() as i64;
     let whole = (run[run.len() - 1].2 - run[0].1).num_minutes();
     match (rules.run_pricing.as_str(), rules.run_formula.as_deref()) {
-        ("once", _) => per_slot,
+        ("once", _) => Some(per_slot),
         ("formula", Some(formula)) => {
             let mut facts = crate::space_rates::facts(run[0].0, whole, party, member);
             facts.insert("booking.slots".into(), json!(n));
-            crate::actions::price_rules::eval_formula(formula, per_slot * n, &facts).max(0)
+            crate::actions::price_rules::eval_formula(formula, per_slot * n, &facts)
+                .map(|p| p.max(0))
         }
-        _ => per_slot * n,
+        _ => Some(per_slot * n),
     }
 }
+
+/// La formula del prezzo non dà un risultato: meglio non prenotare che prenotare gratis.
+const NO_PRICE: &str = "il prezzo non si può calcolare";
 
 /// Cosa fare quando i posti dello spazio condiviso non bastano.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -534,6 +539,39 @@ async fn bill(
     .await
 }
 
+/// La persona ha meno di `max` prenotazioni aperte nello spazio.
+async fn under_limit(space: Uuid, person: Uuid, max: i64) -> Result<(), AppError> {
+    // due richieste insieme della stessa persona contano una dopo l'altra
+    models::Person::query()
+        .filter(models::Person::id.eq(person))
+        .lock_for_update()
+        .first()
+        .await?;
+    let open = Booking::query()
+        .filter(Booking::space_id.eq(space) & Booking::person_id.eq(person))
+        .filter(Booking::status.is_in(Booking::ACTIVE))
+        .filter(db::raw!("ends_at > now()"))
+        .count()
+        .await?;
+    if open as i64 >= max {
+        return Err(invalid(format!(
+            "al massimo {max} prenotazioni aperte per persona"
+        )));
+    }
+    Ok(())
+}
+
+/// Gli ingressi che una prenotazione toglie al titolo: uno a turno, per ogni persona dove si paga a
+/// persona o a biglietto.
+fn pass_units(slots: i32, party: i32, per_person: bool) -> i32 {
+    slots * if per_person { party } else { 1 }
+}
+
+/// Lo dice la tariffa applicata.
+fn per_person(applied: Option<&Value>) -> bool {
+    applied.is_some_and(|r| r.get("price_list").is_some() || r["pricing_mode"] == "per_person")
+}
+
 /// Chi era in lista d'attesa prende il posto: lo spazio dev'essere libero. Dalla segreteria è
 /// confermata e resta da pagare; da chi l'ha chiesto vale come una prenotazione nuova (online e
 /// a pagamento resta trattenuta finché non paga).
@@ -546,6 +584,17 @@ pub(crate) async fn promote(
     if b.status != "waitlist" {
         return Err(invalid("non è in lista d'attesa"));
     }
+    let rules = rules_of(b.space_id).await?;
+    if !office {
+        // chi conferma dal link ha i limiti di chi prenota adesso
+        crate::actions::checks::enforce_anonymous(b.person_id, "booking").await?;
+        if !rules.bookable_at(to_utc(b.starts_at), to_utc(b.ends_at), false) {
+            return Err(invalid(window(&rules, false)));
+        }
+        if let Some(max) = rules.max_per_person {
+            under_limit(b.space_id, b.person_id, max).await?;
+        }
+    }
     let amount = b.total_cents();
     let online = amount > 0 && b.payment_method.as_deref() == Some("online") && !office;
     let next = if online {
@@ -555,7 +604,7 @@ pub(crate) async fn promote(
     } else {
         "confirmed"
     };
-    let minutes = rules_of(b.space_id).await?.hold_minutes as i32;
+    let minutes = rules.hold_minutes as i32;
     // la trattenuta parte dall'ora del database, come le altre
     let hold = if next == "held" {
         db::raw!("now() + make_interval(mins => {minutes}::int)")
@@ -804,7 +853,7 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     let form: crate::forms::ParticipationForm =
         serde_json::from_value(sp.booking_form).map_err(|e| AppError::Internal(e.to_string()))?;
     let party = c.party_size.max(1);
-    if party_min.is_some_and(|m| party < m) || party_max.is_some_and(|m| party > m) {
+    if party_min.is_some_and(|m| party < m) || party > party_max.unwrap_or(PARTY_LIMIT) {
         return Err(invalid("numero di persone fuori dai limiti dello spazio"));
     }
     let (answers, attendees) = form
@@ -849,7 +898,14 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     } else {
         None
     };
+    // approvata per un orario: spostata dal link, torna alla segreteria
+    let status = if moved && !office && b.needs_approval && status == "confirmed" {
+        "pending".to_owned()
+    } else {
+        status
+    };
     update!(Booking::query().filter(Booking::id.eq(booking)) {
+        status: status.clone(),
         space_id: space,
         starts_at: from_utc(from),
         ends_at: from_utc(to),
@@ -866,7 +922,8 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     }
     // col carnet o l'abbonamento: il titolo deve valere anche dove e quando arriva
     let pass = if moved {
-        let units = run.map_or(slots_taken(&b), |r| r.len() as i64) as i32;
+        let slots = run.map_or(slots_taken(&b), |r| r.len() as i64) as i32;
+        let units = pass_units(slots, party, per_person(b.rate_applied.as_ref()));
         crate::actions::passes::respend(booking, b.person_id, space, day_of(from), units)
             .await
             .map_err(|e| match e {
@@ -876,8 +933,31 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     } else {
         None
     };
+    // dal link si va a un altro orario solo se non costa di più: il prezzo lo cambia la segreteria
+    if let (Some(run), None, false) = (run, &pass, office)
+        && moved
+        && price_today(&b, space, run, &rules, party).await? > b.total_cents()
+    {
+        return Err(invalid(
+            "quell'orario costa di più: per spostarla scrivi alla segreteria",
+        ));
+    }
     if let Some(run) = run.filter(|r| space != was_space || r.len() as i64 != slots_taken(&b)) {
         reprice(&b, space, run, &rules, party, pass.as_ref(), c).await?;
+    }
+    if moved {
+        // SQL: chiave di un jsonb. Il termine per annullare resta quello del primo orario se si
+        // sposta dal link, o spostando si annullerebbe anche a termine scaduto; la segreteria lo azzera
+        crate::sql::query(
+            "update booking set rate_applied = case when $2 then rate_applied - 'first_start'
+                 else jsonb_set(rate_applied, '{first_start}', to_jsonb($3::text)) end
+             where id = $1 and rate_applied is not null",
+        )
+        .bind(booking)
+        .bind(office)
+        .bind(first_start(&b).to_rfc3339())
+        .exec()
+        .await?;
     }
     // un orario passato liberato non interessa a chi è in lista d'attesa
     if moved && status != "waitlist" && ends_at > now {
@@ -903,6 +983,86 @@ fn slots_taken(b: &Booking) -> i64 {
         .unwrap_or(1)
 }
 
+/// Divisa in quote.
+fn is_split(b: &Booking) -> bool {
+    b.rate_applied
+        .as_ref()
+        .and_then(|r| r.get("split"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Quanto costerebbe prenotarla oggi su questi turni: come `new_price`, ma con gli importi che il
+/// tariffario ha in quell'orario invece di quelli pattuiti.
+async fn price_today(
+    b: &Booking,
+    space: Uuid,
+    run: &[crate::actions::bookings::DaySlot],
+    rules: &crate::actions::bookings::BookingRules,
+    party: i32,
+) -> Result<i64, AppError> {
+    let mut b = b.clone();
+    let listed = b
+        .rate_applied
+        .as_mut()
+        .filter(|r| r.get("price_list").is_some());
+    if let Some(applied) = listed {
+        let items = crate::actions::price_lists::at(space, run[0].0, rules.slot_minutes)
+            .await?
+            .map(|(_, items)| items)
+            .unwrap_or_default();
+        for line in applied["lines"].as_array_mut().into_iter().flatten() {
+            let item = items
+                .iter()
+                .find(|i| line["code"] == i.code.as_str())
+                .ok_or_else(|| invalid("a quell'orario non c'è la tariffa scelta"))?;
+            line["amount_cents"] = json!(item.amount_cents);
+        }
+    }
+    Ok(new_price(&b, space, run, rules, party).await?.1)
+}
+
+/// L'inizio da cui si conta il termine per annullare: il primo fra gli orari avuti dalla
+/// prenotazione, se l'ha spostata chi ha prenotato.
+pub fn first_start(b: &Booking) -> chrono::DateTime<chrono::Utc> {
+    let now = crate::support::time::to_utc(b.starts_at);
+    b.rate_applied
+        .as_ref()
+        .and_then(|r| r.get("first_start")?.as_str()?.parse().ok())
+        .map_or(now, |first: chrono::DateTime<chrono::Utc>| first.min(now))
+}
+
+/// Quanto costa la prenotazione su questi turni, con la tariffa da applicare.
+async fn new_price(
+    b: &Booking,
+    space: Uuid,
+    run: &[crate::actions::bookings::DaySlot],
+    rules: &crate::actions::bookings::BookingRules,
+    party: i32,
+) -> Result<(Option<Value>, i64), AppError> {
+    let lines: Option<Vec<crate::actions::price_lists::TicketLine>> = b
+        .rate_applied
+        .as_ref()
+        .filter(|r| r.get("price_list").is_some())
+        .and_then(|r| serde_json::from_value(r["lines"].clone()).ok());
+    let member = crate::space_rates::is_member(space, b.person_id).await?;
+    if let Some(lines) = lines {
+        let new = list_price(run, &lines, rules, party, member).ok_or_else(|| invalid(NO_PRICE))?;
+        let mut applied = b.rate_applied.clone().expect("col tariffario");
+        applied["total_cents"] = json!(new);
+        return Ok((Some(applied), new));
+    }
+    let rates = rates_of(space).await?;
+    let (rate, new) = run_price(run, &rates, rules, party, member);
+    let new = new.ok_or_else(|| invalid(NO_PRICE))?;
+    let applied = rate.map(|r| {
+        let mut applied = crate::space_rates::applied(r, party, new);
+        applied["split"] = json!(is_split(b));
+        applied
+    });
+    Ok((applied, new))
+}
+
 /// Il prezzo della prenotazione spostata in un altro spazio o su altri turni, con le regole di una
 /// nuova: col tariffario le tariffe scelte restano (al prezzo pattuito) e cambia solo il conto dei
 /// turni; se no la tariffa automatica dello spazio. Col titolo (carnet, abbonamento) non si paga:
@@ -924,38 +1084,11 @@ async fn reprice(
     c: &Change<'_>,
 ) -> Result<(), AppError> {
     let old = b.total_cents();
-    let split = b
-        .rate_applied
-        .as_ref()
-        .and_then(|r| r.get("split"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let lines: Option<Vec<crate::actions::price_lists::TicketLine>> = b
-        .rate_applied
-        .as_ref()
-        .filter(|r| r.get("price_list").is_some())
-        .and_then(|r| serde_json::from_value(r["lines"].clone()).ok());
-    let (applied, new) = match (pass, lines) {
+    let split = is_split(b);
+    let (applied, new) = match pass {
         // col titolo il prezzo resta zero
-        (Some(_), _) => (b.rate_applied.clone(), old),
-        (None, Some(lines)) => {
-            let member = crate::space_rates::is_member(space, b.person_id).await?;
-            let new = list_price(run, &lines, rules, party, member);
-            let mut applied = b.rate_applied.clone().expect("col tariffario");
-            applied["total_cents"] = json!(new);
-            (Some(applied), new)
-        }
-        (None, None) => {
-            let member = crate::space_rates::is_member(space, b.person_id).await?;
-            let rates = rates_of(space).await?;
-            let (rate, new) = run_price(run, &rates, rules, party, member);
-            let applied = rate.map(|r| {
-                let mut applied = crate::space_rates::applied(r, party, new);
-                applied["split"] = json!(split);
-                applied
-            });
-            (applied, new)
-        }
+        Some(_) => (b.rate_applied.clone(), old),
+        None => new_price(b, space, run, rules, party).await?,
     };
     let applied = applied.map(|mut a| {
         a["slots"] = json!(run.len());

@@ -4,8 +4,8 @@ use std::net::IpAddr;
 
 use crate::State;
 use axum::extract::{FromRequestParts, Request};
-use axum::http::header;
 use axum::http::request::Parts;
+use axum::http::{StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -79,6 +79,12 @@ pub fn link_port(headers: &axum::http::HeaderMap) -> String {
 /// dell'ente dalla risoluzione dell'ente, quindi i link non possono puntare altrove.
 pub fn origin(headers: &axum::http::HeaderMap, secure: bool) -> String {
     let host = link_host(headers);
+    // in HTTPS si risponde solo sulla porta normale: una porta scritta dal client finirebbe nei link
+    // (tranne `*.localhost`, che è solo sviluppo)
+    let host = match secure && !host.contains("localhost") {
+        true => host.split(':').next().unwrap_or_default(),
+        false => &host[..],
+    };
     format!("{}://{host}", if secure { "https" } else { "http" })
 }
 
@@ -86,6 +92,8 @@ tokio::task_local! {
     /// IP del client della richiesta in corso: `begin_as` lo passa al database (`app.ip`) per audit,
     /// sessioni e tentativi di accesso.
     static CLIENT_IP: Option<IpAddr>;
+    /// Il back-office non si apre dal dominio della richiesta: i ruoli lì non contano.
+    static PORTAL_ONLY: bool;
 }
 
 /// L'IP del client, lo stesso di Laravel (`request.ip()`): dietro i proxy fidati (`TRUST_PROXY`,
@@ -96,6 +104,38 @@ pub fn client_ip(req: &mut Request) -> Option<IpAddr> {
     let ip = request.ip();
     *req = request.into_http();
     (!ip.is_unspecified()).then_some(ip)
+}
+
+/// La richiesta arriva da un dominio dell'ente che apre solo il portale.
+pub fn portal_only() -> bool {
+    PORTAL_ONLY.try_with(|p| *p).unwrap_or(false)
+}
+
+/// Un conteggio o un controllo su tutto l'ente, qualunque cosa veda chi lo chiede: posti, scorte.
+/// Il risultato non deve portare dati di chi resta nascosto.
+pub async fn unlimited<T>(work: impl AsyncFnOnce() -> Result<T, AppError>) -> Result<T, AppError> {
+    use crate::sql::Fetch as _;
+    // SQL: impostazioni della transazione
+    let reach: String =
+        crate::sql::query("select coalesce(current_setting('app.reach', true), '')")
+            .scalar_one()
+            .await?;
+    if reach.is_empty() {
+        return work().await;
+    }
+    crate::sql::query("select set_config('app.reach', '', true)")
+        .exec()
+        .await?;
+    let out = work().await;
+    // anche dopo un errore: chi chiama può gestirlo e andare avanti
+    let back = crate::sql::query("select set_config('app.reach', $1, true)")
+        .bind(reach)
+        .exec()
+        .await;
+    match out {
+        Ok(value) => back.map(|_| value).map_err(Into::into),
+        Err(e) => Err(e),
+    }
 }
 
 /// L'IP del client della richiesta in corso (`client_ip`), se c'è.
@@ -141,18 +181,51 @@ pub async fn resolve_tenant(
         return Err(AppError::TenantReadOnly);
     }
     let tenant_id = tenant.id;
+    let portal_only = !tenant.backoffice;
     req.extensions_mut().insert(tenant);
+    let mut req = read_body(req, BODY_DEADLINE).await?;
     let ip = client_ip(&mut req);
+    // le chiamate interne di un tool hanno già il turno della loro richiesta MCP
+    let mcp = req.uri().path().trim_end_matches('/') == "/api/mcp";
+    let _turn = match mcp && crate::mcp::current().is_none() {
+        true => Some(crate::guard::mcp_turn().await),
+        false => None,
+    };
+    let work = Box::pin(in_request(
+        tenant_id,
+        ip,
+        crate::actions::api_keys::through(req, next),
+    ));
     CLIENT_IP
-        .scope(
-            ip,
-            Box::pin(in_request(
-                tenant_id,
-                ip,
-                crate::actions::api_keys::through(req, next),
-            )),
-        )
+        .scope(ip, PORTAL_ONLY.scope(portal_only, work))
         .await
+}
+
+/// Quanto si aspetta il corpo di una richiesta.
+const BODY_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Legge tutto il corpo prima di aprire la transazione: chi lo manda un byte alla volta terrebbe
+/// occupata una connessione al database, e bastano pochi client così a finirle per tutti gli enti.
+/// La misura massima è quella della rotta, che Laravel ha già messo sul corpo.
+async fn read_body(req: Request, deadline: std::time::Duration) -> Result<Request, AppError> {
+    let (parts, body) = req.into_parts();
+    let refused = |status| AppError::from(laravel::abort_with(status, "request.invalid"));
+    let bytes = tokio::time::timeout(deadline, axum::body::to_bytes(body, usize::MAX))
+        .await
+        .map_err(|_| refused(StatusCode::REQUEST_TIMEOUT))?
+        .map_err(|e| {
+            let mut causes =
+                std::iter::successors(Some(&e as &(dyn std::error::Error + 'static)), |e| {
+                    e.source()
+                });
+            let too_large = causes.any(|e| e.is::<http_body_util::LengthLimitError>());
+            refused(if too_large {
+                StatusCode::PAYLOAD_TOO_LARGE
+            } else {
+                StatusCode::BAD_REQUEST
+            })
+        })?;
+    Ok(Request::from_parts(parts, axum::body::Body::from(bytes)))
 }
 
 /// La richiesta gira in una transazione di Laravel con l'ente impostato: modelli, query builder,
@@ -409,7 +482,39 @@ pub fn today_offline() -> chrono::NaiveDate {
 
 #[cfg(test)]
 mod tests {
-    use super::{link_host, slug_from_host};
+    use super::{link_host, read_body, slug_from_host};
+
+    /// Un corpo che non arriva mai.
+    struct Stalled;
+
+    impl axum::body::HttpBody for Stalled {
+        type Data = axum::body::Bytes;
+        type Error = std::io::Error;
+        fn poll_frame(
+            self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+            std::task::Poll::Pending
+        }
+    }
+
+    #[tokio::test]
+    async fn corpo_a_rilento_o_troppo_grande() {
+        use axum::body::Body;
+        let status = async |body| {
+            let req = axum::http::Request::new(body);
+            match read_body(req, std::time::Duration::from_millis(50)).await {
+                Ok(_) => 200,
+                Err(e) => axum::response::IntoResponse::into_response(e)
+                    .status()
+                    .as_u16(),
+            }
+        };
+        assert_eq!(status(Body::from("{}")).await, 200);
+        assert_eq!(status(Body::new(Stalled)).await, 408);
+        let large = http_body_util::Limited::new(Body::from(vec![0; 100]), 10);
+        assert_eq!(status(Body::new(large)).await, 413);
+    }
 
     #[test]
     fn host_per_i_link() {

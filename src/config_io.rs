@@ -178,7 +178,7 @@ const SECTIONS: &[Section] = &[
             order: Some(
                 "(with recursive up(id, depth) as (select t.parent_space_id, 1 union all
                    select s.parent_space_id, up.depth + 1 from space s join up on s.id = up.id
-                   where s.parent_space_id is not null)
+                   where s.parent_space_id is not null and up.depth < 100)
                   select count(*) from up where id is not null)",
             ),
             children: &[
@@ -1402,6 +1402,32 @@ async fn import_rows(
                 if system {
                     return Err(invalid(name, &key, "i ruoli di sistema non si importano"));
                 }
+                // un ruolo nuovo, più permessi o un'altra portata: come dalla pagina dei ruoli
+                let before: Option<(Uuid, String)> = Role::query()
+                    .filter(Role::key.eq(&key))
+                    .first()
+                    .await?
+                    .map(|r| (r.id, r.reach));
+                let reach = row.get("reach").and_then(Value::as_str).unwrap_or("all");
+                let had: Vec<String> = match &before {
+                    Some((id, _)) => {
+                        db::table("role_permission")
+                            .filter(col("role_id").eq(*id))
+                            .pluck("permission")
+                            .await?
+                    }
+                    None => vec![],
+                };
+                let moved = before.as_ref().is_none_or(|(_, r)| r != reach);
+                let given: Vec<&str> = list(row, "permissions")
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|p| CATALOG.contains(p) && (moved || !had.iter().any(|h| h == p)))
+                    .collect();
+                if moved || !given.is_empty() {
+                    current.require(ROLE_MANAGE).await?;
+                    crate::permissions::may_give(current.id, &given).await?;
+                }
                 let id = upsert(
                     &current.tenant.default_locale,
                     name,
@@ -1697,6 +1723,24 @@ async fn validate_checks(current: &CurrentAccount) -> Result<(), AppError> {
         conditions::validate(&condition, &catalog)
             .map_err(|e| invalid("price_lists", &code, format!("{} {}", e.path, e.code)))?;
     }
+    let full = crate::actions::price_rules::full_catalog(&current.tenant.default_locale).await?;
+    let effects: Vec<(String, Value)> = db::table("price_rule")
+        .select(["code", "effect"])
+        .get()
+        .await?;
+    for (code, effect) in effects {
+        crate::actions::price_rules::check_effect(&effect, &full)
+            .map_err(|e| invalid("price_rules", &code, e))?;
+    }
+    let formulas: Vec<(String, String)> = db::table("space_rate")
+        .select(["code", "formula"])
+        .filter(col("formula").is_not_null() & col("pricing_mode").eq("formula"))
+        .get()
+        .await?;
+    for (code, formula) in formulas {
+        crate::actions::price_rules::check_formula(&formula, &crate::space_rates::catalog())
+            .map_err(|e| invalid("spaces", &code, e))?;
+    }
     let spaces: Vec<(String, Value)> = db::table("space")
         .select(["code", "booking_condition"])
         .filter(col("booking_condition").is_not_null())
@@ -1788,6 +1832,22 @@ pub async fn import(
             .iter()
             .map(|r| normalize(section, r, &current.tenant.default_locale))
             .collect();
+        for (key, permission) in [
+            ("html", TEMPLATE_CODE),
+            ("script", crate::permissions::RULE_SCRIPT),
+            ("formula", crate::permissions::RATE_FORMULA),
+            ("run_formula", crate::permissions::RATE_FORMULA),
+        ] {
+            let had = texts(&before, key);
+            if texts(&normalized, key).iter().any(|t| !had.contains(t)) {
+                current.require(permission).await?;
+            }
+        }
+        if section.name == "option_lists" && grants(&before, &normalized)
+            || loosened(&before, &normalized)
+        {
+            current.require(ROLE_MANAGE).await?;
+        }
         report.sections.push(diff(section, &before, &normalized));
         import_rows(
             current,
@@ -1797,9 +1857,96 @@ pub async fn import(
             &mut report.pending_permissions,
         )
         .await?;
+        if section.name == "spaces" {
+            no_space_cycles().await?;
+        }
     }
     validate_checks(current).await?;
     Ok(report)
+}
+
+/// Uno spazio non sta dentro sé stesso, nemmeno passando da altri.
+async fn no_space_cycles() -> Result<(), AppError> {
+    // SQL: CTE ricorsiva; `union` si ferma da sola anche su un giro
+    let cycle: bool = crate::sql::query(
+        "with recursive up(id, parent) as (
+             select id, parent_space_id from space where parent_space_id is not null
+             union select up.id, s.parent_space_id from up join space s on s.id = up.parent
+                   where s.parent_space_id is not null)
+         select exists (select 1 from up where id = parent)",
+    )
+    .scalar_one()
+    .await?;
+    if cycle {
+        return Err(AppError::ConfigInvalid(
+            "spaces: uno spazio è dentro sé stesso".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// I testi non vuoti di questa chiave, a qualunque profondità.
+fn texts<'a>(rows: &'a [Value], key: &str) -> std::collections::HashSet<&'a str> {
+    let mut out = std::collections::HashSet::new();
+    let mut left: Vec<&Value> = rows.iter().collect();
+    while let Some(v) = left.pop() {
+        match v {
+            Value::Array(list) => left.extend(list),
+            Value::Object(map) => {
+                out.extend(
+                    map.get(key)
+                        .and_then(Value::as_str)
+                        .filter(|t| !t.trim().is_empty()),
+                );
+                left.extend(map.values());
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// L'import abbassa la riservatezza di un tipo di documento o di un campo, o ne allarga i lettori.
+fn loosened(before: &[Value], after: &[Value]) -> bool {
+    fn classes(rows: &[Value]) -> std::collections::HashMap<String, (usize, Vec<String>)> {
+        rows.iter()
+            .flat_map(|r| {
+                std::iter::once(r.clone())
+                    .chain(r["fields"].as_array().cloned().unwrap_or_default())
+            })
+            .filter_map(|r| {
+                let class = ["common", "restricted", "special"]
+                    .iter()
+                    .position(|c| r["privacy_class"] == *c)?;
+                let key = r.get("key").or_else(|| r.get("code"))?.to_string();
+                let roles = list(&r, "read_roles")
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect();
+                Some((key, (class, roles)))
+            })
+            .collect()
+    }
+    let now = classes(after);
+    classes(before).iter().any(|(key, (class, roles))| {
+        now.get(key).is_some_and(|(c, r)| {
+            c < class || *class > 0 && r.iter().any(|role| !roles.contains(role))
+        })
+    })
+}
+
+/// L'import cambia i ruoli del gestionale che una carica concede (`grants_roles`).
+fn grants(before: &[Value], after: &[Value]) -> bool {
+    let given = |rows: &[Value]| -> Vec<(String, Value)> {
+        rows.iter()
+            .filter(|l| l["code"] == "office_roles")
+            .flat_map(|l| l["items"].as_array().cloned().unwrap_or_default())
+            .map(|i| (i["code"].to_string(), i["attrs"]["grants_roles"].clone()))
+            .filter(|(_, g)| g.as_array().is_some_and(|g| !g.is_empty()))
+            .collect()
+    };
+    let had = given(before);
+    given(after).iter().any(|g| !had.contains(g))
 }
 
 /// JSON Schema del formato: sezioni note, ognuna un elenco di oggetti col loro codice.

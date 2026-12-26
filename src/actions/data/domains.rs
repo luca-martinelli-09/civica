@@ -26,18 +26,33 @@ const COLUMNS: &str =
 /// Prende il dominio per l'ente con un nuovo codice di verifica; `None` se è attivo per un altro
 /// ente.
 pub async fn claim(host: &str, tenant_id: Uuid, token: String) -> laravel::Result<Option<Domain>> {
-    // SQL: upsert che riprende il dominio solo se non è attivo per un altro ente (`where`)
+    // SQL: upsert sul proprio; più enti possono chiedere lo stesso dominio, lo prende chi prova il
+    // record TXT
     crate::sql::query_built(&format!(
-        "insert into platform.tenant_domain (host, tenant_id, verification_token) values ($1, $2, $3)
-         on conflict (host) do update
-            set tenant_id = excluded.tenant_id, verification_token = excluded.verification_token,
+        "insert into platform.tenant_domain (host, tenant_id, verification_token)
+         select $1, $2, $3 where not exists (
+             select 1 from platform.tenant_domain o
+             where o.host = $1 and o.status = 'active' and o.tenant_id <> $2)
+         on conflict (host, tenant_id) do update
+            set verification_token = excluded.verification_token,
                 status = 'pending', verified_at = null, last_checked_at = null, is_primary = false
-            where platform.tenant_domain.status <> 'active' or platform.tenant_domain.tenant_id = excluded.tenant_id
          returning {COLUMNS}"
     ))
     .bind(host)
     .bind(tenant_id)
     .bind(token)
     .optional::<Domain>()
+    .await
+}
+
+/// L'host è attivo per un altro ente.
+pub async fn active_elsewhere(host: &str) -> laravel::Result<bool> {
+    // SQL: l'ente della transazione
+    crate::sql::query(
+        "select exists (select 1 from platform.tenant_domain
+                        where host = $1 and status = 'active' and tenant_id <> app_tenant())",
+    )
+    .bind(host)
+    .scalar_one()
     .await
 }

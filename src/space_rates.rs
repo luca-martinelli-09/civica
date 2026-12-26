@@ -203,19 +203,20 @@ pub fn rate_for<'a>(rates: &'a [Rate], local: NaiveDateTime, facts: &Facts) -> O
     })
 }
 
-/// Il prezzo con la tariffa: a orario, a persona o dalla formula, entro il tetto.
-pub fn price(rate: Option<&Rate>, party: i32, facts: &Facts) -> i64 {
-    let Some(r) = rate else { return 0 };
+/// Il prezzo con la tariffa: a orario, a persona o dalla formula, entro il tetto. `None` se la
+/// formula non dà un risultato: il turno non si prenota, invece di costare zero.
+pub fn price(rate: Option<&Rate>, party: i32, facts: &Facts) -> Option<i64> {
+    let Some(r) = rate else { return Some(0) };
     let raw = match r.pricing_mode.as_str() {
         "per_person" => r.amount_cents * i64::from(party),
         "formula" => crate::actions::price_rules::eval_formula(
             r.formula.as_deref().unwrap_or("0"),
             r.amount_cents,
             facts,
-        ),
+        )?,
         _ => r.amount_cents,
     };
-    raw.max(0).min(r.max_amount_cents.unwrap_or(i64::MAX))
+    Some(raw.max(0).min(r.max_amount_cents.unwrap_or(i64::MAX)))
 }
 
 /// Cosa resta scritto sulla prenotazione: tariffa, versione e calcolo.
@@ -271,13 +272,22 @@ mod tests {
         let r = rate_for(&rates, morning, &six);
         assert_eq!(
             (r.unwrap().code.as_str(), price(r, 6, &six)),
-            ("gruppi", 5000)
+            ("gruppi", Some(5000))
         );
         let ten = facts(morning, 60, 10, false);
         assert_eq!(
             price(rate_for(&rates, morning, &ten), 10, &ten),
-            6000,
+            Some(6000),
             "tetto"
+        );
+        let rotta = Rate {
+            formula: Some("base / (booking.people - 6)".into()),
+            ..rate("rotta", "formula", 4000)
+        };
+        assert_eq!(
+            price(Some(&rotta), 6, &six),
+            None,
+            "mai gratis per un errore"
         );
         assert!(check(&rates, false).is_err(), "formula senza permesso");
         assert!(check(&rates, true).is_ok());

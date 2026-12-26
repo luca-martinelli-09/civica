@@ -67,6 +67,10 @@ pub async fn store(
         .map(to_naive)
         .unwrap_or_else(crate::tenancy::today_offline);
     current.authorize(PaymentPolicy::record, ()).await?;
+    // la ricevuta prende questa data e il numero del suo anno
+    if day > crate::tenancy::today().await? {
+        return Err(AppError::PaymentInvalid("data della donazione nel futuro".into()).into());
+    }
     crate::actions::checks::enforce(d.donor_person_id, "payment").await?;
     let charge = create!(models::Charge {
         legal_entity_id: d.legal_entity_id,

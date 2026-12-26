@@ -49,6 +49,7 @@ pub async fn store(
             id: None,
         }),
     };
+    let _turn = crate::guard::slow_turn()?;
     // la richiesta tiene una transazione aperta: non più di mezzo minuto
     tokio::time::timeout(Duration::from_secs(30), deliver(&recipient, email))
         .await

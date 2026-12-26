@@ -17,7 +17,18 @@
 
 :80 {
 	encode zstd gzip
+	# chi arriva in HTTP a Cloudflare passa all'HTTPS prima di mandare cookie o password
+	@http header X-Forwarded-Proto http
+	redir @http https://{host}{uri} 308
 	handle /api/* {
+		# la console e la sua API rispondono solo sul dominio principale, dove sta la regola d'accesso
+		@console {
+			path /api/platform /api/platform/*
+			not host {$BASE_DOMAIN}
+		}
+		handle @console {
+			respond 404
+		}
 		@backup {
 			method POST
 			path_regexp ^/api/platform/tenants/[^/]+/export/*$
@@ -37,8 +48,18 @@
 		}
 	}
 	handle {
-		reverse_proxy web:3000 {
-			import proxy
+		# la console e la sua API rispondono solo sul dominio principale, dove sta la regola d'accesso
+		@console {
+			path /console /console/*
+			not host {$BASE_DOMAIN}
+		}
+		handle @console {
+			respond 404
+		}
+		handle {
+			reverse_proxy web:3000 {
+				import proxy
+			}
 		}
 	}
 }

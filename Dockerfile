@@ -10,7 +10,8 @@ ARG NODE_VERSION=26
 # ---------------------------------------------------------------- API (Rust)
 # cargo-chef: le dipendenze si compilano in uno strato a parte, che resta nella cache finché
 # Cargo.toml e Cargo.lock non cambiano.
-FROM lukemathwalker/cargo-chef:latest-rust-${RUST_VERSION}-slim-trixie AS chef
+# col digest (cambia con RUST_VERSION): un'etichetta riscritta non entra nel binario di produzione
+FROM lukemathwalker/cargo-chef:latest-rust-${RUST_VERSION}-slim-trixie@sha256:155d5eaab858c31da5cb7eb8fcd7f14c9efd084c60f47b46708eb0a13a5b75fe AS chef
 WORKDIR /src
 
 FROM chef AS planner

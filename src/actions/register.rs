@@ -17,7 +17,7 @@ use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::{Assignment, Enrollment, Occurrence};
 use crate::permissions::{
-    ASSIGNMENT_WRITE, OCCURRENCE_RECORD, OFFER_MANAGE, beyond_own, everywhere, has,
+    ASSIGNMENT_WRITE, OCCURRENCE_RECORD, OFFER_MANAGE, covers_offer, everywhere, has,
 };
 
 const ZONE: &str = "Europe/Rome";
@@ -32,6 +32,30 @@ pub(crate) fn midnight(day: NaiveDate) -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
+/// Una ricorrenza che si calcola in poco tempo. La libreria conta solo le date nell'intervallo
+/// chiesto e scarta le altre una a una, senza un tetto: una regola al secondo dal 1900 terrebbe
+/// fermo il server. Una lezione si ripete al più ogni giorno, sempre all'ora di `dtstart`.
+fn check_rule(dtstart: NaiveDateTime, rule: &str) -> Result<(), AppError> {
+    use chrono::Datelike as _;
+    let invalid = |why: &str| Err(AppError::OccurrenceInvalid(format!("ricorrenza: {why}")));
+    let rule = rule.trim().to_ascii_uppercase();
+    if rule.len() > 500 || rule.contains(['\n', '\r']) {
+        return invalid("troppo lunga");
+    }
+    if [
+        "HOURLY", "MINUTELY", "SECONDLY", "BYHOUR", "BYMINUTE", "BYSECOND",
+    ]
+    .iter()
+    .any(|w| rule.contains(w))
+    {
+        return invalid("al massimo una volta al giorno");
+    }
+    if !(1990..=2200).contains(&dtstart.year()) {
+        return invalid("data d'inizio fuori dai limiti");
+    }
+    Ok(())
+}
+
 /// Gli inizi di un calendario in `[from, to)`, con l'ora legale di Roma.
 pub(crate) fn starts(
     dtstart: NaiveDateTime,
@@ -42,6 +66,7 @@ pub(crate) fn starts(
     let rule = rrule
         .filter(|r| !r.trim().is_empty())
         .unwrap_or("FREQ=DAILY;COUNT=1");
+    check_rule(dtstart, rule)?;
     let text = format!(
         "DTSTART;TZID={ZONE}:{}\nRRULE:{}",
         dtstart.format("%Y%m%dT%H%M%S"),
@@ -360,13 +385,13 @@ async fn places_in(occurrences: Vec<Uuid>, person: Uuid) -> Result<HashMap<Uuid,
 }
 
 /// Può gestire le lezioni fuori calendario di un'offerta: con `occurrence.record`, o se insegna già
-/// in quell'offerta (un orario, un'assegnazione o una lezione sua) e la lezione è sua.
+/// in quell'offerta (un orario, un'assegnazione in corso o, senza assegnazioni, una lezione recente) e la lezione è sua.
 pub(crate) async fn may_add(
     current: &CurrentAccount,
     offer: Uuid,
     staff: Option<Uuid>,
 ) -> Result<(), AppError> {
-    if beyond_own(current.id, &[OCCURRENCE_RECORD]).await? {
+    if covers_offer(current.id, &[OCCURRENCE_RECORD], offer).await? {
         return Ok(());
     }
     let me = current.person_id;
@@ -381,10 +406,18 @@ pub(crate) async fn may_add(
         || Assignment::query()
             .join("enrollment", Enrollment::id.eq(Assignment::enrollment_id))
             .filter(Enrollment::offer_id.eq(offer) & Assignment::staff_person_id.eq(me))
+            .filter(db::raw!("assignment.valid_to is null or assignment.valid_to >= (now() at time zone 'Europe/Rome')::date"))
             .exists()
             .await?
         || Occurrence::query()
             .filter(Occurrence::offer_id.eq(offer) & Occurrence::staff_person_id.eq(me))
+            // chi registra le lezioni quando capitano non ha orari né assegnazioni: valgono le sue
+            // lezioni recenti, finché la segreteria non chiude un'assegnazione
+            .filter(db::raw!(
+                "ends_at >= (now() at time zone 'utc') - interval '60 days'
+                 and not exists (select 1 from assignment a join enrollment e on e.id = a.enrollment_id
+                                 where e.offer_id = occurrence.offer_id and a.staff_person_id = occurrence.staff_person_id)"
+            ))
             .exists()
             .await?;
     if teaches && staff == Some(current.person_id) {
@@ -647,4 +680,31 @@ pub(crate) async fn mark(
     .exec()
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ricorrenze_senza_fine_rifiutate() {
+        let day = |y| {
+            chrono::NaiveDate::from_ymd_opt(y, 1, 5)
+                .unwrap()
+                .and_hms_opt(17, 0, 0)
+                .unwrap()
+        };
+        let from = day(2026).and_utc();
+        let run = |y, rule: &str| starts(day(y), Some(rule), from, from + chrono::Days::new(14));
+        assert_eq!(run(2026, "FREQ=WEEKLY;BYDAY=MO").unwrap().len(), 2);
+        for rule in [
+            "FREQ=SECONDLY",
+            "freq=minutely",
+            "FREQ=DAILY;BYHOUR=1,2;BYSECOND=1,2,3",
+            "FREQ=DAILY\nEXRULE:FREQ=DAILY",
+        ] {
+            assert!(run(2026, rule).is_err(), "{rule}");
+        }
+        assert!(run(1000, "FREQ=DAILY").is_err());
+    }
 }

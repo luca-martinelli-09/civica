@@ -4,7 +4,6 @@ use laravel::http::Json;
 
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
-use crate::permissions::{PAYMENT_RECORD, has};
 
 pub use crate::actions::data::person_passes::Pass;
 
@@ -16,7 +15,7 @@ pub async fn index(
     person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<Pass>>> {
     let person = person.id;
-    if person != current.person_id && !has(current.id, PAYMENT_RECORD).await? {
+    if person != current.person_id && !crate::http::handlers::bookings::office(&current).await? {
         crate::actions::portal::visible(current.person_id, person).await?;
     }
     let rows =

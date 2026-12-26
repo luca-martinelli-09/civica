@@ -172,6 +172,9 @@ impl ParticipationForm {
                 if first.is_empty() || last.is_empty() {
                     return Err("nome e cognome di ogni partecipante".to_owned());
                 }
+                if first.chars().count() > 200 || last.chars().count() > 200 {
+                    return Err("nome di un partecipante troppo lungo".to_owned());
+                }
                 Ok(Attendee {
                     first_name: first.into(),
                     last_name: last.into(),
@@ -208,7 +211,11 @@ fn answer(f: &FormField, v: Option<&Value>) -> Result<Option<Value>, String> {
     };
     match (f.kind.as_str(), v, text) {
         ("boolean", Some(Value::Bool(b)), _) => Ok(b.then_some(json!(true))),
-        ("number", Some(Value::Number(n)), _) => Ok(Some(json!(n))),
+        ("number", Some(Value::Number(n)), _) => match (n.as_i64(), n.as_f64()) {
+            (Some(i), _) => Ok(Some(json!(i))),
+            (_, Some(x)) if x.is_finite() => Ok(Some(json!(x))),
+            _ => wrong(),
+        },
         ("number", _, Some(t)) => match t.replace(',', ".").parse::<f64>() {
             Ok(n) if n.is_finite() => Ok(Some(json!(n))),
             _ => wrong(),

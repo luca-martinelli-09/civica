@@ -137,6 +137,7 @@ pub async fn update(
         },
         from: Address::new(from_address).with_name(from_name),
     };
+    let _turn = crate::guard::slow_turn()?;
     sender
         .server
         .check()

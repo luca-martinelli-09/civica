@@ -32,7 +32,11 @@ fn status_of(result: &str) -> StatusCode {
     }
 }
 
-async fn run(token: &str, code: Option<String>) -> laravel::Result<Response> {
+async fn run(tenant: &Tenant, token: &str, code: Option<String>) -> laravel::Result<Response> {
+    // anche la chiamata `GET` registra un ingresso
+    if tenant.read_only {
+        return Err(AppError::TenantReadOnly.into());
+    }
     let hook = models::InboundHook::query()
         .filter(models::InboundHook::token_hash.eq(hash(token)))
         .filter(models::InboundHook::active.eq(true) & models::InboundHook::action.eq("checkin"))
@@ -61,11 +65,11 @@ async fn run(token: &str, code: Option<String>) -> laravel::Result<Response> {
               (status = 404, description = "Codice o link sconosciuto"),
               (status = 422, body = crate::actions::checkin::ScanResult, description = "Non valida qui o oggi")))]
 pub async fn show(
-    _tenant: Tenant,
+    tenant: Tenant,
     Params(token): Params<String>,
     Query(q): Query<HookCall>,
 ) -> laravel::Result<Response> {
-    run(&token, q.code).await
+    run(&tenant, &token, q.code).await
 }
 
 /// Come la chiamata `GET`, col codice nel corpo: JSON `{"code": "…"}` o il testo letto così com'è.
@@ -74,7 +78,7 @@ pub async fn show(
     responses((status = 200, body = crate::actions::checkin::ScanResult), (status = 409, body = crate::actions::checkin::ScanResult),
               (status = 404, description = "Codice o link sconosciuto"), (status = 422, body = crate::actions::checkin::ScanResult)))]
 pub async fn store(
-    _tenant: Tenant,
+    tenant: Tenant,
     Params(token): Params<String>,
     Query(q): Query<HookCall>,
     body: String,
@@ -85,5 +89,5 @@ pub async fn store(
             .and_then(|c| c.code)
             .or_else(|| Some(body.trim().to_owned()))
     });
-    run(&token, code).await
+    run(&tenant, &token, code).await
 }

@@ -149,10 +149,10 @@ impl Default for BookingRules {
     }
 }
 
-/// I tag ripuliti: minuscoli, senza spazi ai lati, senza vuoti né doppioni.
+/// I tag ripuliti: minuscoli, senza spazi ai lati, senza vuoti né doppioni, i primi 50.
 pub(crate) fn clean_tags(tags: &[String]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for t in tags {
+    for t in tags.iter().take(50) {
         let t = t.trim().to_lowercase();
         if !t.is_empty() && !out.contains(&t) {
             out.push(t);
@@ -338,7 +338,7 @@ pub(crate) async fn slots_of(
             }
             (1..=rules.max_slots.max(1) as usize)
                 .map_while(|n| run_at(&rows, i, n))
-                .map(|run| run_price(run, &rates, &rules, party, member).1)
+                .map_while(|run| run_price(run, &rates, &rules, party, member).1)
                 .collect()
         })
         .collect();
@@ -362,17 +362,25 @@ pub(crate) async fn slots_of(
             let facts = crate::space_rates::facts(local, minutes_of(slot), party, member);
             let rate = rate_for(&rates, local, &facts);
             let items = list_at(local);
+            let price = match items {
+                Some(items) => items
+                    .iter()
+                    // al pubblico anche il minimo è solo fra le tariffe che vede
+                    .filter(|i| !public || i.condition.is_none())
+                    .map(|i| i.amount_cents)
+                    .min()
+                    .or(Some(0)),
+                None => crate::space_rates::price(rate, party, &facts),
+            };
             Slot {
                 starts_at,
                 ends_at,
                 free: free
+                    && price.is_some()
                     && ((past && starts_at <= now)
                         || rules.bookable_at(starts_at, ends_at, office))
                     && places_left.is_none_or(|l| l >= party),
-                amount_cents: match items {
-                    Some(items) => items.iter().map(|i| i.amount_cents).min().unwrap_or(0),
-                    None => crate::space_rates::price(rate, party, &facts),
-                },
+                amount_cents: price.unwrap_or(0),
                 pricing_mode: rate
                     .filter(|_| items.is_none())
                     .map(|r| r.pricing_mode.clone()),
@@ -737,14 +745,14 @@ fn run_at(slots: &[DaySlot], i: usize, n: usize) -> Option<&[DaySlot]> {
 }
 
 /// Prezzo di turni di fila e tariffa applicata (quella del primo): turno per turno, o una volta
-/// sola con la durata intera se le regole dicono `once`.
+/// sola con la durata intera se le regole dicono `once`. `None` se una formula non dà un risultato.
 pub(crate) fn run_price<'a>(
     run: &[DaySlot],
     rates: &'a [Rate],
     rules: &BookingRules,
     party: i32,
     member: bool,
-) -> (Option<&'a Rate>, i64) {
+) -> (Option<&'a Rate>, Option<i64>) {
     let priced = |local: NaiveDateTime, minutes: i64| {
         let facts = crate::space_rates::facts(local, minutes, party, member);
         let rate = rate_for(rates, local, &facts);
@@ -754,17 +762,18 @@ pub(crate) fn run_price<'a>(
     if rules.run_pricing == "once" {
         return priced(run[0].0, whole);
     }
-    let first = priced(run[0].0, minutes_of(&run[0]));
-    let rest: i64 = run[1..].iter().map(|s| priced(s.0, minutes_of(s)).1).sum();
-    let sum = first.1 + rest;
+    let first = priced(run[0].0, minutes_of(&run[0])).0;
+    let sum: Option<i64> = run.iter().map(|s| priced(s.0, minutes_of(s)).1).sum();
     match (rules.run_pricing.as_str(), rules.run_formula.as_deref()) {
         ("formula", Some(formula)) => {
             let mut facts = crate::space_rates::facts(run[0].0, whole, party, member);
             facts.insert("booking.slots".into(), json!(run.len()));
-            let price = crate::actions::price_rules::eval_formula(formula, sum, &facts).max(0);
-            (first.0, price)
+            let price = sum
+                .and_then(|sum| crate::actions::price_rules::eval_formula(formula, sum, &facts))
+                .map(|p| p.max(0));
+            (first, price)
         }
-        _ => (first.0, sum),
+        _ => (first, sum),
     }
 }
 

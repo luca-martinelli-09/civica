@@ -19,7 +19,18 @@ pub use crate::actions::data::bodies::Body;
     responses((status = 200, body = Vec<Body>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Body>>> {
     current.authorize(GovernancePolicy::view_any, ()).await?;
-    let rows = crate::actions::data::bodies::list(&current.tenant.default_locale).await?;
+    let mut rows = crate::actions::data::bodies::list(&current.tenant.default_locale).await?;
+    // compenso e motivo della fine: a chi gestisce le cariche, o se l'organo è già in trasparenza
+    if !crate::permissions::has(current.id, crate::permissions::GOVERNANCE_MANAGE).await? {
+        for office in rows
+            .iter_mut()
+            .filter(|b| !b.published)
+            .flat_map(|b| b.offices.iter_mut().chain(&mut b.past_offices))
+        {
+            office.compensation_cents = None;
+            office.end_reason = None;
+        }
+    }
     Ok(Json(rows))
 }
 

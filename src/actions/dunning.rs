@@ -39,11 +39,12 @@ pub fn check(policy: &Value) -> Result<(), String> {
     let list_ok = |list: &str, field: &str, min: i64| {
         policy.get(list).is_none_or(|l| {
             l.as_array().is_some_and(|a| {
-                a.iter().all(|r| {
-                    r.get(field)
-                        .and_then(Value::as_i64)
-                        .is_some_and(|d| (min..=365).contains(&d))
-                })
+                a.len() <= 50
+                    && a.iter().all(|r| {
+                        r.get(field)
+                            .and_then(Value::as_i64)
+                            .is_some_and(|d| (min..=365).contains(&d))
+                    })
             })
         })
     };
@@ -279,12 +280,12 @@ pub(crate) async fn recipients(
         "select t.ward_id, g.id, g.email, g.first_name
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
          join person p on p.tenant_id = t.tenant_id and p.id = t.ward_id
-         where t.ward_id = any($1) and t.can_pay and g.email is not null
+         where t.ward_id = any($1) and t.can_pay and g.email is not null and g.deleted_at is null and p.deleted_at is null
            and t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)
            and p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'
          union
          select p.id, p.id, p.email, p.first_name from person p
-         where p.id = any($1) and p.email is not null
+         where p.id = any($1) and p.email is not null and p.deleted_at is null
            and (p.birth_date is null or p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years')
          order by 1, 2",
     )

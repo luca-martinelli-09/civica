@@ -6,7 +6,7 @@ use totp_rs::Secret;
 
 use crate::AppState;
 use crate::actions::two_factor::{CONTEXT, load, totp};
-use crate::auth::CurrentAccount;
+use crate::auth::{CurrentAccount, RecentLogin};
 use crate::crypto;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::two_factor::TwoFactorSetup;
@@ -18,6 +18,7 @@ use crate::http::handlers::two_factor::TwoFactorSetup;
 pub async fn store(
     state: Inject<AppState>,
     current: CurrentAccount,
+    _recent: RecentLogin,
 ) -> laravel::Result<Json<TwoFactorSetup>> {
     let account = load(current.id).await?;
     if account.totp_enabled_at.is_some() {

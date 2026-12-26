@@ -40,6 +40,25 @@ pub async fn update(
     if doc.has_link {
         return Err(AppError::FileOrLink.into());
     }
+    let replaces =
+        crate::actions::media::first(crate::actions::media::Collection::DocumentFile, id)
+            .await?
+            .is_some();
+    if replaces && doc.special {
+        // si carica senza leggere, ma non si sostituisce ciò che non si può vedere
+        current.require(HEALTH_DATA_READ).await?;
+    }
+    if replaces && doc.status == "verified" {
+        // era verificato il file di prima
+        crate::models::PersonDocument::query()
+            .filter(crate::models::PersonDocument::id.eq(id))
+            .update_values(laravel::db::values! {
+                status: "uploaded",
+                verified_by_account_id: None::<Uuid>,
+                verified_at: None::<laravel::time::Timestamp>,
+            })
+            .await?;
+    }
     store(&current, id, doc.special, &q.name, &body).await?;
     Ok(NoContent)
 }
@@ -56,6 +75,6 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     if doc.special {
         current.require(HEALTH_DATA_READ).await?;
     }
-    let res = load(&current, id, doc.person_id).await?;
+    let res = load(&current, id, doc.person_id, doc.special).await?;
     Ok(res)
 }

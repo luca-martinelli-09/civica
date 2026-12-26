@@ -190,10 +190,10 @@ async fn codice_a_ogni_accesso_e_codici_di_recupero(app: laravel::Application) {
 async fn codici_sbagliati_limitati(app: laravel::Application) {
     let ctx = setup(&app).await;
     let email = new_operator(&ctx, PASSWORD).await;
-    // accesso e conferma: due tentativi dei dieci dell'email
+    // la conferma è il primo dei dieci codici dell'email
     operator_session(&ctx, &email, PASSWORD).await;
     let (psid, _) = login(&ctx, &email).await;
-    for _ in 0..7 {
+    for _ in 0..9 {
         let (status, _, _) = code(&ctx, "/api/platform/2fa/verification", &psid, "000000").await;
         assert_eq!(status, 400);
     }
@@ -231,13 +231,11 @@ async fn operator_add_tiene_la_verifica_salvo_reset(app: laravel::Application) {
     );
     let (status, _, _) =
         console_call(&ctx, "GET", "/api/platform/tenants", Some(&active), None).await;
-    assert_eq!(status, 200);
+    assert_eq!(status, 401, "la password è cambiata: sessioni chiuse");
 
     app.command_args(["operator-add", &email, "Olga Rinominata", "--reset-2fa"])
         .await
         .assert_successful();
-    let (status, _, _) = console_call(&ctx, "GET", "/api/platform/me", Some(&active), None).await;
-    assert_eq!(status, 401, "sessioni chiuse");
     let (confirmed, codes): (bool, serde_json::Value) = sqlx::query_as(
         "select totp_confirmed_at is not null, recovery_code_hashes from platform.operator where email = $1",
     )

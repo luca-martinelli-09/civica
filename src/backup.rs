@@ -363,6 +363,15 @@ pub async fn restore(bytes: &[u8]) -> Result<BTreeMap<String, usize>, Error> {
         }
         counts.insert(t.name.clone(), rows.len());
     }
+    // chi era stato chiuso fuori dopo il backup non rientra: accessi, link e chiavi si rifanno
+    for sql in [
+        "delete from sessions where user_id in (select id from account where tenant_id = $1)",
+        "update auth_token set used_at = now() at time zone 'utc' where tenant_id = $1 and used_at is null",
+        "update oauth_grant set revoked_at = now() at time zone 'utc' where tenant_id = $1 and revoked_at is null",
+        "update api_key set revoked_at = now() at time zone 'utc' where tenant_id = $1 and revoked_at is null",
+    ] {
+        sqlx::query(sql).bind(tenant).execute(&mut *tx).await?;
+    }
     drop(tx);
     let mut written = Vec::new();
     let result: Result<(), Error> = async {

@@ -41,6 +41,10 @@ pub async fn store(
 ) -> laravel::Result<Json<Vec<RulePreviewRow>>> {
     let locale = &current.tenant.default_locale;
     current.authorize(OfferPolicy::manage, ()).await?;
+    // la regola è codice, e la risposta dice dati di persone
+    current.require(crate::permissions::RULE_SCRIPT).await?;
+    current.require(crate::permissions::PERSON_READ).await?;
+    current.authorize(OfferPolicy::view, &offer).await?;
     let catalog = crate::actions::conditions::catalog(locale).await?;
     check(&input.script, &catalog).map_err(AppError::OfferInvalid)?;
     let options = crate::actions::offers::options_of(locale, offer).await?;

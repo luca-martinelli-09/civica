@@ -200,7 +200,7 @@ async fn attestato_richiesto_dal_portale_e_verificabile(app: laravel::Applicatio
     .await
     .unwrap();
     assert_eq!(data["enrollment"]["offer"], "Chitarra");
-    assert_eq!(data["purpose"], "(per la scuola)");
+    assert_eq!(data["purpose"], "per la scuola");
     assert!(
         data["document"]["verify_url"]
             .as_str()

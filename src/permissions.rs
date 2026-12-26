@@ -3,6 +3,7 @@
 //! permessi sulle sole persone visibili: lo fanno rispettare le policy `reach` (migrazione 0011).
 
 use crate::sql::Fetch as _;
+use laravel::db::{self, col};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -168,6 +169,23 @@ pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
     Ok(!held(account_id, &[permission]).await?.is_empty())
 }
 
+/// Ha il permesso su questa persona: come `has`, ma conta solo la portata dei ruoli che lo danno.
+/// Per ciò che si mostra o si nasconde senza rifiutare la richiesta.
+pub async fn has_over(account_id: Uuid, permission: &str, person: Uuid) -> laravel::Result<bool> {
+    if !has(account_id, permission).await? {
+        return Ok(false);
+    }
+    if everywhere(account_id, permission).await? {
+        return Ok(true);
+    }
+    // SQL: la funzione della portata per un permesso
+    crate::sql::query("select coalesce($1 = any(app_reach_for(array[$2])::uuid[]), true)")
+        .bind(person)
+        .bind(permission.to_owned())
+        .scalar_one()
+        .await
+}
+
 /// Quali di questi permessi ha oggi l'account, con una query sola.
 pub async fn held(account_id: Uuid, permissions: &[&str]) -> laravel::Result<Vec<String>> {
     // dati sanitari e tutela non vanno a un assistente esterno, qualunque ruolo abbia l'account
@@ -179,7 +197,7 @@ pub async fn held(account_id: Uuid, permissions: &[&str]) -> laravel::Result<Vec
         })
         .map(|p| (*p).to_owned())
         .collect();
-    if asked.is_empty() {
+    if asked.is_empty() || crate::tenancy::portal_only() {
         return Ok(vec![]);
     }
     // SQL: ruoli di oggi col permesso in un join a sinistra, o il ruolo admin di sistema
@@ -216,6 +234,9 @@ async fn with_reach(
     permissions: &[&str],
     reaches: &[&str],
 ) -> laravel::Result<bool> {
+    if crate::tenancy::portal_only() {
+        return Ok(false);
+    }
     let owned = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<String>>();
     // SQL: come `held`, coi soli ruoli di queste portate
     crate::sql::query(
@@ -231,6 +252,146 @@ async fn with_reach(
     .bind(owned(reaches))
     .scalar_one()
     .await
+}
+
+/// Le sezioni a cui arrivano questi permessi, per ciò che non ha una persona (lezioni, offerte):
+/// `None` se arrivano a tutto l'ente, vuoto se vengono solo da ruoli di gruppo o di chi si segue.
+pub async fn sections(
+    account_id: Uuid,
+    permissions: &[&str],
+) -> laravel::Result<Option<Vec<Uuid>>> {
+    if crate::tenancy::portal_only() {
+        return Ok(Some(vec![]));
+    }
+    if with_reach(account_id, permissions, &["all"]).await? {
+        return Ok(None);
+    }
+    let asked: Vec<String> = permissions.iter().map(|p| (*p).to_owned()).collect();
+    // SQL: come `with_reach`, con la sezione delle assegnazioni
+    let sections = crate::sql::query(
+        "select distinct ra.section_id
+         from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
+         where ra.account_id = $1 and r.reach = 'section' and ra.section_id is not null
+           and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
+           and exists (select 1 from role_permission rp where rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = any($2))",
+    )
+    .bind(account_id)
+    .bind(asked)
+    .scalar_all()
+    .await?;
+    Ok(Some(sections))
+}
+
+/// Come `sections`, per una sola offerta.
+pub async fn covers_offer(
+    account_id: Uuid,
+    permissions: &[&str],
+    offer: Uuid,
+) -> laravel::Result<bool> {
+    let Some(sections) = sections(account_id, permissions).await? else {
+        return Ok(true);
+    };
+    db::table("offer")
+        .filter(col("id").eq(offer) & col("section_id").is_in(&sections))
+        .exists()
+        .await
+}
+
+/// `person.write` copre il gruppo: chi ha un ruolo limitato non mette nessuno (nemmeno sé) in un
+/// gruppo che non è suo, perché far parte di un gruppo allarga chi si vede.
+pub async fn covers_group(account_id: Uuid, group: Uuid) -> Result<(), AppError> {
+    // SQL: i ruoli di oggi con `person.write` su tutto, sulla sezione del gruppo o sul gruppo
+    let covered: bool = crate::sql::query(
+        "select exists (
+             select 1 from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
+             where ra.account_id = $1
+               and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
+               and ((r.is_system and r.key = 'admin')
+                    or exists (select 1 from role_permission rp where rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = 'person.write'))
+               and (r.reach = 'all'
+                    or (r.reach = 'group' and ra.standing_group_id = $2)
+                    or (r.reach = 'section' and exists (select 1 from standing_group g where g.id = $2 and g.section_id = ra.section_id))))",
+    )
+    .bind(account_id)
+    .bind(group)
+    .scalar_one()
+    .await?;
+    if covered {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(PERSON_WRITE))
+    }
+}
+
+/// Chi dà permessi non ne dà più di quanti ne ha.
+pub async fn may_give(account_id: Uuid, permissions: &[&str]) -> Result<(), AppError> {
+    if is_admin(account_id).await?
+        || held(account_id, permissions).await?.len() == permissions.len()
+    {
+        return Ok(());
+    }
+    Err(AppError::Forbidden(ROLE_MANAGE))
+}
+
+/// Può dare questi ruoli: l'amministratore tutti, gli altri quelli coi soli permessi che hanno.
+pub async fn may_give_roles(account_id: Uuid, roles: &[Uuid]) -> Result<(), AppError> {
+    if roles.is_empty() || is_admin(account_id).await? {
+        return Ok(());
+    }
+    let system = db::table("role")
+        .filter(col("id").is_in(roles) & col("is_system").eq(true))
+        .exists()
+        .await?;
+    let mut given: Vec<String> = db::table("role_permission")
+        .filter(col("role_id").is_in(roles))
+        .pluck("permission")
+        .await?;
+    given.sort_unstable();
+    given.dedup();
+    if system {
+        return Err(AppError::Forbidden(ROLE_MANAGE));
+    }
+    may_give(
+        account_id,
+        &given.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+    .await
+}
+
+/// Il permesso viene solo da alcuni dei ruoli dell'account: da qui alla fine della richiesta si
+/// vedono solo le persone a cui arrivano quelli. Un ruolo su tutto l'ente non toglie il limite a un
+/// altro ruolo.
+async fn narrow(account_id: Uuid, permissions: &[&str]) -> laravel::Result<()> {
+    let asked: Vec<String> = permissions.iter().map(|p| (*p).to_owned()).collect();
+    // SQL: aggregato sui ruoli di oggi; quasi sempre finisce qui, `app_reach_for` costa qualche ms
+    let mixed: bool = crate::sql::query(
+        "select coalesce(bool_or(not x.gives), false) and not coalesce(bool_or(x.gives and x.reach = 'all'), false)
+         from (select r.reach, (r.is_system and r.key = 'admin')
+                      or exists (select 1 from role_permission rp where rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = any($2)) as gives
+               from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
+               where ra.account_id = $1
+                 and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)) x",
+    )
+    .bind(account_id)
+    .bind(asked.clone())
+    .scalar_one()
+    .await?;
+    if !mixed {
+        return Ok(());
+    }
+    // SQL: intersezione di array con la portata che c'è già (vuota = tutti)
+    crate::sql::query(
+        "select set_config('app.reach', case
+             when n.reach is null then current_setting('app.reach', true)
+             when coalesce(current_setting('app.reach', true), '') = '' then n.reach
+             else (select coalesce(array_agg(x), '{}')::text from unnest(n.reach::uuid[]) x
+                   where x = any(current_setting('app.reach', true)::uuid[])) end, true)
+         from (select app_reach_for($1) as reach) n",
+    )
+    .bind(asked)
+    .exec()
+    .await?;
+    Ok(())
 }
 
 /// L'account ha oggi il ruolo di sistema `admin`.
@@ -293,6 +454,7 @@ impl CurrentAccount {
         permissions: &[&'static str],
     ) -> laravel::Result<laravel::auth::Access> {
         if self.tenant.backoffice && !held(self.id, permissions).await?.is_empty() {
+            narrow(self.id, permissions).await?;
             return Ok(laravel::auth::Access::allow());
         }
         self.permits(permissions[0]).await
@@ -308,6 +470,7 @@ impl CurrentAccount {
             return Ok(Access::deny(AppError::BackofficeElsewhere.code()));
         }
         Ok(if has(self.id, permission).await? {
+            narrow(self.id, &[permission]).await?;
             Access::allow()
         } else {
             Access::deny(AppError::Forbidden(permission).code())

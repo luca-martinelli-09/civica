@@ -17,6 +17,16 @@ pub async fn store(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(WebhookPolicy::manage, ()).await?;
+    // una prova alla volta: ognuna può tenere occupata la coda di tutti fino allo scadere dell'attesa
+    let waiting = laravel::db::table("webhook_delivery")
+        .filter(laravel::db::col("subscription_id").eq(id))
+        .filter(laravel::db::col("event_type").eq("webhook.test"))
+        .filter(laravel::db::col("status").eq("pending"))
+        .exists()
+        .await?;
+    if waiting {
+        return Err(AppError::RateLimited.into());
+    }
     let delivery = crate::actions::data::webhooks::test_delivery(id)
         .await?
         .ok_or(AppError::NotFound)?;

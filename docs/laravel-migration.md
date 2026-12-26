@@ -1863,3 +1863,23 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
   mancare (aperta da quel lato), non tutti e due.
 - I giorni valgono in ora italiana, l'ultimo compreso (`lib/enrollment-window.ts`). Più finestre, o una con
   condizione, dal modulo non si toccano: restano come sono.
+
+## Regole aggiunte con la revisione di sicurezza (26/12/2026)
+
+- Migrazioni `0147` (portata nei ruoli), `0148` (audit senza dati riservati), `0149` (un dominio è di un
+  ente solo), `0150` (fusione delle schede). Si possono rilanciare.
+- **Tempo e memoria**: formule, condizioni e modelli girano in `src/sandbox.rs` (filtri ammessi, passi e
+  dimensioni limitati); il lavoro pesante prende un turno con `guard::slow_turn()`; `guard::at_most` è il
+  limite per chiave. Un file YAML passa da `support/yaml.rs`.
+- **Accesso recente**: ciò che apre un altro modo di entrare (email, passkey, 2FA, chiavi API) vuole
+  l'estrattore `RecentLogin`, 15 minuti. Reset della password e cambio di email chiudono sessioni e link in sospeso.
+- **Portata**: un dato di tutto l'ente si controlla con `permissions::everywhere` o `PaymentPolicy::whole`,
+  mai col solo permesso; chi dà un ruolo deve averne i permessi (`may_give`, `may_give_roles`). In OData
+  l'insieme `offers` segue `app.offers`.
+- **Domini col back-office chiuso**: i ruoli lì non contano (`tenancy::portal_only`). La console risponde solo
+  sul dominio principale, nei due Caddyfile.
+- **Sessioni**: fuori da `/api/auth/` una richiesta senza cookie non ne apre.
+- **Segreti**: quelli dei webhook sono cifrati (`enc:`; i vecchi si cifrano alla prima consegna), come le email
+  della piattaforma in coda.
+- Verificare un documento manda `?file=` col file guardato: se è cambiato, 409 `document.file_changed`.
+- In produzione la rete Docker ha IPv6: al primo aggiornamento `docker compose` la ricrea.

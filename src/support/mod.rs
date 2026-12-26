@@ -2,6 +2,7 @@
 
 pub mod money;
 pub mod time;
+pub mod yaml;
 
 /// Versione del formato dei file esportati (backup dell'ente, configurazione, esportazioni dei
 /// dati): 2 = ogni istante è in UTC senza fuso (`timestamp`), intervalli come interi, array jsonb;

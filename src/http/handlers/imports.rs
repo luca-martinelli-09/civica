@@ -130,6 +130,7 @@ pub async fn destroy(
     current.authorize(ImportPolicy::import, ()).await?;
     let run = Upload::query()
         .filter(Upload::id.eq(id))
+        .lock_for_update()
         .first()
         .await?
         .ok_or(AppError::NotFound)?;

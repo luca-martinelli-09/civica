@@ -14,7 +14,7 @@ pub async fn index(
     current: CurrentAccount,
     organization: crate::models::Organization,
 ) -> laravel::Result<Json<Vec<PersonPayment>>> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
+    current.authorize(PaymentPolicy::view_whole, ()).await?;
     let rows = crate::actions::payments::list(organization.id).await?;
     Ok(Json(rows))
 }

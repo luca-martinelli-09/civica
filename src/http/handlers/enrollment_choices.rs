@@ -68,6 +68,12 @@ pub async fn update(
         .filter(|x| !now.contains(x))
         .copied()
         .collect();
+    // come per le iscrizioni: l'ultimo posto va a uno solo
+    models::Offer::query()
+        .filter(models::Offer::id.eq(enrollment.offer_id))
+        .lock_for_update()
+        .first()
+        .await?;
     // solo i posti delle scelte nuove: l'iscrizione occupa già il suo
     if !crate::actions::enrollments::fits(Uuid::nil(), None, &added).await? {
         return Err(AppError::OfferFull.into());

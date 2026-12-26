@@ -95,6 +95,16 @@ async fn find(id: Uuid) -> Result<models::Media, AppError> {
 pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<Response> {
     current.authorize(InjuryPolicy::manage, ()).await?;
     let m = find(id).await?;
+    // dati sanitari: chi li apre resta scritto, come per i documenti particolari
+    laravel::db::table("audit_log")
+        .insert(laravel::db::values! {
+            account_id: current.id,
+            action: "read",
+            entity: "injury",
+            entity_id: m.model_id,
+            after: serde_json::json!({"injury_file": id}),
+        })
+        .await?;
     let data = media::read(&m).await?;
     let safe = safe_name(&m.file_name);
     Ok((

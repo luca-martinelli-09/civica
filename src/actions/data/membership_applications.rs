@@ -49,7 +49,9 @@ const APPLICATION_SELECT: &str = "select a.id, a.legal_entity_id, a.party_id, a.
         a.representative_person_id, nullif(concat_ws(' ', r.first_name, r.last_name), '') as representative_name,
         a.membership_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
         t.admission_mode, a.category, a.submitted_at, a.status, a.decided_on, a.decision_ref, a.rejection_reason, a.channel,
-        case when p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years' then t.guardian_signature_rule end as signature_rule
+        case when p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'
+               or (p.birth_date is null and exists (select 1 from guardianship g where g.ward_id = p.id and g.valid_to is null))
+             then t.guardian_signature_rule end as signature_rule
      from membership_application a
      left join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
      left join organization o on o.tenant_id = a.tenant_id and o.id = a.organization_id
@@ -77,12 +79,15 @@ pub async fn active_type_entity(type_id: Uuid) -> laravel::Result<Option<Uuid>> 
         .await
 }
 
-/// La regola delle firme del tipo di tessera, solo se la persona è minorenne.
+/// La regola delle firme del tipo di tessera, solo se la persona è minorenne: senza data di nascita
+/// lo è chi ha un tutore.
 pub async fn signature_rule(type_id: Uuid, ward: Uuid) -> laravel::Result<Option<String>> {
     // SQL: la regola vale solo per un minorenne (età dal database, come per i documenti)
     crate::sql::query(
         "select t.guardian_signature_rule from membership_type t, person p
-         where t.id = $1 and p.id = $2 and p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'",
+         where t.id = $1 and p.id = $2 
+           and (p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'
+                or (p.birth_date is null and exists (select 1 from guardianship g where g.ward_id = p.id and g.valid_to is null)))",
     )
     .bind(type_id)
     .bind(ward)

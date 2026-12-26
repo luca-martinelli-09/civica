@@ -194,7 +194,7 @@ pub(crate) fn priced(
             .iter()
             .find(|i| i.code == l.code)
             .ok_or_else(|| format!("tariffa sconosciuta: {}", l.code))?;
-        if l.quantity < 0 || out.iter().any(|o| o.code == l.code) {
+        if !(0..=500).contains(&l.quantity) || out.iter().any(|o| o.code == l.code) {
             return Err(format!("quantità della tariffa {}", item.label));
         }
         let allowed = match (&item.condition, who) {

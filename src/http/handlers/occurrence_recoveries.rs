@@ -6,7 +6,7 @@ use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
-use crate::actions::register::staff_busy;
+use crate::actions::register::{may_add, staff_busy};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
@@ -41,8 +41,17 @@ pub async fn store(
     if r.ends_at <= r.starts_at {
         return Err(AppError::OccurrenceInvalid("la fine viene dopo l'inizio".into()).into());
     }
+    let minutes = (to_utc(r.ends_at) - to_utc(r.starts_at)).num_minutes();
+    if !(5..=600).contains(&minutes) {
+        return Err(AppError::OccurrenceInvalid("la durata va da 5 a 600 minuti".into()).into());
+    }
     let source = Occurrence::find(id).await?.ok_or(AppError::NotFound)?;
     current.authorize(OccurrencePolicy::record, &source).await?;
+    // chi registra le sue lezioni non ne mette in calendario a un altro insegnante
+    let staff = r.staff_person_id.or(source.staff_person_id);
+    if staff != source.staff_person_id {
+        may_add(&current, source.offer_id, staff).await?;
+    }
     // i diritti ancora validi il giorno del recupero, bloccati finché non sono usati
     let day = crate::support::time::from_naive(crate::booking_flow::day_of(to_utc(r.starts_at)));
     let open = RecoveryCredit::query()
@@ -62,7 +71,7 @@ pub async fn store(
         starts_at: r.starts_at,
         ends_at: r.ends_at,
         space_id: space,
-        staff_person_id: r.staff_person_id.or(source.staff_person_id),
+        staff_person_id: staff,
     })
     .await
     .map_err(staff_busy)?

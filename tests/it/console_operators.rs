@@ -5,6 +5,7 @@
 use crate::common::{Ctx, setup};
 use crate::console::console_call;
 use crate::console_tenants::{PASSWORD, actions, operator};
+use base64::Engine as _;
 use serde_json::{Value, json};
 
 /// Il token dell'ultimo invito accodato all'indirizzo (nel job dell'email della piattaforma).
@@ -16,6 +17,17 @@ async fn invite_token(ctx: &Ctx, email: &str) -> String {
     .fetch_one(&ctx.owner)
     .await
     .unwrap();
+    // nella coda il link è cifrato: si apre con la chiave della piattaforma
+    assert!(!payload.contains("token="));
+    let job: Value = serde_json::from_str(&payload).unwrap();
+    let mail = &job["data"]["payload"];
+    let sealed = base64::engine::general_purpose::STANDARD
+        .decode(mail["sealed"].as_str().unwrap())
+        .unwrap();
+    let id = mail["id"].as_str().unwrap().parse().unwrap();
+    let master = app::crypto::MasterKey::from_env().unwrap();
+    let plain = app::crypto::decrypt_platform(&master, "platform_email", id, &sealed).unwrap();
+    let payload = String::from_utf8(plain).unwrap();
     let after = payload.split("token=").nth(1).expect("link nell'email");
     after
         .chars()

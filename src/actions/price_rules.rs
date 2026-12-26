@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::actions::conditions::{self, CatalogField, Facts, Kind};
 use crate::error::AppError;
 use crate::models;
+use crate::sandbox::Sandbox;
 use crate::support::time::from_naive;
 
 /// Fatti dell'iscrizione, oltre a quelli della persona.
@@ -62,27 +63,27 @@ pub(crate) async fn full_catalog(locale: &str) -> Result<Vec<CatalogField>, AppE
 }
 
 /// Ambiente delle formule di prezzo: niente modelli da caricare, passi limitati, `max` e `min`.
-fn formula_env() -> minijinja::Environment<'static> {
-    let mut env = minijinja::Environment::new();
-    env.set_fuel(Some(10_000));
-    env.add_function("max", |a: f64, b: f64| a.max(b));
-    env.add_function("min", |a: f64, b: f64| a.min(b));
-    env
+fn formula_env() -> Sandbox {
+    let mut sandbox = Sandbox::new(10_000);
+    sandbox.env.add_function("max", |a: f64, b: f64| a.max(b));
+    sandbox.env.add_function("min", |a: f64, b: f64| a.min(b));
+    sandbox
 }
 
 const NEGATIVE_HINT: &str = " (per un numero negativo scrivi -(…) o 0 - …)";
 
 /// Una formula si compila e usa solo `base` (listino della voce, centesimi) e i campi del catalogo.
 pub(crate) fn check_formula(formula: &str, catalog: &[CatalogField]) -> Result<(), String> {
+    if formula.len() > 2000 {
+        return Err("formula: troppo lunga".into());
+    }
     let env = formula_env();
-    let expr = env
-        .compile_expression(formula)
-        .map_err(|e| format!("formula: {e}"))?;
+    let expr = env.compile(formula).map_err(|e| format!("formula: {e}"))?;
     let unknown: Vec<String> = expr
         .undeclared_variables(true)
         .into_iter()
         .filter(|v| v != "base" && !catalog.iter().any(|f| &f.field == v))
-        .filter(|v| !env.globals().any(|(name, _)| name == v))
+        .filter(|v| !env.env.globals().any(|(name, _)| name == v))
         .collect();
     if !unknown.is_empty() {
         // `-enrollment.siblings` nega l'oggetto `enrollment` per la precedenza di Jinja
@@ -118,12 +119,12 @@ pub(crate) fn check_formula(formula: &str, catalog: &[CatalogField]) -> Result<(
     }
 }
 
-/// Valore di una formula, in centesimi; un errore durante il calcolo vale zero.
-pub(crate) fn eval_formula(formula: &str, base: i64, facts: &Facts) -> i64 {
-    eval_raw(formula, base, facts)
-        .ok()
-        .and_then(|v| v.as_f64())
-        .map_or(0, |v| v.round() as i64)
+/// Valore di una formula, in centesimi; `None` se il calcolo fallisce o non dà un numero.
+pub(crate) fn eval_formula(formula: &str, base: i64, facts: &Facts) -> Option<i64> {
+    let value = eval_raw(formula, base, facts)
+        .inspect_err(|e| tracing::warn!("formula di prezzo: {e}"))
+        .ok()?;
+    value.as_f64().map(|v| v.round() as i64)
 }
 
 /// I fatti `persona.campo` come oggetti annidati, come li scrivono formule e regole.
@@ -150,10 +151,8 @@ pub(crate) fn nested(facts: &Facts) -> serde_json::Map<String, Value> {
 fn eval_raw(formula: &str, base: i64, facts: &Facts) -> Result<Value, String> {
     let mut ctx = nested(facts);
     ctx.insert("base".into(), json!(base));
-    let env = formula_env();
-    let v = env
-        .compile_expression(formula)
-        .and_then(|e| e.eval(crate::templates::jinja(&Value::Object(ctx))))
+    let v = formula_env()
+        .eval(formula, crate::templates::jinja(&Value::Object(ctx)))
         .map_err(|e| e.to_string())?;
     serde_json::to_value(v).map_err(|e| e.to_string())
 }
@@ -213,7 +212,8 @@ pub fn delta(effect: &Value, base: i64, facts: &Facts) -> i64 {
     };
     let raw = match effect.get("tiers") {
         _ if effect.get("formula").is_some() => {
-            eval_formula(effect["formula"].as_str().unwrap_or_default(), base, facts)
+            // senza un risultato resta il prezzo di listino
+            eval_formula(effect["formula"].as_str().unwrap_or_default(), base, facts).unwrap_or(0)
         }
         Some(t) => {
             let by = t.get("by").and_then(Value::as_str).unwrap_or_default();

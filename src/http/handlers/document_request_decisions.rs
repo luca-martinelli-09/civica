@@ -81,7 +81,7 @@ pub(crate) async fn decide(
                 TEMPLATE,
                 json!({
                     "enrollment": {"offer": offer, "section": section, "since": since.map(|d| d.to_string())},
-                    "purpose": purpose.map(|p| format!("({p})")).unwrap_or_default(),
+                    "purpose": purpose.unwrap_or_default(),
                 }),
             ),
         };

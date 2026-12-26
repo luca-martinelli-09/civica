@@ -42,7 +42,7 @@ pub async fn store(
     Valid(m): Valid<MatchInput>,
 ) -> laravel::Result<Created<Matched>> {
     let invalid = |d: &str| AppError::PaymentInvalid(d.into());
-    current.authorize(PaymentPolicy::record, ()).await?;
+    current.authorize(PaymentPolicy::whole, ()).await?;
     let row = models::BankTransaction::query()
         .filter(models::BankTransaction::id.eq(id))
         .lock_for_update()
@@ -106,7 +106,13 @@ pub async fn destroy(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<laravel::http::NoContent> {
-    current.authorize(PaymentPolicy::record, ()).await?;
+    current.authorize(PaymentPolicy::whole, ()).await?;
+    // spese, movimenti a mano e giroconti si abbinano con `ledger.manage`: anche si scollegano
+    if crate::actions::data::bank_transaction_matches::on_ledger(id).await? {
+        current
+            .authorize(crate::models::LedgerPolicy::manage, ())
+            .await?;
+    }
     let was = crate::actions::data::bank_transaction_matches::unmatch(id).await?;
     match was {
         None => Err(AppError::NotFound.into()),

@@ -7,7 +7,6 @@ use uuid::Uuid;
 
 use crate::actions::bookings::{DaysQuery, SpaceDay, days_of};
 use crate::auth::CurrentAccount;
-use crate::permissions::{PAYMENT_RECORD, has};
 
 /// I giorni con orari che si prenotano adesso, coi posti rimasti: per scegliere la data da un
 /// elenco o da un calendario. Basta l'accesso.
@@ -18,6 +17,6 @@ pub async fn index(
     Params(space): Params<Uuid>,
     Query(q): Query<DaysQuery>,
 ) -> laravel::Result<Json<Vec<SpaceDay>>> {
-    let office = has(current.id, PAYMENT_RECORD).await?;
+    let office = crate::http::handlers::bookings::office(&current).await?;
     Ok(Json(days_of(space, &q, office).await?))
 }

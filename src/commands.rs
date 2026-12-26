@@ -23,13 +23,13 @@ pub async fn openapi(console: &mut Console) -> laravel::Result<()> {
 
 /// Un operatore della console della piattaforma, con la password in OPERATOR_PASSWORD. Un nuovo
 /// operatore attiva la verifica in due passaggi al primo accesso. Rilanciato per un operatore che
-/// c'è già, cambia nome e password e lo riattiva, ma la verifica resta.
+/// c'è già, cambia nome e password, lo riattiva e chiude le sue sessioni, ma la verifica resta.
 #[command("operator-add")]
 pub async fn operator_add(
     email: String,
     name: String,
-    /// Toglie la verifica in due passaggi e le passkey (telefono e codici di recupero persi) e chiude le sue
-    /// sessioni: al prossimo accesso la riattiva.
+    /// Toglie la verifica in due passaggi e le passkey (telefono e codici di recupero persi):
+    /// al prossimo accesso la riattiva.
     #[arg(long)]
     reset_2fa: bool,
     console: &mut Console,
@@ -61,16 +61,7 @@ pub async fn operator_add(
             .bind(email.trim())
             .exec()
             .await?;
-        // SQL: tabella della piattaforma, connessione del proprietario, sottoquery per email
-        crate::sql::owner()?
-            .query(
-                "delete from platform.operator_session
-                 where operator_id = (select id from platform.operator where email = lower($1))",
-            )
-            .bind(email.trim())
-            .exec()
-            .await?;
-        // SQL: come sopra
+        // SQL: come sotto
         crate::sql::owner()?
             .query(
                 "delete from platform.operator_passkey
@@ -81,6 +72,16 @@ pub async fn operator_add(
             .await?;
         console.info("verifica in due passaggi tolta: va riattivata al prossimo accesso");
     }
+    // la password è cambiata: chi era entrato con quella di prima esce
+    // SQL: tabella della piattaforma, connessione del proprietario, sottoquery per email
+    crate::sql::owner()?
+        .query(
+            "delete from platform.operator_session
+             where operator_id = (select id from platform.operator where email = lower($1))",
+        )
+        .bind(email.trim())
+        .exec()
+        .await?;
     console.info("operatore pronto");
     Ok(())
 }

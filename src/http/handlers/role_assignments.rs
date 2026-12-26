@@ -63,6 +63,7 @@ pub async fn store(
     if !scope_ok {
         return Err(AppError::ScopeInvalid.into());
     }
+    crate::permissions::may_give_roles(current.id, &[a.role_id]).await?;
     let note = a.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
     let id = create!(RoleAssignment {
         account_id: a.account_id,

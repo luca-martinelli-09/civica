@@ -1967,7 +1967,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** I compensi registrati. Permesso `person.read`. */
+        /** I compensi registrati. Permesso `staff.manage` o `payout.manage`. */
         get: operations["compensations.index"];
         put?: never;
         post?: never;
@@ -10449,7 +10449,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** I tariffari dell'ente. Basta l'accesso: servono anche allo sportello. */
+        /**
+         * I tariffari dell'ente. Permesso `offer.read`, `offer.manage`, `person.read`, `payment.record` o
+         *     `ticket.sell`: servono anche allo sportello.
+         */
         get: operations["price_lists.index"];
         put?: never;
         /** Nuovo tariffario. Permesso `structure.manage`. */
@@ -20582,6 +20585,11 @@ export interface components {
             document_type_id: string;
             /** Format: date */
             expires_on?: string | null;
+            /**
+             * Format: uuid
+             * @description Il file caricato: si rimanda verificando il documento, che nel frattempo può averne un altro.
+             */
+            file_id?: string | null;
             /** @description Nome del file caricato, se c'è. */
             file_name?: string | null;
             /** Format: uuid */
@@ -30405,7 +30413,10 @@ export interface operations {
     };
     "document_verifications.store": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Il file guardato (`file_id` dell'elenco): se intanto è cambiato il documento non si verifica. */
+                file?: string;
+            };
             header?: never;
             path: {
                 document: string;
@@ -30423,6 +30434,15 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `document.file_changed`: il file non è più quello guardato */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

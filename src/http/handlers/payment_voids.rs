@@ -62,6 +62,7 @@ pub async fn store(
     if refunded > 0 {
         return Err(invalid("l'incasso ha già dei rimborsi").into());
     }
+    let charges = crate::actions::movement_edits::paid_charges(id).await?;
     // le ripartizioni di un incasso annullato non contano più: le rate tornano da pagare
     update!(models::Payment::query().filter(models::Payment::id.eq(id)) {
         status: "cancelled",
@@ -71,6 +72,8 @@ pub async fn store(
     })
     .await?;
     data::unmatch_bank(id).await?;
+    // e la quota non più pagata toglie l'anno di tessera che aveva dato
+    crate::actions::movement_edits::unpaid_effects(&charges).await?;
     if method == "credit"
         && let Some(payer) = payer
     {

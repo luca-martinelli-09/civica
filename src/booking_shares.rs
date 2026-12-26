@@ -77,6 +77,13 @@ pub(crate) async fn resolve(
             (Some(_), _, _) => {
                 return Err(invalid("i partecipanti si indicano col numero di tessera"));
             }
+            // numero e cognome giusti danno la persona: non se ne provano tanti
+            (None, Some(_), Some(_))
+                if !office
+                    && crate::guard::hit(&format!("participant|{booker}"), 3600).await? > 40 =>
+            {
+                return Err(AppError::RateLimited);
+            }
             (None, Some(number), Some(last)) => db::table("membership as m")
                 .join(
                     "person as x",

@@ -21,13 +21,15 @@ pub async fn store(
     state: Inject<AppState>,
     tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
+    session: laravel::session::Session,
     jar: CookieJar,
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Valid(req): Valid<NewPasswordRequest>,
 ) -> laravel::Result<(CookieJar, StatusCode)> {
     check_password(&req.password)?;
-    let hash = hash_password_blocking(req.password).await?;
+    // prima il token: l'hash costa, e senza un token buono non si calcola
     let account_id = consume(&req.token, Purpose::Invite).await?;
+    let hash = hash_password_blocking(req.password).await?;
     let activated = crate::actions::data::account_invitations::activate(account_id, hash).await?;
     if activated == 0 {
         return Err(AppError::TokenInvalid.into());
@@ -36,6 +38,6 @@ pub async fn store(
     // i dati scritti nella registrazione, tenuti da parte fino a qui
     crate::actions::family_signups::apply(&state, tenant.id, &tenant.default_locale, account_id)
         .await?;
-    crate::auth::log_in(&auth, account_id).await?;
+    crate::auth::log_in(&auth, &session, account_id).await?;
     Ok((jar, StatusCode::NO_CONTENT))
 }

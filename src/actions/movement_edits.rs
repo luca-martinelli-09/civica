@@ -513,6 +513,18 @@ async fn edit_refund(
 /// permessi.
 pub async fn remove(source: &str, id: Uuid, by: Uuid) -> Result<MovementImpact, AppError> {
     let before = impact(source, id).await?;
+    if source == "payment" {
+        // il credito dato da questo incasso resterebbe da spendere senza i soldi che lo coprono
+        // SQL: due `exists`
+        let credited: bool = crate::sql::query(
+            "select exists (select 1 from refund where payment_id = $1 and method = 'credit')
+                 or exists (select 1 from prepaid_entry where payment_id = $1)",
+        )
+        .bind(id)
+        .scalar_one()
+        .await?;
+        crate::actions::removals::refuse_if(credited, "payment.in_use")?;
+    }
     let unlinked = unlink_bank(source, id).await?;
     match source {
         "payment" => {
@@ -611,7 +623,7 @@ async fn delete_row(table: &str, id: Uuid) -> Result<(), AppError> {
 }
 
 /// Gli addebiti che l'incasso paga, da guardare dopo che scende o sparisce.
-async fn paid_charges(payment: Uuid) -> Result<Vec<Uuid>, AppError> {
+pub(crate) async fn paid_charges(payment: Uuid) -> Result<Vec<Uuid>, AppError> {
     // SQL: addebiti distinti attraverso le rate ripartite
     Ok(crate::sql::query(
         "select distinct i.charge_id from payment_allocation pa
@@ -626,7 +638,7 @@ async fn paid_charges(payment: Uuid) -> Result<Vec<Uuid>, AppError> {
 /// Dopo che un incasso scende o sparisce: le quote non più pagate per intero tolgono l'anno di
 /// tessera che avevano dato, e lo stato di quei soci si ricalcola. Le rate tornano aperte da sé
 /// (`installment_status` conta solo gli incassi conclusi).
-async fn unpaid_effects(charges: &[Uuid]) -> Result<(), AppError> {
+pub(crate) async fn unpaid_effects(charges: &[Uuid]) -> Result<(), AppError> {
     if charges.is_empty() {
         return Ok(());
     }

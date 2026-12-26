@@ -10,8 +10,6 @@ use crate::actions::bookings::{invalid, rules_of};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::bookings::{CancelInput, may_book};
-use crate::permissions::{PAYMENT_RECORD, has};
-use crate::support::time::to_utc;
 
 /// Annulla una prenotazione: chi l'ha fatta fino alle ore della regola prima dell'inizio, la
 /// segreteria sempre.
@@ -25,9 +23,10 @@ pub async fn store(
     Valid(c): Valid<CancelInput>,
 ) -> laravel::Result<NoContent> {
     let b = crate::booking_flow::locked(booking).await?;
-    let (space, person, starts_at) = (b.space_id, b.person_id, to_utc(b.starts_at));
+    let (space, person) = (b.space_id, b.person_id);
+    let starts_at = crate::booking_flow::first_start(&b);
     may_book(&current, person).await?;
-    if !has(current.id, PAYMENT_RECORD).await? {
+    if !crate::http::handlers::bookings::office(&current).await? {
         let rules = rules_of(space).await?;
         if starts_at - Duration::hours(rules.cancel_hours) < crate::support::time::now_utc() {
             return Err(invalid(format!(

@@ -52,6 +52,7 @@ pub async fn store(
         .first()
         .await?
         .ok_or(AppError::NotFound)?;
+    crate::actions::data::role_assignments::may_close_accounts(&current, person).await?;
     update!(deceased {
         deceased_on: req.deceased_on,
     })

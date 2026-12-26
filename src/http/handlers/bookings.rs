@@ -17,7 +17,7 @@ use crate::booking_flow::Via;
 use crate::error::{AppError, ErrorBody};
 use crate::forms::{Answers, Attendee};
 use crate::models::BookingPolicy;
-use crate::permissions::{PAYMENT_RECORD, has};
+use crate::permissions::PAYMENT_RECORD;
 use crate::support::time::to_utc;
 use uuid::Uuid;
 
@@ -37,10 +37,26 @@ async fn admitted(space: Uuid, s: &Space, person: Uuid) -> Result<(), AppError> 
     Ok(())
 }
 
+/// Chi lavora allo sportello delle prenotazioni: un ruolo su tutto l'ente, perché orari e spazi non
+/// sono di una persona e un ruolo limitato vedrebbe quelle di tutti.
+pub(crate) async fn office(current: &CurrentAccount) -> laravel::Result<bool> {
+    crate::permissions::everywhere(current.id, PAYMENT_RECORD).await
+}
+
 /// Chi prenota per chi: la segreteria (`payment.record`) per chiunque, gli altri per sé e per i
 /// minori di cui sono tutori.
 pub(crate) async fn may_book(current: &CurrentAccount, person: Uuid) -> Result<(), AppError> {
-    if person == current.person_id || has(current.id, PAYMENT_RECORD).await? {
+    if person == current.person_id || office(current).await? {
+        return Ok(());
+    }
+    crate::actions::portal::editable(current.person_id, person)
+        .await
+        .map(|_| ())
+}
+
+/// Chi vede le prenotazioni di chi: come `may_book`, ma a un tutore basta "può vedere".
+async fn may_see(current: &CurrentAccount, person: Uuid) -> Result<(), AppError> {
+    if person == current.person_id || office(current).await? {
         return Ok(());
     }
     crate::actions::portal::visible(current.person_id, person)
@@ -64,7 +80,7 @@ pub async fn store(
     may_book(&current, b.person_id).await?;
     let locale = &current.tenant.default_locale;
     let sp = space_of(b.space_id, locale).await?;
-    let office = has(current.id, PAYMENT_RECORD).await?;
+    let office = office(&current).await?;
     if !office {
         admitted(b.space_id, &sp, b.person_id).await?;
     }
@@ -101,6 +117,7 @@ pub async fn store(
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let via = Via {
         account: Some(current.id),
+        family: &family,
         office,
         origin: &origin,
         awaiting_signature: signing.as_ref().is_some_and(|s| !s.complete),
@@ -196,10 +213,13 @@ pub async fn show(
     current: CurrentAccount,
     Params(booking): Params<Uuid>,
 ) -> laravel::Result<Json<Booking>> {
-    let row = booking_lists::find(&current.tenant.default_locale, booking)
+    let mut row = booking_lists::find(&current.tenant.default_locale, booking)
         .await?
         .ok_or(AppError::NotFound)?;
-    may_book(&current, row.person_id).await?;
+    may_see(&current, row.person_id).await?;
+    if !office(&current).await? {
+        row.tags.clear();
+    }
     Ok(Json(row))
 }
 
@@ -210,11 +230,14 @@ pub async fn index(
     current: CurrentAccount,
     Query(q): Query<ListQuery>,
 ) -> laravel::Result<Json<Vec<Booking>>> {
-    let office = has(current.id, PAYMENT_RECORD).await?;
+    let office = office(&current).await?;
     if !office {
         let person = q.person_id.ok_or(AppError::Forbidden(PAYMENT_RECORD))?;
-        may_book(&current, person).await?;
+        may_see(&current, person).await?;
     }
-    let rows = booking_lists::between(&current.tenant.default_locale, &q, None).await?;
+    let mut rows = booking_lists::between(&current.tenant.default_locale, &q, None).await?;
+    if !office {
+        rows.iter_mut().for_each(|b| b.tags.clear());
+    }
     Ok(Json(rows))
 }

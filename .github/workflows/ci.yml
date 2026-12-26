@@ -6,6 +6,9 @@ on:
     branches: ["**"]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     name: Backend Rust
@@ -49,10 +52,12 @@ jobs:
       TRUST_PROXY: 127.0.0.1
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100
+      # azioni di terzi al commit, non all'etichetta che può cambiare
+      - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
         with:
+          toolchain: "1.100"
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Ruoli del database
         # solo la parte del database di sviluppo: nella CI i test usano `gestionale`
         run: sed '/database dei test/,$d' db/init/00-roles.sql | PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d gestionale -v ON_ERROR_STOP=1

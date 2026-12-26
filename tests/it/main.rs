@@ -98,6 +98,7 @@ mod relations;
 mod roles;
 mod safeguarding;
 mod schema;
+mod security;
 mod sent_emails;
 mod signatures;
 mod signup;

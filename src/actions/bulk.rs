@@ -247,6 +247,13 @@ async fn target_ids(
     let ids = match (target.ids.is_empty(), filter, target.all) {
         (false, None, false) => target.ids.clone(),
         (true, Some(f), false) => {
+            // il filtro arriva anche a rate e pagamenti: una chiave o un assistente deve poterli
+            // interrogare (`/queries`), non solo leggere l'anagrafica
+            if crate::mcp::current().is_some_and(|c| {
+                !crate::actions::oauth::allows(&c.levels, &axum::http::Method::GET, "/queries")
+            }) {
+                return Err(AppError::Forbidden(crate::permissions::DATA_EXPORT));
+            }
             query_ids(current, &format!("{entity}?$select=id&$filter={f}")).await?
         }
         (true, None, true) => query_ids(current, &format!("{entity}?$select=id")).await?,
@@ -561,6 +568,35 @@ pub async fn find(id: Uuid) -> Result<BulkChange, AppError> {
     Ok(row.ok_or(AppError::NotFound)?.into())
 }
 
+/// Toglie da una modifica dei campi aggiuntivi i valori che chi guarda non può vedere.
+pub async fn hide(current: &CurrentAccount, change: BulkChange) -> Result<BulkChange, AppError> {
+    if change.action != "set_custom" {
+        return Ok(change);
+    }
+    let seen =
+        crate::actions::custom_fields::visible_values(current, change.entity.trim_end_matches('s'))
+            .await?;
+    let keep = |v: Value| match v {
+        Value::Object(m) => {
+            Value::Object(m.into_iter().filter(|(k, _)| seen.contains(k)).collect())
+        }
+        other => other,
+    };
+    Ok(BulkChange {
+        values: keep(change.values),
+        items: change
+            .items
+            .into_iter()
+            .map(|i| Item {
+                before: keep(i.before),
+                after: keep(i.after),
+                ..i
+            })
+            .collect(),
+        ..change
+    })
+}
+
 /// Le ultime modifiche in massa dell'ente.
 pub async fn recent() -> Result<Vec<BulkChange>, AppError> {
     let rows: Vec<Row> = crate::sql::query(
@@ -580,6 +616,22 @@ async fn locked(current: &CurrentAccount, id: Uuid) -> Result<(Action, Row), App
         .ok_or(AppError::NotFound)?;
     let action = Action::parse(&row.entity, &row.action)?;
     current.require(action.permission()).await?;
+    // chi applica o annulla può non essere chi l'ha preparata: i campi riservati valgono per lui
+    if row.action == "set_custom" {
+        let seen = custom_fields::visible_values(current, row.entity.trim_end_matches('s')).await?;
+        let hidden = |v: &Value| {
+            v.as_object()
+                .is_some_and(|m| m.keys().any(|k| !seen.contains(k)))
+        };
+        if row
+            .items
+            .0
+            .iter()
+            .any(|i| hidden(&i.before) || hidden(&i.after))
+        {
+            return Err(AppError::Forbidden(action.permission()));
+        }
+    }
     Ok((action, row))
 }
 
@@ -650,6 +702,14 @@ pub async fn apply(
 /// Rimette i valori di prima dove il record è ancora come la modifica l'ha lasciato.
 pub async fn undo(current: &CurrentAccount, id: Uuid) -> Result<BulkChange, AppError> {
     let (action, row) = locked(current, id).await?;
+    // può toccare persone che chi annulla non vede: solo chi l'ha fatta, o chi le vede tutte
+    let mine = laravel::db::table("bulk_change")
+        .filter(laravel::db::col("id").eq(id) & laravel::db::col("account_id").eq(current.id))
+        .exists()
+        .await?;
+    if !mine && !crate::permissions::everywhere(current.id, action.permission()).await? {
+        return Err(AppError::Forbidden(action.permission()));
+    }
     if row.status != "applied" {
         return Err(AppError::InUse("bulk.not_applied"));
     }

@@ -5,7 +5,6 @@ use laravel::http::Json;
 
 use crate::actions::bookings::{BookableSpace, bookable_spaces};
 use crate::auth::CurrentAccount;
-use crate::permissions::{PAYMENT_RECORD, has};
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -27,7 +26,7 @@ pub async fn index(
     current: CurrentAccount,
     Query(q): Query<OnlySpace>,
 ) -> laravel::Result<Json<Vec<BookableSpace>>> {
-    let office = !q.portal && has(current.id, PAYMENT_RECORD).await?;
+    let office = !q.portal && crate::http::handlers::bookings::office(&current).await?;
     let rows = bookable_spaces(
         &current.tenant.default_locale,
         false,

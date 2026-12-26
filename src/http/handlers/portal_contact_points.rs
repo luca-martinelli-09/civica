@@ -24,6 +24,17 @@ pub struct PortalContactPointInput {
     pub label: Option<String>,
 }
 
+/// Recapiti che una persona può avere dal portale.
+const MAX_POINTS: u64 = 20;
+
+fn checked(c: &PortalContactPointInput) -> Result<String, AppError> {
+    let long = |s: &str| s.chars().count() > 254;
+    if long(&c.value) || c.label.as_deref().is_some_and(long) {
+        return Err(AppError::RequestInvalid("recapito troppo lungo".into()));
+    }
+    clean_value(&c.kind, &c.value)
+}
+
 /// Il recapito, se è della persona e chi accede ne può cambiare i dati; altrimenti non esiste.
 pub(crate) async fn owned(
     me: Uuid,
@@ -50,7 +61,14 @@ pub async fn store(
     Valid(c): Valid<PortalContactPointInput>,
 ) -> laravel::Result<Created<RelationSaved>> {
     editable(current.person_id, person).await?;
-    let value = clean_value(&c.kind, &c.value)?;
+    let value = checked(&c)?;
+    let kept = models::ContactPoint::query()
+        .filter(models::ContactPoint::person_id.eq(person))
+        .count()
+        .await?;
+    if kept >= MAX_POINTS {
+        return Err(AppError::RequestInvalid("troppi recapiti".into()).into());
+    }
     let id = create!(models::ContactPoint {
         person_id: Some(person),
         kind: c.kind,
@@ -76,7 +94,7 @@ pub async fn update(
     Valid(c): Valid<PortalContactPointInput>,
 ) -> laravel::Result<NoContent> {
     let mut point = owned(current.person_id, person, id).await?;
-    let value = clean_value(&c.kind, &c.value)?;
+    let value = checked(&c)?;
     update!(point {
         kind: c.kind,
         value: value,

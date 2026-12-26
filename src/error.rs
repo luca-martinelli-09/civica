@@ -55,6 +55,9 @@ pub enum AppError {
     PersonWithoutEmail,
     #[error("l'account è già attivo")]
     AccountAlreadyActive,
+    /// Per questa modifica serve un accesso recente (`auth::RecentLogin`).
+    #[error("serve un accesso recente")]
+    LoginTooOld,
     #[error("serve attivare la verifica in due passaggi")]
     TwoFactorSetupRequired,
     #[error("codice non valido")]
@@ -574,6 +577,7 @@ impl AppError {
             Self::InvalidCredentials => "auth.invalid_credentials",
             Self::TooManyAttempts => "auth.too_many_attempts",
             Self::Forbidden(_) => "auth.forbidden",
+            Self::LoginTooOld => "auth.login_too_old",
             Self::TokenInvalid => "auth.token_invalid",
             Self::PasswordTooShort => "auth.password_too_short",
             Self::WrongPassword => "auth.wrong_password",
@@ -840,7 +844,9 @@ impl AppError {
             Self::TenantNotFound => StatusCode::NOT_FOUND,
             Self::Unauthenticated | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
             Self::TooManyAttempts | Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::Forbidden(_) | Self::PortalNotEditable => StatusCode::FORBIDDEN,
+            Self::Forbidden(_) | Self::PortalNotEditable | Self::LoginTooOld => {
+                StatusCode::FORBIDDEN
+            }
             Self::TenantReadOnly => StatusCode::FORBIDDEN,
             Self::SlugTaken
             | Self::ConsoleSelf

@@ -47,8 +47,14 @@ pub async fn store(
     let (result, facts) = match (req.person_id, &error) {
         (Some(person), None) => {
             let today = crate::tenancy::today().await?;
-            let facts = person_facts(person, today).await?;
-            (Some(evaluate(&req.condition, &facts)), json!(facts))
+            let mut facts = person_facts(person, today).await?;
+            let result = evaluate(&req.condition, &facts);
+            // si mostrano solo i campi dell'elenco: un campo riservato sta fra i fatti ma non lì
+            facts.retain(|key, _| {
+                let name = key.split(':').next().unwrap_or(key);
+                fields.iter().any(|f| f.field == name)
+            });
+            (Some(result), json!(facts))
         }
         _ => (None, json!({})),
     };

@@ -38,6 +38,7 @@ pub async fn store(
     let (operation, kept) = (merge.operation_id, merge.kept_person_id);
     start_operation().await?;
     crate::actions::data::merges::undo_operation(operation).await?;
+    crate::actions::data::merges::end_reopened_guardianships(id).await?;
     // la copia della foto fatta dalla fusione, che l'audit non vede
     let copies = crate::actions::data::merges::photo_copies(id).await?;
     for copy in copies {

@@ -230,6 +230,12 @@ pub(crate) async fn save_options(
     offer: Uuid,
     options: &[OfferOption],
 ) -> Result<(), AppError> {
+    // il minimo da pagare (`portal::least_of`) scende un livello per ogni opzione in catena
+    if options.len() > 100 || options.iter().any(|o| o.choices.len() > 500) {
+        return Err(AppError::OfferInvalid(
+            "al massimo 100 opzioni di 500 scelte".into(),
+        ));
+    }
     for o in options {
         if !slug_ok(&o.code)
             || o.label.trim().is_empty()

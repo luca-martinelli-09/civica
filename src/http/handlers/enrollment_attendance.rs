@@ -14,7 +14,7 @@ use crate::actions::register::{lessons_of_enrollment, mark, states_of};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Enrollment, EnrollmentPolicy};
-use crate::permissions::{OCCURRENCE_RECORD, beyond_own};
+use crate::permissions::{OCCURRENCE_RECORD, covers_offer};
 
 /// Una lezione dell'iscrizione con la presenza della persona.
 #[derive(Serialize, utoipa::ToSchema)]
@@ -67,7 +67,7 @@ pub async fn index(
     let marks: HashMap<Uuid, Mark> = marks.into_iter().map(|m| (m.occurrence_id, m)).collect();
     let notified =
         crate::actions::data::enrollment_attendance::notified(enrollment.person_id).await?;
-    let all = beyond_own(current.id, &[OCCURRENCE_RECORD]).await?;
+    let all = covers_offer(current.id, &[OCCURRENCE_RECORD], enrollment.offer_id).await?;
     let lessons = rows
         .into_iter()
         .map(|r| {

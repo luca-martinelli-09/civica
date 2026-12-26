@@ -15,6 +15,9 @@ use crate::http::handlers::guardianships::Created;
 use crate::models::{Account, Guardianship};
 use crate::tenancy::origin;
 
+/// Quanti tutori aperti può avere un figlio dal portale; gli altri li aggiunge la segreteria.
+const MAX_GUARDIANS: u64 = 6;
+
 #[laravel::input]
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
@@ -65,6 +68,16 @@ pub async fn store(
         .await?;
     if !full {
         return Err(AppError::Forbidden("guardianship.limited").into());
+    }
+    // ogni invito manda un'email a un indirizzo scritto da chi invita
+    let guardians = Guardianship::query()
+        .filter(Guardianship::ward_id.eq(ward) & Guardianship::valid_to.is_null())
+        .count()
+        .await?;
+    if guardians >= MAX_GUARDIANS
+        || crate::guard::hit(&format!("co-guardian|{}", current.id), 3600).await? > 10
+    {
+        return Err(AppError::RateLimited.into());
     }
     let guardian = person_for(&input).await?;
     if guardian == current.person_id || guardian == ward {

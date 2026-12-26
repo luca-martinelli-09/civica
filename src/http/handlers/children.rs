@@ -70,7 +70,15 @@ pub async fn store(
         },
         today,
     )?;
-    let child = crate::actions::persons::insert(input).await?;
+    let child = match crate::actions::persons::insert(input).await {
+        // la risposta dice che il codice fiscale è già in anagrafica: non se ne provano tanti
+        Err(AppError::TaxCodeTaken)
+            if crate::guard::hit(&format!("child-tax-code|{}", current.id), 86_400).await? > 5 =>
+        {
+            return Err(AppError::RateLimited.into());
+        }
+        made => made?,
+    };
     events::emit(
         "person.created",
         "person",

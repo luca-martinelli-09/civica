@@ -10,7 +10,7 @@ use crate::pagination::{FilterChoice, PageQuery, empty_filters};
 use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 
-/// Le occorrenze del periodo che si vedono (tutte con `all`, le proprie come insegnante con
+/// Le occorrenze del periodo che si vedono (tutte senza `sections`, o quelle delle sezioni date, le proprie come insegnante con
 /// `mine`), di un'offerta se data, per ora e offerta.
 pub async fn list(
     locale: &str,
@@ -19,12 +19,13 @@ pub async fn list(
     offer_id: Option<Uuid>,
     mine: bool,
     person: Uuid,
-    all: bool,
+    sections: Option<Vec<Uuid>>,
 ) -> laravel::Result<Vec<OccurrenceRow>> {
     // SQL: le righe del registro (`ROWS`), come sopra
     crate::sql::query_built(&format!(
         "{ROWS} where o.starts_at < $3 and o.ends_at > $2 and ($4::uuid is null or o.offer_id = $4)
-                  and (($5 and o.staff_person_id = $6) or (not $5 and ($7 or o.staff_person_id = $6)))
+                  and (($5 and o.staff_person_id = $6) or (not $5 and ($7::uuid[] is null or o.staff_person_id = $6
+                       or o.offer_id in (select id from offer where section_id = any($7)))))
          order by o.starts_at, offer_name"
     ))
     .bind(locale)
@@ -33,7 +34,7 @@ pub async fn list(
     .bind(offer_id)
     .bind(mine)
     .bind(person)
-    .bind(all)
+    .bind(sections.clone())
     .all()
     .await
 }
@@ -74,7 +75,8 @@ fn visible() -> String {
     // le occorrenze del periodo che si vedono, prima degli altri filtri (`$2`–`$6`)
     format!(
         "{ROWS} where o.starts_at < $3 and o.ends_at > $2
-                  and (($4 and o.staff_person_id = $5) or (not $4 and ($6 or o.staff_person_id = $5)))"
+                  and (($4 and o.staff_person_id = $5) or (not $4 and ($6::uuid[] is null or o.staff_person_id = $5
+                       or o.offer_id in (select id from offer where section_id = any($6)))))"
     )
 }
 
@@ -84,7 +86,7 @@ pub async fn page(
     page: &PageQuery,
     locale: &str,
     person: Uuid,
-    all: bool,
+    sections: Option<Vec<Uuid>>,
 ) -> laravel::Result<(Vec<OccurrenceRow>, i64)> {
     let visible = visible();
     let (from, to) = (to_utc(q.from), to_utc(q.to));
@@ -107,7 +109,7 @@ pub async fn page(
                 .bind(to)
                 .bind(q.mine)
                 .bind(person)
-                .bind(all)
+                .bind(sections.clone())
                 .bind(q.offer_id)
                 .bind(q.staff_person_id)
                 .bind(q.recorded)
@@ -126,7 +128,7 @@ pub async fn filter_choices(
     q: &PagedQuery,
     locale: &str,
     person: Uuid,
-    all: bool,
+    sections: Option<Vec<Uuid>>,
 ) -> laravel::Result<(Vec<FilterChoice>, Vec<FilterChoice>)> {
     let visible = visible();
     let (from, to) = (to_utc(q.from), to_utc(q.to));
@@ -148,7 +150,7 @@ pub async fn filter_choices(
             .bind(to)
             .bind(q.mine)
             .bind(person)
-            .bind(all)
+            .bind(sections.clone())
             .all()
             .await?;
         lists.push(list);

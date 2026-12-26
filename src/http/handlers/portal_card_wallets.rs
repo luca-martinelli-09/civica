@@ -30,6 +30,9 @@ pub async fn show(
     Params((id, code)): Params<(Uuid, String)>,
 ) -> laravel::Result<Json<WalletLink>> {
     visible(current.person_id, id).await?;
+    // ogni link chiama Google con la connessione al database aperta
+    crate::guard::at_most(&format!("card-wallet|{}", current.id), 600, 20).await?;
+    let _turn = crate::guard::slow_turn()?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let url =
         crate::actions::google_wallet::card_link(&state, current.tenant.id, id, &code, &origin)

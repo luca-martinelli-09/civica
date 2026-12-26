@@ -140,6 +140,30 @@ pub async fn update(
         .await?
         .ok_or(AppError::NotFound)?;
     special_only_on_people(group, f.privacy_class).await?;
+    // aprire a più persone i valori già scritti vale quanto dare un ruolo
+    let (class, roles) = crate::actions::data::custom_fields::privacy_of(id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if f.privacy_class < class
+        || class > PrivacyClass::Common && f.read_roles.iter().any(|r| !roles.contains(r))
+    {
+        current.require(crate::permissions::ROLE_MANAGE).await?;
+        if class == PrivacyClass::Special {
+            current
+                .require(crate::permissions::HEALTH_DATA_READ)
+                .await?;
+        }
+    }
+    if f.privacy_class == PrivacyClass::Special && class != PrivacyClass::Special {
+        // i valori già scritti resterebbero in chiaro, fuori dalla cifratura dei dati sanitari
+        let (key, entity, _) = crate::actions::data::custom_fields::identity(id)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        removals::refuse_if(
+            crate::actions::data::custom_fields::has_values(&key, &entity, false).await?,
+            "custom_field.in_use",
+        )?;
+    }
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
     let updated = crate::actions::data::custom_fields::update(id, &f, locale, label, help)

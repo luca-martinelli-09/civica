@@ -658,6 +658,15 @@ pub(crate) async fn validate(
     kind: &str,
     d: &Draft<'_>,
 ) -> Result<(), AppError> {
+    // questi modelli ricevono il link per entrare come chi lo aspetta (la cornice delle email anche
+    // il loro testo): scriverli vale quanto dare un ruolo
+    if kind == "email_layout"
+        || kind == "email"
+            && (code.starts_with("auth-")
+                || crate::actions::notifications::PRIVATE_TEMPLATES.contains(&code))
+    {
+        current.require(crate::permissions::ROLE_MANAGE).await?;
+    }
     if let Some(parent) = d.parent {
         let family = if kind.starts_with("email") {
             "email_layout"

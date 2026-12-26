@@ -71,7 +71,11 @@ pub async fn store(
     responses((status = 200, body = Vec<BulkChange>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<BulkChange>>> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
-    Ok(Json(bulk::recent().await?))
+    let mut out = vec![];
+    for change in bulk::recent().await? {
+        out.push(bulk::hide(&current, change).await?);
+    }
+    Ok(Json(out))
 }
 
 /// Una modifica in massa, con l'esito di ogni record. Permesso `person.read`.
@@ -83,5 +87,5 @@ pub async fn show(
     Params(change): Params<Uuid>,
 ) -> laravel::Result<Json<BulkChange>> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
-    Ok(Json(bulk::find(change).await?))
+    Ok(Json(bulk::hide(&current, bulk::find(change).await?).await?))
 }

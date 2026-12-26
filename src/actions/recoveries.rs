@@ -68,6 +68,7 @@ pub(crate) async fn facts(
 #[derive(utoipa::ToSchema)]
 pub struct AbsenceInput {
     pub occurrence_id: Uuid,
+    #[validate(max_length(1000).message("request.invalid"))]
     pub note: Option<String>,
 }
 
@@ -93,6 +94,12 @@ pub(crate) async fn notify(
             "la lezione è già iniziata".into(),
         ));
     }
+    let lesson = Occurrence::find_or_fail(a.occurrence_id).await?;
+    if !lesson.active || lesson.state.is_some() {
+        return Err(AppError::OccurrenceInvalid(
+            "la lezione non si tiene".into(),
+        ));
+    }
     db::table("absence_notice")
         .insert_or_ignore(values! {
             occurrence_id: a.occurrence_id,
@@ -109,6 +116,12 @@ pub(crate) async fn notify(
             expires_on: None,
         });
     }
+    // due avvisi insieme contano uno dopo l'altro
+    crate::models::Enrollment::query()
+        .filter(crate::models::Enrollment::id.eq(enrollment))
+        .lock_for_update()
+        .first()
+        .await?;
     let (from, to) = period(day, policy.period_months);
     let (first, last) = (from_naive(from), from_naive(to));
     let used = RecoveryCredit::query()

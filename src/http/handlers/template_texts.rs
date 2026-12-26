@@ -45,6 +45,9 @@ fn sections(html: &str) -> Result<Vec<(String, std::ops::Range<usize>)>, AppErro
 }
 
 /// Un testo dall'editor visivo: solo tag di formato senza attributi e campi semplici.
+/// I filtri dei modelli che un testo può usare.
+const FILTERS: &[&str] = &["date", "money"];
+
 fn clean(name: &str, text: &str) -> Result<(), AppError> {
     let bad = |why: &str| Err(invalid(format!("testo {name}: {why}")));
     if text.contains("{%") || text.contains("{#") || text.contains("<!--") {
@@ -59,6 +62,14 @@ fn clean(name: &str, text: &str) -> Result<(), AppError> {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || " _.|".contains(c))
         {
             return bad("campo non ammesso");
+        }
+        // solo i filtri di presentazione: `safe` toglierebbe la protezione dall'HTML
+        if !text[i + 2..i + end]
+            .split('|')
+            .skip(1)
+            .all(|f| FILTERS.contains(&f.trim()))
+        {
+            return bad("filtro non ammesso");
         }
     }
     for (i, _) in text.match_indices('<') {

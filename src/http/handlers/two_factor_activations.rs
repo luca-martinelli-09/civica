@@ -5,7 +5,7 @@ use laravel::http::Json;
 use laravel::prelude::Inject;
 
 use crate::AppState;
-use crate::actions::two_factor::{check_code, load, replace_recovery_codes};
+use crate::actions::two_factor::{check_own_code, load, replace_recovery_codes};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::two_factor::{CodeRequest, RecoveryCodes};
@@ -24,9 +24,7 @@ pub async fn store(
         return Err(AppError::TwoFactorAlreadyEnabled.into());
     }
     // solo un codice dell'app: i codici di recupero non esistono ancora
-    if req.code.trim().len() != 6
-        || !check_code(&state, &current.tenant, current.id, &req.code).await?
-    {
+    if req.code.trim().len() != 6 || !check_own_code(&state, &current, &req.code).await? {
         return Err(AppError::InvalidCode.into());
     }
     crate::actions::data::two_factor::enable(current.id).await?;

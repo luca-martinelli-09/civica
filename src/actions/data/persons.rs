@@ -39,10 +39,14 @@ pub async fn account_status(person: Uuid) -> laravel::Result<Option<String>> {
         .await
 }
 
-/// Se l'email (in minuscolo) è bloccata dalla piattaforma.
+/// Se l'email (in minuscolo) è bloccata dalla piattaforma; lo si dice solo a un ente che le ha già
+/// scritto, o direbbe se un indirizzo qualunque è in uso altrove.
 pub async fn email_suppressed(email: &str) -> laravel::Result<bool> {
     db::table("platform.email_suppression")
         .filter(col("email").eq(email.to_lowercase()) & col("suppressed").eq(true))
+        .filter(db::raw!(
+            "exists (select 1 from message m where lower(m.recipient) = lower({email}))"
+        ))
         .exists()
         .await
 }

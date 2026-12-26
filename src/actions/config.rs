@@ -74,11 +74,11 @@ pub(crate) async fn run_import(
         "dry_run" => false,
         _ => return Err(AppError::ConfigInvalid("mode: dry_run o apply".into())),
     };
-    let doc: Value = serde_norway::from_str(yaml)
+    current.require(CONFIG_IMPORT).await?;
+    let doc = crate::support::yaml::parse(yaml)
         .map_err(|e| AppError::ConfigInvalid(format!("YAML non leggibile: {e}")))?;
     if let (true, StepUp::Code(code)) = (apply, step_up) {
         // il codice si consuma in una transazione sua: anche se l'import fallisce non vale più
-        current.require(CONFIG_IMPORT).await?;
         current
             .detached(async || {
                 two_factor::step_up(state, current, code)
@@ -87,7 +87,6 @@ pub(crate) async fn run_import(
             })
             .await?;
     }
-    current.require(CONFIG_IMPORT).await?;
     let operation = start_operation().await?;
     // la prova a vuoto si annulla col suo savepoint e tiene il resoconto
     let mut dry_run = None;

@@ -107,8 +107,12 @@ pub async fn store(
     let purpose = r
         .purpose
         .filter(|_| enrollment.is_some())
-        .map(|p| p.trim().to_owned())
+        // su una riga sola: finisce nell'attestato
+        .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|p| !p.is_empty());
+    if purpose.as_ref().is_some_and(|p| p.chars().count() > 200) {
+        return Err(invalid("l'uso del documento è troppo lungo").into());
+    }
     let id = create!(Request {
         person_id: person,
         enrollment_id: enrollment,

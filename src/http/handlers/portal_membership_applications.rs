@@ -354,6 +354,9 @@ pub async fn store(
 
     // i dati del modulo vanno sulla scheda, i consensi si registrano a nome di chi accede
     let p = filled.person;
+    if !ward {
+        crate::actions::portal::keeps_minority(a.person_id, card.birth_date, p.birth_date).await?;
+    }
     let (tax_code, tax_code_status) = if keep_code {
         (card.tax_code.clone(), card.tax_code_status.clone())
     } else {

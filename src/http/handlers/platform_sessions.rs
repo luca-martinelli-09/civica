@@ -49,11 +49,24 @@ impl OperatorStage {
     }
 }
 
-/// Un tentativo di accesso (password o codice) per l'email dell'operatore; troppi sono un errore.
+/// Un codice provato da chi ha già dato la password dell'operatore; troppi sono un errore.
 pub(crate) async fn count_attempt(email: &str) -> Result<(), AppError> {
     // un operatore apre ogni ente: pochi tentativi per email, oltre al limite per IP (guard.rs)
-    let key = format!("operator-login|{}", email.trim().to_lowercase());
-    if crate::guard::hit(&key, OPERATOR_WINDOW_SECS).await? > OPERATOR_ATTEMPTS {
+    let key = format!("operator-code|{}", email.trim().to_lowercase());
+    count(&key, OPERATOR_ATTEMPTS).await
+}
+
+/// Una password provata: pochi tentativi per email da un indirizzo; per la sola email un tetto più
+/// alto, o chiunque chiuderebbe fuori l'operatore sbagliando apposta.
+async fn count_login(email: &str, ip: Option<&str>) -> Result<(), AppError> {
+    let email = email.trim().to_lowercase();
+    let from = format!("operator-login|{email}|{}", ip.unwrap_or_default());
+    count(&from, OPERATOR_ATTEMPTS).await?;
+    count(&format!("operator-login|{email}"), 10 * OPERATOR_ATTEMPTS).await
+}
+
+async fn count(key: &str, most: i32) -> Result<(), AppError> {
+    if crate::guard::hit(key, OPERATOR_WINDOW_SECS).await? > most {
         return Err(AppError::TooManyAttempts);
     }
     Ok(())
@@ -124,12 +137,17 @@ pub async fn store(
     // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
     Valid(l): Valid<OperatorLogin>,
 ) -> laravel::Result<(CookieJar, Json<OperatorMe>)> {
-    count_attempt(&l.email).await?;
+    // fuori dall'ASCII il minuscolo del database e quello del conto dei tentativi non coincidono
+    if !l.email.is_ascii() {
+        return Err(AppError::InvalidCredentials.into());
+    }
+    count_login(&l.email, client.ip.as_deref()).await?;
     let email = &l.email;
     // un invitato non ha ancora la password: per lui l'accesso fallisce come per un'email sconosciuta
     let row = crate::actions::data::platform_sessions::active_operator(email).await?;
     let hash = row.as_ref().and_then(|(_, _, hash, _)| hash.as_deref());
     let checked = crate::auth::check_password(&l.password, hash).await;
+    let old_hash = hash.map(str::to_owned).unwrap_or_default();
     let Some((id, name, _, two_factor)) =
         row.filter(|(_, _, hash, _)| hash.is_some() && checked != crate::auth::Checked::Wrong)
     else {
@@ -138,6 +156,7 @@ pub async fn store(
     if checked == crate::auth::Checked::Rehash {
         crate::actions::data::platform_sessions::set_password_hash(
             id,
+            &old_hash,
             crate::auth::hash_password(&l.password).await?,
         )
         .await?;

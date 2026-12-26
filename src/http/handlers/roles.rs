@@ -134,6 +134,8 @@ pub async fn store(
 ) -> laravel::Result<Created<RoleSaved>> {
     let (key, name) = validate_role(&input)?;
     current.authorize(RolePolicy::manage, ()).await?;
+    let given: Vec<&str> = input.permissions.iter().map(String::as_str).collect();
+    crate::permissions::may_give(current.id, &given).await?;
     let id = create!(models::Role {
         key,
         name_i18n: json!({ current.tenant.default_locale.as_str(): name }),
@@ -170,6 +172,19 @@ pub async fn update(
         return Err(AppError::RoleSystem.into());
     }
     let id = role.id;
+    let had: Vec<String> = laravel::db::table("role_permission")
+        .filter(laravel::db::col("role_id").eq(id))
+        .pluck("permission")
+        .await?;
+    // chi salva un ruolo può non avere i permessi che c'erano già, ma non ne aggiunge; se cambia la
+    // portata conta tutto l'elenco
+    let given: Vec<&str> = input
+        .permissions
+        .iter()
+        .filter(|p| input.reach != role.reach || !had.contains(p))
+        .map(String::as_str)
+        .collect();
+    crate::permissions::may_give(current.id, &given).await?;
     let mut name_i18n = role.name_i18n.clone();
     if let Value::Object(names) = &mut name_i18n {
         names.insert(current.tenant.default_locale.clone(), name.into());

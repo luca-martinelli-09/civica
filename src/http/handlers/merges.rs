@@ -106,6 +106,18 @@ pub async fn store(
         return Err(AppError::MergeFieldUnknown.into());
     }
     current.authorize(PersonMergePolicy::create, ()).await?;
+    // con l'unione l'account passa all'altra scheda: non con la propria, e con un account solo da
+    // chi gestisce gli accessi
+    let pair = [req.kept_id, req.merged_id];
+    if pair.contains(&current.person_id) {
+        current.require(crate::permissions::ROLE_MANAGE).await?;
+    } else if crate::models::Account::query()
+        .filter(crate::models::Account::person_id.is_in(pair))
+        .exists()
+        .await?
+    {
+        current.require(crate::permissions::ACCOUNT_INVITE).await?;
+    }
     let operation = start_operation().await?;
     let kept = person_json(req.kept_id).await?;
     let merged = person_json(req.merged_id).await?;

@@ -38,6 +38,7 @@ pub fn configure() -> ApplicationBuilder {
                 // esportazioni e backup possono durare più dei 30 secondi predefiniti
                 .append(Timeout::none())
                 .append(layer(axum::middleware::from_fn(crate::guard::headers)))
+                .append(layer(axum::middleware::from_fn(crate::guard::same_origin)))
                 .append(layer(axum::middleware::from_fn(crate::guard::limit)));
             // TRUST_PROXY: indirizzi o reti dei proxy davanti all'API (es. `172.18.0.0/16`),
             // separati da virgole; `false` o vuoto, nessuno. Solo da questi Laravel accetta

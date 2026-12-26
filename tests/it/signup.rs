@@ -774,13 +774,14 @@ async fn il_codice_fiscale_ritrova_la_scheda_solo_con_la_sua_email(app: laravel:
         [(importata, wrong.clone(), true)]
     );
     accept(&ctx, &last_link(&ctx, "teo@example.org").await.unwrap()).await;
+    // i dati mandati per chi era già in anagrafica li conferma lui dal portale, non l'invito
     assert_eq!(
         cards(&ctx, "teo@example.org").await,
-        [(importata, wrong, false)]
+        [(importata, wrong, true)]
     );
     let path = format!("/api/persons/{importata}");
     let card = ok(call(&ctx, &c, "GET", &path, None).await);
-    assert_eq!(card["birth_date"], "1990-04-04");
+    assert_eq!(card["birth_date"], Value::Null);
 
     // padre e figlio con lo stesso nome e la stessa email: la data di nascita li distingue
     let body = json!({"first_name": "Mario", "last_name": "Verdi", "email": "mario@example.org",

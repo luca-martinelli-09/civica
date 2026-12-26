@@ -31,10 +31,29 @@ fn nature() -> String {
     "specific_consideration".into()
 }
 
-/// I tariffari dell'ente. Basta l'accesso: servono anche allo sportello.
+/// I tariffari dell'ente. Permesso `offer.read`, `offer.manage`, `person.read`, `payment.record` o
+/// `ticket.sell`: servono anche allo sportello.
 #[utoipa::path(get, path = "/price-lists", tag = "bookings", security(("session" = [])),
     responses((status = 200, body = Vec<PriceList>)))]
-pub async fn index(_current: CurrentAccount) -> laravel::Result<Json<Vec<PriceList>>> {
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PriceList>>> {
+    use crate::permissions::{
+        OFFER_MANAGE, OFFER_READ, PAYMENT_RECORD, PERSON_READ, TICKET_SELL, held,
+    };
+    if held(
+        current.id,
+        &[
+            OFFER_MANAGE,
+            OFFER_READ,
+            PERSON_READ,
+            PAYMENT_RECORD,
+            TICKET_SELL,
+        ],
+    )
+    .await?
+    .is_empty()
+    {
+        return Err(AppError::Forbidden(OFFER_READ).into());
+    }
     let rows = data::list().await?;
     Ok(Json(rows))
 }

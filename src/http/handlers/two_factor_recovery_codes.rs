@@ -5,7 +5,7 @@ use laravel::http::Json;
 use laravel::prelude::Inject;
 
 use crate::AppState;
-use crate::actions::two_factor::{check_code, load, replace_recovery_codes};
+use crate::actions::two_factor::{check_own_code, load, replace_recovery_codes};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::two_factor::{CodeRequest, RecoveryCodes};
@@ -20,7 +20,7 @@ pub async fn store(
     Valid(req): Valid<CodeRequest>,
 ) -> laravel::Result<Json<RecoveryCodes>> {
     if load(current.id).await?.totp_enabled_at.is_none()
-        || !check_code(&state, &current.tenant, current.id, &req.code).await?
+        || !check_own_code(&state, &current, &req.code).await?
     {
         return Err(AppError::InvalidCode.into());
     }

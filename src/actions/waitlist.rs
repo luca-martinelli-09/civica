@@ -38,11 +38,11 @@ pub(crate) async fn offer_place(
     // la persona, se ha un'email, e i tutori che ricevono le comunicazioni
     // SQL: `union` della persona coi tutori in corso
     let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
-        "select p.id, p.email, p.first_name from person p where p.id = $1 and p.email is not null
+        "select p.id, p.email, p.first_name from person p where p.id = $1 and p.email is not null and p.deleted_at is null
          union
          select g.id, g.email, g.first_name
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
-         where t.ward_id = $1 and t.receives_communications and g.email is not null
+         where t.ward_id = $1 and t.receives_communications and g.email is not null and g.deleted_at is null
            and t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)",
     )
     .bind(person)

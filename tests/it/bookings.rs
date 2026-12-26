@@ -2343,6 +2343,16 @@ async fn regole_da_biglietteria(app: laravel::Application) {
     .await
     .body;
     let target = free[20]["starts_at"].clone();
+    // come a pagamento: la prenotazione porta la sua tariffa
+    let tenant = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(tenant, async || {
+        app::sql::query("update booking set rate_applied = '{\"slots\": 1}' where code = $1")
+            .bind(&code)
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
     let moved = send(
         &ctx.app,
         "POST",
@@ -2354,6 +2364,10 @@ async fn regole_da_biglietteria(app: laravel::Application) {
     .await;
     assert_eq!(moved.status, 200, "{}", moved.body);
     assert_eq!(moved.body["starts_at"], target);
+    assert_eq!(
+        moved.body["cancel_until"], shown["cancel_until"],
+        "spostandola non si allunga il termine per annullare"
+    );
     let bad = send(
         &ctx.app,
         "POST",

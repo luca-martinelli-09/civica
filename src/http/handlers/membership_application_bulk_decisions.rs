@@ -62,8 +62,7 @@ pub async fn store(
             reason: reason.into(),
         })
     };
-    let mut seen = std::collections::HashSet::new();
-    for id in b.application_ids.into_iter().filter(|id| seen.insert(*id)) {
+    for id in crate::actions::batch::ids(&b.application_ids)? {
         let (application, type_id, mode) = match pending(id).await {
             Ok(found) => found,
             Err(AppError::NotFound) => {

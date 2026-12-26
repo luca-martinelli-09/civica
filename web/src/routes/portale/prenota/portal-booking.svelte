@@ -104,6 +104,11 @@
 	const members = $derived(space.kind !== 'event' && space.shared_capacity == null);
 	const participants = $derived(members ? participantsOf(companions) : []);
 	let split = $state(saved.split ?? true);
+	// con chi non è della famiglia le quote si dividono solo pagando online: sul posto resterebbe un
+	// debito a nome di chi non ha accettato niente
+	const outsiders = $derived(participants.some((p) => !family.some((x) => x.id === p.person_id)));
+	const offerSplit = $derived(!outsiders || space.payment_methods.some(isOnline));
+	const splitting = $derived(split && participants.length > 0 && (!outsiders || isOnline(method)));
 	let pass = $state<string | null>(null);
 	let answers = $state<Answers>(saved.answers ?? {});
 	const people = $derived(Math.max(party, participants.length + 1));
@@ -257,7 +262,7 @@
 				party_size: people,
 				tickets: prices.length ? tickets.filter((t) => t.quantity > 0) : [],
 				participants,
-				split: split && participants.length > 0 && !pass,
+				split: splitting && !pass,
 				pass_id: pass,
 				answers: answers as Record<string, never>,
 				attendees: attendeesFor(space.form, attendeesOf(lead, companions, family)),
@@ -381,7 +386,7 @@
 				bind:companions
 				bind:answers
 			/>
-			{#if participants.length && !free}
+			{#if participants.length && !free && offerSplit}
 				<label class="flex min-h-11 items-center gap-3 text-sm">
 					<Checkbox bind:checked={split} />
 					{m.booking_split()}
@@ -457,6 +462,9 @@
 				<p class="text-sm">{m.booking_waitlist_hint()}</p>
 			{:else if !free && !pass}
 				<PayMethod methods={space.payment_methods} labels={payMethods} bind:value={method} />
+				{#if split && participants.length > 0 && !splitting && !free}
+					<p class="text-sm text-muted-foreground">{m.booking_split_online_only()}</p>
+				{/if}
 			{/if}
 		{/if}
 	{/snippet}
