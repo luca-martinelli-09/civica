@@ -5734,6 +5734,7 @@
 	"bundle_action": "Ein PDF herunterladen",
 	"bundle_title": "Alle Dokumente in einem PDF",
 	"bundle_hint": "Die Dokumente der ausgewählten Zeilen nacheinander, in der Reihenfolge der Liste. Es wird nichts ausgestellt und nichts versendet.",
+	"bundle_cards": "Mitglieder ohne Ausweis erhalten ihren Ausweiscode.",
 	"bundle_progress": "Dokumente werden vorbereitet: {done} von {total}",
 	"bundle_ready": "Dokumente im PDF: {count}",
 	"bundle_none": "Keine der ausgewählten Zeilen hat ein druckbares Dokument.",
@@ -5745,5 +5746,5 @@
 	"error_bundle_no_receipt": "Zahlung ohne Quittung.",
 	"error_bundle_not_issued": "Dokument noch nicht ausgestellt.",
 	"error_bundle_no_loan": "Gegenstand ohne laufende Übergabe.",
-	"error_bundle_no_card": "Ausweis noch nicht aktiv: Er entsteht, wenn das Mitglied ihn im Portal öffnet."
+	"error_bundle_no_card": "Kein Ausweis: Die Mitgliedschaft ist beendet oder das Mitglied ist eine Organisation."
 }

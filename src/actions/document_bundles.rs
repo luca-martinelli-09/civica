@@ -1,6 +1,7 @@
-//! I documenti di più record in un solo PDF (la multiselezione degli elenchi). Si stampa ciò che
-//! c'è: niente si emette, si numera, si invia o cambia stato, e chi non ha un documento si salta col
-//! motivo. Il file si prepara in background (`BuildDocumentBundle`) e dura un giorno.
+//! I documenti di più record in un solo PDF (la multiselezione degli elenchi). Niente si emette, si
+//! numera, si invia o cambia stato, e chi non ha un documento si salta col motivo; il riepilogo
+//! dell'iscrizione si compone al momento, anche se nessuno l'ha mai aperto. L'unica scrittura è il
+//! codice della tessera di chi non l'ha ancora, come quando il socio la apre dal portale. Il file si prepara in background (`BuildDocumentBundle`) e dura un giorno.
 
 use std::sync::Arc;
 
@@ -216,7 +217,7 @@ async fn page(current: &CurrentAccount, item: BundleItem, origin: &str) -> Resul
             let m = models::Membership::find(id)
                 .await?
                 .ok_or(AppError::NotFound)?;
-            // il codice nasce quando il socio apre la tessera: qui non si assegna
+            // il codice c'è (`assign_cards`), tranne a chi è cessato e alle organizzazioni
             let (Some(person), Some(code)) = (m.person_id, m.card_code) else {
                 return Err(none("bundle.no_card"));
             };
@@ -330,6 +331,7 @@ async fn compose(
         // i permessi possono essere cambiati mentre la stampa era in coda
         authorize(&current, &items).await?;
         crate::actions::document_templates::ensure_defaults().await?;
+        assign_cards(&items).await?;
         let (mut pages, mut skipped) = (vec![], vec![]);
         for item in items {
             let current = &current;
@@ -347,6 +349,25 @@ async fn compose(
         Ok((pages, skipped))
     })
     .await
+}
+
+/// Dà il codice alle tessere dei soci scelti che non l'hanno ancora. Le persone vanno sempre nello
+/// stesso ordine: due stampe insieme si aspettano, senza bloccarsi a vicenda.
+async fn assign_cards(items: &[BundleItem]) -> laravel::Result<()> {
+    let members: Vec<Uuid> = items
+        .iter()
+        .filter(|i| i.kind == BundleKind::Membership)
+        .map(|i| i.id)
+        .collect();
+    let people: Vec<Option<Uuid>> = db::table("membership")
+        .filter(col("id").is_in(&members))
+        .pluck("person_id")
+        .await?;
+    let people: std::collections::BTreeSet<Uuid> = people.into_iter().flatten().collect();
+    for person in people {
+        crate::actions::data::portal_cards::ensure_codes(person).await?;
+    }
+    Ok(())
 }
 
 async fn progress(tenant: Uuid, id: Uuid, processed: i32) -> laravel::Result<()> {

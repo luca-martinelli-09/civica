@@ -60,7 +60,10 @@
 	<Dialog.Content class="max-h-[90svh] overflow-y-auto sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>{m.bundle_title()}</Dialog.Title>
-			<Dialog.Description>{m.bundle_hint()}</Dialog.Description>
+			<Dialog.Description
+				>{m.bundle_hint()}
+				{#if items.some((i) => i.kind === 'membership')}{m.bundle_cards()}{/if}</Dialog.Description
+			>
 		</Dialog.Header>
 		{#if error}
 			<ErrorAlert message={error} />

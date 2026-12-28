@@ -211,6 +211,7 @@
 		filtered={filtering(q, fields, ['cerca'])}
 		onclear={() => clearFilters(fields, ['cerca'])}
 		bind:selected
+		paged
 	/>
 	<SelectionBar
 		count={selected.length}

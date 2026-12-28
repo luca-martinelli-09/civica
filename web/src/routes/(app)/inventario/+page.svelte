@@ -300,6 +300,7 @@
 		onclear={() => clearFilters(filterFields, ['q'])}
 		defaultSort="code"
 		bind:selected
+		paged
 	/>
 	<SelectionBar
 		count={selected.length}

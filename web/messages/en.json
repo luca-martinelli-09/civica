@@ -5734,6 +5734,7 @@
 	"bundle_action": "Download a single PDF",
 	"bundle_title": "All documents in one PDF",
 	"bundle_hint": "The documents of the selected rows, one after another in list order. Nothing is issued and nothing is sent.",
+	"bundle_cards": "Members without a card yet are given their card code.",
 	"bundle_progress": "Preparing the documents: {done} of {total}",
 	"bundle_ready": "Documents in the PDF: {count}",
 	"bundle_none": "None of the selected rows has a document to print.",
@@ -5745,5 +5746,5 @@
 	"error_bundle_no_receipt": "Payment without a receipt.",
 	"error_bundle_not_issued": "Document not issued yet.",
 	"error_bundle_no_loan": "Item not currently handed over.",
-	"error_bundle_no_card": "Card not active yet: it is created when the member opens it in the portal."
+	"error_bundle_no_card": "No card: the membership has ended or the member is an organisation."
 }

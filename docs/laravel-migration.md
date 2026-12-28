@@ -1895,7 +1895,10 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
 - `POST /document-bundles` prende fino a 500 record (`kind` e `id`) e mette in coda `BuildDocumentBundle`; il web
   segue l'avanzamento e scarica il file. Migrazione `0151` (`document_bundle`); la riga e il file durano un giorno.
 - **Non emette, non numera, non invia e non cambia stato.** Chi non ha un documento si salta col motivo
-  (`bundle.*`). Il riepilogo dell'iscrizione si compone con le rate di adesso, senza salvarlo né dargli un codice di verifica.
+  (`bundle.*`). Il riepilogo dell'iscrizione si compone con le rate di adesso, anche se nessuno l'ha mai
+  generato, senza salvarlo né dargli un codice di verifica.
+- L'unica scrittura è il codice della tessera dei soci che non l'hanno ancora (`portal_cards::ensure_codes`, la
+  stessa del portale); chi è cessato e le organizzazioni si saltano.
 - Permessi e RLS sono quelli del documento scaricato da solo, con l'account di chi chiede; il job li ricontrolla.
 - Un tipo nuovo: una variante di `BundleKind`, il suo permesso in `authorize` e la sua pagina in `page`.
 - Il file unito è una copia da stampare, non un PDF/A.
