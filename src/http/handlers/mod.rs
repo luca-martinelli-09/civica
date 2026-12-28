@@ -69,6 +69,7 @@ pub mod cash_statements;
 pub mod cash_transfers;
 pub mod charge_amounts;
 pub mod charge_cancellations;
+pub mod charge_installments;
 pub mod checkin_access_revocations;
 pub mod checkin_accesses;
 pub mod checkin_lists;

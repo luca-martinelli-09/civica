@@ -421,6 +421,8 @@ pub struct Installment {
     /// lasciato a metà non conta).
     pub paid_cents: i64,
     pub cancelled: bool,
+    /// Rata di mora di un'altra rata: resta fuori dagli importi delle rate.
+    pub late_fee: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -479,7 +481,8 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppE
                 coalesce((select sum(pa.amount_cents) from payment_allocation pa
                           join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
                           where pa.installment_id = i.id and p.status = 'succeeded'), 0)::bigint as paid_cents,
-                i.cancelled_at is not null as cancelled
+                i.cancelled_at is not null as cancelled,
+                i.late_fee_for_installment_id is not null as late_fee
          from installment i where i.charge_id = any($1) order by i.seq",
     )
     .bind(rows.iter().map(|c| c.id).collect::<Vec<_>>())
@@ -614,6 +617,64 @@ pub(crate) async fn change_total(
         created_by_account_id: account,
     })
     .await?;
+    Ok(())
+}
+
+/// Cambia gli importi delle rate vive di un addebito (escluse quelle di mora) tenendo lo stesso
+/// dovuto: `amounts` sono tutte e sole quelle rate, ognuna sopra zero e non sotto il suo già pagato.
+/// Incassi e ripartizioni non cambiano, perciò nemmeno ricevute e fatture; niente rettifica.
+pub(crate) async fn set_installment_amounts(
+    charge: Uuid,
+    amounts: &[(Uuid, i64)],
+) -> Result<(), AppError> {
+    let invalid = |d: &str| Err(AppError::PaymentInvalid(d.into()));
+    // SQL: lucchetto sull'addebito
+    let (cancelled,): (bool,) =
+        crate::sql::query("select cancelled_at is not null from charge where id = $1 for update")
+            .bind(charge)
+            .optional()
+            .await?
+            .ok_or(AppError::NotFound)?;
+    if cancelled {
+        return invalid("addebito annullato");
+    }
+    // SQL: le rate vive del piano con l'incassato di ciascuna, con lucchetto (`for update of i`)
+    let rates: Vec<(Uuid, i64, i64)> = crate::sql::query(
+        "select i.id, i.amount_cents,
+                coalesce((select sum(pa.amount_cents) from payment_allocation pa
+                          join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
+                          where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0)::bigint
+         from installment i
+         where i.charge_id = $1 and i.cancelled_at is null and i.late_fee_for_installment_id is null
+         order by i.seq for update of i",
+    )
+    .bind(charge)
+    .all()
+    .await?;
+    let mut sent: Vec<Uuid> = amounts.iter().map(|a| a.0).collect();
+    sent.sort();
+    sent.dedup();
+    let mut live: Vec<Uuid> = rates.iter().map(|r| r.0).collect();
+    live.sort();
+    if sent.len() != amounts.len() || sent != live {
+        return invalid("rate");
+    }
+    if amounts.iter().any(|a| a.1 <= 0) {
+        return invalid("importo");
+    }
+    if amounts.iter().map(|a| a.1).sum::<i64>() != rates.iter().map(|r| r.1).sum::<i64>() {
+        return invalid("la somma delle rate deve restare il dovuto");
+    }
+    let new = |id: &Uuid| amounts.iter().find(|a| a.0 == *id).map_or(0, |a| a.1);
+    if rates.iter().any(|(id, _, paid)| new(id) < *paid) {
+        return Err(AppError::ChargePaidBeyond);
+    }
+    for (id, _, _) in rates.iter().filter(|(id, amount, _)| new(id) != *amount) {
+        db::table("installment")
+            .filter(col("id").eq(*id))
+            .update(values! { amount_cents: new(id) })
+            .await?;
+    }
     Ok(())
 }
 

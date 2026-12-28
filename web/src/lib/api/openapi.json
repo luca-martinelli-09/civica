@@ -6856,6 +6856,76 @@
         ]
       }
     },
+    "/charges/{charge}/installments": {
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Cambia gli importi delle rate di un addebito tenendo lo stesso dovuto (per cambiarlo c'è\n`PUT /charges/{charge}/amount`), senza toccare incassi né ricevute: es. 225 + 225 con la prima\npagata 220 diventa 220 + 230. Le scadenze si cambiano con `PUT /installments/{installment}/due-date`.\nPermesso `payment.record`.",
+        "operationId": "charge_installments.update",
+        "parameters": [
+          {
+            "name": "charge",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallmentAmountsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cambiate"
+          },
+          "400": {
+            "description": "`payment.invalid` (con `detail`): addebito annullato, somma diversa dal dovuto, importo non positivo, rate che non sono tutte e sole quelle dell'addebito",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: addebito inesistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`charge.paid_beyond`: un importo è sotto il già pagato della rata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/checkin-accesses/{checkin_access}/revocation": {
       "post": {
         "tags": [
@@ -62506,7 +62576,8 @@
           "due_date",
           "amount_cents",
           "paid_cents",
-          "cancelled"
+          "cancelled",
+          "late_fee"
         ],
         "properties": {
           "amount_cents": {
@@ -62524,6 +62595,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "late_fee": {
+            "type": "boolean",
+            "description": "Rata di mora di un'altra rata: resta fuori dagli importi delle rate."
+          },
           "paid_cents": {
             "type": "integer",
             "format": "int64",
@@ -62532,6 +62607,39 @@
           "seq": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "InstallmentAmount": {
+        "type": "object",
+        "required": [
+          "id",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Il nuovo importo della rata, in centesimi: maggiore di zero e non sotto il già pagato."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "InstallmentAmountsInput": {
+        "type": "object",
+        "required": [
+          "installments"
+        ],
+        "properties": {
+          "installments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallmentAmount"
+            },
+            "description": "Tutte e sole le rate non annullate dell'addebito, escluse quelle di mora."
           }
         }
       },
