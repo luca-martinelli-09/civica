@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
 	import CreditCardIcon from '@lucide/svelte/icons/credit-card';
@@ -10,9 +9,9 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Schemas } from '#lib/api.js';
-	import { batch } from '#lib/batch.js';
 	import { downloadCsv } from '#lib/csv.js';
 	import { reload } from '#lib/reload.js';
+	import DocumentsIssue from '#lib/components/app/documents-issue.svelte';
 	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -134,26 +133,6 @@
 	});
 	const picked = $derived(data.payments.filter((p) => selected.includes(p.id)));
 	const receipts = $derived(picked.flatMap((p) => (p.receipt_id ? [p.receipt_id] : [])));
-	let confirmation = $state<Confirmation | null>(null);
-	function issueReceipts() {
-		const without = picked.filter((p) => !p.receipt_id);
-		confirmation = {
-			title: m.payments_bulk_receipts(),
-			detail: m.payments_bulk_receipts_detail({
-				count: without.filter((p) => p.status === 'succeeded').length
-			}),
-			action: m.payments_bulk_receipts(),
-			run: () =>
-				batch(
-					'/payments/receipts',
-					{ payment_ids: without.map((p) => p.id) } satisfies Schemas['PaymentBulkReceipts'],
-					async (ids) => {
-						selected = ids;
-						await reload();
-					}
-				)
-		};
-	}
 	function exportPicked() {
 		downloadCsv('incassi.csv', [
 			[
@@ -265,11 +244,12 @@
 			selected = rows.map((p) => p.id);
 		}}
 	>
-		<Button
-			size="sm"
-			disabled={picked.every((p) => !!p.receipt_id || p.status !== 'succeeded')}
-			onclick={issueReceipts}>{m.payments_bulk_receipts()}</Button
-		>
+		<DocumentsIssue
+			kind="receipt"
+			ids={selected}
+			label={m.payments_bulk_receipts()}
+			onissued={() => ((selected = []), reload())}
+		/>
 		<Button
 			size="sm"
 			variant="outline"
@@ -282,5 +262,3 @@
 	</SelectionBar>
 	<Pagination total={rows.length} {perPage} />
 </section>
-
-<ConfirmDialog bind:confirmation />

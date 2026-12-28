@@ -101,6 +101,7 @@ pub mod deceased;
 pub mod document_bundle_files;
 pub mod document_bundles;
 pub mod document_files;
+pub mod document_issuances;
 pub mod document_request_bulk_decisions;
 pub mod document_request_decisions;
 pub mod document_requests;

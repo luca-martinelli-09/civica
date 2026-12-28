@@ -37,6 +37,7 @@ mod contacts;
 mod custom_fields;
 mod data_review;
 mod document_bundles;
+mod document_issuances;
 mod document_requests;
 mod document_templates;
 mod documents;

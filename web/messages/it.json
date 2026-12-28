@@ -5642,7 +5642,6 @@
 	"docs_bulk_email_hint": "Partono {count} email, una per documento, all'indirizzo in anagrafica e col testo proposto. Preventivi e bozze non si inviano da qui.",
 	"payments_selected": "Incassi selezionati: {count}",
 	"payments_bulk_receipts": "Emetti le ricevute",
-	"payments_bulk_receipts_detail": "Ricevute da emettere: {count}. Ognuna prende il suo numero: poi si può solo stornare o riemettere.",
 	"payments_bulk_download": "Scarica le ricevute",
 	"enrolled_bulk_teacher": "Insegnante",
 	"enrolled_bulk_teacher_hint": "Le iscrizioni passano a questo insegnante dal giorno scelto, senza orario: le lezioni future non registrate dell'insegnante di prima si tolgono.",
@@ -5746,5 +5745,16 @@
 	"error_bundle_no_receipt": "Incasso senza ricevuta.",
 	"error_bundle_not_issued": "Documento non ancora emesso.",
 	"error_bundle_no_loan": "Bene senza una consegna in corso.",
-	"error_bundle_no_card": "Nessuna tessera: il rapporto è cessato o il socio è un'organizzazione."
+	"error_bundle_no_card": "Nessuna tessera: il rapporto è cessato o il socio è un'organizzazione.",
+	"issuance_hint": "Ognuno prende il suo numero, in ordine di data, e da lì non si modifica più. Non si invia niente.",
+	"issuance_tax_hint": "Il riepilogo di ogni persona che ha pagato spese detraibili nell'anno, fra i suoi documenti emessi. Non si invia niente.",
+	"issuance_checking": "Controllo i documenti da emettere…",
+	"issuance_todo": "Documenti da emettere: {count}",
+	"issuance_done": "Documenti emessi: {count}",
+	"issuance_numbers": "Numeri: {list}",
+	"issuance_confirm": "Emetti {count}",
+	"issuance_invoices": "Emetti le fatture",
+	"issuance_tax": "Emetti i riepiloghi 730",
+	"error_issuance_tax_exists": "Riepilogo dell'anno già emesso: per rifarlo si usa la scheda della persona.",
+	"error_issuance_tax_empty": "Nessuna spesa detraibile nell'anno."
 }

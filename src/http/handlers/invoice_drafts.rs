@@ -53,19 +53,6 @@ async fn party(d: &InvoiceDraftInput) -> Result<crate::actions::parties::Pair, A
     Ok(party)
 }
 
-/// Una bozza che non c'è: 409 se nel frattempo è diventata una fattura, altrimenti 404.
-pub(crate) async fn missing(id: Uuid) -> AppError {
-    let issued = models::FiscalDocument::query()
-        .filter(models::FiscalDocument::id.eq(id))
-        .exists()
-        .await;
-    match issued {
-        Ok(true) => AppError::InvoiceIssued,
-        Ok(false) => AppError::NotFound,
-        Err(e) => e.into(),
-    }
-}
-
 fn not_found_on_fk(err: laravel::Error) -> AppError {
     if laravel::db::is_foreign_key_violation(&err) {
         AppError::NotFound
@@ -136,7 +123,7 @@ pub async fn update(
     .await
     .map_err(not_found_on_fk)?;
     if done == 0 {
-        return Err(missing(id).await.into());
+        return Err(crate::actions::invoices::missing_draft(id).await.into());
     }
     Ok(Json(crate::actions::data::invoice_drafts::find(id).await?))
 }
@@ -155,7 +142,7 @@ pub async fn destroy(
         .delete()
         .await?;
     if done == 0 {
-        return Err(missing(id).await.into());
+        return Err(crate::actions::invoices::missing_draft(id).await.into());
     }
     Ok(NoContent)
 }

@@ -165,6 +165,7 @@ pub const AREAS: [(&str, &[&str]); 8] = [
             "/fiscal-documents",
             "/invoices",
             "/invoice-drafts",
+            "/document-issuances",
             "/estimates",
             "/expenses",
             "/expense-claims",

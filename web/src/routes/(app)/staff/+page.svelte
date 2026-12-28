@@ -425,7 +425,12 @@
 	entities={data.structure.legal_entities}
 />
 
-<IssueDialog bind:open={issueOpen} bind:engagements={issuing} ondone={unpick} />
+<!-- emesse tutte, le righe restano scelte: accanto c'è «Scarica PDF unico» -->
+<IssueDialog
+	bind:open={issueOpen}
+	bind:engagements={issuing}
+	ondone={(handled, failed) => failed.length && unpick(handled, failed)}
+/>
 <ReadDialog bind:open={readOpen} engagement={reading} />
 <BulkPayDialog bind:open={bulkPayOpen} bind:engagements={bulkPaying} ondone={unpick} />
 

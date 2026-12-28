@@ -58,6 +58,8 @@ pub enum BundleKind {
     InvoiceDraft,
     /// Il documento nato da una richiesta approvata.
     DocumentRequest,
+    /// Un documento emesso di una persona, dal suo id.
+    IssuedDocument,
     /// La lettera d'incarico emessa.
     Engagement,
     /// Il verbale della consegna in corso di un bene.
@@ -83,7 +85,7 @@ pub async fn authorize(current: &CurrentAccount, items: &[BundleItem]) -> larave
             | BundleKind::FiscalDocument
             | BundleKind::Estimate
             | BundleKind::InvoiceDraft => current.authorize(PaymentPolicy::view_any, ()).await?,
-            BundleKind::DocumentRequest | BundleKind::Engagement => {
+            BundleKind::DocumentRequest | BundleKind::IssuedDocument | BundleKind::Engagement => {
                 current.require(PERSON_READ).await?;
             }
             BundleKind::Asset => current.authorize(InventoryPolicy::view_any, ()).await?,
@@ -193,6 +195,7 @@ async fn page(current: &CurrentAccount, item: BundleItem, origin: &str) -> Resul
                 .ok_or(AppError::NotFound)?;
             issued(request.issued_document_id).await
         }
+        BundleKind::IssuedDocument => issued(Some(id)).await,
         BundleKind::Engagement => {
             let engagement = models::Engagement::find(id)
                 .await?
