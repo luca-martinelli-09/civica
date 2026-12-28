@@ -5,6 +5,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Chip from '#lib/components/app/chip.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import DocumentsIssue from '#lib/components/app/documents-issue.svelte';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -201,6 +202,7 @@
 		{m.bulk_edit()}
 	</Button>
 	<Button size="sm" variant="outline" onclick={exportPicked}>{m.bulk_export()}</Button>
+	<DocumentsIssue kind="tax_summary" ids={picked} label={m.issuance_tax()} />
 </SelectionBar>
 
 <BulkEditDialog

@@ -9240,6 +9240,52 @@
         ]
       }
     },
+    "/document-issuances": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Emette i documenti di più record, numerati in ordine di data; chi ce l'ha già o non può averlo si\nsalta col motivo e non consuma numeri. Non invia niente, né per email né a SDI. Permesso\n`payment.record`, per il 730 `person.write`.",
+        "operationId": "document_issuances.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentIssuanceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuanceOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/document-requests": {
       "get": {
         "tags": [
@@ -54139,6 +54185,7 @@
           "estimate",
           "invoice_draft",
           "document_request",
+          "issued_document",
           "engagement",
           "asset",
           "membership"
@@ -57412,6 +57459,38 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "DocumentIssuanceInput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Incassi, bozze di fattura o persone che pagano, secondo `kind`; al più 500."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IssuanceKind"
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "Solo l'anteprima: la stessa risposta, senza emettere niente."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "L'anno del riepilogo per il 730; senza, l'anno scorso."
           }
         }
       },
@@ -63361,6 +63440,60 @@
           }
         }
       },
+      "IssuanceKind": {
+        "type": "string",
+        "enum": [
+          "receipt",
+          "invoice",
+          "tax_summary"
+        ]
+      },
+      "IssuanceOutcome": {
+        "type": "object",
+        "required": [
+          "issued",
+          "skipped"
+        ],
+        "properties": {
+          "issued": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssuedItem"
+            },
+            "description": "In ordine di emissione, cioè di data."
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssuanceSkip"
+            }
+          }
+        }
+      },
+      "IssuanceSkip": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cosa manca, quando il codice da solo non basta."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Il codice dell'errore che l'emissione avrebbe dato sul record da solo."
+          }
+        }
+      },
       "IssueRequest": {
         "type": "object",
         "required": [
@@ -63414,6 +63547,30 @@
           },
           "verification_code": {
             "type": "string"
+          }
+        }
+      },
+      "IssuedItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/BundleItem",
+            "description": "Il documento emesso, da stampare con `/document-bundles`."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il numero preso; assente per i documenti senza numero."
           }
         }
       },

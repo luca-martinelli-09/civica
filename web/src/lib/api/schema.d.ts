@@ -2547,6 +2547,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/document-issuances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emette i documenti di più record, numerati in ordine di data; chi ce l'ha già o non può averlo si
+         *     salta col motivo e non consuma numeri. Non invia niente, né per email né a SDI. Permesso
+         *     `payment.record`, per il 730 `person.write`.
+         */
+        post: operations["document_issuances.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/document-requests": {
         parameters: {
             query?: never;
@@ -14635,7 +14656,7 @@ export interface components {
          * @description Il record di un elenco; il documento da stampare lo trova il server.
          * @enum {string}
          */
-        BundleKind: "enrollment" | "payment" | "fiscal_document" | "estimate" | "invoice_draft" | "document_request" | "engagement" | "asset" | "membership";
+        BundleKind: "enrollment" | "payment" | "fiscal_document" | "estimate" | "invoice_draft" | "document_request" | "issued_document" | "engagement" | "asset" | "membership";
         CancelInput: {
             reason: string;
         };
@@ -15792,6 +15813,18 @@ export interface components {
             expires_on?: string | null;
             /** Format: date */
             issued_on?: string | null;
+        };
+        DocumentIssuanceInput: {
+            /** @description Incassi, bozze di fattura o persone che pagano, secondo `kind`; al più 500. */
+            ids: string[];
+            kind: components["schemas"]["IssuanceKind"];
+            /** @description Solo l'anteprima: la stessa risposta, senza emettere niente. */
+            preview?: boolean;
+            /**
+             * Format: int32
+             * @description L'anno del riepilogo per il 730; senza, l'anno scorso.
+             */
+            year?: number | null;
         };
         /**
          * @description Un documento collegato: la nota che storna una fattura, la fattura stornata, il preventivo da
@@ -17807,6 +17840,21 @@ export interface components {
             /** Format: int64 */
             total_cents: number;
         };
+        /** @enum {string} */
+        IssuanceKind: "receipt" | "invoice" | "tax_summary";
+        IssuanceOutcome: {
+            /** @description In ordine di emissione, cioè di data. */
+            issued: components["schemas"]["IssuedItem"][];
+            skipped: components["schemas"]["IssuanceSkip"][];
+        };
+        IssuanceSkip: {
+            /** @description Cosa manca, quando il codice da solo non basta. */
+            detail?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Il codice dell'errore che l'emissione avrebbe dato sul record da solo. */
+            reason: string;
+        };
         IssueRequest: {
             /** @description Codice del modello; si usa la sua versione più recente. */
             code: string;
@@ -17825,6 +17873,14 @@ export interface components {
             /** Format: int32 */
             template_version: number;
             verification_code: string;
+        };
+        IssuedItem: {
+            /** @description Il documento emesso, da stampare con `/document-bundles`. */
+            document: components["schemas"]["BundleItem"];
+            /** Format: uuid */
+            id: string;
+            /** @description Il numero preso; assente per i documenti senza numero. */
+            number?: string | null;
         };
         Item: {
             after: Record<string, never>;
@@ -30027,6 +30083,38 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "document_issuances.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentIssuanceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuanceOutcome"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

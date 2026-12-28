@@ -5642,7 +5642,6 @@
 	"docs_bulk_email_hint": "{count} emails will be sent, one per document, to the address on file with the proposed text. Estimates and drafts are not sent from here.",
 	"payments_selected": "Payments selected: {count}",
 	"payments_bulk_receipts": "Issue the receipts",
-	"payments_bulk_receipts_detail": "Receipts to issue: {count}. Each one takes its own number: afterwards it can only be reversed or reissued.",
 	"payments_bulk_download": "Download the receipts",
 	"enrolled_bulk_teacher": "Teacher",
 	"enrolled_bulk_teacher_hint": "The enrollments move to this teacher from the chosen day, without a schedule: the previous teacher's future unrecorded lessons are removed.",
@@ -5746,5 +5745,16 @@
 	"error_bundle_no_receipt": "Payment without a receipt.",
 	"error_bundle_not_issued": "Document not issued yet.",
 	"error_bundle_no_loan": "Item not currently handed over.",
-	"error_bundle_no_card": "No card: the membership has ended or the member is an organisation."
+	"error_bundle_no_card": "No card: the membership has ended or the member is an organisation.",
+	"issuance_hint": "Each one takes its number, in date order, and cannot be edited afterwards. Nothing is sent.",
+	"issuance_tax_hint": "The summary of each person who paid deductible expenses in the year, kept among their issued documents. Nothing is sent.",
+	"issuance_checking": "Checking the documents to issue…",
+	"issuance_todo": "Documents to issue: {count}",
+	"issuance_done": "Documents issued: {count}",
+	"issuance_numbers": "Numbers: {list}",
+	"issuance_confirm": "Issue {count}",
+	"issuance_invoices": "Issue invoices",
+	"issuance_tax": "Issue tax summaries",
+	"error_issuance_tax_exists": "Summary for the year already issued: to redo it, use the person's page.",
+	"error_issuance_tax_empty": "No deductible expenses in the year."
 }

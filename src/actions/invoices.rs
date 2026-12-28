@@ -472,6 +472,47 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
     })
 }
 
+/// Una bozza che non c'è: 409 se nel frattempo è diventata una fattura, altrimenti 404.
+pub(crate) async fn missing_draft(id: Uuid) -> AppError {
+    let issued = models::FiscalDocument::query()
+        .filter(models::FiscalDocument::id.eq(id))
+        .exists()
+        .await;
+    match issued {
+        Ok(true) => AppError::InvoiceIssued,
+        Ok(false) => AppError::NotFound,
+        Err(e) => e.into(),
+    }
+}
+
+/// Emette la bozza con la data di oggi e il numero successivo: diventa la fattura (stesso id).
+pub(crate) async fn issue_draft(id: Uuid) -> Result<Invoice, AppError> {
+    // il lucchetto sulla bozza: due clic non fanno due fatture
+    let Some(draft) = models::InvoiceDraft::query()
+        .filter(models::InvoiceDraft::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await?
+    else {
+        return Err(missing_draft(id).await);
+    };
+    let lines: Vec<InvoiceLine> = serde_json::from_value(draft.lines.clone())
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let invoice = issue(
+        Some(id),
+        InvoiceInput {
+            legal_entity_id: draft.legal_entity_id,
+            party_id: draft.person_id.or(draft.organization_id),
+            issued_on: None,
+            lines,
+            tax_regime: draft.tax_regime.clone(),
+        },
+    )
+    .await?;
+    draft.delete().await?;
+    Ok(invoice)
+}
+
 /// Il progressivo d'invio dell'XML, che non si ripete fra le serie dell'entità: il numero, o con un
 /// prefisso il conto delle fatture dell'anno in tutte le serie con prefisso, dopo una «F».
 async fn progressive(

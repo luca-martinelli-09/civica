@@ -173,6 +173,8 @@ pub(crate) async fn issue_replacing(
     let found = models::Payment::query()
         .filter(models::Payment::id.eq(payment))
         .filter(models::Payment::status.eq("succeeded"))
+        // due emissioni insieme non fanno due ricevute: la seconda aspetta e trova la prima
+        .lock_for_update()
         .first()
         .await?
         .ok_or(AppError::NotFound)?;

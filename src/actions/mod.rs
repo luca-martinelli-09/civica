@@ -32,6 +32,7 @@ pub mod data_reviews;
 pub mod document_bundles;
 pub mod document_emails;
 pub mod document_files;
+pub mod document_issuances;
 pub mod document_templates;
 pub mod documents;
 pub mod domains;

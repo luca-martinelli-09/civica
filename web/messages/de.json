@@ -5642,7 +5642,6 @@
 	"docs_bulk_email_hint": "Es werden {count} E-Mails gesendet, eine pro Dokument, an die gespeicherte Adresse mit dem vorgeschlagenen Text. Angebote und Entwürfe werden hier nicht gesendet.",
 	"payments_selected": "Ausgewählte Zahlungen: {count}",
 	"payments_bulk_receipts": "Quittungen ausstellen",
-	"payments_bulk_receipts_detail": "Auszustellende Quittungen: {count}. Jede erhält ihre eigene Nummer: Danach kann sie nur storniert oder neu ausgestellt werden.",
 	"payments_bulk_download": "Quittungen herunterladen",
 	"enrolled_bulk_teacher": "Lehrkraft",
 	"enrolled_bulk_teacher_hint": "Die Anmeldungen gehen ab dem gewählten Tag an diese Lehrkraft, ohne Stundenplan: künftige nicht erfasste Stunden der bisherigen Lehrkraft werden entfernt.",
@@ -5746,5 +5745,16 @@
 	"error_bundle_no_receipt": "Zahlung ohne Quittung.",
 	"error_bundle_not_issued": "Dokument noch nicht ausgestellt.",
 	"error_bundle_no_loan": "Gegenstand ohne laufende Übergabe.",
-	"error_bundle_no_card": "Kein Ausweis: Die Mitgliedschaft ist beendet oder das Mitglied ist eine Organisation."
+	"error_bundle_no_card": "Kein Ausweis: Die Mitgliedschaft ist beendet oder das Mitglied ist eine Organisation.",
+	"issuance_hint": "Jedes Dokument erhält seine Nummer in der Reihenfolge des Datums und ist danach nicht mehr änderbar. Es wird nichts versendet.",
+	"issuance_tax_hint": "Die Übersicht jeder Person, die im Jahr abzugsfähige Ausgaben bezahlt hat, bei ihren ausgestellten Dokumenten. Es wird nichts versendet.",
+	"issuance_checking": "Die auszustellenden Dokumente werden geprüft…",
+	"issuance_todo": "Auszustellende Dokumente: {count}",
+	"issuance_done": "Ausgestellte Dokumente: {count}",
+	"issuance_numbers": "Nummern: {list}",
+	"issuance_confirm": "{count} ausstellen",
+	"issuance_invoices": "Rechnungen ausstellen",
+	"issuance_tax": "Steuerübersichten ausstellen",
+	"error_issuance_tax_exists": "Übersicht für das Jahr bereits ausgestellt: Neu ausstellen geht auf der Seite der Person.",
+	"error_issuance_tax_empty": "Keine abzugsfähigen Ausgaben im Jahr."
 }

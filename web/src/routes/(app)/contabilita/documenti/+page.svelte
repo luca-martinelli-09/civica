@@ -23,6 +23,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu, { type RowAction } from '#lib/components/app/row-menu.svelte';
+	import DocumentsIssue from '#lib/components/app/documents-issue.svelte';
 	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { batch } from '#lib/batch.js';
@@ -65,6 +66,12 @@
 		selected.flatMap((k) => {
 			const r = seen.get(k);
 			return r && (r.kind === 'invoice' || r.kind === 'credit_note') ? [r.id] : [];
+		})
+	);
+	const drafts = $derived(
+		selected.flatMap((k) => {
+			const r = seen.get(k);
+			return r?.kind === 'draft' ? [r.id] : [];
 		})
 	);
 	const printable = $derived(
@@ -350,6 +357,14 @@
 		>
 			{m.docs_download_pdfs()}
 		</Button>
+		{#if drafts.length}
+			<DocumentsIssue
+				kind="invoice"
+				ids={drafts}
+				label={m.issuance_invoices()}
+				onissued={() => ((selected = []), reload())}
+			/>
+		{/if}
 		<DocumentsPdf items={printable} />
 	</SelectionBar>
 	<Pagination total={data.documents.total} perPage={data.documents.per_page} />

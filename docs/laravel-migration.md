@@ -1902,3 +1902,14 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
 - Permessi e RLS sono quelli del documento scaricato da solo, con l'account di chi chiede; il job li ricontrolla.
 - Un tipo nuovo: una variante di `BundleKind`, il suo permesso in `authorize` e la sua pagina in `page`.
 - Il file unito è una copia da stampare, non un PDF/A.
+
+## Emissione in blocco (28/12/2026)
+
+- `POST /document-issuances` (`kind`: `receipt`, `invoice`, `tax_summary`) emette fino a 500 documenti con le stesse
+  funzioni dell'emissione singola, ognuno nel suo savepoint: chi si salta non consuma numeri. Ricevute per giorno
+  dell'incasso, fatture dalle bozze più vecchie. Niente email né SDI.
+- `preview: true` fa la stessa emissione e la annulla: numeri e motivi sono quelli veri.
+- Il riepilogo per il 730 si emette una volta per persona e anno (`issuance.tax_exists`); rifarlo si fa dalla scheda.
+- `receipts::issue` blocca la riga dell'incasso: due emissioni insieme danno `receipt.exists`, non un errore interno.
+- `POST /payments/receipts` resta per chi lo usa dall'API; il web usa la nuova. Le lettere d'incarico in blocco
+  restano nella loro finestra, che ha già anteprima e salto di quelle emesse.
