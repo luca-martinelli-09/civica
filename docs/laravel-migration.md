@@ -1883,3 +1883,9 @@ una via senza numero non basta. Il nome del campo resta, per non rompere le rego
   della piattaforma in coda.
 - Verificare un documento manda `?file=` col file guardato: se è cambiato, 409 `document.file_changed`.
 - In produzione la rete Docker ha IPv6: la prima volta serve `docker compose down` (`docs/production.md`).
+
+## JIT di PostgreSQL spento nell'ente (28/12/2026)
+
+- `tenancy::settings` mette `jit = off` in ogni transazione dell'ente. L'elenco degli incassi di una persona
+  ha un costo stimato di 1,9 milioni (tre condizioni in `or`, più la RLS): PostgreSQL passava più di un
+  secondo a compilarlo per poi eseguirlo in 2 ms. Vale per richieste, job e comandi, senza toccare il server.
