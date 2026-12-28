@@ -289,7 +289,7 @@ async fn link_del_pagamento_per_email(app: laravel::Application) {
 }
 
 /// Un operatore che vede le persone ma non le modifica.
-async fn reader(ctx: &Ctx, admin: &str) -> String {
+pub(crate) async fn reader(ctx: &Ctx, admin: &str) -> String {
     let person = ok(call(
         ctx,
         admin,

@@ -58,6 +58,7 @@ mod guided_import;
 mod home;
 mod identity;
 mod import_export;
+mod installment_amounts;
 mod inventory;
 mod invoices;
 mod languages;

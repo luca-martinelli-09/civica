@@ -1888,6 +1888,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/charges/{charge}/installments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambia gli importi delle rate di un addebito tenendo lo stesso dovuto (per cambiarlo c'è
+         *     `PUT /charges/{charge}/amount`), senza toccare incassi né ricevute: es. 225 + 225 con la prima
+         *     pagata 220 diventa 220 + 230. Le scadenze si cambiano con `PUT /installments/{installment}/due-date`.
+         *     Permesso `payment.record`.
+         */
+        put: operations["charge_installments.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/checkin-accesses/{checkin_access}/revocation": {
         parameters: {
             query?: never;
@@ -17497,6 +17519,8 @@ export interface components {
             due_date: string;
             /** Format: uuid */
             id: string;
+            /** @description Rata di mora di un'altra rata: resta fuori dagli importi delle rate. */
+            late_fee: boolean;
             /**
              * Format: int64
              * @description Già incassato (incassi riusciti, come la vista `installment_status`: un pagamento online
@@ -17505,6 +17529,19 @@ export interface components {
             paid_cents: number;
             /** Format: int32 */
             seq: number;
+        };
+        InstallmentAmount: {
+            /**
+             * Format: int64
+             * @description Il nuovo importo della rata, in centesimi: maggiore di zero e non sotto il già pagato.
+             */
+            amount_cents: number;
+            /** Format: uuid */
+            id: string;
+        };
+        InstallmentAmountsInput: {
+            /** @description Tutte e sole le rate non annullate dell'addebito, escluse quelle di mora. */
+            installments: components["schemas"]["InstallmentAmount"][];
         };
         InstallmentBatch: {
             /** @description `remind` (promemoria o sollecito subito) o `pay` (con `method` e `received_on`). */
@@ -28266,6 +28303,57 @@ export interface operations {
             };
             /** @description `not_found`: addebito inesistente o annullato */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "charge_installments.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                charge: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallmentAmountsInput"];
+            };
+        };
+        responses: {
+            /** @description Cambiate */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid` (con `detail`): addebito annullato, somma diversa dal dovuto, importo non positivo, rate che non sono tutte e sole quelle dell'addebito */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: addebito inesistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `charge.paid_beyond`: un importo è sotto il già pagato della rata */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
