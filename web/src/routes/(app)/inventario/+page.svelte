@@ -28,6 +28,7 @@
 	import StockCard from './stock-card.svelte';
 	import RequestsCard from './requests-card.svelte';
 	import type { PageProps } from './$types';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -299,6 +300,7 @@
 		onclear={() => clearFilters(filterFields, ['q'])}
 		defaultSort="code"
 		bind:selected
+		paged
 	/>
 	<SelectionBar
 		count={selected.length}
@@ -308,6 +310,7 @@
 		<Button size="sm" onclick={() => ((action = 'location'), (value = ''), (editing = true))}
 			>{m.bulk_edit()}</Button
 		>
+		<DocumentsPdf items={selected.map((id) => ({ kind: 'asset', id }))} />
 	</SelectionBar>
 	<Pagination total={data.assets.total} perPage={data.assets.per_page} />
 

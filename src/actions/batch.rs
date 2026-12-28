@@ -10,7 +10,7 @@ use crate::error::AppError;
 /// Record al massimo in un'azione in blocco.
 pub const MAX_ITEMS: usize = 500;
 
-#[derive(Serialize, utoipa::ToSchema, Debug)]
+#[derive(Serialize, serde::Deserialize, utoipa::ToSchema, Debug)]
 pub struct SkippedItem {
     pub id: Uuid,
     /// Il codice dell'errore che l'azione avrebbe dato sul record da solo (`not_found`…).

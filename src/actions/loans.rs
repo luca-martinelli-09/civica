@@ -206,3 +206,46 @@ pub(crate) async fn set_status(asset: Uuid, behavior: &str) -> Result<(), AppErr
     }
     Ok(())
 }
+
+/// La pagina del verbale di consegna, dal modello `verbale-consegna`, e il codice del bene per il
+/// nome del file.
+pub(crate) async fn handover_page(
+    tenant: &crate::tenancy::Tenant,
+    id: Uuid,
+) -> Result<(crate::pdf::Page, String), AppError> {
+    let loan = crate::actions::data::asset_loans::find(&tenant.default_locale, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (entity, serial, condition) =
+        crate::actions::data::asset_loans::pdf_details(id, &tenant.default_locale).await?;
+    let mut data = crate::actions::document_templates::context_for(
+        tenant,
+        "loan",
+        loan.person_id,
+        Some(entity),
+        &id.simple().to_string()[..12],
+    )
+    .await?;
+    if loan.person_id.is_none() {
+        data["person"] = json!({"full_name": loan.holder_name});
+    }
+    // un minore: firma il tutore che ne ha la tutela
+    let guardian = crate::actions::data::asset_loans::signing_guardian(loan.person_id).await?;
+    if let Some(g) = guardian {
+        data["guardian"] = json!({ "full_name": g });
+    }
+    data["loan"] = json!({
+        "starts_on": loan.starts_on.to_string(), "kind": loan.kind_label.to_lowercase(), "asset": loan.item,
+        "code": loan.code, "serial": serial, "quantity": loan.quantity, "accessories": loan.accessories,
+        "condition": condition, "due_on": loan.due_on.map(|d| d.to_string()), "deposit": loan.deposit_cents,
+    });
+    let (html, paper) = crate::layouts::render_latest("verbale-consegna", &data).await?;
+    Ok((
+        crate::pdf::Page {
+            html,
+            paper,
+            pdfa: false,
+        },
+        loan.code.unwrap_or_else(|| "articolo".into()),
+    ))
+}

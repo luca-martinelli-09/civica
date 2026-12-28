@@ -9,6 +9,7 @@
 	import UserIcon from '@lucide/svelte/icons/user';
 	import { reload } from '#lib/reload.js';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { api, type Schemas } from '#lib/api.js';
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
@@ -22,9 +23,10 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu, { type RowAction } from '#lib/components/app/row-menu.svelte';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { batch } from '#lib/batch.js';
-	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
+	import { allPages, filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -39,15 +41,36 @@
 	const rows = $derived(data.documents.items);
 
 	// in blocco: invio per email e zip dei PDF, solo per fatture e note di credito emesse
+	const BUNDLE: Record<string, Schemas['BundleKind']> = {
+		estimate: 'estimate',
+		draft: 'invoice_draft'
+	};
 	let selected = $state<string[]>([]);
 	const seen = new SvelteMap<string, Row>();
 	$effect(() => {
 		for (const r of rows) seen.set(r.kind + r.id, r);
 	});
+	// cambiando i filtri la selezione si azzera: «tutti» vuol dire tutti i filtrati
+	const filterKey = $derived(data.filterKey);
+	$effect.pre(() => {
+		void filterKey;
+		untrack(() => (selected = []));
+	});
+	async function selectAll() {
+		const all = await allPages<Row>(`/billing-documents?${data.query}`);
+		for (const r of all) seen.set(r.kind + r.id, r);
+		selected = all.map((r) => r.kind + r.id);
+	}
 	const fiscal = $derived(
 		selected.flatMap((k) => {
 			const r = seen.get(k);
 			return r && (r.kind === 'invoice' || r.kind === 'credit_note') ? [r.id] : [];
+		})
+	);
+	const printable = $derived(
+		selected.flatMap((k) => {
+			const r = seen.get(k);
+			return r ? [{ kind: BUNDLE[r.kind] ?? 'fiscal_document', id: r.id }] : [];
 		})
 	);
 	let mailing = $state(false);
@@ -313,6 +336,8 @@
 		count={selected.length}
 		label={m.docs_selected({ count: selected.length })}
 		onclear={() => (selected = [])}
+		total={data.documents.total}
+		onall={selectAll}
 	>
 		<Button size="sm" disabled={fiscal.length === 0} onclick={() => (mailing = true)}>
 			{m.doc_email_action()}
@@ -325,6 +350,7 @@
 		>
 			{m.docs_download_pdfs()}
 		</Button>
+		<DocumentsPdf items={printable} />
 	</SelectionBar>
 	<Pagination total={data.documents.total} perPage={data.documents.per_page} />
 </section>

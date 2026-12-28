@@ -5,6 +5,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { batch } from '#lib/batch.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -210,6 +211,7 @@
 		filtered={filtering(q, fields, ['cerca'])}
 		onclear={() => clearFilters(fields, ['cerca'])}
 		bind:selected
+		paged
 	/>
 	<SelectionBar
 		count={selected.length}
@@ -222,6 +224,7 @@
 			variant="outline"
 			onclick={() => ((rejecting = ''), (reason = ''), (open = true))}>{m.req_reject()}</Button
 		>
+		<DocumentsPdf items={selected.map((id) => ({ kind: 'document_request', id }))} />
 	</SelectionBar>
 	<Pagination total={data.requests.total} perPage={data.requests.per_page} />
 </div>

@@ -299,6 +299,12 @@ pub(crate) async fn document_file(
     state: &AppState,
     id: Uuid,
 ) -> Result<(Vec<u8>, String), AppError> {
+    let (page, name) = document_page(id).await?;
+    Ok((page.render(state.pdf_service.as_deref()).await?, name))
+}
+
+/// La pagina di un documento fiscale, ricomposta dai dati conservati, e il nome del file.
+pub(crate) async fn document_page(id: Uuid) -> Result<(pdf::Page, String), AppError> {
     // fatture e note di credito elettroniche: il modello interno, dai dati conservati
     let electronic = models::FiscalDocument::query()
         .filter(models::FiscalDocument::id.eq(id))
@@ -319,8 +325,8 @@ pub(crate) async fn document_file(
             d.year,
             d.number
         );
-        let bytes = crate::actions::invoices::render_pdf(state, d.data.unwrap_or_default()).await?;
-        return Ok((bytes, name));
+        let page = crate::actions::invoices::page(d.data.unwrap_or_default()).await?;
+        return Ok((page, name));
     }
     // la nota di credito non ha un modello dell'ente: usa quello interno
     // la nota di credito e la ricevuta per erogazione liberale stanno sulla carta intestata
@@ -354,8 +360,12 @@ pub(crate) async fn document_file(
         parent: parent.as_deref(),
     };
     let (html, paper) = crate::layouts::compose(source, &data, Some(created_at)).await?;
-    let bytes = pdf::render(state.pdf_service.as_deref(), html, paper, true).await?;
-    Ok((bytes, format!("ricevuta-{}.pdf", shown.replace('/', "-"))))
+    let page = pdf::Page {
+        html,
+        paper,
+        pdfa: true,
+    };
+    Ok((page, format!("ricevuta-{}.pdf", shown.replace('/', "-"))))
 }
 
 /// Modello interno della ricevuta per erogazione liberale.

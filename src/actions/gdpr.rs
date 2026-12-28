@@ -21,6 +21,8 @@ pub(crate) const SKIP_TABLES: &[&str] = &[
     "oauth_token",
     // le risposte tenute per ripetere una chiamata: possono portare un segreto mostrato una volta
     "mcp_call_key",
+    // le stampe in blocco: durano un giorno, e i documenti ci sono già
+    "document_bundle",
 ];
 
 /// I messaggi possono contenere credenziali ancora valide, allegati o errori dei fornitori.

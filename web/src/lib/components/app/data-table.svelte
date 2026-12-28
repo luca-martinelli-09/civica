@@ -41,6 +41,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { inListOrder } from '#lib/selection-order.js';
 	import { cn } from '#lib/utils.js';
 
 	/**
@@ -147,6 +148,13 @@
 			return desc ? -d : d;
 		};
 		return [...rows].sort(cmp);
+	});
+
+	// le righe scelte seguono l'elenco, non i clic: le azioni in blocco le prendono in quest'ordine
+	$effect(() => {
+		const now = selected ?? [];
+		const next = inListOrder(now, shown.map(key));
+		if (next.some((k, i) => k !== now[i])) selected = next;
 	});
 
 	/** Primo clic crescente, secondo decrescente, terzo torna all'ordine di partenza. */

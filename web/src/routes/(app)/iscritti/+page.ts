@@ -29,6 +29,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	])
 		if (get(k)) query.set(api, get(k)!);
 	const filters = apiParams(url.searchParams, query);
+	const filterKey = filters.toString();
 	const sort = sortParam(url.searchParams, SORTS);
 	if (sort) filters.set('sort', sort);
 	const [enrollments, offers, types, units, facets] = await Promise.all([
@@ -38,5 +39,15 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		api<Schemas['Unit'][]>('/units', { fetch }),
 		api<Schemas['EnrollmentFacets']>('/enrollments/facets', { fetch })
 	]);
-	return { enrollments, offers, seasons, season, types, units, facets };
+	return {
+		query: filters.toString(),
+		filterKey,
+		enrollments,
+		offers,
+		seasons,
+		season,
+		types,
+		units,
+		facets
+	};
 };

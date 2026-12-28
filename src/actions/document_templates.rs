@@ -875,14 +875,34 @@ pub(crate) async fn preview_with(
     extra: Value,
 ) -> Result<String, AppError> {
     ensure_defaults().await?;
-    let (version, data) = latest_with_data(current, code, person, Some(extra), "ANTEPRIMA").await?;
+    Ok(unsaved_page(current, code, person, extra, "ANTEPRIMA")
+        .await?
+        .html)
+}
+
+/// La pagina dall'ultima versione del modello `code`, senza emettere né salvare niente; il modello
+/// dev'esserci già (`ensure_defaults`).
+pub(crate) async fn unsaved_page(
+    current: &CurrentAccount,
+    code: &str,
+    person: Uuid,
+    extra: Value,
+    verification: &str,
+) -> Result<crate::pdf::Page, AppError> {
+    let (version, data) =
+        latest_with_data(current, code, person, Some(extra), verification).await?;
     let source = Layout {
         code,
         html: &version.html,
         paper: version.paper.as_deref(),
         parent: version.parent_code.as_deref(),
     };
-    Ok(compose(source, &data, None).await?.0)
+    let (html, paper) = compose(source, &data, None).await?;
+    Ok(crate::pdf::Page {
+        html,
+        paper,
+        pdfa: false,
+    })
 }
 
 /// Un documento emesso, ricomposto dalla sua versione del modello e dai suoi dati.
@@ -911,6 +931,11 @@ pub(crate) async fn issued_page(current: &CurrentAccount, id: Uuid) -> laravel::
             return Err(AppError::NotFound.into());
         }
     }
+    Ok(issued(id).await?)
+}
+
+/// Il documento emesso `id`, per chi ha già controllato il permesso.
+pub(crate) async fn issued(id: Uuid) -> Result<IssuedPage, AppError> {
     let doc = models::IssuedDocument::query()
         .with(models::IssuedDocument::document_template)
         .filter(models::IssuedDocument::id.eq(id))

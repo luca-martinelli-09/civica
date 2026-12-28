@@ -5730,5 +5730,21 @@
 	"wallet_issuer_platform": "Die Karten nutzen den Aussteller der Plattform.",
 	"wallet_issuer_none": "Kein Aussteller: Mitglieder sehen die Schaltfläche noch nicht.",
 	"wallet_issuer_set": "Eigenen Aussteller nutzen",
-	"wallet_issuer_remove_confirm": "Aussteller der Einheit entfernen?"
+	"wallet_issuer_remove_confirm": "Aussteller der Einheit entfernen?",
+	"bundle_action": "Ein PDF herunterladen",
+	"bundle_title": "Alle Dokumente in einem PDF",
+	"bundle_hint": "Die Dokumente der ausgewählten Zeilen nacheinander, in der Reihenfolge der Liste. Es wird nichts ausgestellt und nichts versendet.",
+	"bundle_cards": "Mitglieder ohne Ausweis erhalten ihren Ausweiscode.",
+	"bundle_progress": "Dokumente werden vorbereitet: {done} von {total}",
+	"bundle_ready": "Dokumente im PDF: {count}",
+	"bundle_none": "Keine der ausgewählten Zeilen hat ein druckbares Dokument.",
+	"bundle_skipped": "Übersprungene Zeilen: {count}",
+	"bundle_open": "Öffnen",
+	"bundle_download": "Herunterladen",
+	"bundle_failed": "Das PDF konnte nicht erstellt werden: bitte in Kürze erneut versuchen.",
+	"error_bundle_no_installments": "Anmeldung ohne Raten: keine Übersicht vorhanden.",
+	"error_bundle_no_receipt": "Zahlung ohne Quittung.",
+	"error_bundle_not_issued": "Dokument noch nicht ausgestellt.",
+	"error_bundle_no_loan": "Gegenstand ohne laufende Übergabe.",
+	"error_bundle_no_card": "Kein Ausweis: Die Mitgliedschaft ist beendet oder das Mitglied ist eine Organisation."
 }

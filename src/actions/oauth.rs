@@ -217,6 +217,8 @@ pub const AREAS: [(&str, &[&str]); 8] = [
         &[
             "/exports",
             "/export-runs",
+            // documenti di più aree in un solo PDF
+            "/document-bundles",
             "/export-templates",
             "/queries",
             "/lists",

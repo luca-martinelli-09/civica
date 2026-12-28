@@ -30,6 +30,7 @@
 	import MovementEditDialog from '#lib/components/accounting/movement-edit-dialog.svelte';
 	import { toast } from '#lib/toast.svelte.js';
 	import BulkDialog, { type BulkItem } from '#lib/components/accounting/bulk-dialog.svelte';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { day, methodLabel, paymentState, type State } from '#lib/movements.js';
 	import { downloadCsv, euros } from '#lib/csv.js';
@@ -905,6 +906,7 @@
 			download>{m.money_download_receipts({ count: receiptIds.length })}</Button
 		>
 	{/if}
+	<DocumentsPdf items={pickedPayments.map((id) => ({ kind: 'payment', id }))} />
 	<Button size="sm" variant="outline" onclick={exportPayments}>{m.money_export()}</Button>
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>

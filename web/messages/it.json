@@ -5730,5 +5730,21 @@
 	"wallet_issuer_platform": "Le tessere usano l'emittente della piattaforma.",
 	"wallet_issuer_none": "Nessun emittente: i soci non vedono ancora il pulsante.",
 	"wallet_issuer_set": "Usa un emittente proprio",
-	"wallet_issuer_remove_confirm": "Togliere l'emittente dell'entità?"
+	"wallet_issuer_remove_confirm": "Togliere l'emittente dell'entità?",
+	"bundle_action": "Scarica PDF unico",
+	"bundle_title": "PDF unico dei documenti",
+	"bundle_hint": "I documenti delle righe scelte, uno dopo l'altro nell'ordine dell'elenco. Non si emette e non si invia niente.",
+	"bundle_cards": "Ai soci che non hanno ancora la tessera si assegna il codice.",
+	"bundle_progress": "Preparo i documenti: {done} di {total}",
+	"bundle_ready": "Documenti nel PDF: {count}",
+	"bundle_none": "Nessuna delle righe scelte ha un documento da stampare.",
+	"bundle_skipped": "Righe saltate: {count}",
+	"bundle_open": "Apri",
+	"bundle_download": "Scarica",
+	"bundle_failed": "Il PDF non è riuscito: riprova fra poco.",
+	"error_bundle_no_installments": "Iscrizione senza rate: non c'è un riepilogo.",
+	"error_bundle_no_receipt": "Incasso senza ricevuta.",
+	"error_bundle_not_issued": "Documento non ancora emesso.",
+	"error_bundle_no_loan": "Bene senza una consegna in corso.",
+	"error_bundle_no_card": "Nessuna tessera: il rapporto è cessato o il socio è un'organizzazione."
 }

@@ -312,8 +312,8 @@ pub(crate) fn printable(mut data: Value) -> Value {
     data
 }
 
-/// Il PDF di una fattura, di una bozza o di una nota di credito elettronica, dai suoi dati.
-pub(crate) async fn render_pdf(state: &crate::AppState, data: Value) -> Result<Vec<u8>, AppError> {
+/// La pagina di una fattura, di una bozza o di una nota di credito elettronica, dai suoi dati.
+pub(crate) async fn page(data: Value) -> Result<crate::pdf::Page, AppError> {
     let page = crate::layouts::Layout {
         code: "",
         html: INVOICE_HTML,
@@ -321,7 +321,19 @@ pub(crate) async fn render_pdf(state: &crate::AppState, data: Value) -> Result<V
         parent: None,
     };
     let (html, paper) = crate::layouts::compose(page, &printable(data), None).await?;
-    crate::pdf::render(state.pdf_service.as_deref(), html, paper, false).await
+    Ok(crate::pdf::Page {
+        html,
+        paper,
+        pdfa: false,
+    })
+}
+
+/// La pagina di una fattura in bozza, con la scritta «Bozza» e senza numero.
+pub(crate) async fn draft_page(id: Uuid) -> Result<crate::pdf::Page, AppError> {
+    let draft = crate::actions::data::invoice_drafts::find(id).await?;
+    let (issuer, recipient, _) = copies(draft.legal_entity_id, Some(draft.party_id)).await?;
+    page(json!({"issuer": issuer, "recipient": recipient, "lines": draft.lines, "invoice": {}}))
+        .await
 }
 
 /// Righe valide: descrizione, quantità e prezzo; aliquota o, a zero, la natura.

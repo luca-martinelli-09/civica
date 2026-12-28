@@ -13,6 +13,8 @@ const SENZA_AUDIT: &[&str] = &[
     "auth_token",
     "brand_asset",
     "config_snapshot",
+    // file di passaggio, come le esportazioni: durano un giorno
+    "document_bundle",
     "document_reminder",
     "domain_event",
     "export_run",
