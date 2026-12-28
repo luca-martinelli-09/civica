@@ -57,3 +57,18 @@ async fn nell_ente_si_vedono_solo_le_sue_righe(app: Application) {
     .unwrap();
     assert_eq!(of_b, Some(0));
 }
+
+/// Compilare una query costava secondi (gli incassi di una persona): nell'ente il JIT è spento.
+#[laravel::test]
+async fn nell_ente_il_jit_e_spento(app: Application) {
+    let ctx = common::setup(&app).await;
+    let a = tenant_id(&ctx, &ctx.a).await;
+    let jit = app::tenancy::run(a, async || {
+        db::query!("select current_setting('jit')")
+            .scalar::<String>()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(jit.as_deref(), Some("off"));
+}

@@ -349,9 +349,12 @@ async fn settings(
 ) -> laravel::Result<()> {
     let tenant = tenant.to_string();
     let ip = ip.map(|ip| ip.to_string()).unwrap_or_default();
+    // Senza JIT: le nostre query leggono poche righe ma con la RLS e gli `or` hanno stime alte, e
+    // PostgreSQL impiegava secondi a compilarne di quelle che girano in 2 ms (incassi di una persona)
     laravel::db::query!(
         tx,
-        "select set_config('app.tenant_id', {tenant}, true), set_config('app.ip', {ip}, true)"
+        "select set_config('app.tenant_id', {tenant}, true), set_config('app.ip', {ip}, true),
+                set_config('jit', 'off', true)"
     )
     .select()
     .await?;
