@@ -29,6 +29,7 @@ pub mod custom_fields;
 pub mod dashboard;
 pub mod data;
 pub mod data_reviews;
+pub mod document_bundles;
 pub mod document_emails;
 pub mod document_files;
 pub mod document_templates;

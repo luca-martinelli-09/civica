@@ -661,6 +661,8 @@ Esempio portato dai profili ETS: **"Movimenti per il commercialista"**, su `cash
 
 **`export_run`** · `nuova` — Esecuzioni: `export_template_id`, `requested_by_account_id uuid`, `params jsonb` (valori chiesti), `status text`, `row_count integer`, `file_key text`, `expires_at timestamp`.
 
+**`document_bundle`** · `nuova` — I documenti di più record in un solo PDF: `account_id` (solo lui lo vede), `items jsonb` (`[{kind, id}]` nell'ordine di stampa), `status text`, `processed integer`, `skipped jsonb` (`[{id, reason}]`), `path text`. Dura un giorno.
+
 **`export_schedule`** · `nuova` — Esportazioni programmate.
 
 | Campo | Tipo | Descrizione |

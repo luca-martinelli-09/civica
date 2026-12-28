@@ -9094,6 +9094,152 @@
         ]
       }
     },
+    "/document-bundles": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Prepara in background un solo PDF coi documenti dei record, uno dopo l'altro e ognuno da una pagina\nnuova. Non emette, non numera e non invia niente: chi non ha un documento si salta. Il PDF resta\nun giorno. Gli stessi permessi del documento scaricato da solo.",
+        "operationId": "document_bundles.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentBundleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bulk.target_empty`, `bulk.too_many`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/document-bundles/{document_bundle}": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "A che punto è la stampa; la vede solo chi l'ha chiesta.",
+        "operationId": "document_bundles.show",
+        "parameters": [
+          {
+            "name": "document_bundle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentBundleStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/document-bundles/{document_bundle}/file": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Il PDF di una stampa pronta, per chi l'ha chiesta.",
+        "operationId": "document_bundle_files.show",
+        "parameters": [
+          {
+            "name": "document_bundle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/document-requests": {
       "get": {
         "tags": [
@@ -53967,6 +54113,37 @@
           }
         }
       },
+      "BundleItem": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BundleKind"
+          }
+        }
+      },
+      "BundleKind": {
+        "type": "string",
+        "description": "Il record di un elenco; il documento da stampare lo trova il server.",
+        "enum": [
+          "enrollment",
+          "payment",
+          "fiscal_document",
+          "estimate",
+          "invoice_draft",
+          "document_request",
+          "engagement",
+          "asset",
+          "membership"
+        ]
+      },
       "CancelInput": {
         "type": "object",
         "required": [
@@ -57087,6 +57264,62 @@
               "null"
             ],
             "description": "Sopra il nome del socio, es. «Socio»; assente = nessuno."
+          }
+        }
+      },
+      "DocumentBundleInput": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BundleItem"
+            },
+            "description": "I record, nell'ordine di stampa (al massimo 500)."
+          }
+        }
+      },
+      "DocumentBundleStatus": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "total",
+          "processed",
+          "skipped",
+          "ready"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "processed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "I record già passati, saltati compresi."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Il PDF si può scaricare; falso con `done` se nessun record aveva un documento."
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedItem"
+            },
+            "description": "I record senza documento, col perché; completo quando `status` è `done`."
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued` (in preparazione), `done`, `failed`."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

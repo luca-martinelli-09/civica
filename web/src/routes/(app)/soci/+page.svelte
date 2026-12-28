@@ -24,6 +24,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { downloadCsv } from '#lib/csv.js';
 	import BulkEditDialog, { type BulkTarget } from '#lib/components/app/bulk-edit-dialog.svelte';
@@ -442,6 +443,7 @@
 		{m.bulk_card()}
 	</Button>
 	<Button size="sm" variant="outline" onclick={edit}>{m.bulk_edit()}</Button>
+	<DocumentsPdf items={picked.map((id) => ({ kind: 'membership', id }))} />
 	<Button size="sm" variant="outline" onclick={exportPicked}>{m.bulk_export()}</Button>
 </SelectionBar>
 

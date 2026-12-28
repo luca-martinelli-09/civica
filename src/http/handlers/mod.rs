@@ -98,6 +98,8 @@ pub mod custom_field_groups;
 pub mod custom_fields;
 pub mod data_reviews;
 pub mod deceased;
+pub mod document_bundle_files;
+pub mod document_bundles;
 pub mod document_files;
 pub mod document_request_bulk_decisions;
 pub mod document_request_decisions;

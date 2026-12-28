@@ -2492,6 +2492,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/document-bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepara in background un solo PDF coi documenti dei record, uno dopo l'altro e ognuno da una pagina
+         *     nuova. Non emette, non numera e non invia niente: chi non ha un documento si salta. Il PDF resta
+         *     un giorno. Gli stessi permessi del documento scaricato da solo.
+         */
+        post: operations["document_bundles.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/document-bundles/{document_bundle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A che punto è la stampa; la vede solo chi l'ha chiesta. */
+        get: operations["document_bundles.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/document-bundles/{document_bundle}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il PDF di una stampa pronta, per chi l'ha chiesta. */
+        get: operations["document_bundle_files.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/document-requests": {
         parameters: {
             query?: never;
@@ -14571,6 +14626,16 @@ export interface components {
             /** @description Iscrizioni non nello stato giusto (già ritirate, non in attesa di approvazione…): saltate. */
             skipped: string[];
         };
+        BundleItem: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["BundleKind"];
+        };
+        /**
+         * @description Il record di un elenco; il documento da stampare lo trova il server.
+         * @enum {string}
+         */
+        BundleKind: "enrollment" | "payment" | "fiscal_document" | "estimate" | "invoice_draft" | "document_request" | "engagement" | "asset" | "membership";
         CancelInput: {
             reason: string;
         };
@@ -15678,6 +15743,26 @@ export interface components {
             show_logo?: boolean;
             /** @description Sopra il nome del socio, es. «Socio»; assente = nessuno. */
             subheader?: string | null;
+        };
+        DocumentBundleInput: {
+            /** @description I record, nell'ordine di stampa (al massimo 500). */
+            items: components["schemas"]["BundleItem"][];
+        };
+        DocumentBundleStatus: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description I record già passati, saltati compresi.
+             */
+            processed: number;
+            /** @description Il PDF si può scaricare; falso con `done` se nessun record aveva un documento. */
+            ready: boolean;
+            /** @description I record senza documento, col perché; completo quando `status` è `done`. */
+            skipped: components["schemas"]["SkippedItem"][];
+            /** @description `queued` (in preparazione), `done`, `failed`. */
+            status: string;
+            total: number;
         };
         /** @description Un invio registrato. */
         DocumentEmail: {
@@ -29842,6 +29927,106 @@ export interface operations {
             };
             /** @description `custom_field.in_use` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "document_bundles.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentBundleInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `bulk.target_empty`, `bulk.too_many` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "document_bundles.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_bundle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentBundleStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "document_bundle_files.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_bundle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -19,6 +19,7 @@
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -354,6 +355,7 @@
 			<Button size="sm" variant="outline" onclick={() => startIssue(pickedEngagements())}>
 				{m.staff_letters_issue()}
 			</Button>
+			<DocumentsPdf items={picked.map((id) => ({ kind: 'engagement', id }))} />
 		</SelectionBar>
 	</PageSection>
 

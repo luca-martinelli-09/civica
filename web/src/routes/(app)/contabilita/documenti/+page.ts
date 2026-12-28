@@ -29,6 +29,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (p.get('importo_da')) query.set('amount_min', cents(p.get('importo_da')!));
 	if (p.get('importo_a')) query.set('amount_max', cents(p.get('importo_a')!));
 	if (p.get('email')) query.set('emailed', String(p.get('email') === '1'));
+	const filterKey = query.toString();
 	const sort = sortParam(p, SORTS);
 	if (sort) query.set('sort', sort);
 	const [documents, branding] = await Promise.all([
@@ -41,6 +42,8 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		api<Schemas['Branding'][]>('/branding', { fetch })
 	]);
 	return {
+		query: query.toString(),
+		filterKey,
 		documents,
 		entities: branding.map((e) => ({ id: e.legal_entity_id, name: e.name }))
 	};

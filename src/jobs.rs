@@ -144,3 +144,25 @@ impl SendPlatformEmail {
         Ok(())
     }
 }
+
+/// Il PDF unico dei documenti di più record (`document_bundle`). Fuori da una transazione sola: la
+/// conversione dura anche minuti e l'avanzamento si deve vedere.
+#[derive(Queueable)]
+pub struct BuildDocumentBundle {
+    pub tenant: Uuid,
+    pub bundle_id: Uuid,
+    /// L'indirizzo dell'ente, per il QR delle tessere.
+    pub origin: String,
+}
+
+#[job(name = "documents.bundle", timeout = 15.minutes())]
+impl BuildDocumentBundle {
+    async fn handle(self) -> laravel::Result<()> {
+        crate::actions::document_bundles::build(self.tenant, self.bundle_id, &self.origin).await
+    }
+
+    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
+        tracing::error!(bundle = %self.bundle_id, %error, "PDF unico non riuscito");
+        crate::actions::document_bundles::mark_failed(self.tenant, self.bundle_id).await
+    }
+}

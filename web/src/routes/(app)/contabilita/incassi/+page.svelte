@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
@@ -12,6 +13,7 @@
 	import { batch } from '#lib/batch.js';
 	import { downloadCsv } from '#lib/csv.js';
 	import { reload } from '#lib/reload.js';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
@@ -122,6 +124,14 @@
 
 	// in blocco: ricevute per chi non ce l'ha, zip delle ricevute, esportazione
 	let selected = $state<string[]>([]);
+	// cambiando i filtri la selezione si azzera: «tutti» vuol dire tutti i filtrati
+	const filterKey = $derived(
+		[...params].filter(([k]) => !['ordine', 'pagina', 'righe'].includes(k)).join('&')
+	);
+	$effect.pre(() => {
+		void filterKey;
+		untrack(() => (selected = []));
+	});
 	const picked = $derived(data.payments.filter((p) => selected.includes(p.id)));
 	const receipts = $derived(picked.flatMap((p) => (p.receipt_id ? [p.receipt_id] : [])));
 	let confirmation = $state<Confirmation | null>(null);
@@ -250,6 +260,10 @@
 		count={selected.length}
 		label={m.payments_selected({ count: selected.length })}
 		onclear={() => (selected = [])}
+		total={rows.length}
+		onall={() => {
+			selected = rows.map((p) => p.id);
+		}}
 	>
 		<Button
 			size="sm"
@@ -263,6 +277,7 @@
 			href={`/api/fiscal-documents/archive?ids=${receipts.join(',')}`}
 			>{m.payments_bulk_download()}</Button
 		>
+		<DocumentsPdf items={selected.map((id) => ({ kind: 'payment', id }))} />
 		<Button size="sm" variant="outline" onclick={exportPicked}>{m.bulk_export()}</Button>
 	</SelectionBar>
 	<Pagination total={rows.length} {perPage} />

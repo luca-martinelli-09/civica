@@ -65,6 +65,15 @@ pub async fn file(
     tenant: &crate::tenancy::Tenant,
     id: Uuid,
 ) -> Result<(Vec<u8>, String), AppError> {
+    let (page, name) = page(tenant, id).await?;
+    Ok((page.render(state.pdf_service.as_deref()).await?, name))
+}
+
+/// La pagina del preventivo sulla carta intestata dell'entità, col nome del file.
+pub async fn page(
+    tenant: &crate::tenancy::Tenant,
+    id: Uuid,
+) -> Result<(crate::pdf::Page, String), AppError> {
     let e = one(id).await?;
     let mut data = crate::actions::document_templates::context_for(
         tenant,
@@ -112,9 +121,12 @@ pub async fn file(
         "taxable": taxable, "vat": e.total_cents - taxable, "total": e.total_cents});
     data["recipient"] = recipient;
     let (html, paper) = crate::layouts::on_letterhead(ESTIMATE_HTML, &data, None).await?;
-    let bytes = crate::pdf::render(state.pdf_service.as_deref(), html, paper, false).await?;
     Ok((
-        bytes,
+        crate::pdf::Page {
+            html,
+            paper,
+            pdfa: false,
+        },
         format!("preventivo-{}.pdf", e.number.replace('/', "-")),
     ))
 }

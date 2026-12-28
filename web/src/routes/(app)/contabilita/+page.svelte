@@ -9,6 +9,7 @@
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import { page } from '$app/state';
 	import ExportLink from '#lib/components/app/export-link.svelte';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -305,6 +306,12 @@
 			const p = mv.source === 'payment' ? paymentOf.get(mv.source_id) : undefined;
 			return p ? [p] : [];
 		})
+	);
+	// gli incassi scelti, anche delle altre pagine: la ricevuta la trova il server
+	const printable = $derived(
+		chosen.flatMap((mv) =>
+			mv.source === 'payment' ? [{ kind: 'payment' as const, id: mv.source_id }] : []
+		)
 	);
 	const receiptIds = $derived(chosenPayments.flatMap((p) => (p.receipt_id ? [p.receipt_id] : [])));
 	const label = (mv: Schemas['Movement']) =>
@@ -769,6 +776,7 @@
 					download>{m.money_download_receipts({ count: receiptIds.length })}</Button
 				>
 			{/if}
+			{#if printable.length}<DocumentsPdf items={printable} />{/if}
 			<Button size="sm" variant="outline" onclick={exportSelection}>{m.money_export()}</Button>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>

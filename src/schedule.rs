@@ -213,6 +213,7 @@ async fn limits() -> laravel::Result<()> {
 }
 
 async fn exports() -> laravel::Result<()> {
+    done(crate::actions::document_bundles::expire().await)?;
     done(crate::actions::exports::send_scheduled().await)
 }
 

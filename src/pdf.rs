@@ -50,6 +50,40 @@ impl Paper {
     }
 }
 
+/// Una pagina composta, pronta da convertire.
+pub struct Page {
+    pub html: String,
+    pub paper: Paper,
+    /// PDF/A-2b, per i documenti da conservare.
+    pub pdfa: bool,
+}
+
+impl Page {
+    pub async fn render(self, service: Option<&str>) -> Result<Vec<u8>, AppError> {
+        render(service, self.html, self.paper, self.pdfa).await
+    }
+}
+
+/// Più PDF in uno solo, nell'ordine dato: ognuno comincia da una pagina nuova e tiene il suo formato.
+pub async fn merge(service: Option<&str>, files: Vec<Vec<u8>>) -> Result<Vec<u8>, AppError> {
+    let service = service.ok_or(AppError::PdfUnavailable)?;
+    let files: Vec<axum::body::Bytes> = files.into_iter().map(Into::into).collect();
+    // Gotenberg unisce in ordine alfabetico di nome
+    let form = || {
+        files
+            .iter()
+            .enumerate()
+            .fold(Form::new(), |form, (i, file)| {
+                let part = Part::stream_with_length(file.clone(), file.len() as u64)
+                    .file_name(format!("{i:05}.pdf"))
+                    .mime_str("application/pdf")
+                    .expect("tipo fisso");
+                form.part("files", part)
+            })
+    };
+    send(format!("{service}/forms/pdfengines/merge"), form).await
+}
+
 /// Converte una pagina HTML in PDF; con `pdfa` in PDF/A-2b per i documenti da conservare.
 pub async fn render(
     service: Option<&str>,
@@ -85,10 +119,14 @@ pub async fn render(
         }
         form
     };
+    send(format!("{service}/forms/chromium/convert/html"), form).await
+}
+
+async fn send(url: String, form: impl Fn() -> Form) -> Result<Vec<u8>, AppError> {
     let mut attempt = 1;
     let res = loop {
         let res = CLIENT
-            .post(format!("{service}/forms/chromium/convert/html"))
+            .post(&url)
             .multipart(form())
             .send()
             .await

@@ -15,6 +15,7 @@
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -371,6 +372,7 @@
 		>
 			{m.enrollments_withdraw()}
 		</Button>
+		<DocumentsPdf items={inView.map((id) => ({ kind: 'enrollment', id }))} />
 	</SelectionBar>
 </PageSection>
 

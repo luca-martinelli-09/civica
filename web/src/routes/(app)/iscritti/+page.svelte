@@ -11,12 +11,14 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import DocumentsPdf from '#lib/components/app/documents-pdf.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { batch } from '#lib/batch.js';
 	import { downloadCsv } from '#lib/csv.js';
@@ -32,7 +34,7 @@
 		missingLabels,
 		statusVariant
 	} from '#lib/components/enrollments/enrollments.js';
-	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
+	import { allPages, filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { date as day } from '#lib/format.js';
 	import { money } from '#lib/revenue.js';
@@ -125,6 +127,17 @@
 	$effect(() => {
 		for (const r of list.items) seen.set(r.id, r);
 	});
+	// cambiando i filtri la selezione si azzera: «tutti» vuol dire tutti i filtrati
+	const filterKey = $derived(data.filterKey);
+	$effect.pre(() => {
+		void filterKey;
+		untrack(() => (selected = []));
+	});
+	async function selectAll() {
+		const all = await allPages<Row>(`/enrollments?${data.query}`);
+		for (const r of all) seen.set(r.id, r);
+		selected = all.map((r) => r.id);
+	}
 	const keep = async (ids: string[]) => {
 		selected = ids;
 		await reload();
@@ -303,12 +316,15 @@
 		action: toOffers
 	}}
 	bind:selected
+	paged
 />
 
 <SelectionBar
 	count={selected.length}
 	label={m.enrollments_selected({ count: selected.length })}
 	onclear={() => (selected = [])}
+	total={list.total}
+	onall={selectAll}
 >
 	<Button size="sm" onclick={approveSelected}>{m.enrollments_approve()}</Button>
 	<Button
@@ -320,6 +336,7 @@
 	<Button size="sm" variant="outline" onclick={() => ((reason = ''), (withdrawing = true))}
 		>{m.enrollments_withdraw()}</Button
 	>
+	<DocumentsPdf items={selected.map((id) => ({ kind: 'enrollment', id }))} />
 	<Button size="sm" variant="outline" onclick={exportPicked}>{m.bulk_export()}</Button>
 </SelectionBar>
 
